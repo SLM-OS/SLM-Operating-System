@@ -1,0 +1,29 @@
+[Captured 28 lines in 15.3s, pattern 'usage: poke|PANIC|FAULT|Unhandled' matched]
+[INFO] Task 'cpu_mhz' (id=15) exiting
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0xbdc00000..0xbdc40000)
+  id=2 name='idle_4' stack=[0xbdc40000..0xbdc80000)
+  id=3 name='idle_3' stack=[0xbdc80000..0xbdcc0000)
+  id=4 name='idle_5' stack=[0xbdcc0000..0xbdd00000)
+  id=5 name='idle_2' stack=[0xbdd00000..0xbdd40000)
+  id=6 name='idle_1' stack=[0xbdd40000..0xbdd80000)
+  id=10 name='net_pump' stack=[0xbdd80000..0xbddc0000)
+  id=8 name='fan_ctl' stack=[0xbddc0000..0xbde00000)
+  id=9 name='cpu_boost' stack=[0xffa00000..0xffa40000)
+  id=11 name='shell' stack=[0xffa40000..0xffa80000)
+  id=13 name='rtl_watch' stack=[0xffa80000..0xffac0000)
+  id=14 name='shell-tcp1' stack=[0xffac0000..0xffb00000)
+[USERTEST] hello
+[SYSCALL] Task 'usertest' exiting with code 0
+[INFO] Task 'usertest' (id=26) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'userelf' exiting with code 0
+[INFO] Task 'userelf' (id=27) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=28) exiting
+[INFO] Task 'cpu_mhz' (id=29) exiting
+[gpu-kind=1] channel bring-up: warmup 1124 us (progress lines suppressed under the dispatch lock, #1037)
+[gpu-kind=2] channel bring-up: warmup 639 us (progress lines suppressed under the dispatch lock, #1037)
+usage: poke <phys-hex> <val-hex>
+[INFO] Task 'shell-tcp1' (id=

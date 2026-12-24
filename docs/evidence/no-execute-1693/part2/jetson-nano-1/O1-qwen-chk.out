@@ -1,0 +1,15 @@
+'slm list': 218 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 236 B, 0.2 s, prompt
+'slm outcheck 0': 180 B, 8.5 s, prompt
+'slm gpu opcheck 0': 53 B, 198.3 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'nvgpu cold check': 166 B, 0.0 s, prompt
+'clocks': 674 B, 0.1 s, prompt
+'thermal': 86 B, 0.0 s, prompt
+'poke': 41 B, 0.0 s, prompt
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15266 us/token
+slm gpu opcheck: 0 failed
+check sched: PASS - argmax 8 (want 8), 0/42 logits outside 1e-3
+check eviction: PASS - row 0 score bits 0x3f2c7335 (want 0x3f2c7334, 1e-4)
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 378 since boot, 0 failed raises, 0 failed restores
+15:51:39

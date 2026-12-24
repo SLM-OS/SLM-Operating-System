@@ -56,10 +56,10 @@ halt64:
  * the boot CPU, x86_kernel_map_init() again for the APs. They map 4 GB, all
  * of it executable, and are in use only until a CPU reaches the kernel image.
  *
- * Kernel tables: 1 PML4 + 1 PDPT + 20 PD pages + 2 page tables, filled by
+ * Kernel tables: 1 PML4 + 1 PDPT + 20 PD pages + 3 page tables, filled by
  * x86_kernel_map_init(). Each PD covers 1GB (512 × 2MB pages), so 20 PDs
- * cover up to 20GB. The page tables split the 2MB pages that the image
- * shares with other memory (#1693).
+ * cover up to 20GB. The page tables split the 2MB pages in which the
+ * kernel's code, constants or writable data start (#1693).
  */
 .section .page_tables, "aw", @nobits
 .align 4096
@@ -78,7 +78,7 @@ boot_pd:
 
 .global pt_image_edge
 pt_image_edge:
-    .space 4096 * 2
+    .space 4096 * 3
 
 .global pml4
 pml4:

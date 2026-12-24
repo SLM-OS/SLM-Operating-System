@@ -1,0 +1,31 @@
+[Captured 30 lines in 75.9s, pattern 'Unmounted LittleFS' matched]
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 100 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 102 ms
+usage: poke <phys-hex> <val-hex>
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=77) exiting
+[INFO] Unmounted LittleFS from 'filesstore0'

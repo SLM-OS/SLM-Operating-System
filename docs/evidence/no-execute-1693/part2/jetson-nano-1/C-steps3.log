@@ -1,0 +1,147 @@
+>>> 2026-12-24T15:31:21.062Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x1eff
+    0      7935    340303  331791        58305
+    1      7958     28516   14233        51057
+    2      7958     28511   14226        51053
+    3      7958     28504   14240        51033
+    4      7958     16134     248        51743
+    5      7957     16529     665        51930
+  timer_handler_count: 42041
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  cpu ran at 1728 1727 1727 1728 1728 1727 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0    323408        36        72   1611715         0
+    1     28309        38        45    130707         0
+    2     28283        36        53    131096         0
+    3     28293        37       113    134446         0
+    4     16020        29       135     79831         0
+    5     16217        58       128     80678         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:31:21.106Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+>>> @sleep:120
+>>> 2026-12-24T15:33:21.189Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x4de9
+    0     19945    514182  493444        75367
+    1     19970     52838   14748        63110
+    2     19970     52851   14542        63223
+    3     19970     52847   14719        63125
+    4     19969     40492     776        63826
+    5     19968     41170    1591        64096
+  timer_handler_count: 89536
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=57/729  cpu1=57/729  cpu2=57/729  cpu3=57/729  cpu4=57/729  cpu5=57/729
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0    464736        42       102   2315289         0
+    1     52459       127       109    227637         0
+    2     52474        88       174    229996         0
+    3     52481       118       228    232270         0
+    4     40295       201       292    196384         0
+    5     40472       147       301    192890         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:33:21.233Z bench smp
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  Dispatched 'smp4' to CPU 4
+  Dispatched 'smp5' to CPU 5
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 2)
+  CPU 3: COMPLETED (ran on CPU 2)
+  CPU 4: COMPLETED (ran on CPU 2)
+  CPU 5: COMPLETED (ran on CPU 5)
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:33:21.234Z mem
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     8335744 KB (2083936 pages)
+  Used:      5444420 KB (1361105 pages)
+  Free:      2891324 KB (722831 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     1048576 KB
+  Used:      4 KB (1%)
+  Free:      1048572 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:33:21.235Z poke
+poke
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+all steps done

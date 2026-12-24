@@ -1523,6 +1523,8 @@ static const struct help_entry help_entries[] = {
         "kernel or mutate hardware state. Mutating: serialised against\n"
         "other shell sessions.\n"
         "\n"
+        "Refuses the kernel's code and constants: they are read-only.\n"
+        "\n"
         "Example:\n"
         "  poke 0x10000000 deadbeef\n"
     ),

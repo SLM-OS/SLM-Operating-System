@@ -1,0 +1,42 @@
+[Captured 41 lines in 19.6s, pattern 'usage: poke|PANIC|PAGE FAULT|Unhandled' matched]
+[INFO] Task 'cpu_mhz' (id=40) exiting
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0x1cd1c0000..0x1cd200000)
+  id=2 name='idle_1' stack=[0xffd00000..0xffd40000)
+  id=3 name='idle_3' stack=[0xffd40000..0xffd80000)
+  id=4 name='idle_4' stack=[0xffd80000..0xffdc0000)
+  id=5 name='idle_5' stack=[0xffdc0000..0xffe00000)
+  id=6 name='idle_2' stack=[0xbdc00000..0xbdc40000)
+  id=10 name='net_pump' stack=[0xbdc40000..0xbdc80000)
+  id=8 name='fan_ctl' stack=[0xbdc80000..0xbdcc0000)
+  id=9 name='cpu_boost' stack=[0xbdcc0000..0xbdd00000)
+  id=11 name='shell' stack=[0xbdd00000..0xbdd40000)
+  id=13 name='rtl_watch' stack=[0xbdd40000..0xbdd80000)
+  id=38 name='shell-tcp1' stack=[0xbdd80000..0xbddc0000)
+  id=39 name='sshd-4' stack=[0xbddc0000..0xbde00000)
+[USERTEST] hello
+[SYSCALL] Task 'usertest' exiting with code 0
+[INFO] Task 'usertest' (id=46) exiting
+[INFO] Task 'sshd-4' (id=39) exiting
+[SSHD] conn 5: peer disconnected during KEX
+[INFO] Task 'sshd-5' (id=47) exiting
+[INFO] Task 'cpu_mhz' (id=49) exiting
+[INFO] Task 'sshd-6' (id=48) exiting
+[INFO] Task 'shell-tcp1' (id=38) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0x1cd1c0000..0x1cd200000)
+  id=2 name='idle_1' stack=[0xffd00000..0xffd40000)
+  id=3 name='idle_3' stack=[0xffd40000..0xffd80000)
+  id=4 name='idle_4' stack=[0xffd80000..0xffdc0000)
+  id=5 name='idle_5' stack=[0xffdc0000..0xffe00000)
+  id=6 name='idle_2' stack=[0xbdc00000..0xbdc40000)
+  id=10 name='net_pump' stack=[0xbdc40000..0xbdc80000)
+  id=8 name='fan_ctl' stack=[0xbdc80000..0xbdcc0000)
+  id=9 name='cpu_boost' stack=[0xbdcc0000..0xbdd00000)
+  id=11 name='shell' stack=[0xbdd00000..0xbdd40000)
+  id=13 name='rtl_watch' stack=[0xbdd40000..0xbdd80000)
+  id=55 name='shell-tcp1' stack=[0xbdd80000..0xbddc0000)
+[INFO] Task 'cpu_mhz' (id=56) exiting
+usage: poke <phys-hex> <val-hex>
+[INFO] Task 'shell-tcp1' (id=

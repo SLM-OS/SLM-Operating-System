@@ -1,0 +1,32 @@
+[Captured 31 lines in 23.1s, pattern 'usage: poke|PANIC|PAGE FAULT|Unhandled' matched]
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+  id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+  id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+  id=4 name='idle_3' stack=[0x2d80000..0x2dc0000)
+  id=11 name='shell-tcp1' stack=[0x2dc0000..0x2e00000)
+  id=6 name='cpu_supervisor' stack=[0x2ee00000..0x2ee40000)
+  id=7 name='cpu_boost' stack=[0x2ee40000..0x2ee80000)
+  id=8 name='net_pump' stack=[0x2ee80000..0x2eec0000)
+  id=9 name='shell' stack=[0x2eec0000..0x2ef00000)
+  id=12 name='sshd-1' stack=[0x2ec00000..0x2ec40000)
+[USERTEST] hello
+[SYSCALL] Task 'usertest' exiting with code 0
+[INFO] Task 'usertest' (id=13) exiting
+[INFO] Task 'sshd-1' (id=12) exiting
+[SSHD] conn 2: peer disconnected during KEX
+[INFO] Task 'sshd-2' (id=14) exiting
+[INFO] Task 'sshd-3' (id=15) exiting
+[INFO] Task 'shell-tcp1' (id=11) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1568 pool_delta= TCP_SEG-1 PBUF_POOL-1
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+  id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+  id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+  id=4 name='idle_3' stack=[0x2d80000..0x2dc0000)
+  id=16 name='shell-tcp1' stack=[0x2dc0000..0x2e00000)
+  id=6 name='cpu_supervisor' stack=[0x2ee00000..0x2ee40000)
+  id=7 name='cpu_boost' stack=[0x2ee40000..0x2ee80000)
+  id=8 name='net_pump' stack=[0x2ee80000..0x2eec0000)
+  id=9 name='shell' stack=[0x2eec0000..0x2ef00000)
+usage: poke <phys-hex> <val-hex>

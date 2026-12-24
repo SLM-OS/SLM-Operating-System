@@ -1,0 +1,2 @@
+[Captured 1 lines in 6.7s, pattern 'usage: poke|PANIC|PAGE FAULT|Unhandled' matched]
+usage: poke <phys-hex> <val-hex>

@@ -1,0 +1,25 @@
+Traceback (most recent call last):
+  File "<tree>/scripts/bench/slmos_shell.py", line 106, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "<tree>/scripts/bench/slmos_shell.py", line 86, in main
+    with open(out, 'a') as f:
+         ^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '<scratch>/ev/1693/p2/jet/N10/llama-check.txt'
+Traceback (most recent call last):
+  File "<tree>/scripts/bench/slmos_shell.py", line 106, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "<tree>/scripts/bench/slmos_shell.py", line 86, in main
+    with open(out, 'a') as f:
+         ^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '<scratch>/ev/1693/p2/jet/N10/swap.txt'
+Traceback (most recent call last):
+  File "<tree>/scripts/bench/slmos_shell.py", line 106, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "<tree>/scripts/bench/slmos_shell.py", line 86, in main
+    with open(out, 'a') as f:
+         ^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '<scratch>/ev/1693/p2/jet/N10/end-poke.txt'
+16:53:50

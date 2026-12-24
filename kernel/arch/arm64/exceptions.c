@@ -296,9 +296,10 @@ void el1_sync_handler(struct trap_frame *tf)
 
 #if defined(ENABLE_BOOT_TESTS)
     /* A test's expected fault (exec_probe.h): a permission fault, level 0-3,
-     * on an instruction fetch. */
-    if (is_instruction_abort(ec) && (esr & 0x3C) == 0x0C &&
-        exec_probe_take(far, &tf->elr)) {
+     * on an instruction fetch or a write (WnR, bit 6). */
+    const bool refused_write = is_data_abort(ec) && (esr & (1U << 6)) != 0;
+    if ((is_instruction_abort(ec) || refused_write) && (esr & 0x3C) == 0x0C &&
+        exec_probe_take(far, refused_write, &tf->elr)) {
         return;
     }
 #endif

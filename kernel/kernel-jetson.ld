@@ -45,8 +45,9 @@ SECTIONS
         __text_end = .;
     } > RAM :text
 
-    /* Read-only data - same segment as code */
-    .rodata : {
+    /* Read-only data - same segment as code, own pages: the kernel maps it
+     * not executable (vmm.c, #1693) */
+    .rodata ALIGN(4096) : {
         __rodata_start = .;
         *(EXCLUDE_FILE(*user_smoke.c.obj) .rodata)
         *(EXCLUDE_FILE(*user_smoke.c.obj) .rodata.*)
@@ -174,6 +175,10 @@ ASSERT(__bss_start >= _start && __bss_end <= __kernel_end,
        "BSS outside the caches-off invalidate range (#1197)")
 ASSERT(__stack_bottom >= _start && __stack_top <= __kernel_end,
        "Boot stack outside the caches-off invalidate range (#1197)")
+
+/* #1693: vmm.c changes the page permissions at these addresses. */
+ASSERT(__rodata_start % 4096 == 0 && __data_start % 4096 == 0,
+       "Constants and data must start on a page of their own (#1693)")
 
 /* PE/COFF invariants (SectionAlignment=0x10000, FileAlignment=0x200).
  * These must hold for UEFI to accept the PE/COFF image built from

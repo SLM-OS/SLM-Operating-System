@@ -104,10 +104,11 @@ ap_pm_entry:
     or      $0x100, %eax
     wrmsr
 
-    /* CR0: PG=1 (activates long mode), MP=1 (bit 1), EM=0 (bit 2). */
+    /* CR0: PG=1 (activates long mode), MP=1 (bit 1), EM=0 (bit 2), WP=1
+     * (bit 16: read-only pages are read-only for the kernel too, #1693). */
     mov     %cr0, %eax
     and     $~0x4, %eax
-    or      $0x80000002, %eax
+    or      $0x80010002, %eax
     mov     %eax, %cr0
 
     /* Load the BSP's 64-bit GDT */

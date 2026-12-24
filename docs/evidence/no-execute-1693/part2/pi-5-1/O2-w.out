@@ -1,0 +1,53 @@
+== telnet
+ok   two sessions at once: 10 of 10 commands answered
+ok   the other session goes on after one is closed
+== files
+ok   upload of 200000 bytes
+ok   read back, sha256 499c1a94ae1c1904, sent 499c1a94ae1c1904
+ok   write, append, cp, mv: contents as written
+ok   the directory lists the two files
+ok   rm: files and directory gone
+== lua
+ok   two scripts uploaded
+ok   lua: every line of the script
+ok   lua-admin: every line of the script
+ok   the script that fails says so and the shell goes on
+ok   lua -e
+== policies
+ok   sched policy ai_mlp
+ok   bench smp under ai_mlp
+ok   sched policy heuristic
+ok   bench smp under heuristic
+ok   eviction policy cacheus
+ok   eviction policy lru
+== programs
+ok   after the user programs: 4 CPUs online
+ok   after the user programs: canaries intact
+== errors
+ok   nosuchcommand: Unknown command: nosuchcommand Type 'help' for available commands. slmos>
+ok   cat /mnt/files/none.txt: cat: /mnt/files/none.txt: Read error or is a directory Command returned error: -1 slmos>
+ok   slm load /mnt/files/none.gguf: slm load: /mnt/files/none.gguf: file not found Command returned error: -1 slmos>
+ok   model load /mnt/files/none.onnx: model load: /mnt/files/none.onnx: file not found Command returned error: -1 slmos>
+ok   run test: Unknown program: test Use 'run' to list available programs. Command returned error: -1 slm
+== onnx
+ok   ONNX file uploaded
+ok   model list shows it
+ok   it infers
+ok   gone after unload
+== pislm
+ok   launch
+ok   unloaded
+ok   the model uploaded and loaded again
+ok   launch
+ok   unloaded
+ok   smol: text after reset and after unload and load equals the first, 'ress space. When a program accesses a page in the kernel, it'
+== after
+ok   after W: 4 CPUs online
+ok   after W: canaries intact
+ok   after 2 minutes idle: 4 CPUs online
+ok   after 2 minutes idle: canaries intact
+== cut
+ok   after a session that was cut off: 4 CPUs online
+ok   after a session that was cut off: canaries intact
+FAILED: 0
+18:32:55

@@ -8,7 +8,7 @@ both, so that none is committed twice.
 - **The tree is not what merges.** #1827 needs a fix and does not merge with the other
   two. Its code was in every series image, so a result here belongs to the three changes
   together. One further boot per board, on the exact commit to be merged, covers the
-  combination without it; its captures are added here. #1827's own session tests are not
+  combination without it; its captures are in `last/`. #1827's own session tests are not
   in this folder.
 - **In `main` since the series tree:** #1825 (ae8957ea9). The default Pi 5 and Jetson
   images of d146e32f5 and ae8957ea9, built in paths of equal length, have identical

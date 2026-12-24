@@ -1,0 +1,492 @@
+telnet> sshd status
+sshd status
+sshd: running port=2222 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos> 
+telnet> sshd fingerprint
+sshd fingerprint
+SHA256:a+1NQOLTxbzUVmHP5/Etp1F9YGvgDchs6f+2sX4WYRg
+slmos> 
+telnet> adduser tester ***
+adduser tester ***
+adduser tester: ok
+slmos> 
+ok   a user made for this run
+--- login 1 (0.9 s)
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> 
+ok   login by password, 0.9 s
+ok   the host key the client saw is the one the board prints
+ssh1> kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224152606, sha 483afc296)
+staged image:   none
+active kernel:  kernel_2712.img (9034920 bytes)
+slmos> 
+ok   command: kernel status
+ssh1> cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        sshd-1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa75680 val[0]=0x53c
+    0      1340   7126718  7234965        43690
+    1      1622      3247       4        45314
+    2      1622      3244       0        45313
+    3      1622      3244       0        45313
+  timer_handler_count: 4479
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   7017569         0         0  21052015         0
+    1      3246         1         0      8239         0
+    2      3244         0         0      7725         0
+    3      3244         0         0      8126         0
+  CPU 0 TTBR0: 0xa43000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+ok   command: cpu
+ssh1> whoami
+whoami
+ssh
+slmos> 
+ok   command: whoami
+ssh1> canary
+canary
+All task stack canaries intact.
+slmos> 
+ok   command: canary
+ssh1> usertest
+usertest
+usertest: ok
+slmos> 
+ok   command: usertest
+ssh1> write /mnt/files/p1-before.txt "YjkJnN2JS MDFtKqqTQ 7HrCY22QC LPZctCTSB xxYXfRYA9 bJdTyG7Wm uhm8rrS9...
+write /mnt/files/p1-before.txt "YjkJnN2JS MDFtKqqTQ 7HrCY22QC LPZctCTSB xxYXfRYA9 bJdTyG7Wm uhm8rrS9U L8abcwuh3 2aZcfNdj4 v8NjVeC28 zmMWZPjhx FddE3BUst 2SnvsCjKU Yr3pcskDs 2q5skswxb VtT3qiz4J EPzMaGDkZ iSYbzArRS waU49WQs2 gHPBW6qi5 mB3VWEJk8 QKspWFPv7 mgNxeVRGQ WsUvxN3TD HXjSrXfsV 5XJGAswz7 dnyJw9Cmm Y6xgt9iR2 aPYA84rUN gLXzg2b2B R5YPzMLg3 3TKmCTnpy 4qiZtAbRE 4sdYVUsfY akbZiC7hH JDatPXPje XBdY8SuCT twC2eUKvy 84Yyc6TyT HmLxNe9hr zJMF8jMxy Y74ApStjg vQjWENaqN JepAgAfHE 475DqgZFY vX9Q8K9Hr RAhAGB4GK xFcp5ABWK Mvvynkj7a JQwnF8kv9 HPf72kpkA UKB3mXRXq dxfuiHETW T73cJCAcF KPtV4YPMJ ZJRiLCc2x awAtPsts6 BSkFxMp9x ZRzH9RvzM 2Aa23qPeK aPirAYUpG ZEnzPNzH3 mjtcsKzvB puNTNzKwe yHf9Px8q2 hRC4Nb7fj 33WvWaRjZ WNdzXXm5t dFmbQAnAu pbFyhQsCf stY3R8hCJ 7gMhPx7Dm FBLsJFZXS qR3ZU6Z6t 2ZfWqfFaR iJeMfb9Ve V2dqwB7Ey 45RYWxEWc rthDAXWwE zYMugC5va vu2iBzxpE c7x7VMQHH Wqx8L9WkX XPe87ASSW pnwRPyDjX ryVfN4PY7 URRT3VQTb VCu7mD2wB kkeXuWjcx ZjsRik5GZ M99prmPgA uCnHe5HRw JbuimFq6H iP7xFKH7N mvJGzsEVX aQmgnYfeU M7sWY6KhE 9bqdpLuTj K2c5mPUE9 4EFTQiWqH 6ba59Vtec sSCyv2wNb kfK2w9Zwr ks4zEmCdt bhvAEUKLB rGA4F6d3n HrP7ZGBJP q4JTL27UJ NThf7fHXD QuJTRdTr8 GF9D6HsSt g3TrM9AKL paqG5aWVh tmKH8uVet kXYjGuDRc WSKf6tw87 nTpgqTvtG KcdTCq6Sp CeTZF29eu pW74BDEnj M3GQkAmBY rjdphGG5x 966GeGCXG uBZjapqzb zTjGhPirP sBUgJCrLC rgtkN8ujz gtzvf7VpZ nDxBPgsrB rXqTdTxB5 9LSBSuDLw iGpKCFFFi eqW3v8Chu yTHTpmL2h HXsmeS3CH sidYe6znx 6VMDYJKsS NDr3PL4Tw wL2rWxLLL RTtc7fP9D t34v4y6zb nna36q86A hT756jiHn gTxrAMUmp fDevvVZVV ysf2KCZLn daZkwavc6 6byUdSybF bCLyeFGXQ ydKuY4MVW RcbVijjhL S7r4ynZe2 nKfGqxyQE JszhkHKkM bhR4PZEEX 4ZHUJTCaq VQw3iVpYn 5meMuwsHV DV7k825JD zzEsH77n7 Df6wRTZTX KYcJgu7ep d2RFVV2kn 3Bwr4QU89 taCKwESHW GKQyrgTVj PLhNGH38w 7LY4fA4AL rqDY3JZJN Fwbn7k93r Xva7dHKub 7F9ayESEr 3rU3tzStb b4tJ7xTyi R7UXsa29j jz44vVJQx nG9tYshdH AKVF7rFWE cXHRvpeNv Hr53HUcpE kPMMU5yMm mxUakRWVF HZxhGAcSQ wz8tu4G3n CjcFTQFuk s5SfE7dp3 2x639fyhP X3ut4uwUR pDVpcbXnx aBvcRr3Rh VnY8VQWik HW8NBg9dz 8Uw6Rg9La Vge3isrtm VpQC7tQBu CdwyZecWh RrfZsrg6X xkFTgSQBJ uZR7BVSDG hM9BxpmNd vBFqWdSQK 4aFrPB75y UbXjcagbJ bH2gAk6Wj MnChMAvwf fjjEPFL2V DiG4nmkfX 5Qpxp9PsR 7kbh8Q8pw 4ux9n9mZV UKQcprCmF izW9MdBYx pYVk6JkrC fknaWfvGd 9XtLhzc8h mXJbhKk3h AcV24XJfQ rESntUGng MfdLKNjwS TGJDPATJH 7BrXHwWEr JpmUa7Xq9 me2GScGrx UbQh3xUaG WAHSRJRai NGxYju35H jrzqMWsaa sP3Kd3cRb STBAeZZuf rhUM86Ufu xrbnyXD2r hcXDP7TKa 24MqmiHpG WFZZAQGQt bUgqx4c3W L7zvYc5ya SYBm8ajpk psBJsExJE VPZFpeqRb ij8uLYj2a DJAPdGB5U gSrsUSf2A vP5R3Hmhc d7gBEtrFL yb9UqDH8h QdGpk25Gx BqvvxhdVk bLrh9SnTV RfGQJE4uR HFTuPveVB PvCSbQtFu KQY6HpBuF gL7pjJmpP rgM4MfHUw C9XC7DHBv NVUtFcjgK dSiL7xp57 s6r9jHBru GL3is2UWa Z47PBrJ2c DXJAv2pAU 5VsE2Fu8T RzVSa9vUa n7ziMv62J 2UBc628YY hJK25u4mN K6i4CCCYY jZT2jKMWU Mwdip9DqE dzDVYGDG6 ccaxr5xTZ HsYbLhPZE iE6HeUtrL 5TbdgXY2y Ytkn6tapS kZYXzKSTA qM4tqDa7A j7K9idyM9 SPSayATyf rUBbi4b7U qUigWTPqy YaVaLbThh gAkj2rYnT x3Kw3DwyC 5jfrRJZmB 2dvaiij7j SdNPcC58h cCtLTWiWH 8apXEGRVj cjufGsc6j Lr5rzCXcU U6Hwg4Ase YHztpKhew bpAaYeCiK wG64iT6xb i8vdYc9sQ ryQTsCikd 76Ben5Y7C pVaDi2e3i 5HprcuEYg BfA4w9YvQ jYeCf24VG D86mSPq2k H2XH6NuaF TsPZ5ZdG6 VXvPswLgW hxsExMp4C dncHGYdF5 RPd69VEk7 WM3KruEdh t9y8Q8Ysk Q9giQWEew fMQuWCLxj vvVqErgbf gUTLyfttq GL7gsVJmy N6tPhbNVB wDHQ9e4ya zch45TQJf mqAkcPmhZ dgYDVF5Nw KDc8DW2j2 HZAWrVCgk fVTdmDrQv jnJHgghFX YpRTbNxy8 DkH9bQvtc nPTHLuDD8 ziADb5CSr CAYX9LpEi N8iRZ2F2K JpiXE4mWe q5jxpgdGV rFQzvGpnd h8kJ6f6LN Mc7R5y8DF jJXpHQ8dg 28DiuEZTs SXvaH3nBx tcHFhDhDk JdynVnjGb Zr6FL546Y VNsLEG4Xk SzN8fD83v ESuTJJPCM A2iP9WbRv t2dtHfUvS 5iYAcdsPF 4iWCc7x9p EKLJwM3gb fY7ZjTuzf cPEugRVWy N7JMjfCnq msbKAbFaL AfvdjbCRT T6yiFRnRq Aze6SxTa2 9yJVgUT6L CTzbM4jxe U4VFcqQvX sXnQ9BqER PVkLGguuW UYk286cTc 9R4U3xFxs j5vcPVmGi 2N27h9kuC ByyftjFVZ eBQ5Vj95w RSE7YYtKv ZA2BtJVmy vFhEkvzDV 4cUmvmcGM CpZfZ9L2Q Ys9aPJs5j QhKsqSGdr hYdzeASq6 c3p3czVEv BGErdvtZw vATL5DdcM Y3fL4w9ta uCTjKrDnr wMssgSEHC xYFg6exWd ZQ5E2ggzJ PshAVHXNm 7VHcGxTjs rsHVenKK5 nC5wHQwFv 8nk4kpPkK H7gGEvdFs 3g95CLXgZ PHj9RFWZd uxnw3y8N3 Aj3BrGkV8 bmGiST3Pv FmtLQNDbr NYvBynbX9 nyXb9XdjA 68nPdbB9f kgGfjbKV3"
+Wrote 3999 bytes to /mnt/files/p1-before.txt
+slmos> 
+ssh1> cat /mnt/files/p1-before.txt 0 2000
+cat /mnt/files/p1-before.txt 0 2000
+[offset=0, read=2000 bytes]
+YjkJnN2JS MDFtKqqTQ 7HrCY22QC LPZctCTSB xxYXfRYA9 bJdTyG7Wm uhm8rrS9U L8abcwuh3 2aZcfNdj4 v8NjVeC28 zmMWZPjhx FddE3BUst 2SnvsCjKU Yr3pcskDs 2q5skswxb VtT3qiz4J EPzMaGDkZ iSYbzArRS waU49WQs2 gHPBW6qi5 mB3VWEJk8 QKspWFPv7 mgNxeVRGQ WsUvxN3TD HXjSrXfsV 5XJGAswz7 dnyJw9Cmm Y6xgt9iR2 aPYA84rUN gLXzg2b2B R5YPzMLg3 3TKmCTnpy 4qiZtAbRE 4sdYVUsfY akbZiC7hH JDatPXPje XBdY8SuCT twC2eUKvy 84Yyc6TyT HmLxNe9hr zJMF8jMxy Y74ApStjg vQjWENaqN JepAgAfHE 475DqgZFY vX9Q8K9Hr RAhAGB4GK xFcp5ABWK Mvvynkj7a JQwnF8kv9 HPf72kpkA UKB3mXRXq dxfuiHETW T73cJCAcF KPtV4YPMJ ZJRiLCc2x awAtPsts6 BSkFxMp9x ZRzH9RvzM 2Aa23qPeK aPirAYUpG ZEnzPNzH3 mjtcsKzvB puNTNzKwe yHf9Px8q2 hRC4Nb7fj 33WvWaRjZ WNdzXXm5t dFmbQAnAu pbFyhQsCf stY3R8hCJ 7gMhPx7Dm FBLsJFZXS qR3ZU6Z6t 2ZfWqfFaR iJeMfb9Ve V2dqwB7Ey 45RYWxEWc rthDAXWwE zYMugC5va vu2iBzxpE c7x7VMQHH Wqx8L9WkX XPe87ASSW pnwRPyDjX ryVfN4PY7 URRT3VQTb VCu7mD2wB kkeXuWjcx ZjsRik5GZ M99prmPgA uCnHe5HRw JbuimFq6H iP7xFKH7N mvJGzsEVX aQmgnYfeU M7sWY6KhE 9bqdpLuTj K2c5mPUE9 4EFTQiWqH 6ba59Vtec sSCyv2wNb kfK2w9Zwr ks4zEmCdt bhvAEUKLB rGA4F6d3n HrP7ZGBJP q4JTL27UJ NThf7fHXD QuJTRdTr8 GF9D6HsSt g3TrM9AKL paqG5aWVh tmKH8uVet kXYjGuDRc WSKf6tw87 nTpgqTvtG KcdTCq6Sp CeTZF29eu pW74BDEnj M3GQkAmBY rjdphGG5x 966GeGCXG uBZjapqzb zTjGhPirP sBUgJCrLC rgtkN8ujz gtzvf7VpZ nDxBPgsrB rXqTdTxB5 9LSBSuDLw iGpKCFFFi eqW3v8Chu yTHTpmL2h HXsmeS3CH sidYe6znx 6VMDYJKsS NDr3PL4Tw wL2rWxLLL RTtc7fP9D t34v4y6zb nna36q86A hT756jiHn gTxrAMUmp fDevvVZVV ysf2KCZLn daZkwavc6 6byUdSybF bCLyeFGXQ ydKuY4MVW RcbVijjhL S7r4ynZe2 nKfGqxyQE JszhkHKkM bhR4PZEEX 4ZHUJTCaq VQw3iVpYn 5meMuwsHV DV7k825JD zzEsH77n7 Df6wRTZTX KYcJgu7ep d2RFVV2kn 3Bwr4QU89 taCKwESHW GKQyrgTVj PLhNGH38w 7LY4fA4AL rqDY3JZJN Fwbn7k93r Xva7dHKub 7F9ayESEr 3rU3tzStb b4tJ7xTyi R7UXsa29j jz44vVJQx nG9tYshdH AKVF7rFWE cXHRvpeNv Hr53HUcpE kPMMU5yMm mxUakRWVF HZxhGAcSQ wz8tu4G3n CjcFTQFuk s5SfE7dp3 2x639fyhP X3ut4uwUR pDVpcbXnx aBvcRr3Rh VnY8VQWik HW8NBg9dz 8Uw6Rg9La Vge3isrtm VpQC7tQBu CdwyZecWh RrfZsrg6X xkFTgSQBJ uZR7BVSDG hM9BxpmNd 
+slmos> 
+ssh1> cat /mnt/files/p1-before.txt 2000 2000
+cat /mnt/files/p1-before.txt 2000 2000
+[offset=2000, read=1999 bytes]
+vBFqWdSQK 4aFrPB75y UbXjcagbJ bH2gAk6Wj MnChMAvwf fjjEPFL2V DiG4nmkfX 5Qpxp9PsR 7kbh8Q8pw 4ux9n9mZV UKQcprCmF izW9MdBYx pYVk6JkrC fknaWfvGd 9XtLhzc8h mXJbhKk3h AcV24XJfQ rESntUGng MfdLKNjwS TGJDPATJH 7BrXHwWEr JpmUa7Xq9 me2GScGrx UbQh3xUaG WAHSRJRai NGxYju35H jrzqMWsaa sP3Kd3cRb STBAeZZuf rhUM86Ufu xrbnyXD2r hcXDP7TKa 24MqmiHpG WFZZAQGQt bUgqx4c3W L7zvYc5ya SYBm8ajpk psBJsExJE VPZFpeqRb ij8uLYj2a DJAPdGB5U gSrsUSf2A vP5R3Hmhc d7gBEtrFL yb9UqDH8h QdGpk25Gx BqvvxhdVk bLrh9SnTV RfGQJE4uR HFTuPveVB PvCSbQtFu KQY6HpBuF gL7pjJmpP rgM4MfHUw C9XC7DHBv NVUtFcjgK dSiL7xp57 s6r9jHBru GL3is2UWa Z47PBrJ2c DXJAv2pAU 5VsE2Fu8T RzVSa9vUa n7ziMv62J 2UBc628YY hJK25u4mN K6i4CCCYY jZT2jKMWU Mwdip9DqE dzDVYGDG6 ccaxr5xTZ HsYbLhPZE iE6HeUtrL 5TbdgXY2y Ytkn6tapS kZYXzKSTA qM4tqDa7A j7K9idyM9 SPSayATyf rUBbi4b7U qUigWTPqy YaVaLbThh gAkj2rYnT x3Kw3DwyC 5jfrRJZmB 2dvaiij7j SdNPcC58h cCtLTWiWH 8apXEGRVj cjufGsc6j Lr5rzCXcU U6Hwg4Ase YHztpKhew bpAaYeCiK wG64iT6xb i8vdYc9sQ ryQTsCikd 76Ben5Y7C pVaDi2e3i 5HprcuEYg BfA4w9YvQ jYeCf24VG D86mSPq2k H2XH6NuaF TsPZ5ZdG6 VXvPswLgW hxsExMp4C dncHGYdF5 RPd69VEk7 WM3KruEdh t9y8Q8Ysk Q9giQWEew fMQuWCLxj vvVqErgbf gUTLyfttq GL7gsVJmy N6tPhbNVB wDHQ9e4ya zch45TQJf mqAkcPmhZ dgYDVF5Nw KDc8DW2j2 HZAWrVCgk fVTdmDrQv jnJHgghFX YpRTbNxy8 DkH9bQvtc nPTHLuDD8 ziADb5CSr CAYX9LpEi N8iRZ2F2K JpiXE4mWe q5jxpgdGV rFQzvGpnd h8kJ6f6LN Mc7R5y8DF jJXpHQ8dg 28DiuEZTs SXvaH3nBx tcHFhDhDk JdynVnjGb Zr6FL546Y VNsLEG4Xk SzN8fD83v ESuTJJPCM A2iP9WbRv t2dtHfUvS 5iYAcdsPF 4iWCc7x9p EKLJwM3gb fY7ZjTuzf cPEugRVWy N7JMjfCnq msbKAbFaL AfvdjbCRT T6yiFRnRq Aze6SxTa2 9yJVgUT6L CTzbM4jxe U4VFcqQvX sXnQ9BqER PVkLGguuW UYk286cTc 9R4U3xFxs j5vcPVmGi 2N27h9kuC ByyftjFVZ eBQ5Vj95w RSE7YYtKv ZA2BtJVmy vFhEkvzDV 4cUmvmcGM CpZfZ9L2Q Ys9aPJs5j QhKsqSGdr hYdzeASq6 c3p3czVEv BGErdvtZw vATL5DdcM Y3fL4w9ta uCTjKrDnr wMssgSEHC xYFg6exWd ZQ5E2ggzJ PshAVHXNm 7VHcGxTjs rsHVenKK5 nC5wHQwFv 8nk4kpPkK H7gGEvdFs 3g95CLXgZ PHj9RFWZd uxnw3y8N3 Aj3BrGkV8 bmGiST3Pv FmtLQNDbr NYvBynbX9 nyXb9XdjA 68nPdbB9f kgGfjbKV3
+slmos> 
+ssh1> cat /mnt/files/p1-before.txt 4000 2000
+cat /mnt/files/p1-before.txt 4000 2000
+[offset=4000, read=0 bytes]
+slmos> 
+ok   before: one pasted line of 3999 characters reads back the same (3999)
+ssh1> write /mnt/files/p2-before.txt start
+write /mnt/files/p2-before.txt start
+Wrote 5 bytes to /mnt/files/p2-before.txt
+slmos> 
+(paste of 7380 bytes)
+ded 91 bytes to /mnt/files/p2-before.txt
+slmos> append /mnt/files/p2-before.txt KktWdELW7Tz3dF6DjUNYpDhZSXccKTKb5EiXhVxr5TyFRiEYXPchHVSbFsHebhvJnmGw7v2Dmps8x7ZDCiCbAbgh3K
+Appended 91 bytes to /mnt/files/p2-before.txt
+slmos> append /mnt/files/p2-before.txt Z2wvt2yBdS9FW4xtwThynkRBaiVeBuNATPDgs7Dq8pK2ibC8Guew2UFhaABZpuqpezhb3JGcaFDPatELTjAqQPLp6F
+Appended 91 bytes to /mnt/files/p2-before.txt
+slmos> 
+ssh1> cat /mnt/files/p2-before.txt 0 2000
+cat /mnt/files/p2-before.txt 0 2000
+[offset=0, read=2000 bytes]
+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
+slmos> 
+ssh1> cat /mnt/files/p2-before.txt 2000 2000
+cat /mnt/files/p2-before.txt 2000 2000
+[offset=2000, read=2000 bytes]
+HNDNpp
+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
+slmos> 
+ssh1> cat /mnt/files/p2-before.txt 4000 2000
+cat /mnt/files/p2-before.txt 4000 2000
+[offset=4000, read=1465 bytes]
+tj6L8eEn
+Kwm3fxTpmkLGdvXWDLQJ49fhDQK5UHFTuXbcmv3WprqeHfnJ7wtSmfD7TnQpLbktBDrxpn3PJ3BQD8xMKuKQqwKJ2d
+mUKhUzHGs333JzaLzEe2QC5f7Dn7ae9vyzE7i5dpa5MbpEen8BXrAGCdjnuTrdysyTShkMXRanFjeWdeemzqaKvVS7
+4cRRxvLAwC4LkbXUSbmnFDdNWm5hJuL8qXgFEjDrS7UiTBVu4NzmxRB365TmpUAcyNHTRZP3SbWAZshepWJNHSuPhN
+byPvrDwLFx7tyskeygJezR6kdzgzmSYG92XpscHBz3WuYPJgvNjr9pZvd5wWV2SA8Fpf37NhYLvsWxqYaq48DsFHEC
+6L9bWiPKeA8RHChTv4hkjRVXLfS4iBEHnmPDcefQerQAan85tXtNeSCNCdwDw2E62TJETuSKBPA5ZQVNvx5aDbimkm
+N4Fztsn7wuFR54RCtgqTLBnAfX2XUw2hR677LvgBdvEk43jxfGQevREZJ3xuSvUmkBjQGBhLfjjjzWh34GDizyEztM
+2EhasEW6GAaxuCQrETh8N6DDTMT6Rve3pKgNRzwb8hUBsDjL8BK9RMwHTwTeFSPUcVzZ8A9iTJZYXgj7F8Zyjmp8zY
+a5ZrgE5ANWuGJDPYChvc5bb4MnkhXbB7v2QWzq3cwEnFYTjeFDUkuDgwHt3CYf3cAXBReGuB6gFi4ersHyBAF2cw8g
+mWYuMcfJvZMTpi7Pu2EqtqJ7jsAN4Udjdd8SpKbTDeQSePV2BsZFVBnDZrWBTbYHgs58NnKcQbdzsAJGHv9AtFkHHB
+u3desPT82DmsWhBShxbqTDbAjv5rk8vhWkJmqNbHa4CaMXjNxzvrLm3XMjD5DG3BtXR8NpAtWWJ8EtebyLPaFaxZ8g
+y2gUUHnjracjzKTjkZfkT9qMSJT9yXHmFAxz9DEzdJM4wTxH3NXLuKCxAPhYXSr6F6GKLdgDYykfrqrqJBzDwstyfb
+tQJBR59VePLedd4q9YzutaSacdqH549vNWUqWVFdYD5iqKhRQPjaDgwvbPZaTNHgHAjKV72FNT7i2pMAKKekbgKNcj
+Y4zswwFczeeGXLfA59xvrLRB52SFe2jyJxPsT6WqJd9ScdUEzdi6QrVyqtdaaBgF4wGEP5iPqdFCiSemdkwNLriFPu
+RSRVHmRx6cs2NbdGXt9vPMXtfMaakbPWCHt5teXAib9DJWMGSVnL6YhBKPvuLWe8rtLUcqzq9G7UQZgB3PtrGaDsvk
+KktWdELW7Tz3dF6DjUNYpDhZSXccKTKb5EiXhVxr5TyFRiEYXPchHVSbFsHebhvJnmGw7v2Dmps8x7ZDCiCbAbgh3K
+Z2wvt2yBdS9FW4xtwThynkRBaiVeBuNATPDgs7Dq8pK2ibC8Guew2UFhaABZpuqpezhb3JGcaFDPatELTjAqQPLp6F
+slmos> 
+ssh1> cat /mnt/files/p2-before.txt 6000 2000
+cat /mnt/files/p2-before.txt 6000 2000
+[offset=6000, read=0 bytes]
+slmos> 
+ok   before: a paste of 60 lines, 7380 bytes, reads back the same (5405 characters)
+ok   key renewal in the running session: 1 -> 2 key exchanges
+ssh1> kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224152606, sha 483afc296)
+staged image:   none
+active kernel:  kernel_2712.img (9034920 bytes)
+slmos> 
+ok   the same session goes on after the renewal
+ssh1> write /mnt/files/p1-after.txt "ddsPTbQNu DAxSRVSnM KPcuLYew6 wtWB3Pj3E Mq3qRmuvA ZPKAcUEz4 L24PgZPFN...
+write /mnt/files/p1-after.txt "ddsPTbQNu DAxSRVSnM KPcuLYew6 wtWB3Pj3E Mq3qRmuvA ZPKAcUEz4 L24PgZPFN MygSNkqU3 pKpmnqQpB ryaDtbWKV mZpytZ552 RpA8PJE6x ExJzxb3Lv CvALu2GK9 hkiiCiY8w 4f6tMx5Uk sq7dstqAy PUPxLt7pR PFuuxh8CX ei2SkTbaX XTaGAzhwP JBuvKDnLu kKTErbk3M eQxNu9YLz amFMhTZgZ xmmZDMpKE MCUGFPKeb weJhauQGw LPcvqueDR ZpvcJSvhp eKSHqiYhw z56VBV8jT qXJDbyQVq gCtJCcm6b GmGTPZSkq gCKJweHm4 mJfERRKsk vjwi8ZLsu Y8NtUbBcE QhRbzamTP HE24D3xZ2 Aq4U5aBBC UqMjS3Vnd E4ajVNtim 2HkB4WSR5 hprThJWWq thwkR2Kmz wVfpDEX2d x5NMbX5FL 987S9VmSC J8UZwzjCH 6nEbuDJzR sLyVyUnQF PHhBh2ieA YbGsSjTZw zkS5fGi7s ERksaDNNY HAQfUBKsu 6mnuVBC95 ZxZTKnQJx qYwi66cpA zh9AEDzZE qrWcr9Hft CBLFfmkfN j68YJq9xK SeNjHaNfs K7bSRrjBS RUtjNkDEj EHqVhuEUD sMLKkD6ke npuPwpucH Av9m8rjW7 4GHddeUaS iQHk25cHt eGC23Mc6B xPufAKZH7 BKsRZp8xb YB3HrfwkF MZUK5FfAh Pu8n7RZMx N5R4X8FRH mY5CVkVv6 6T9Pej5wx kdUakcHyZ bcyNeRkjq b8sxtMSK4 7ZvtHG63L W4dMTGkqs 5UVLiSTzr f23tie4uj 9yQeCatKe WauH89m6h 6z2QfSwAC z7j7zgcAr Z8Cx6uEP3 suVJ27EVh BczuTiLfe gXh8hMBU5 SxwmJ7EAR qvrYLJi7b ccDhYMPdg xsfSauLW5 kkRfUpZBz CkQdage5Q xVGw9U24x DHgiSqmKS jMRxTm3Xm KM88kJvu3 hfaJtU7jC RmXNN3nm2 9LsvkD4Yh pFYRsTyHu Erd8eXPMQ 3deJ7LvDD KfAsPRspL sJRSz9nTb Xm6U2HrjL 9928VeUjf ScMtUj2sJ 9YRWBZbSH rjz5djywx XZtYE73cj VJsfC4RtN Eyt3Pe4BZ Nzgn9BUqB rJwgWgeJS eZgXLCL5S gHrjDnvT4 HhmCzxgp2 T2NMbGU8E 4mn66ubew yY52tMxF3 Aipe9rZyc bVFqT82Zq fd9Jr5isf eVKbswDvX AkRjDwExL gKiXCu37D UxMsNbAXx rRrGzx5vF YsnuEhEr6 9VXKy88ak b7KuH4jME hc3hg9teH jNg4rXQSY UpMTBd9mm SFG5svsYA hMaJGayZP 4uRNbKHzD UGPczrbAU HD2LWBEHv UaZk2Egbv GH6bnjqAY VCT7zPWzJ LuetzMtbv Pfieh3CmN jbPkFeqv9 S6x9VAAbd zuNcRVNCA 3Mec3hXG5 7jSfvpnNk 7FYVKp3uX wtf5MTDxv YxSz8hkh6 2URvUCmaf 48EbSqzJp 9FjFVWAfk TrvAwGRUQ BfAc7i8dH fVCmwQgfQ 2gEzFmkNJ a8QGdJv5i fzxvz3An9 wTv8QKyb2 sjveP2LSQ XADX6MPkU FrcrKv84q ZMxucVXCW jrEUmuWFF V7PEmQMDe AFpW6m7SX HqV6kekpE paPdTRhve qty8EHb2j YbHmhX7BF MEQfpxeca QH579CVXk Pap5q7LKs 62Wzs4wqt L3vttBima iPwXRKeh5 VE68gAAC6 e3MZN2pSM hksPJyU8w 3jUhtGjLp FjvR5amv7 YfvhKXB5D vCWa9h8PX 8FJYKgkU5 BNFMG5CE7 jNaf92Mxf jEBYtQHu4 Qk6xDNsf6 BRV7D83xZ d5fiqDjGa XmqbhjQ6b pWsrLHkVk MNpykqnrW sMXLCs2BS NFiv3RwsP VvRv4fxyQ mEctvQix8 UpBFRktU9 a8xxMugae cBuXEkcTb XF8cXX6hg xfEWAppBE Y3ATYjeyd i4uBNvEJe sv9rFxTmW EfiA7u87R 7bXepsrra j75jLJhje DXwyfhmfu vUuKHPAF5 DLiz9YYdD PCtpxnB4X BQyvzAM2v TVzikH63M BGNc5Afdx FHJ7VHCvj ZacgJD9JR mPCdgUjS6 yxsDrPbdg VfRig7jjT rCatExtxB pVnZnQVGE mM9c7w9hz Q63hKFr9j 9L4zdfhDa R8P8TfaeV HCiVY9giT AkpBD9Pnk VANJRZVFc 6PTUjdXXG pr8jfdYVx F5RmQVV6F kg9bwZ46P KRd8JhWCi WXKKu2jtx SHtWSDNDG s8ZKiCqVu A6Jy99Ne9 JF5TgYZNt fSHXz9CNU VN3M4GZ83 LZGhsbuta DqUj8wJw6 magK9gZvM ZZgP4JEZg VggwdGHDS T3fz8syK9 EUuUU6qA6 kmgnSBw5A XE6dvYgiA wvezB99Ta 9PeNPqP2S sqZV2w8LH 8VWGGwdTQ B94sSVnwN mRs4Fr6Q3 FBRkgJqy9 gSigppZYJ aXz6SaMEA 9VqREjr9F diXXmPdQA ZdYqz2mXY brw8UTD3b CfXv6DP3F ZjMBiVCys 9C7GQ8XR3 3kX2RyvGv mzT7444XQ GsHkLv4G3 sNxJneJUm S2J5Bu6j2 HG6Lj2vka RkCtxtK4k H4GFsi93t nZmA7CKvs KZrCpe2Gw WQZsHNzfa 4W6scby73 zrxiabAEW Gbq6FJhQq Xf5pm88ab bGXuNk27D xdUpu7MFw 5ve94fQw5 eGnQSvMsr vY9UUskUX jNRLqJrUp ZGpQktrZ8 2ZcKiC4K3 e9WvV7AZu gv7GJnzLx tXSr987QG ZPEPfkdHp 5WqdPZkew u4vCh3fqr FYw3G2D3N ABDNFZXx6 b6vuBnHTP KnYSmAJFh XvFRsZP65 WABBpYVFp pNfdTvYsx qTUndekxc gmgPRUvhU ytNa6DkdV Ga37qzvqK AL7MabJci YtSHinMVr ZcdrT9q8z 8CcDbA9x5 BRKiGX4xF RNDQ4UWyf CC6nJFj3q KseFxKmTL g68pPeyDH PCNc7AzZs qiVXh9xLS kYT5uYP8d 9BSz8c6kp iHnaY3wgJ zmPMc8HE8 wtp6ZyAF5 fqQVzFcy6 YGG9Li7gM 3P4WsN5RV gC3tSx8My tiNeQ7yEh tJ7YW4hMN cxp5d9cUt zPWN6YqK3 duV4Uaufy 97Wu2Nizw VjShTbhCR DcWJT8wct CuSsmag3H ciUnaT6fk MTBtad5T7 iZVje9jYA Lz72Cfzet wGcNsDmWW CWVRgrcTr 9T8ngZT84 w7VfDMwSg s3t6GemQb j6eF2bYsT HR4cSqWeY mKpqDekLK xDigSrwUQ G74KZrG9T XYFbN3idd HWHVg89TU eNFBsSNZx CnNJQbvEn uCBvJbdya ZbztTua3v 3LRH9ckM9 WGZvBVr8V 7Sk38J8RZ HmyPTUYmK 2rydHc6uH 5Pns3CB5G zfcca8gnw LG6H34Md8 23n4Xbc63 h4JqbJWnD CLiMWPrCN gYJQueGkb dds9D3U4m hMie96cNQ sqKFGzFRm wBCvs3j2h FKWhyJceW wh8LGv97b dZ7JUAd6f DxiNugy6e 23BRzB5ms yQRc53cNM rjDbLLyej 3WpDVxrRi pff7nDMSi AgYCfUTdt XAvLnrYXi ruGjhwPDE U939Eqyys NDFE3Rkuj"
+Wrote 3999 bytes to /mnt/files/p1-after.txt
+slmos> 
+ssh1> cat /mnt/files/p1-after.txt 0 2000
+cat /mnt/files/p1-after.txt 0 2000
+[offset=0, read=2000 bytes]
+ddsPTbQNu DAxSRVSnM KPcuLYew6 wtWB3Pj3E Mq3qRmuvA ZPKAcUEz4 L24PgZPFN MygSNkqU3 pKpmnqQpB ryaDtbWKV mZpytZ552 RpA8PJE6x ExJzxb3Lv CvALu2GK9 hkiiCiY8w 4f6tMx5Uk sq7dstqAy PUPxLt7pR PFuuxh8CX ei2SkTbaX XTaGAzhwP JBuvKDnLu kKTErbk3M eQxNu9YLz amFMhTZgZ xmmZDMpKE MCUGFPKeb weJhauQGw LPcvqueDR ZpvcJSvhp eKSHqiYhw z56VBV8jT qXJDbyQVq gCtJCcm6b GmGTPZSkq gCKJweHm4 mJfERRKsk vjwi8ZLsu Y8NtUbBcE QhRbzamTP HE24D3xZ2 Aq4U5aBBC UqMjS3Vnd E4ajVNtim 2HkB4WSR5 hprThJWWq thwkR2Kmz wVfpDEX2d x5NMbX5FL 987S9VmSC J8UZwzjCH 6nEbuDJzR sLyVyUnQF PHhBh2ieA YbGsSjTZw zkS5fGi7s ERksaDNNY HAQfUBKsu 6mnuVBC95 ZxZTKnQJx qYwi66cpA zh9AEDzZE qrWcr9Hft CBLFfmkfN j68YJq9xK SeNjHaNfs K7bSRrjBS RUtjNkDEj EHqVhuEUD sMLKkD6ke npuPwpucH Av9m8rjW7 4GHddeUaS iQHk25cHt eGC23Mc6B xPufAKZH7 BKsRZp8xb YB3HrfwkF MZUK5FfAh Pu8n7RZMx N5R4X8FRH mY5CVkVv6 6T9Pej5wx kdUakcHyZ bcyNeRkjq b8sxtMSK4 7ZvtHG63L W4dMTGkqs 5UVLiSTzr f23tie4uj 9yQeCatKe WauH89m6h 6z2QfSwAC z7j7zgcAr Z8Cx6uEP3 suVJ27EVh BczuTiLfe gXh8hMBU5 SxwmJ7EAR qvrYLJi7b ccDhYMPdg xsfSauLW5 kkRfUpZBz CkQdage5Q xVGw9U24x DHgiSqmKS jMRxTm3Xm KM88kJvu3 hfaJtU7jC RmXNN3nm2 9LsvkD4Yh pFYRsTyHu Erd8eXPMQ 3deJ7LvDD KfAsPRspL sJRSz9nTb Xm6U2HrjL 9928VeUjf ScMtUj2sJ 9YRWBZbSH rjz5djywx XZtYE73cj VJsfC4RtN Eyt3Pe4BZ Nzgn9BUqB rJwgWgeJS eZgXLCL5S gHrjDnvT4 HhmCzxgp2 T2NMbGU8E 4mn66ubew yY52tMxF3 Aipe9rZyc bVFqT82Zq fd9Jr5isf eVKbswDvX AkRjDwExL gKiXCu37D UxMsNbAXx rRrGzx5vF YsnuEhEr6 9VXKy88ak b7KuH4jME hc3hg9teH jNg4rXQSY UpMTBd9mm SFG5svsYA hMaJGayZP 4uRNbKHzD UGPczrbAU HD2LWBEHv UaZk2Egbv GH6bnjqAY VCT7zPWzJ LuetzMtbv Pfieh3CmN jbPkFeqv9 S6x9VAAbd zuNcRVNCA 3Mec3hXG5 7jSfvpnNk 7FYVKp3uX wtf5MTDxv YxSz8hkh6 2URvUCmaf 48EbSqzJp 9FjFVWAfk TrvAwGRUQ BfAc7i8dH fVCmwQgfQ 2gEzFmkNJ a8QGdJv5i fzxvz3An9 wTv8QKyb2 sjveP2LSQ XADX6MPkU FrcrKv84q ZMxucVXCW jrEUmuWFF V7PEmQMDe AFpW6m7SX HqV6kekpE paPdTRhve qty8EHb2j YbHmhX7BF MEQfpxeca QH579CVXk Pap5q7LKs 62Wzs4wqt L3vttBima iPwXRKeh5 VE68gAAC6 e3MZN2pSM hksPJyU8w 3jUhtGjLp FjvR5amv7 YfvhKXB5D vCWa9h8PX 8FJYKgkU5 BNFMG5CE7 
+slmos> 
+ssh1> cat /mnt/files/p1-after.txt 2000 2000
+cat /mnt/files/p1-after.txt 2000 2000
+[offset=2000, read=1999 bytes]
+jNaf92Mxf jEBYtQHu4 Qk6xDNsf6 BRV7D83xZ d5fiqDjGa XmqbhjQ6b pWsrLHkVk MNpykqnrW sMXLCs2BS NFiv3RwsP VvRv4fxyQ mEctvQix8 UpBFRktU9 a8xxMugae cBuXEkcTb XF8cXX6hg xfEWAppBE Y3ATYjeyd i4uBNvEJe sv9rFxTmW EfiA7u87R 7bXepsrra j75jLJhje DXwyfhmfu vUuKHPAF5 DLiz9YYdD PCtpxnB4X BQyvzAM2v TVzikH63M BGNc5Afdx FHJ7VHCvj ZacgJD9JR mPCdgUjS6 yxsDrPbdg VfRig7jjT rCatExtxB pVnZnQVGE mM9c7w9hz Q63hKFr9j 9L4zdfhDa R8P8TfaeV HCiVY9giT AkpBD9Pnk VANJRZVFc 6PTUjdXXG pr8jfdYVx F5RmQVV6F kg9bwZ46P KRd8JhWCi WXKKu2jtx SHtWSDNDG s8ZKiCqVu A6Jy99Ne9 JF5TgYZNt fSHXz9CNU VN3M4GZ83 LZGhsbuta DqUj8wJw6 magK9gZvM ZZgP4JEZg VggwdGHDS T3fz8syK9 EUuUU6qA6 kmgnSBw5A XE6dvYgiA wvezB99Ta 9PeNPqP2S sqZV2w8LH 8VWGGwdTQ B94sSVnwN mRs4Fr6Q3 FBRkgJqy9 gSigppZYJ aXz6SaMEA 9VqREjr9F diXXmPdQA ZdYqz2mXY brw8UTD3b CfXv6DP3F ZjMBiVCys 9C7GQ8XR3 3kX2RyvGv mzT7444XQ GsHkLv4G3 sNxJneJUm S2J5Bu6j2 HG6Lj2vka RkCtxtK4k H4GFsi93t nZmA7CKvs KZrCpe2Gw WQZsHNzfa 4W6scby73 zrxiabAEW Gbq6FJhQq Xf5pm88ab bGXuNk27D xdUpu7MFw 5ve94fQw5 eGnQSvMsr vY9UUskUX jNRLqJrUp ZGpQktrZ8 2ZcKiC4K3 e9WvV7AZu gv7GJnzLx tXSr987QG ZPEPfkdHp 5WqdPZkew u4vCh3fqr FYw3G2D3N ABDNFZXx6 b6vuBnHTP KnYSmAJFh XvFRsZP65 WABBpYVFp pNfdTvYsx qTUndekxc gmgPRUvhU ytNa6DkdV Ga37qzvqK AL7MabJci YtSHinMVr ZcdrT9q8z 8CcDbA9x5 BRKiGX4xF RNDQ4UWyf CC6nJFj3q KseFxKmTL g68pPeyDH PCNc7AzZs qiVXh9xLS kYT5uYP8d 9BSz8c6kp iHnaY3wgJ zmPMc8HE8 wtp6ZyAF5 fqQVzFcy6 YGG9Li7gM 3P4WsN5RV gC3tSx8My tiNeQ7yEh tJ7YW4hMN cxp5d9cUt zPWN6YqK3 duV4Uaufy 97Wu2Nizw VjShTbhCR DcWJT8wct CuSsmag3H ciUnaT6fk MTBtad5T7 iZVje9jYA Lz72Cfzet wGcNsDmWW CWVRgrcTr 9T8ngZT84 w7VfDMwSg s3t6GemQb j6eF2bYsT HR4cSqWeY mKpqDekLK xDigSrwUQ G74KZrG9T XYFbN3idd HWHVg89TU eNFBsSNZx CnNJQbvEn uCBvJbdya ZbztTua3v 3LRH9ckM9 WGZvBVr8V 7Sk38J8RZ HmyPTUYmK 2rydHc6uH 5Pns3CB5G zfcca8gnw LG6H34Md8 23n4Xbc63 h4JqbJWnD CLiMWPrCN gYJQueGkb dds9D3U4m hMie96cNQ sqKFGzFRm wBCvs3j2h FKWhyJceW wh8LGv97b dZ7JUAd6f DxiNugy6e 23BRzB5ms yQRc53cNM rjDbLLyej 3WpDVxrRi pff7nDMSi AgYCfUTdt XAvLnrYXi ruGjhwPDE U939Eqyys NDFE3Rkuj
+slmos> 
+ssh1> cat /mnt/files/p1-after.txt 4000 2000
+cat /mnt/files/p1-after.txt 4000 2000
+[offset=4000, read=0 bytes]
+slmos> 
+ok   after: one pasted line of 3999 characters reads back the same (3999)
+ssh1> write /mnt/files/p2-after.txt start
+write /mnt/files/p2-after.txt start
+Wrote 5 bytes to /mnt/files/p2-after.txt
+slmos> 
+(paste of 7320 bytes)
+Appended 91 bytes to /mnt/files/p2-after.txt
+slmos> append /mnt/files/p2-after.txt G8z9cPSbKThUyLg7Ey2ZcpaLHzceeRYSryMZ2Ey7iwyXL6vjgSc79X5YMvU2ZhwM9zvRAcpXQGWCQ7SJcDKxVXCRXQ
+Appended 91 bytes to /mnt/files/p2-after.txt
+slmos> append /mnt/files/p2-after.txt QBAUcK3W4EXJvncjPRtNqaHShu63iZeEWrekgdzqnCXGz43CxJyGu9jZPuqFjNXuaHFYksCRLvQzafw3e87A2gWVCA
+Appended 91 bytes to /mnt/files/p2-after.txt
+slmos> 
+ssh1> cat /mnt/files/p2-after.txt 0 2000
+cat /mnt/files/p2-after.txt 0 2000
+[offset=0, read=2000 bytes]
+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
+slmos> 
+ssh1> cat /mnt/files/p2-after.txt 2000 2000
+cat /mnt/files/p2-after.txt 2000 2000
+[offset=2000, read=2000 bytes]
+958hMN
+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
+slmos> 
+ssh1> cat /mnt/files/p2-after.txt 4000 2000
+cat /mnt/files/p2-after.txt 4000 2000
+[offset=4000, read=1465 bytes]
+tBhMxk5g
+KkS7UAeR934NvatYVeQ3SmpgkmknfEiwpWQBcvEFL5cnqxeQ8jDv2ge8265zWUedyWYD85zZb7wK3q46FjFmUG7SU4
+FZuCqSdqQkSBKTzAiBKwn6CQWjKfCkMGfXvCfJB2N9PyA8UFVufM6R7T23wMt3vgbxXvuDUXswgTxnT5z3kjMrDXra
+KD2dHfEwKYw5RBVqwdBiuzYEjUat85mQWRcBkQMQRbjd2bJNANxkhk9FZ5cHKMqtHXKN7a6QTzrxtv32ZczsRP6UbD
+SBWXPHX6gTYD6x98NW5qjgkndeg834KsizkeXQJRitkLPyeazJqxRtc3KahpqG8fYcr9GYvsEwkUJifUDPnuLUpQiV
+zfYvKxCSSdGs4xhnz3wvyxaHuekkWdLzGAFX9zzJU2yG63burzpBEi9mL3agBQQ7sdfbxydCUVrkHah922BhxqNzr7
+f95PHvTx5gur4s2d2GiCfLA7Hf8TLcp58zWZq8BTSRrsbBQgyEHgpPGxUq9cfhPgxWPefDnvtLzbwqan5qYgDBXFgV
+pLedfsQPxwBfDr2wUp8L8Ae9iHUjTJuEuX6xPZJGBsvWwnG5wp2jheNVMpYfhSt4qumGnRFvtcRV2hh9FGK7p3NXHS
+iicYwG6wL9FEvfgGsccLvAyfz5BiUGmkPqGznZSvExRieqeftFUsvQ7qJbjHwkrT9uNL3vN8KbcLxbFPasqBBVKBq2
+qX69BgfzytebNduzpFxbPDkUY7B5utjpBxcuQGXYmGp3FxUs8AdNy4RWUF9ftH6ZXk2Yqd6TeWD9C9svCNsTJ5YNzq
+6NPsm2Jjh6vXPwGPJ7RvQgWjndEDwytc5K9n3zsyEg4TQegJab942KRJYShG2mi2WfjGnsr9PjhUtfyiLZrYb7psmD
+xR4utDQYNLGLUdyLukdA6WCcmiMnuTpZjCSyApKaupF4zy3cWDw67PKsd2T99iHR9NWsJFgfECMRpRNYhbtv6Fedzv
+YJhEmPQmkcudwQcdSKaA4PFCftBnLAsP7wtTbMuy2q7byyX9aYjcT8iNPsnFCPL8ahSjeciP4FmbB4R5mWFz94mGvr
+k9ePxxHgnD3LAjrmtVLPjEVTkw3sSjfLVYhQeMvRqwyVR3HxECC6Y3GeyTMb4UDMvEyTja4nmLdvpx48dgpnbWEYGf
+WG7F7iXLAvyE5AT9bD7AdrA3TYF5ueKCS6EsMrVXu5UK2guw3ysMWKrnZGTUxcSvn8BsCUybwU24iBDGTqN8Lp7Xe2
+G8z9cPSbKThUyLg7Ey2ZcpaLHzceeRYSryMZ2Ey7iwyXL6vjgSc79X5YMvU2ZhwM9zvRAcpXQGWCQ7SJcDKxVXCRXQ
+QBAUcK3W4EXJvncjPRtNqaHShu63iZeEWrekgdzqnCXGz43CxJyGu9jZPuqFjNXuaHFYksCRLvQzafw3e87A2gWVCA
+slmos> 
+ssh1> cat /mnt/files/p2-after.txt 6000 2000
+cat /mnt/files/p2-after.txt 6000 2000
+[offset=6000, read=0 bytes]
+slmos> 
+ok   after: a paste of 60 lines, 7320 bytes, reads back the same (5405 characters)
+ok   logout
+ok   login by key alone is refused (the image has password login only)
+--- login 2 (0.9 s)
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> 
+ok   second login, key preferred: the server offers password only, which is taken, 0.9 s
+ssh2> cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        sshd-3
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa75680 val[0]=0x7b3
+    0      1971   9857848  9967679        43690
+    1      2254      4511       4        45946
+    2      2254      4508       0        45945
+    3      2254      4508       0        45945
+  timer_handler_count: 6439
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   9745975         0         0  29237008         0
+    1      4510         1         0     11979         0
+    2      4508         0         0     10888         0
+    3      4508         0         0     11363         0
+  CPU 0 TTBR0: 0xa43000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+ok   command in the second session
+ok   logout
+telnet> sshd status
+sshd status
+sshd: running port=2222 accepted=3 kex_ok=2 kex_fail=1 active=0 timeouts=0 last_err=-1010 last_cpu=0
+slmos> 
+ok   one failed exchange, the client with a key only; none active; sshd: running port=2222 accepted=3 kex_ok=2 kex_fail=1 active=0 timeouts=0 last_err=-1010 last_cpu=0
+telnet> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  3
+   3  idle_2           RUNNING       4    2  1
+   4  idle_3           RUNNING       4    3  1
+  16  shell-tcp1       RUNNING       0    0  13393
+   6  cpu_supervisor   BLOCKED       2    0  27
+   7  cpu_boost        BLOCKED       6    0  53
+   8  net_pump         BLOCKED       0    0  2084
+   9  shell            READY         0    0  83099
+
+slmos> 
+ok   no session task left
+telnet> canary
+canary
+All task stack canaries intact.
+slmos> 
+ok   canaries intact
+telnet> cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa75680 val[0]=0xa51
+    0      2641  15219969  15434637        43690
+    1      2925      5853       4        46617
+    2      2925      5850       0        46616
+    3      2925      5850       0        46616
+  timer_handler_count: 8529
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  15002465         0         0  45005931         0
+    1      5852         1         0     15906         0
+    2      5850         0         0     14276         0
+    3      5850         0         0     14750         0
+  CPU 0 TTBR0: 0xa43000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+ok   all CPUs online
+FAILED: 0
+telnet> poke
+poke
+Command returned error: -1
+slmos> 
