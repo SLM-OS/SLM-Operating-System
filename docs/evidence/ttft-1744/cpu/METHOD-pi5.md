@@ -57,6 +57,13 @@ and #1170 sessions, not checked here:
 
 ## Temperature rule: only warm requests count
 
+Agreed with the lead on 2026-12-24, before any run. An earlier version asked for 50 C or more at
+the start of every counted request. That was dropped because of #1170's evidence of 2026-12-23
+(`docs/evidence/cpu-par-1170/pi-5-1-after-reseat/`, from before the supply swap: eight boots of
+pi-5-1, each with four one-thread requests of the same prompt and up to 256 tokens): the chip
+was at 31 to 44 C after those requests, so with one thread it may settle near the step or
+below it.
+
 Every boot runs the same 30 requests back to back. The first 18 warm the chip and do not
 count; the last 12 do, so each side has 24. `thermal` runs before every request and after the
 last one, outside the timed part. All 30 are recorded.
@@ -66,21 +73,26 @@ would count, and not always at the same one (5 to 8). Below it there is room for
 five requests a boot, and the start temperature depends on the room and on the boot before.
 Past the step the speed is reported to stay level, so many requests can count.
 
-A boot is **warm** if both hold:
+The measured boots can be compared if all of these hold:
 
-- every counted request starts at 50 C or more (the reported step is at 45 to 48 C);
-- the median decode of its first six counted requests and of its last six differ by at most
-  0.5 %, so the step is not among them.
+- **Same side of the step.** In each boot the counted requests' median decode is compared with
+  that of its first five requests. Either all boots are at least 0.7 % slower (past the
+  step), or all are less than 0.7 % slower (not past it).
+- **No step inside.** In each boot the median decode of the first six counted requests and of the
+  last six differ by at most 0.5 %.
+- **Same temperature.** The boots' median temperatures over the counted requests lie within 3 C of
+  each other.
 
-The check boot tries this out and is not measured. If it is not warm by request 19, the number of
-warm-up requests is raised, or the 50 C replaced by a level the check boot shows to be past
-the step. The change is written to `LOG.md` before the first measured boot and is the same for all
-four. If no step is seen, or the chip does not get warm enough, the lead is asked first.
+Delays can move a median of five or six requests. So the first two are also worked out with the
+upper quartile; if the two ways disagree, the lead is told before any verdict.
 
-**If the temperatures don't match:** the four measured boots' median temperatures over the counted
-requests must lie within 3 C of each other. If they don't, or a boot is not warm, there is no
-verdict. One more pair, A then B, is run with the lead's agreement, and replaces the pair
-with the boot that did not fit. If it still doesn't fit, the result is "no result".
+The check boot tries this out and is not measured. If the step falls inside its counted
+requests, the number of warm-up requests is raised. The change is written to `LOG.md` before the
+first measured boot and is the same for all four.
+
+**If one doesn't hold,** there is no verdict from those boots. One more pair, A then B, is run with
+the lead's agreement, and replaces the pair with the boot that did not fit. If it still
+doesn't fit, the result is "no result".
 
 ## Every boot
 
@@ -102,8 +114,9 @@ Step 7 is a check of correctness only, with no speed bar: two threads is what a 
 default, and `--threads 1` alone would leave that path untested on these images.
 
 `tools/pi5_boot.sh` runs the steps and stops at a wrong uptime, sha, file size or throttle word;
-`tools/pi5_check.py` then compares the texts and prints the figures the rules here need. Both
-were tried on the host against a stand-in for the board's shell, not on a board. A boot that
+`tools/pi5_check.py` then compares the texts and prints the figures the rules here need, and with
+`--sides` applies the rules between the boots and the bars. Both were tried on the host, against a
+stand-in for the board's shell and on made-up boots, not on a board. A boot that
 shows under-voltage or throttling is void; the run stops there and the lead is told.
 
 ## Bars
@@ -121,8 +134,27 @@ Medians are over a side's 24 counted requests; each boot's median is given too.
 **Delays (#1732):** no request is dropped for its value. A request is counted as delayed if
 its first token, or its decode time, is more than 50 ms above its boot's lower quartile (not
 the median, which is itself a delayed value once half the requests are delayed). The number
-of delayed requests is reported per boot. If more than a quarter of a side's counted requests
-are delayed, the medians can't be trusted and the lead is told before any verdict.
+of delayed requests is reported per boot and per side. Agreed with the lead on 2026-12-24,
+before any run:
+
+- **More than a quarter of either side's 24 requests delayed:** the bars are applied to the
+  quartile on the undelayed side (lower for the first token, upper for decode) over all 24
+  requests of each side, instead of the median. The medians are still reported. If they miss
+  a bar that the quartiles meet, the PR text says so.
+- **More than 60 % of either side's requests delayed:** no verdict, because the quartile is too
+  close to the delayed values. The same if a boot's own lower quartile is more than 50 ms above
+  its fastest request, because its delays then can't be counted.
+- **B has at least 6 more delayed requests of 24 than A** (9 of 36 with three boots a side): this
+  is a finding about the PR, and the lead is told before any verdict.
+
+Added while writing the checker, not part of that agreement: the test of a boot's own lower
+quartile, the 9 of 36, and the upper-quartile comparison under "Temperature rule". Each can only
+hold back a verdict, never give one.
+
+The reason for these rules is the same evidence of #1170 as above: 14 of its 32 one-thread requests had a first
+token about 100 ms (7 to 8 %) late, so a median can land on a delayed value by chance. With
+decode delays counted too it was 18 of 32 (56 %), close to the 60 % limit; those
+requests were up to twice as long as the ones here.
 
 **What counts as a regression.** 0.5 % is half of the smallest reported heat step, so a
 step on one side only would miss the decode bar. A missed bar is therefore not yet blamed on the code:
@@ -135,24 +167,3 @@ step on one side only would miss the decode bar. A missed bar is therefore not y
    **unclear**: reported as a bar not met, with the numbers, and not as a pass.
 
 At most one extra pair is run in all, so at most seven boots.
-
-## Proposed, not agreed yet
-
-Two rules above may not work on pi-5-1. The reason is in #1170's evidence of 2026-12-23
-(`docs/evidence/cpu-par-1170/pi-5-1-after-reseat/`, from before the supply swap: eight boots,
-each with four one-thread requests of the same prompt and up to 256 tokens):
-
-- **The chip may not reach 50 C.** It was at 31 to 44 C after those requests, so with one thread it
-  could settle near the step or below it. Proposal: drop the fixed 50 C and require the same
-  side of the step instead. In each measured boot the counted requests' median decode is compared
-  with that of the first five requests. Either all four boots are at least 0.7 % slower (past
-  the step), or all four are less than 0.7 % slower (not past it). The other two conditions
-  stay: no step inside the counted requests, and median temperatures within 3 C.
-- **Delays are frequent.** 14 of those 32 requests had a first token about 100 ms (7 to 8 %)
-  late. At that rate the limit of a quarter is passed on most runs, and a median can land on a
-  delayed value by chance. Proposal: if more than a quarter of either side's counted requests are
-  delayed, the bars are applied to the quartile on the undelayed side (lower for the first
-  token, upper for decode) over all 24 requests of each side. The medians are still reported
-  beside it, and no request is dropped.
-
-Until the lead agrees, the rules above stand as written.
