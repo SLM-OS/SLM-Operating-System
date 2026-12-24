@@ -1,0 +1,26 @@
+kernel status running kernel: SLM-OS 0.4.0 (build 20261224052216, sha 854a81d42) boot volume: unavailable (no 
+   image: schedule at 0x80029c60 as in the ELF
+   image: msg_send at 0x800435f0 as in the ELF
+   image: vmm_user_addrspace_switch at 0x80023260 as in the ELF
+T1-CD run 1: heap 0x833a0000; replay confirmed by ipcb
+   req      0xffc92000 mod 2MB 0x92000 outside
+   req.buf  0xffc93000 mod 2MB 0x93000 outside
+   rep      0xffc94000 mod 2MB 0x94000 outside
+   rep.buf  0xffc95000 mod 2MB 0x95000 outside
+   stack_b  0xffb00000 mod 2MB 0x100000 outside
+   stack_a  0xffb40000 mod 2MB 0x140000 outside
+   free lists 0-7: {0: [], 1: ['0xffc92000'], 2: ['0xffc94000'], 3: ['0xffc98000'], 4: [], 5: ['0xffca0000'], 6: [], 7: []}
+T1-CD run 2: heap 0x833a0000; replay confirmed by ipcb
+   req      0xffc92000 mod 2MB 0x92000 outside
+   req.buf  0xffc93000 mod 2MB 0x93000 outside
+   rep      0xffc94000 mod 2MB 0x94000 outside
+   rep.buf  0xffc95000 mod 2MB 0x95000 outside
+   stack_b  0xffb00000 mod 2MB 0x100000 outside
+   stack_a  0xffb40000 mod 2MB 0x140000 outside
+T1-CD run 3: heap 0x833a0000; replay confirmed by ipcb
+   req      0xffc92000 mod 2MB 0x92000 outside
+   req.buf  0xffc93000 mod 2MB 0x93000 outside
+   rep      0xffc94000 mod 2MB 0x94000 outside
+   rep.buf  0xffc95000 mod 2MB 0x95000 outside
+   stack_b  0xffb00000 mod 2MB 0x100000 outside
+   stack_a  0xffb40000 mod 2MB 0x140000 outside

@@ -8,6 +8,7 @@
 
 pub mod act_diff;
 pub mod backend_stats;
+mod bpe;
 pub mod chat_template;
 pub mod decoder;
 pub mod fixture_check;
@@ -34,4 +35,6 @@ pub mod telemetry;
 pub mod tokenizer;
 #[cfg(test)]
 mod tokenizer_corpus;
+#[cfg(test)]
+mod tokenizer_diff;
 mod unicode_tables;

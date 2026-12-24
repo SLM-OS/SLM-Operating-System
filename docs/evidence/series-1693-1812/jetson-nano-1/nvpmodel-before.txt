@@ -1,0 +1,4 @@
+NV Power Mode: 25W
+1
+/dev/mmcblk0p1
+ 03:45:34 up 23 min,  0 users,  load average: 0.00, 0.00, 0.00

@@ -2178,9 +2178,9 @@ static void test_net_pci_high_bar_mapped(void)
     e = ((const uint64_t *)(uintptr_t)(e & frame))[(addr >> 30) & 511];
     TEST_ASSERT_TRUE(e & 1);
     e = ((const uint64_t *)(uintptr_t)(e & frame))[(addr >> 21) & 511];
-    /* Present, writable, PWT + PCD (uncached), 2 MB page; accessed and
-     * dirty are the CPU's. */
-    TEST_ASSERT_EQUAL_HEX64((addr & ~0x1FFFFFULL) | 0x9B, e & ~0x60ULL);
+    /* Present, writable, PWT + PCD (uncached), 2 MB page, not executable;
+     * accessed and dirty are the CPU's. */
+    TEST_ASSERT_EQUAL_HEX64((addr & ~0x1FFFFFULL) | 0x9B | (1ULL << 63), e & ~0x60ULL);
 }
 
 /*

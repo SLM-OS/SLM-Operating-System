@@ -28,7 +28,7 @@
  * after copying it, and every EFI_STUB_ABORT return wipes it first. On
  * the boot.S caches-off fallback the loaded image is the copy source, so
  * its copy is left in memory the PMM later hands out; user pages are
- * zeroed before EL0 sees them (elf.c, syscall.c).
+ * zeroed before EL0 sees them (elf_user.c, syscall.c).
  */
 #ifndef BOOT_ENTROPY_H
 #define BOOT_ENTROPY_H

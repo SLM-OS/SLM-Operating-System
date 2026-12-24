@@ -136,12 +136,13 @@ endif()
 # is kept as a backward-compatible alias below so existing Pi 5
 # Makefile / CMake invocations keep working.
 #
-# Only applicable on platforms that have the exception-frame problem:
-# Pi 5 and Jetson. The trampoline's per-CPU state is cacheable BSS. QEMU
-# virt does not need the trampoline (its emulated timer IRQ allows
-# schedule-from-ISR), and x86-64 has no ELR. If SECONDARY_PREEMPT=ON
-# is passed on a non-applicable platform it is silently ignored, with
-# a status message for diagnosability.
+# Needed on platforms that have the exception-frame problem: Pi 5 and
+# Jetson. The trampoline's per-CPU state is cacheable BSS. QEMU virt does
+# not need it (its emulated timer IRQ allows schedule-from-ISR) and has it
+# OFF by default; ON there is an explicit opt-in that lets tests run the
+# boards' path (#1673, CI job qemu-test-el0-preempt). x86-64 has no ELR:
+# there SECONDARY_PREEMPT=ON is ignored, with a status message for
+# diagnosability.
 #
 # Default OFF here because turning it on requires functional timer IRQ
 # delivery on all CPUs. The Makefile turns it on where that holds:
@@ -156,11 +157,11 @@ if(PI5_SECONDARY_PREEMPT)
     set(SECONDARY_PREEMPT ON)
 endif()
 if(SECONDARY_PREEMPT)
-    if(PLATFORM STREQUAL "RASPI5" OR PLATFORM STREQUAL "JETSON_ORIN_NANO")
+    if(NOT PLATFORM STREQUAL "X86_64")
         add_compile_definitions(SECONDARY_PREEMPT=1)
     else()
         message(STATUS "SECONDARY_PREEMPT=ON ignored on PLATFORM=${PLATFORM} "
-                       "(only Pi 5 and Jetson use the ELR trampoline)")
+                       "(the ELR trampoline is ARM64 only)")
     endif()
 endif()
 
@@ -1129,9 +1130,9 @@ set(KERNEL_SOURCES
     # logs and exits, used by the `usertest` shell command.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/user_smoke.c>
 
-    # ELF loader for EL0 user-mode tasks. Companion to elf.c which
-    # loads ELFs into kernel space; this variant maps PT_LOAD
-    # segments into a per-task user L1 with the right RWX bits.
+    # ELF loader for EL0 user-mode tasks: maps PT_LOAD segments
+    # into a per-task user L1 with the right RWX bits. elf.c has
+    # the header check it uses.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/elf_user.c>
 
     # Semihosting (for QEMU test exit)
@@ -1375,6 +1376,7 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_nc_axis.c>
     # One cache line per per-CPU lock / word (#1263). Every platform.
     kernel/tests/test_percpu_layout.c
+    kernel/tests/test_el0_preempt.c
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_http.c>
     # Carrier contract between NIC drivers and the net layer (#25).
@@ -2018,7 +2020,7 @@ set_source_files_properties(
 # ============================================================================
 # EL0 hello ELF (user/hello/) — built stand-alone with the ARM64
 # toolchain and embedded into the kernel image via .incbin so the
-# `elftest` shell command can load it without a filesystem.
+# `run hello` and `userelf` can load it without a filesystem.
 # ============================================================================
 #
 # Built only on ARM64 platforms (the EL0 path is not yet wired on

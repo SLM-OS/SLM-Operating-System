@@ -9333,7 +9333,7 @@ static void test_input_wait_not_counted_as_running(void)
 
     struct task *t = task_create("iw_test", nop_entry, NULL);
     TEST_ASSERT_NOT_NULL(t);
-    TEST_ASSERT_EQUAL_UINT8(0, t->input_wait);   /* reset by task_alloc */
+    TEST_ASSERT_EQUAL_UINT8(0, t->input_wait);   /* no reset on slot reuse yet: #1665 */
     TEST_ASSERT_TRUE(task_counts_as_running(t));
     t->input_wait = 1;
     TEST_ASSERT_FALSE(task_counts_as_running(t));

@@ -76,6 +76,13 @@ only while idle ran. `task_entry_trampoline` now unmasks IRQs before
 the task's entry function runs (on every CPU under `SECONDARY_PREEMPT`,
 CPU 0 only otherwise); see `docs/smp.md` §"Task Initial DAIF".
 
+With `SECONDARY_PREEMPT` the tick only marks a reschedule as pending, and
+`schedule()` runs once the interrupt handler has returned: through
+`resched_trampoline` if the tick interrupted kernel code, from
+`preempt_el0_irq_exit()` if it interrupted EL0 code (#1673; see
+`docs/smp.md` "Secondary-CPU Preemption"). Before #1673 nothing did that for
+EL0 code on Pi 5 and Jetson, so an EL0 loop without system calls kept its CPU.
+
 ### Cooperative preemption (`COOP_PREEMPT`) — fallback
 
 Selectable on **Jetson** (via `JETSON_HW_TICK=OFF`) for boards that
@@ -415,7 +422,7 @@ keep a slot from being freed or reused under a CPU that still uses it:
   returns, `schedule()` re-reads the CPU id before clearing
   `preempt_disabled`, `reschedule_pending` and the #1216 trace's window mark: a stolen
   or migrated task resumes on a different CPU from the one it yielded on.
-- **Claim publishes state.** `task_create` / `task_alloc` set
+- **Claim publishes state.** `task_create` sets
   `state = TASK_READY` (and `on_cpu = 0`) in the same `task_lock` section
   that claims the slot, so a stale destroyer can no longer see the previous
   occupant's `TASK_TERMINATED` on a slot that already has a new id.
@@ -472,7 +479,7 @@ READY with `on_cpu=0` and `on_rq_of=255`, CPU 2 idle with `ready=3
 qlen=0`. #1505 is fixed by S2 (`sched/S2-steal-races` 4887b616: IRQs, and
 FIQs under `PI5_FIQ_TIMER`, masked around both loads); #1512 is fixed by
 `task_exit()` calling `task_sleep_unlink()` under `sleep_queue_lock`. With
-`SWO_DIAG=ON`, `task_exit()` and slot reuse in `task_alloc()` /
+`SWO_DIAG=ON`, `task_exit()` and slot reuse in
 `task_create*()` record any task still on the sleep queue (the
 `[S4-slot]` lines; `task_slot_diag_*` in `kernel/include/task.h`). In the
 default suite (no `RACE_INJECT`), `test_task_exit_leaves_sleep_queue`
@@ -1809,9 +1816,9 @@ checker four bad layouts and requires it to reject each); static arrays reach it
 to each type. The test checks the arrays that are listed: a new per-CPU
 array declared packed is caught only if someone adds it to a layout
 table, so the audit below has to be extended by hand with every new
-array. The trampoline's indexing runs only on Pi 5 and Jetson
-(`SECONDARY_PREEMPT` is not built for QEMU), where every preemption goes
-through it.
+array. The trampoline's indexing runs only in a kernel with
+`SECONDARY_PREEMPT` (the default on Pi 5 and Jetson, an opt-in on QEMU ARM64),
+where every preemption of kernel code goes through it.
 
 **Observed effect on where a woken task runs.** The padding changes no
 scheduling code, but in this pair of kernels it changed a scheduling

@@ -10,7 +10,8 @@
  * Only active when SECONDARY_PREEMPT is defined (ARM64 hardware where
  * schedule-from-ISR corrupts the exception frame — Pi 5 today, Jetson
  * once P1.0 / P3 enable it). On QEMU the old direct-schedule-from-ISR
- * path still works and no trampoline is needed.
+ * path still works and no trampoline is needed; SECONDARY_PREEMPT=ON
+ * builds this path there too, so that a test can run it (#1673).
  */
 
 #ifndef PREEMPT_H
@@ -61,6 +62,25 @@ void maybe_arm_resched_trampoline(struct trap_frame *tf);
  * the NULL bail without making the shared global NULL. */
 void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
                                      percpu_u32_t *pending);
+
+/*
+ * C helper called from el0_irq and el0_fiq (after the handler): calls
+ * schedule() if a reschedule is pending, so the tick preempts EL0 code
+ * (#1673). May return on another CPU.
+ */
+void preempt_el0_irq_exit(struct trap_frame *tf);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only: what preempt_el0_irq_exit() did, on all CPUs. The last
+ * three stay 0; test_el0_preempt.c checks them. */
+struct preempt_el0_counts {
+    uint64_t calls;         /* schedule() calls for tasks that run unmasked */
+    uint64_t flag_set;      /* reschedule_pending still set before schedule() */
+    uint64_t masked;        /* of `calls`: made with IRQs masked */
+    uint64_t open_return;   /* returned with IRQs open */
+};
+extern struct preempt_el0_counts preempt_el0_counts;
+#endif
 
 /* Initialize per-CPU preemption state. Called from scheduler_init(). */
 void preempt_init(void);

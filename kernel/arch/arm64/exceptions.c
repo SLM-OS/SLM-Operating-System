@@ -17,6 +17,7 @@
 #include "syscall.h"
 #include "slot_trace.h"
 #include "fault_dump.h"
+#include "exec_probe.h"
 #include "arch.h"
 #include <stdint.h>
 
@@ -293,7 +294,16 @@ void el1_sync_handler(struct trap_frame *tf)
 
     uint32_t ec = (esr >> 26) & 0x3F;
 
-    /* Every EL1 synchronous exception ends in a dump and a halt. Mask
+#if defined(ENABLE_BOOT_TESTS)
+    /* A test's expected fault (exec_probe.h): a permission fault, level 0-3,
+     * on an instruction fetch. */
+    if (is_instruction_abort(ec) && (esr & 0x3C) == 0x0C &&
+        exec_probe_take(far, &tf->elr)) {
+        return;
+    }
+#endif
+
+    /* Every other EL1 synchronous exception ends in a dump and a halt. Mask
      * IRQs and take the dump lock first, so the SLOT_TRACE lines below
      * and the page-fault or panic dump stay together (fault_dump.h). */
     __asm__ volatile("msr daifset, #0xF");

@@ -1351,7 +1351,8 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
     test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-qemu-slot test-ga10b-cg \
-    test-clock-governor test-bpmp-mrq check-evidence-scrub test-slm-trace-to-evt
+    test-clock-governor test-bpmp-mrq check-evidence-scrub test-slm-trace-to-evt \
+    check-slm-default-threads
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1627,12 +1628,13 @@ runtime-test:
 # the Llama 3 ids, which need the real GGUF: Meta's license keeps Llama 3.2's
 # vocabulary out of the tree, so `make runtime-test` skips that one test.
 # The chunks of all three splits and the Qwen2 / SmolLM2 ids run in
-# `make runtime-test` too.
+# `make runtime-test` too. Also the encoder against main's before #1744
+# (tokenizer_diff.rs), Llama 3 included.
 SLMOS_LLAMA3_GGUF ?= $(abspath build/slm-models/llama-3.2-1b-instruct-q4_k_m.gguf)
 .PHONY: test-tokenizer-corpus
 test-tokenizer-corpus:
 	@test -f "$(SLMOS_LLAMA3_GGUF)" || { echo "test-tokenizer-corpus: $(SLMOS_LLAMA3_GGUF) not found (set SLMOS_LLAMA3_GGUF)"; exit 1; }
-	cd runtime && SLMOS_LLAMA3_GGUF="$(SLMOS_LLAMA3_GGUF)" $(RUNTIME_TEST_CARGO) --features slm --lib tokenizer_corpus -- --include-ignored --nocapture
+	cd runtime && SLMOS_LLAMA3_GGUF="$(SLMOS_LLAMA3_GGUF)" $(RUNTIME_TEST_CARGO) --features slm --lib -- tokenizer_corpus tokenizer_diff --skip tokenizer_diff::report --include-ignored --nocapture
 
 # `make test` runs `make runtime-test` (#1365 L5), so a failing runtime
 # #[test] fails `make test`. Only the ARM64 `make test` runs it by
@@ -2131,6 +2133,15 @@ $(eval $(call checker_selftest,check-neon-kernels,scripts/tests/test-check-neon-
     scripts/check-neon-kernels.py))
 $(eval $(call checker_selftest,check-evidence-scrub,scripts/tests/test-check-evidence-scrub.sh,\
     scripts/check-evidence-scrub.py,git tar xz gzip))
+$(eval $(call checker_selftest,check-slm-default-threads,scripts/tests/test-check-slm-default-threads.sh,\
+    scripts/check-slm-default-threads.sh kernel/include/config.h,gcc))
+
+# #1170: the default of `slm launch --threads` on each platform is the measured
+# one. The kernel tests only compare a session with the macro.
+.PHONY: check-slm-default-threads
+check-slm-default-threads: $(SELFTEST_STAMP_DIR)/check-slm-default-threads.pass
+	@bash scripts/check-slm-default-threads.sh
+	$(call selftest_note,check-slm-default-threads)
 
 # No MAC address and no /home/<user> path in docs/evidence/, archive members
 # included. In HOST_UNIT_TESTS, so CI's required host-test job runs it too.

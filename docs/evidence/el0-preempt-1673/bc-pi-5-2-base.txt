@@ -1,0 +1,96 @@
+[Captured 15 lines in 15.3s, pattern 'slmos>' matched]
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
+
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223225851, sha 55b4e9566-dirty)
+staged image:   none
+active kernel:  kernel_2712.img (8174432 bytes)
+slmos>
+slmos
+
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 444 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos>
+
+[Captured 23 lines in 12.0s, timeout]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 314 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos> bench con
+
+[Captured 18 lines in 4.0s, timeout]
+
+
+Unknown benchmark: con
+Available: context, irq, ipc, deadline, isolate, shared, smp, gpu, sched-policy, eviction-e2e, xgb-equiv, infer-stress, stats, all
+Command returned error: 1
+slmos>
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 277 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos> bench con
+
+[Captured 11 lines in 4.0s, timeout]
+bench context 1 1000
+
+Unknown benchmark: conbench
+Available: context, irq, ipc, deadline, isolate, shared, smp, gpu, sched-policy, eviction-e2e, xgb-equiv, infer-stress, stats, all
+Command returned error: 1
+slmos>
+slmos> throttle
+Unknown command: throttle
+Type 'help' for available commands.
+slmos>
+slmos>

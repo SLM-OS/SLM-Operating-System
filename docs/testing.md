@@ -316,6 +316,13 @@ token name (Qwen's `<tool_call>`), which llama.cpp matches as one token and
 SLM-OS splits
 ([#1501](https://github.com/SLM-OS/SLM-Operating-System/issues/1501)).
 
+`runtime/src/slm/tokenizer_diff.rs` compares the encoder with the one main had
+before #1744 (kept as test code): the corpus, seeded random and adversarial
+UTF-8, long words, and 400 small random vocabularies; and it encodes 1 MiB
+without a break to catch a quadratic step. The Llama 3 part is in
+`make test-tokenizer-corpus` too. Its `report` test, ignored, prints times and
+table sizes of both.
+
 Every `make test`, on every platform, also runs the cheap host unit tests
 (`make host-unit-tests`, #1470). They need only the host compiler (and
 clang-tidy for the brace checker's tests), use synthetic inputs, and are
@@ -336,13 +343,14 @@ independent of `PLATFORM`:
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
 | `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
 | `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the retries; an `apt-get` that hangs is stopped and retried, and a package left half installed is repaired or fails the step (#1716); also fails when a workflow or `scripts/ci` script calls apt directly |
-| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616); each job's `--download-tries` fit its time limit (#1716) |
+| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616); each job's `--download-tries` fit its time limit (#1716); `scripts/check-el0-preempt-hook.py` reports a kernel whose `el0_irq` or `el0_fiq` does not preempt, and the build cells run it on every Pi 5 and Jetson kernel (#1673) |
 | `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; the Makefile hands both platforms' runs to the script, checked by whole lines so an ignored exit status fails (#1630); and `make test-task-current-ri`, run with the fake QEMU, fails when its tests did not run or were ignored (#1629) |
 | `test-qemu-slot` | the host-wide limit on `make test`'s QEMU runs (`scripts/qemu-slot.sh`, `TEST_CONCURRENCY`), with a fake QEMU and its own lock directory: never more than the limit at once, the wait is outside the timeout and says so, 0 turns it off, a QEMU that outlives its recipe keeps the slot, a recipe whose `make` was killed stops waiting, bad values stop the run; and the four Makefile recipe lines that start `make test`'s QEMUs take a slot (a new one has to be added to the check) |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
 | `test-bpmp-mrq` | the Jetson BPMP request driver (`kernel/drivers/bpmp/mrq.c`) against a fake BPMP and clock (#1691): a reply that arrives after its request timed out is dropped and never taken as the answer to the next request, also when the request was only taken late or its doorbell failed; with a BPMP that never answers, one more caller waits and the later ones fail at once, temperature reads (`bpmp.c`) included; and a caller's own time limit |
 | `test-slm-trace-to-evt` | `scripts/slm-trace-to-evt.py` (#1534): SAT1 versions 1 and 2 to EVT1, models kept apart, runs of one block joined per pool, bad files refused |
 | `check-evidence-scrub` | no MAC address and no `/home/<user>` path in any file under `docs/evidence/`, members of tar, zip and gzip archives included (`scripts/check-evidence-scrub.py`): the whole tree, not only changed files, tracked and new ones. Files git ignores are not seen until they are added with `git add -f`. Made-up and broadcast addresses count too. Not caught: a MAC inside a longer hex run (a DHCP client id, an EUI-64), 12 bare hex digits without `MAC` or `enx`/`wlx` in front, dotted or space-separated forms, escaped or dash-joined home paths (`-home-<user>-`), and archives inside archives; new evidence is checked for these by eye. `--fix <file>...` replaces them with `<mac>` and `~` |
+| `check-slm-default-threads` | `SLM_DEFAULT_THREADS` (`kernel/include/config.h`, #1170) is 3 on the Pi 5, 1 on the Jetson and x86-64 and 4 on QEMU ARM64, expanded by the host preprocessor with each platform's define. The kernel tests only compare a session with the macro, so they pass with any value. A new measured default needs a change in the script too |
 
 The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
@@ -531,6 +539,7 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 | `qemu-test-NET_SSHD=ON` | the same with `NET_SSHD=ON` and `RUNTIME_TEST=OFF` (the SSH suites) | **Yes** |
 | `qemu-test-steal-races` | the same with `STEAL_RACES=ON` (the forced-window race tests, "Forced-window race tests" below) | **Yes** |
 | `qemu-test-board-config` | the same with `AI_SCHED=ON WORK_STEALING=ON` and `RUNTIME_TEST=OFF` (the scheduler options both boards ship, #1702) | **Yes** |
+| `qemu-test-el0-preempt` | only the EL0 preemption tests, with `SECONDARY_PREEMPT=ON`, the boards' preemption path ("Preemption of EL0 code" below, #1673) | **Yes** |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (GRUB ISO, `isa-debug-exit`) with `TEST_TIMEOUT=600`, `make test-x86-memmap` included (#1616) | **Yes** |
 | `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` ("Cross-CPU Wake Tests" below); the X86_64 job also `make test-x86-memmap` | **Yes** |
 | `host-test` | `make -k host-unit-tests` | **Yes** |
@@ -539,10 +548,10 @@ Every `qemu-test` job goes through `scripts/ci/make_test_quarantine.sh`,
 whose quarantine list is empty, so any failing test fails the job. Each
 job's check name is the `id` written in the workflow's matrix, so it stays
 the same when other entries change and can be made a required check
-(making `qemu-test-board-config` required is the owner's step, once it has run
-stably). CI does not run any hardware; a pull request into a branch
-other than `main` gets no CI run unless one is dispatched by hand. The
-local sweep of every target and both QEMU suites is the `/ci` command
+(making `qemu-test-board-config` and `qemu-test-el0-preempt` required is the
+owner's step, once they have run stably). CI does not run any hardware; a pull
+request into a branch other than `main` gets no CI run unless one is
+dispatched by hand. The local sweep of every target and both QEMU suites is the `/ci` command
 (`.claude/commands/ci.md`).
 
 ### Hardware suite runs
@@ -1109,6 +1118,45 @@ the full suite, or a `TEST_FILTER` that names them, runs them too. A
 integration suites. On a Jetson kernel with `JETSON_HW_TICK=OFF` they are
 ignored, because no timer interrupt reaches the kernel there.
 
+### Preemption of EL0 code (#1673)
+
+`kernel/tests/test_el0_preempt.c` runs an EL0 program that loops without a
+system call: a kernel task on the same CPU must get its turns, `task_kill()`
+must end the loop and leak nothing, and the program must find its registers
+unchanged after each preemption, also on another CPU. On QEMU the tick calls
+`schedule()` inside the ISR by default, so the tests pass there even without
+`preempt_el0_irq_exit()`. `SECONDARY_PREEMPT=ON` builds the boards' path into
+the QEMU kernel, and then they fail without that call. A fourth test kills a
+loop that waits preempted in a run queue. All of them, on QEMU the way the CI
+job `qemu-test-el0-preempt` runs them, and as a board image
+(`PLATFORM=RASPI5` likewise):
+
+```bash
+EL0_TESTS=test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,test_el0_loop_killed_while_queued,test_el0_registers_kept_when_preempted
+make test SECONDARY_PREEMPT=ON TEST_FILTER=$EL0_TESTS
+make kernel-test PLATFORM=JETSON_ORIN_NANO TEST_FILTER=$EL0_TESTS
+```
+
+QEMU does not show what a `schedule()` in the wrong place does to a real CPU,
+so the evidence for the boards is board runs. On jetson-nano-1 and on pi-5-1
+(2026-12-23, `0d527738a`, the three tests of that commit) all three passed at
+boot and again in `ktest`, in 10 of 10 repeats of each test on each board; with
+only the call removed all three failed. The captures are in
+`docs/evidence/el0-preempt-1673/`.
+
+The tests cannot see from the outside what `preempt_el0_irq_exit()` does with
+the pending flag and the interrupt mask. A test kernel therefore counts, inside
+that function (`struct preempt_el0_counts`), the calls of `schedule()` with the
+flag still set, the calls with interrupts still masked, and the returns with
+interrupts open. `test_el0_registers_kept_when_preempted` requires all three to
+be 0. It prints them in an `[el0-preempt] exit path` line.
+
+`scripts/check-el0-preempt-hook.py <slmos.elf>` checks in the disassembly that
+the call is in `el0_irq` and `el0_fiq`, as the last one before the registers
+are restored, and that `preempt_el0_irq_exit()` masks interrupts again on every
+path from `schedule()` to its return. CI runs it on every Pi 5 and Jetson kernel
+it builds and on the kernel of `qemu-test-el0-preempt`.
+
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 
 `kernel/tests/test_cross_cpu_wake.c` checks that a wake sent to an idle CPU
@@ -1274,7 +1322,8 @@ nonzero read at all. `test_pdmf_unpinned_read_gap` and
 `test_pdmf_steal_unpinned` use the read of the test as it was when #1284
 was seen (IRQs open between the two reads) and read moved flags by design;
 those counts are printed, not asserted. The trampoline points are hit only
-on Pi 5 and Jetson (`SECONDARY_PREEMPT` is not built for QEMU).
+in a kernel with `SECONDARY_PREEMPT`: the default on Pi 5 and Jetson, off by
+default on QEMU ARM64 (`SECONDARY_PREEMPT=ON` turns it on there).
 
 ```bash
 make test RACE_INJECT=ON WORK_STEALING=ON \

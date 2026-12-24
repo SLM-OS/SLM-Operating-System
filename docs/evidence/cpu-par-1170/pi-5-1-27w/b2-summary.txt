@@ -1,0 +1,24 @@
+still the boot before (power-off lost): Uptime: 0:04:56
+still the boot before (power-off lost): Uptime: 0:05:01
+b2 sha ae8957ea9 ['2', '3', '4', '1'] uptime Uptime: 0:00:09
+load ok 43.8 s
+  control ping (lab access point): [None, None, None]
+  probe idle: n=3 uptime median 125.2 max 533.4 ms; ping median 28.6 max 212.0 ms, lost 0; failed=None
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+  control ping (lab access point): [None, None, None]
+  probe 2: n=3 uptime median 128.7 max 1655.2 ms; ping median 148.0 max 242.0 ms, lost 0; failed=None
+  2: not counted 68.924; [68.677, 68.917, 68.902] mean 68.832; ttft [870, 871, 873]; 40.5-41.1 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  control ping (lab access point): [None, None, None, None]
+  probe 3: n=4 uptime median 89.6 max 916.8 ms; ping median 32.6 max 440.0 ms, lost 0; failed=None
+  3: not counted 86.747; [86.378, 85.76, 85.737] mean 85.958; ttft [818, 722, 722]; 41.6-47.7 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  control ping (lab access point): [None, None, None]
+  probe 4: n=3 uptime median 386.9 max 649.7 ms; ping median 332.0 max 721.0 ms, lost 0; failed=None
+  4: not counted 86.22; [85.932, 86.157, 86.166] mean 86.085; ttft [709, 718, 719]; 44.9-45.5 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+  control ping (lab access point): [None, None, None, None, None, None]
+  probe 1: n=6 uptime median 246.0 max 986.7 ms; ping median 23.7 max 509.0 ms, lost 1; failed=None
+  1: not counted 43.928; [43.954, 43.973, 41.046] mean 42.991; ttft [1471, 1471, 1470]; 44.4-47.7 C
+temperatures 37.8 - 48.2 words {'0x0 (now: none; since boot: none)'}
+DONE

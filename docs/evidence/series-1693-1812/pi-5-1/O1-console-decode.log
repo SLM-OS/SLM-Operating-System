@@ -1,0 +1,8 @@
+[Captured 7 lines in 40.2s, pattern 'Unmounted LittleFS|PANIC|PAGE FAULT|Unhandled Exception' matched]
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 100 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 102 ms
+[INFO] Unmounted LittleFS from 'filesstore0'

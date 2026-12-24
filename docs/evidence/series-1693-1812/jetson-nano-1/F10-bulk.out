@@ -1,0 +1,8 @@
+bulk listen 256
+to board  : {"dir": "to_dut", "bytes": 268435456, "seconds": 41.443, "mbit_s": 51.8, "sha_match": true, "dut_reply": "14af992159526e54f4190cda3b3d9a477e923135c3043432ed089b1ff43c75b2 268435456"}
+from board: {"dir": "from_dut", "bytes": 268435456, "seconds": 11.452, "mbit_s": 187.5, "sha256": "14af992159526e54f4190cda3b3d9a477e923135c3043432ed089b1ff43c75b2"}
+to board  : {"dir": "to_dut", "bytes": 268435456, "seconds": 38.123, "mbit_s": 56.3, "sha_match": true, "dut_reply": "14af992159526e54f4190cda3b3d9a477e923135c3043432ed089b1ff43c75b2 268435456"}
+from board: {"dir": "from_dut", "bytes": 268435456, "seconds": 17.781, "mbit_s": 120.8, "sha256": "14af992159526e54f4190cda3b3d9a477e923135c3043432ed089b1ff43c75b2"}
+to board  : {"dir": "to_dut", "bytes": 268435456, "seconds": 48.843, "mbit_s": 44.0, "sha_match": true, "dut_reply": "14af992159526e54f4190cda3b3d9a477e923135c3043432ed089b1ff43c75b2 268435456"}
+from board: {"dir": "from_dut", "bytes": 268435456, "seconds": 13.293, "mbit_s": 161.6, "sha256": "14af992159526e54f4190cda3b3d9a477e923135c3043432ed089b1ff43c75b2"}
+rc=0

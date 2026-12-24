@@ -3780,12 +3780,12 @@ void scheduler_tick(void)
     }
 
 #if defined(SECONDARY_PREEMPT)
-    /* Defer the schedule() call to exception-return context via the ELR
-     * trampoline. Calling switch_to() from inside the timer ISR hangs
-     * on real ARM64 hardware because the abandoned exception frame's
-     * SPSR_EL1/ELR_EL1 are never `eret`-ed back. The trampoline arms in
-     * maybe_arm_resched_trampoline() (called from el1_irq just before
-     * restore_regs/eret), and schedule() runs in task context. */
+    /* Defer the schedule() call to the exception return. Calling switch_to()
+     * from inside the timer ISR hangs on real ARM64 hardware because the
+     * abandoned exception frame's SPSR_EL1/ELR_EL1 are never `eret`-ed back.
+     * Kernel code: el1_irq arms the ELR trampoline just before restore_regs
+     * (maybe_arm_resched_trampoline) and schedule() runs in task context.
+     * EL0 code: el0_irq calls preempt_el0_irq_exit(), preempt.c (#1673). */
     reschedule_pending[cpu].v = 1;
 #else
     /* Preempt current task */
