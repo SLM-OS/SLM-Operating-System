@@ -327,21 +327,50 @@ static void test_gic_v3_sgi1r_encodes_cluster_affinity(void)
 #if defined(SMP_NOTIFY_SGI)
 #include "../include/task.h"
 #include "../include/sched.h"
+#include "../include/sched_diag.h"
 #include "../include/timer.h"
+#include "../include/uart.h"
 
-/* Send SGI_RESCHED to @t and wait up to 20 ms for it to be taken there. */
+/* An SGI counts as lost after 20 ms in which the target also ran this many
+ * passes with IRQs unmasked; a pending SGI is taken within two. */
+#define SGI_LOST_PASSES  5u
+/* Hang guard for a target that runs none. */
+#define SGI_HANG_S       10u
+
+/* Passes of the test task on its own CPU, which may never go idle. */
+static volatile uint32_t sgi_waiter_passes[MAX_CPUS];
+
+/* Times CPU @t has unmasked IRQs in its idle loop or in the test task. */
+static uint32_t sgi_passes(uint32_t t)
+{
+    return __atomic_load_n(&sched_diag[t].idle_loops, __ATOMIC_ACQUIRE) +
+           __atomic_load_n(&sgi_waiter_passes[t], __ATOMIC_ACQUIRE);
+}
+
+/* Send SGI_RESCHED to @t and wait until it is taken there. Time alone is no
+ * limit: the counter runs on while a busy host keeps @t's vCPU off the CPU
+ * (#1767). Nor are ticks: they have the higher priority, and a vCPU that
+ * gets only short slices took 12 of them before the SGI. */
 static bool sgi_taken_on(uint32_t t)
 {
     uint64_t before = smp_resched_sgi_count[t].v;
     gic_send_sgi(SGI_RESCHED, t);
+    uint32_t pass0 = sgi_passes(t);     /* only passes after the send count */
     uint64_t f = timer_get_frequency();
     uint64_t t0 = timer_get_count();
-    while (timer_get_count() - t0 < f / 50) {
-        if (smp_resched_sgi_count[t].v != before) {
+    for (;;) {
+        /* Passes and time before the count: an SGI taken by then is seen. */
+        uint32_t passes = sgi_passes(t) - pass0;
+        uint64_t waited = timer_get_count() - t0;
+        if (__atomic_load_n(&smp_resched_sgi_count[t].v, __ATOMIC_ACQUIRE) != before) {
             return true;
         }
+        if ((waited > f / 50 && passes >= SGI_LOST_PASSES) || waited > f * SGI_HANG_S) {
+            uart_printf("[gic] SGI_RESCHED to CPU %u not taken: %lu ms, %u passes there\n",
+                        t, (unsigned long)(waited * 1000 / f), passes);
+            return false;
+        }
     }
-    return false;
 }
 
 static volatile uint32_t sgi_src_misses;
@@ -405,8 +434,12 @@ static void test_gic_resched_sgi_reaches_every_cpu(void)
     TEST_ASSERT_NOT_NULL(w);
     task_set_affinity(w, src);
     scheduler_add_task_to_cpu(w, src);
-    for (uint32_t ms = 0; ms < 2000 && !sgi_src_done; ms++) {
-        task_sleep_ms(1);
+    /* No sleep here: another CPU's tick would end it with an SGI to this CPU,
+     * which would be counted for one of the sender's that was lost. */
+    uint64_t t0 = timer_get_count();
+    while (!sgi_src_done && timer_get_count() - t0 < timer_get_frequency() * 4u * SGI_HANG_S) {
+        __atomic_fetch_add(&sgi_waiter_passes[self], 1, __ATOMIC_RELEASE);
+        yield();
     }
     bool done = __atomic_load_n(&sgi_src_done, __ATOMIC_ACQUIRE) != 0;
     if (!done) {
