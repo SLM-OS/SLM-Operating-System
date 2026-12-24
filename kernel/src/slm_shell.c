@@ -52,6 +52,9 @@
 #include "slm_ffi.h"
 #include "slm_runner.h"
 #include "slm_prog.h"
+#ifdef CONFIG_WEIGHT_PAGER
+#include "slm_pager_sd.h"
+#endif
 #include "boot_models.h"
 #include "string.h"
 #include "timer.h"
@@ -2337,6 +2340,10 @@ static void slm_print_usage(void)
     shell_puts("  outcheck <handle>              GPU program vs CPU, 16 greedy tokens\r\n");
     shell_puts("  trace <start [n]|stop|status|save <path>|clear>\r\n"
                "                                 record weight/KV accesses of the forward pass\r\n");
+#ifdef CONFIG_WEIGHT_PAGER
+    shell_puts("  pager <on <MB> [ram|sd ...]|off|stats|reset>\r\n"
+               "                                 page weights through the 2 MB weight pool\r\n");
+#endif
     shell_puts("  runner start|stop|status       The slm-runner bus service\r\n");
     shell_puts("  ask    [--timeout S] \"<text>\"  Ask slm-runner over the "
                "message bus\r\n");
@@ -2350,9 +2357,16 @@ static void slm_print_usage(void)
  * slm trace save <path>       write a SAT1 file (littlefs mount)
  * slm trace clear             free the buffer
  *
- * SAT1 file: "SAT1", u32 version 1, u32 record size 16, u32 reserved,
- * u64 records, u64 dropped, then the records (RustSlmAccessRecord). */
+ * SAT1 file: "SAT1", u32 version, u32 record size 16, u32 reserved,
+ * u64 records, u64 dropped, then the records (RustSlmAccessRecord).
+ * Version 2 (WEIGHT_PAGER=ON) has the model's registry slot in each record;
+ * version 1 has 0 there. */
 
+#ifdef CONFIG_WEIGHT_PAGER
+#define SLM_TRACE_VERSION 2u
+#else
+#define SLM_TRACE_VERSION 1u
+#endif
 #define SLM_TRACE_CHUNK 4096u
 
 static int slm_trace_save(const char *path)
@@ -2391,7 +2405,8 @@ static int slm_trace_save(const char *path)
         char magic[4];
         uint32_t version, rec_size, reserved;
         uint64_t records, dropped;
-    } hdr = { {'S', 'A', 'T', '1'}, 1u, (uint32_t)sizeof(RustSlmAccessRecord), 0u, n, dropped };
+    } hdr = { {'S', 'A', 'T', '1'}, SLM_TRACE_VERSION,
+              (uint32_t)sizeof(RustSlmAccessRecord), 0u, n, dropped };
     int rc = 0;
     if (littlefs_file_write(mnt, fd, &hdr, sizeof(hdr)) != (int)sizeof(hdr)) {
         rc = -1;
@@ -2452,6 +2467,159 @@ static int slm_trace(int argc, char *argv[])
     return 0;
 }
 
+#ifdef CONFIG_WEIGHT_PAGER
+/* ---- slm pager (#1534) ----
+ *
+ * slm pager on <MB> [ram | sd <dir> | sd <slot>=<path> ...] [--verify-all]
+ * slm pager off | stats | reset
+ *
+ * Failures print one line starting "slm pager: error:". */
+
+static int slm_pager_usage(void)
+{
+    shell_puts("Usage: slm pager on <weight-pool MB> [ram | sd <dir> | "
+               "sd <slot>=<path> ...] [--verify-all]\r\n"
+               "       slm pager off | stats | reset\r\n");
+    return -1;
+}
+
+/* One line; scripts parse it. */
+static int slm_pager_stats(void)
+{
+    RustSlmPagerStats s;
+    char policy[32] = "";
+    rust_slm_pager_stats(&s);
+    (void)rust_eviction_policy_name_pool(0, (uint8_t *)policy, sizeof(policy));
+    policy[sizeof(policy) - 1] = '\0';
+    shell_printf("slm pager: state=%s source=%s policy=%s pool_blocks=%llu resident=%llu "
+                 "accesses=%llu hits=%llu faults=%llu evictions=%llu fill_bytes=%llu "
+                 "fill_ns=%llu fill_p50_ns=%llu fill_p99_ns=%llu decide_ns=%llu "
+                 "straddle_rows=%llu verified=%llu verify_fail=%llu errors=%llu\r\n",
+                 s.on ? "on" : "off", s.from_sd ? "sd" : "ram", policy,
+                 (unsigned long long)s.pool_blocks, (unsigned long long)s.resident,
+                 (unsigned long long)s.accesses, (unsigned long long)s.hits,
+                 (unsigned long long)s.faults, (unsigned long long)s.evictions,
+                 (unsigned long long)s.fill_bytes, (unsigned long long)s.fill_ns,
+                 (unsigned long long)s.fill_p50_ns, (unsigned long long)s.fill_p99_ns,
+                 (unsigned long long)s.decide_ns, (unsigned long long)s.straddle_rows,
+                 (unsigned long long)s.verified, (unsigned long long)s.verify_fail,
+                 (unsigned long long)s.errors);
+    return 0;
+}
+
+static int slm_pager_error(const char *why)
+{
+    shell_printf("slm pager: error: %s\r\n", why);
+    return -1;
+}
+
+/* The files of `sd` arguments argv[first..last): one directory, or slot=path. */
+static int slm_pager_sd_args(int first, int last, char *argv[], uint64_t *seq)
+{
+    static char path[SLM_PAGER_SLOTS][VFS_MAX_PATH]; /* under the mutation lock */
+    const char *use[SLM_PAGER_SLOTS] = { 0 };
+    char why[VFS_MAX_PATH + 96];
+
+    if (first >= last) {
+        return slm_pager_usage();
+    }
+    const bool dir = strchr(argv[first], '=') == NULL;
+    if (dir && last != first + 1) {
+        return slm_pager_usage();
+    }
+    for (int a = first; !dir && a < last; a++) {
+        char *eq = strchr(argv[a], '=');
+        uint32_t slot = 0;
+        if (!eq || eq[1] == '\0') {
+            return slm_pager_usage();
+        }
+        *eq = '\0';
+        if (shell_parse_uint(argv[a], &slot) != 0 || slot >= SLM_PAGER_SLOTS) {
+            return slm_pager_usage();
+        }
+        use[slot] = eq + 1;
+    }
+    for (uint32_t i = 0; i < SLM_PAGER_SLOTS; i++) {
+        SlmModelInfoC mi;
+        if (rust_slm_get_info(i, &mi) != 0) {
+            continue;
+        }
+        if (dir) {
+            char name[SLM_MODEL_NAME_LEN + 1];
+            memcpy(name, mi.name, SLM_MODEL_NAME_LEN);
+            name[SLM_MODEL_NAME_LEN] = '\0';
+            int n = uart_snprintf(path[i], sizeof(path[i]), "%s/%s.gguf", argv[first], name);
+            if (n < 0 || (size_t)n >= sizeof(path[i])) {
+                return slm_pager_error("path too long");
+            }
+            use[i] = path[i];
+        } else if (!use[i]) {
+            uart_snprintf(why, sizeof(why), "no file given for model %u", (unsigned)i);
+            return slm_pager_error(why);
+        }
+    }
+    if (slm_pager_sd_open(use, seq, why, sizeof(why)) != 0) {
+        return slm_pager_error(why);
+    }
+    return 0;
+}
+
+static int slm_pager_on(int argc, char *argv[])
+{
+    uint32_t mb = 0;
+    uint32_t verify_all = 0;
+    if (argc > 4 && strcmp(argv[argc - 1], "--verify-all") == 0) {
+        verify_all = 1;
+        argc--;
+    }
+    if (argc < 4 || shell_parse_uint(argv[3], &mb) != 0) {
+        return slm_pager_usage();
+    }
+    RustSlmPagerStats s;
+    rust_slm_pager_stats(&s);
+    if (s.on) {
+        return slm_pager_error("already on"); /* and it may use the SD files */
+    }
+    uint64_t seq[SLM_PAGER_SLOTS] = { 0 };
+    bool sd = argc > 4 && strcmp(argv[4], "sd") == 0;
+    if (sd) {
+        if (slm_pager_sd_args(5, argc, argv, seq) != 0) {
+            return -1;
+        }
+    } else if (argc > 5 || (argc == 5 && strcmp(argv[4], "ram") != 0)) {
+        return slm_pager_usage();
+    }
+    char why[96] = "";
+    if (rust_slm_pager_ctl(SLM_PAGER_ON, mb, sd ? seq : NULL, verify_all,
+                           why, sizeof(why)) != 0) {
+        slm_pager_sd_close();
+        return slm_pager_error(why);
+    }
+    return slm_pager_stats();
+}
+
+static int slm_pager(int argc, char *argv[])
+{
+    const char *op = argc >= 3 ? argv[2] : "";
+    char why[96] = "";
+    if (strcmp(op, "on") == 0) {
+        return slm_pager_on(argc, argv);
+    }
+    if (argc != 3 || (strcmp(op, "off") != 0 && strcmp(op, "reset") != 0)) {
+        return slm_pager_usage();
+    }
+    const bool off = strcmp(op, "off") == 0;
+    int rc = rust_slm_pager_ctl(off ? SLM_PAGER_OFF : SLM_PAGER_RESET, 0, NULL, 0,
+                                why, sizeof(why));
+    RustSlmPagerStats s;
+    rust_slm_pager_stats(&s);
+    if (!s.on) { /* also when only the old pool did not come back */
+        slm_pager_sd_close();
+    }
+    return rc != 0 ? slm_pager_error(why) : slm_pager_stats();
+}
+#endif /* CONFIG_WEIGHT_PAGER */
+
 /* Verbs that change global state: the registry, the session table, memory
  * pools. They serialize on the shell mutation lock. */
 static int slm_dispatch_mutating(const char *verb, int argc, char *argv[])
@@ -2464,6 +2632,9 @@ static int slm_dispatch_mutating(const char *verb, int argc, char *argv[])
     if (strcmp(verb, "stream") == 0) return slm_stream(argc, argv);
     if (strcmp(verb, "reset")  == 0) return slm_reset(argc, argv);
     if (strcmp(verb, "close")  == 0) return slm_close(argc, argv);
+#ifdef CONFIG_WEIGHT_PAGER
+    if (strcmp(verb, "pager")  == 0) return slm_pager(argc, argv);
+#endif
     /* Builds a GPU program and opens a CPU session: same lock as golden. */
     if (strcmp(verb, "outcheck") == 0) return slm_run_check(slm_outcheck, argc, argv);
 #ifdef SLM_REAL_GOLDEN
@@ -2498,6 +2669,11 @@ int cmd_slm(int argc, char *argv[])
     /* Recorder state only, under the runtime's own short lock; it must
      * be armable and stoppable while a prompt holds the mutation lock. */
     if (strcmp(verb, "trace")  == 0) return slm_trace(argc, argv);
+#ifdef CONFIG_WEIGHT_PAGER
+    if (strcmp(verb, "pager")  == 0 && argc == 3 && strcmp(argv[2], "stats") == 0) {
+        return slm_pager_stats();
+    }
+#endif
     if (strcmp(verb, "info")   == 0) return slm_info(argc, argv);
     if (strcmp(verb, "status") == 0) return slm_status();
     if (strcmp(verb, "stats")  == 0) return slm_stats(argc, argv);

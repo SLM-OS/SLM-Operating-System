@@ -1,0 +1,34 @@
+{
+ "sbc_name": "jetson-nano-1",
+ "since": "2026-12-24T02:26:31.886000Z",
+ "until": "2026-12-24T02:27:56.947000Z",
+ "window_seconds": 85.061,
+ "sample_count": 101,
+ "covered_seconds": 85.061,
+ "coverage": 1.0,
+ "energy_joules": 1461.446,
+ "mean_watts": 17.181,
+ "min_watts": 14.003,
+ "max_watts": 17.36,
+ "first_sample_at": "2026-12-24T02:26:32.513805Z",
+ "last_sample_at": "2026-12-24T02:27:56.657929Z",
+ "gap_count": 0,
+ "longest_gap_seconds": 0.0,
+ "gaps": [],
+ "server_time": "2026-12-24T02:34:37.211625Z",
+ "plug": {
+  "type": "kasa",
+  "address": "192.168.4.140",
+  "index": 2
+ },
+ "poller": {
+  "running": true,
+  "heartbeat_at": "2026-12-24T02:34:35.291324Z",
+  "sampling": {
+   "last_sample_at": "2026-12-24T02:34:34.233477Z",
+   "rate_hz": 1.1,
+   "state": "sampling",
+   "watched": true
+  }
+ }
+}

@@ -43,6 +43,10 @@ boot_test_hooks = []
 # (through `runtime-kernel-test`) and with `make kernel HEAP_STATS=ON`;
 # off in production images, so the shipped allocator reads no clock.
 heap_stats = []
+# SLM weights paged through the 2 MB weight pool on the CPU path (#1534,
+# `slm pager`, docs/eviction.md). On in the boot-test kernels and with
+# `make kernel WEIGHT_PAGER=ON`; off in production images.
+weight_pager = ["ai_eviction"]
 
 [lints.rust]
 warnings = "deny"

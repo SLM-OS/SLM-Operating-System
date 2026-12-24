@@ -91,7 +91,9 @@ static inline std::string bs_name(const BsCase &c)
            (c.f16 ? " f16" : " f32");
 }
 
-static inline BsData bs_make(const BsCase &c, uint32_t seed)
+/* zero: one block in three has scale 0 (and Q4_K keeps its offsets), as a block of
+ * equal weights has. */
+static inline BsData bs_make(const BsCase &c, uint32_t seed, bool zero = false)
 {
     BsData d;
     std::mt19937 rng(seed);
@@ -110,6 +112,9 @@ static inline BsData bs_make(const BsCase &c, uint32_t seed)
             const uint16_t h[2] = {gg_f32_to_f16(1e-4f * (0.2f + 0.8f * u01(rng))),
                                    gg_f32_to_f16(8e-4f * (0.2f + 0.8f * u01(rng)))};
             memcpy(&d.w[b * bytes], h, 4);
+        }
+        if (zero && rng() % 3 == 0) {
+            memset(&d.w[b * bytes + (c.q6 ? 208 : 0)], 0, 2);
         }
     }
     d.x.resize((size_t)c.B * c.K);

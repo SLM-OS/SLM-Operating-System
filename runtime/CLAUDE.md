@@ -21,7 +21,8 @@ runtime/
     ├── component/       # Component manifests, registry, lifecycle state
     ├── ml/              # Shared ML primitives (xgb_tree: XGBoost traversal)
     ├── slm/             # SLM runtime: GGUF parser, tokenizer, forward pass,
-    │                    #   KV cache, sessions, sampler, GPU program
+    │                    #   KV cache, sessions, sampler, GPU program, weight
+    │                    #   pager (`weight_pager` feature, #1534)
     ├── loader/
     │   ├── mod.rs       # Model loader module
     │   ├── protobuf.rs  # Protobuf wire format parser
@@ -249,9 +250,14 @@ half-changed: `slm::registry` empties a slot whose `SlotWrite` was open. Only
 `slm::registry` and the prompt gate (`ffi_cb::HOLDER`) are recovered this
 way. Running in `kernel_ffi::kill_deferred` only delays a kill: after the
 bound the task is stopped where it is, and any other `lock_yielding` lock it
-holds then stays held, with its waiters asleep for ever. No SLM section takes
-another one today; a new one needs its own recovery in
-`rust_slm_recover_killed()`.
+holds then stays held, with its waiters asleep for ever. An SLM section that
+takes another one needs its own recovery in `rust_slm_recover_killed()`. One
+does, in `WEIGHT_PAGER=ON` builds only (#1534): a forward pass holds
+`slm::registry` while `slm::pager` evicts under `mm::eviction::registry` and
+`::store`. `pager::holder_was_killed()` takes those two over, and the
+pager's next step or control call empties the pool. The pager's own state has
+no lock: it belongs to the `slm::registry` holder. No lock that masks IRQs is
+held during a fill.
 
 `lock_yielding` yields 16 times (`SLEEP_AFTER_YIELDS`), then sleeps 1 ms
 per attempt: the scheduler is strict priority per CPU, so a waiter that
@@ -801,4 +807,4 @@ it miscompiles (#1248).
 
 ---
 
-*Last updated: 19 December 2026*
+*Last updated: 23 December 2026*

@@ -49,6 +49,9 @@ enum slm_prog_kernel {
 #define SLM_PROG_MM_SIMT 1u
 /* Added to scal[0] for the split b64 launch (slm_common.cuh SLM_MM_SPLIT_XT). */
 #define SLM_PROG_MM_SPLIT_XT 4u
+/* Added to scal[0] for a pf launch: grid x counts groups of x rows and grid y
+ * weight rows (slm_mm_pf.cu SLM_PF_XFIRST). */
+#define SLM_PROG_MM_XFIRST 0x1000u
 
 /* scal[0] of RoPE (#1431): interleaved pairs (2i, 2i+1), GGML_ROPE_TYPE_NORM,
  * the llama architecture (kernel slm_rope_norm). Clear: half-split pairs
@@ -120,7 +123,8 @@ struct slm_prog_run_stats {
 #define SLM_PROG_ERR_RECOVERED   (-12)
 
 /* Bounds a wait no step on this hardware should come near: the ADR 0001
- * bar is 23 ms per token and 74 ms for a 64-token prefill. */
+ * bar is 23 ms per token and 74 ms for a 64-token prefill, and a prompt step
+ * of 256 rows takes about 130 ms on Qwen2.5-1.5B (#1744). */
 #define SLM_PROG_STEP_TIMEOUT_MS 5000u
 
 /* ---- API (called from Rust; all sleepable, IRQs on) ----
@@ -209,8 +213,14 @@ int slm_prog_run_marked(int32_t h, uint32_t shape, struct slm_prog_run_stats *st
  * shape without a cut. */
 int slm_prog_run_cut(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats);
 
-/* Largest batch the library's matmuls support (0: they are missing, 8 or 64).
- * With `simt`, the SIMT matmuls, which take any batch: 64. */
+/* Rows of a prompt step with the pf matmuls (#1744). 512 would save about 3 %
+ * more of the matmuls' time, at twice the arena and twice the time that other
+ * GPU users wait for a step. */
+#define SLM_PROG_PROMPT_ROWS 256u
+
+/* Largest batch the library's matmuls support: SLM_PROG_PROMPT_ROWS, 64 or 8
+ * for older libraries, 0 when they are missing. With `simt`, the SIMT matmuls,
+ * which take any batch: 64. */
 uint32_t slm_prog_max_batch(bool simt);
 
 /* Per-launch GPU time of the last run, when opened with SLM_PROG_FLAG_PROFILE:

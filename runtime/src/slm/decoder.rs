@@ -36,7 +36,7 @@ use crate::slm::{
     },
     forward::{forward_one, ForwardScratch},
     gguf::ArchKind,
-    gpu_program::GpuProgram,
+    gpu_program::{self, GpuProgram},
     registry,
     session::{ForwardPath, Session, SessionState, StopReason},
     tokenizer::Bbpe,
@@ -276,8 +276,7 @@ pub fn run_prompt(
             .gpu
             .as_ref()
             .filter(|_| !script::armed())
-            .map_or(1, |p| p.max_batch as usize)
-            .min(prompt_ids.len() - i);
+            .map_or(1, |p| gpu_program::prompt_step_rows(prompt_ids.len() - i, p.max_batch as usize));
         let tokens = &prompt_ids[i..i + batch];
         // Only the prompt's last position is sampled from (#1166).
         let want_logits = i + batch == prompt_ids.len();
@@ -580,6 +579,10 @@ fn step(
         run_on_cpu(session, tokens, scratch, out);
     }
     let no_cache = session.gpu.is_none() && !session.kv.has_storage();
+    // A page that can't be read ends the prompt: the next token could work
+    // again, with this one missing before it.
+    #[cfg(feature = "weight_pager")]
+    let no_cache = no_cache || (crate::slm::pager::active() && !script::armed());
     !(out.is_empty() && (session.stop_requested() || no_cache))
 }
 
@@ -803,10 +806,17 @@ fn forward_step_via_registry(
 ) {
     out.clear();
     let vocab = session.vocab_size as usize;
+    #[cfg(feature = "weight_pager")]
+    let pos = session.kv.len;
     let succeeded = registry::with_loaded_slm(session.model_handle as usize, |slm| {
         forward_one(session, slm, token_id, scratch).is_some()
     })
     .unwrap_or(false);
+    #[cfg(feature = "weight_pager")]
+    if !succeeded && crate::slm::pager::active() {
+        // The output norm or the head failed: the caller feeds the token again.
+        session.kv.len = pos;
+    }
     if !succeeded {
         return;
     }

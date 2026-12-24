@@ -243,8 +243,27 @@ impl LoadedSlm {
         if abs_end > bytes.len() {
             return None;
         }
+        // While the pager is on, its reads are the ones to record, and this
+        // is something else (the RoPE factors, at session open).
+        #[cfg(feature = "weight_pager")]
+        if crate::slm::pager::active() {
+            return Some((info, &bytes[abs_start..abs_end]));
+        }
+        #[cfg(feature = "weight_pager")]
+        if crate::slm::access_trace::armed() {
+            crate::slm::access_trace::set_model(self);
+        }
         crate::slm::access_trace::record_weight(name, abs_start, size);
         Some((info, &bytes[abs_start..abs_end]))
+    }
+
+    /// Where a tensor is in the file (start, length) and its type, checked
+    /// like [`Self::tensor_info_and_bytes`], without a read.
+    #[cfg(feature = "weight_pager")]
+    pub fn tensor_range(&self, name: &str) -> Option<(usize, usize, GgmlType)> {
+        let info = self.tensor_info(name)?;
+        let r = tensor_byte_range(info, self.tensor_data_start, self.weight_data_len)?;
+        Some((r.start, r.len(), GgmlType(info.ggml_type)))
     }
 
     /// Borrow the full owned weight buffer (header + tensor data).
@@ -474,8 +493,39 @@ pub fn recover_killed_holder() -> bool {
         compiler_fence(Ordering::SeqCst);
         WRITING.store(0, Ordering::Relaxed);
     }
+    #[cfg(feature = "weight_pager")]
+    crate::slm::pager::holder_was_killed();
     drop(guard);
     true
+}
+
+/// Run `f` on the whole table and each slot's load number, under the registry
+/// lock. Same rule as [`with_loaded_slm`]: `f` must not come back here.
+#[cfg(feature = "weight_pager")]
+pub(crate) fn with_slots<R>(f: impl FnOnce(&[Option<LoadedSlm>; SLM_MAX_SLOTS], &[u64; SLM_MAX_SLOTS]) -> R) -> R {
+    let _g = lock_registry();
+    // SAFETY: lock held for the duration of `f`.
+    unsafe { f(&*core::ptr::addr_of!(SLOTS), &*core::ptr::addr_of!(SLOT_LOAD_SEQ)) }
+}
+
+/// The slot that holds `slm`, and its load number. Call only from inside
+/// [`with_loaded_slm`]'s closure, as [`pin_for_gpu`]. `None` for a test's own
+/// model.
+#[cfg(feature = "weight_pager")]
+pub(crate) fn slot_of(slm: &LoadedSlm) -> Option<(usize, u64)> {
+    // SAFETY: the caller is inside with_loaded_slm, so the lock is held.
+    let (slots, seqs) = unsafe { (&*core::ptr::addr_of!(SLOTS), &*core::ptr::addr_of!(SLOT_LOAD_SEQ)) };
+    let index = slots.iter().position(|e| e.as_ref().is_some_and(|e| core::ptr::eq(e, slm)))?;
+    Some((index, seqs[index]))
+}
+
+/// Test-only: take the lock and never release it, as a task killed in a
+/// forward pass on slot `index`.
+#[cfg(all(test, feature = "weight_pager"))]
+pub(crate) fn hold_lock_for_kill_test(index: usize) -> &'static LoadedSlm {
+    core::mem::forget(lock_registry());
+    // SAFETY: lock held, until the test kills this task.
+    unsafe { (*core::ptr::addr_of!(SLOTS))[index].as_ref().unwrap() }
 }
 
 /// Test-only: free the registry lock if the task of a killed prompt died
@@ -969,6 +1019,8 @@ pub fn unload_slm(index: usize) -> Result<(), LoadError> {
         let _w = SlotWrite::new(index);
         #[cfg(feature = "boot_test_hooks")]
         crate::kill_hold::wait(crate::kill_hold::UNLOAD);
+        #[cfg(feature = "weight_pager")]
+        crate::slm::pager::forget_model(index);
         slot[index].take()
     };
     let entry = match taken {
