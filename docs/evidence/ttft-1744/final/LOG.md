@@ -31,7 +31,7 @@ evidence.
   Nine of the twelve windows had less than 90 % coverage. All nine were repeated on
   the same boot from 05:22 on, after a minute with the gateway under 40 ms; the repeats
   have 95 % or more. The speed series are not touched by the link: the client runs on
-  the board. What loaded the link was not established. Two rules were added to
+  the board. The likely cause is given under "Added at 07:52". Two rules were added to
   `METHOD.md` because of it.
 - 05:39, first attempt at boot 6: the plug did not answer and labctl did not send the
   switch command, so the board stayed off; nothing was measured. It was powered on at
@@ -66,6 +66,43 @@ evidence.
 - 07:15-07:51, boot 12 (Ollama first): complete, all counters 0, all windows covered,
   the extra power still there (idle 10.3 to 10.5 W). The five counted boots are 1, 3, 4,
   5 and 12. The board was left off, SD Linux at 25W, boot order unchanged.
+
+## Added at 07:52, after boot 12's results were known
+
+**The lead's decision on the counter.** Sent while boot 12 ran, and by its own words made
+before boot 12's result and without having seen a figure of the void boots. It was read
+here at 07:51, when boot 12's results were known. Boot 12 clean: the five are 1, 3, 4,
+5 and 12, by the committed rule. (Counter up again: the rule would have been dropped for
+Linux and boots 1 to 5 taken.) So the first case holds. In both cases:
+
+- the figures of every complete boot are published, void ones included, and it is stated
+  whether a claim changes with the other set (possible only after the SLM-OS boots);
+- SLM-OS gets the same treatment of the counter. **A difference between the sides**: no
+  code in the SLM-OS kernel reads this counter, so an event there would go unseen.
+
+**Energy runs with an `oc3` event**, repeats included, all eight complete boots:
+
+| Runtime | Llama | Qwen |
+|---|---|---|
+| Ollama | 2 of 10 (boots 2 and 10) | 0 of 9 |
+| llama.cpp | 1 of 9 (boot 8) | 0 of 9 |
+
+The published runs did not record the counter.
+
+**The lab host's network.** The user reports a large incoming upload to the lab host
+(about 3.4 MB/s by the lead's measurement) and confirmed its end; the gateway's delay
+then fell from 1.1 s to 9 ms. It is the likely cause of the congestion during boot 5, not
+a proven one. The cable was plugged in between 04:57 and 05:40; by the lead's report its
+link was up at 05:40:12 and went down and up once more after that, which fits the session
+lost at 05:52. The power readings come from the same plug as before; only their path to
+the host changed. Two other lab sessions report that the power strip lost commands
+between about 04:25 and 05:20. The failed switch command at 05:39 is of the same kind;
+that this has to do with the rise in power is not shown.
+
+**Coverage of the earlier boots.** Below 90 % and repeated on the same boot: boot 1
+llama.cpp/Llama idle-post (87.7 %), boot 4 Ollama/Llama decode (86.8 %). Boot 3 had none.
+The host's network is not in the speed figures: the client runs on the board and talks
+to the servers over 127.0.0.1.
 
 ## Result of the Linux side
 
