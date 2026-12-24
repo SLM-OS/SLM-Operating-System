@@ -49,7 +49,9 @@ that is not on the current surface is `nil`, so calling it fails with
 runs it or another mutating shell command. The lock is released while a script
 waits in `slm.read_line()` or at the REPL prompt. Another session can change
 global state during that wait, so a script must look up models, tasks and
-other global state again after a prompt.
+other global state again after a prompt. An SSH client that accepts no output
+for 60 s while `lua-admin` prints loses its session, so that other sessions get
+the lock ([`ssh.md`](ssh.md)).
 
 The split is not an authentication boundary: any shell session, including an
 unauthenticated telnet session, can run `lua-admin`

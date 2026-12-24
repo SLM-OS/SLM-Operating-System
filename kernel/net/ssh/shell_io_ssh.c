@@ -20,7 +20,8 @@
  * the same condition to "no data" without blocking. A write waits for
  * room in the send buffer or the channel window, and for the end of a
  * key exchange, for as long as the client is there; it returns when the
- * peer is gone.
+ * peer is gone. If the task holds the shell command lock, it gives up on
+ * a client that takes nothing for SSH_LOCKED_WRITE_LIMIT_MS.
  */
 
 #include "shell_io.h"
@@ -28,6 +29,7 @@
 #include "kbuf.h"
 #include "rng.h"
 #include "shell_session.h"
+#include "sshd_test.h"
 #include "string.h"
 #include "task.h"
 #include "timer.h"
@@ -169,6 +171,32 @@ static bool write_can_continue(WOLFSSH *ssh, int rc)
     return true;
 }
 
+/* How long a client that takes no output may hold up a command that holds a
+ * lock which other sessions' commands wait for, `kill` and `sshd` among them.
+ * Without such a lock a command waits for as long as the client is there
+ * (#1814). */
+#define SSH_LOCKED_WRITE_LIMIT_MS 60000u
+static uint32_t g_locked_write_limit_ms = SSH_LOCKED_WRITE_LIMIT_MS;
+
+void shell_io_ssh_test_set_locked_write_limit_ms(uint32_t ms)
+{
+    g_locked_write_limit_ms = ms ? ms : SSH_LOCKED_WRITE_LIMIT_MS;
+}
+
+/* `since`: when the client last took output, or when the write began. */
+static bool locked_write_expired(uint64_t since)
+{
+    /* The count that makes `kill` refuse the task. The shell command lock is
+     * the only pi_mutex under which a command prints to its session: the file
+     * system, SD card, passwd, camera and Hailo code print nothing under
+     * theirs. */
+    if (__atomic_load_n(&task_current()->pi_mutexes_held, __ATOMIC_RELAXED) == 0u) {
+        return false;
+    }
+    return timer_get_count() - since >=
+           timer_get_frequency() * g_locked_write_limit_ms / 1000u;
+}
+
 static void io_write(struct shell_io *io, const char *buf, size_t len)
 {
     struct ssh_io_ctx *c = (struct ssh_io_ctx *)io->ctx;
@@ -184,6 +212,7 @@ static void io_write(struct shell_io *io, const char *buf, size_t len)
      * `tcp_write`, and `tcp_output` per call (potentially milliseconds),
      * which is well outside the kernel's IRQ-disable budget. */
     size_t off = 0;
+    uint64_t taken_at = timer_get_count();
     while (off < len && !c->closed) {
         /* Nobody is left to read this, and nothing would end a wait. */
         if (*c->peer_closed) {
@@ -196,7 +225,13 @@ static void io_write(struct shell_io *io, const char *buf, size_t len)
                                      chunk);
         if (rc > 0) {
             off += (size_t)rc;
+            taken_at = timer_get_count();
         } else if (!write_can_continue(c->ssh, rc)) {
+            c->closed = true;
+        } else if (locked_write_expired(taken_at)) {
+            uart_printf("[WARN] sshd: client took no output for %u s while its "
+                        "command holds a lock; closing the session\n",
+                        (unsigned)(g_locked_write_limit_ms / 1000u));
             c->closed = true;
         }
     }

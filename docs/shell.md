@@ -770,7 +770,10 @@ same time. Other commands do not wait for it: two sessions can run `write`,
 
 The lock is released while a command waits for input (`slm stream`, `slm xload`,
 `slm.read_line()` under `lua-admin`), so another session's command can run
-during that wait.
+during that wait. A command that waits for its client to accept output keeps the
+lock. That wait is limited: a remote session whose client accepts nothing is
+closed after 60 s over SSH ([`ssh.md`](ssh.md)) and 2 s over telnet, where the
+limit does not depend on the lock.
 
 ### Console output from several CPUs
 
