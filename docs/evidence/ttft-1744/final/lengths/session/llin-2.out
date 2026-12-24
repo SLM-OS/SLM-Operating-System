@@ -1,0 +1,14 @@
+##### 2026-12-24T17:34:48.000Z 25W restored
+NV Power Mode: 25W
+1
+BootCurrent: 0001
+BootOrder: 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006
+NV Power Mode: 25W
+BootCurrent: 0001
+BootOrder: 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006
+/dev/mmcblk0p1
+a2d0e634503e62f16ea5eba548f0fb792517637923696e86aec9c7530e5b019d
+esp: EFI/SLMOS/SESSION.efi sha256=a2d0e634503e62f1 (fresh mount, caches dropped)
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+deploy rc 0
+Thu Dec 24 05:35:19 PM UTC 2026

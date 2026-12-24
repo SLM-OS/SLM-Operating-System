@@ -612,7 +612,7 @@ extern int32_t rust_eviction_get_trajectory(
  */
 typedef struct {
     uint8_t kind;      /* 0 weight, 1 K append, 2 V append, 3 K view, 4 V view */
-    uint8_t _pad;
+    uint8_t model;     /* registry slot with WEIGHT_PAGER=ON, else 0 */
     int16_t layer;     /* block, or -1 outside the blocks */
     uint32_t len;      /* bytes */
     uint64_t offset;   /* weight-buffer offset, or K/V array byte offset */
@@ -625,6 +625,48 @@ _Static_assert(sizeof(RustSlmAccessRecord) == 16,
 extern int32_t rust_slm_trace_ctl(uint32_t op, uint32_t arg);
 extern void rust_slm_trace_counts(uint64_t *recorded, uint64_t *dropped, uint32_t *armed);
 extern uint32_t rust_slm_trace_copy(uint64_t start, RustSlmAccessRecord *out, uint32_t max);
+
+#ifdef CONFIG_WEIGHT_PAGER
+/*
+ * SLM weight pager (`slm pager`, #1534). MUST match Rust
+ * `slm::pager::PagerStats`.
+ */
+typedef struct {
+    uint32_t on;
+    uint32_t from_sd;
+    uint64_t pool_blocks;
+    uint64_t resident;
+    uint64_t accesses;      /* hits + faults */
+    uint64_t hits;
+    uint64_t faults;
+    uint64_t evictions;
+    uint64_t fill_bytes;
+    uint64_t fill_ns;       /* reading only: no decision, no verify */
+    uint64_t fill_p50_ns;
+    uint64_t fill_p99_ns;
+    uint64_t decide_ns;     /* the eviction policy's decisions */
+    uint64_t straddle_rows; /* matrix rows across a block border */
+    uint64_t verified;
+    uint64_t verify_fail;
+    uint64_t errors;
+} RustSlmPagerStats;
+
+_Static_assert(sizeof(RustSlmPagerStats) == 128,
+               "RustSlmPagerStats must match the Rust layout");
+
+#define SLM_PAGER_ON    0u
+#define SLM_PAGER_OFF   1u
+#define SLM_PAGER_RESET 2u
+
+/* Length and load number of the model in `slot`; -1 if it is empty. */
+extern int32_t rust_slm_pager_model(uint32_t slot, uint64_t *len, uint64_t *seq);
+/* `sd_seqs`: NULL to fill from RAM, else the load number each of the four
+ * slots' SD files was looked up for. 0, or -1 with the reason in `why`. */
+extern int32_t rust_slm_pager_ctl(uint32_t op, uint32_t weight_mb, const uint64_t *sd_seqs,
+                                  uint32_t verify_all, char *why, size_t why_len);
+/* Works during a prompt. */
+extern void rust_slm_pager_stats(RustSlmPagerStats *out);
+#endif
 
 /* Per-policy average select_victim latency in nanoseconds over
  * `iterations` calls. Returns UINT64_MAX on error (unknown policy,

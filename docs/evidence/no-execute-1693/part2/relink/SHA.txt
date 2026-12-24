@@ -1,0 +1,4 @@
+4f0ffa78ee95403f741555e0556a61a11f8eff4514988f488176bb512c515942  ~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/r1693-p2-O.bin
+9c10eff2a8ee42d278f00a6dc95d8d99bfe3257c771477e10bc7ba6cf7fd6cf8  ~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/r1693-p2-N.bin
+64b38606c18df6b071c54f1311a9875a99ec12fb67f8c07bdb340a382fba62db  ~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/r1693-p2-M1.bin
+bda1b2f220434bdf408db8431f6c86430b11082b3c396dde2dfa6d59148d5767  ~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/r1693-p2-P1.bin

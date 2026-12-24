@@ -1,0 +1,419 @@
+>>> 2026-12-24T08:13:32.777Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224013333, sha d146e32f5)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+kernel status running kernel: SLM-OS 0.4.0 (build 20261224013333, sha d146e32f5) boot volume: unavailable (no SDHCI cont
+>>> 2026-12-24T08:13:32.830Z clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1727 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1727 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+>>> 2026-12-24T08:13:34.880Z clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1727 1728 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1727 1728 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+>>> 2026-12-24T08:13:34.921Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 384 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:34.932Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:34.974Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:34.990Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.031Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.042Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> 
+RESULT bench context 1 1000: [162.0, 162.0, 161.0, 160.0, 161.0, 160.0] mean 161.0 median 161.0
+>>> 2026-12-24T08:13:35.084Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 704 ns   p99: 736 ns   Max: 1856 ns
+    Mean: 695 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.100Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 704 ns   p99: 736 ns   Max: 1056 ns
+    Mean: 693 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.141Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 736 ns   p99: 736 ns   Max: 992 ns
+    Mean: 693 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.152Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 704 ns   p99: 736 ns   Max: 1088 ns
+    Mean: 693 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.194Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 736 ns   p99: 736 ns   Max: 992 ns
+    Mean: 693 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.210Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 704 ns   p99: 736 ns   Max: 1056 ns
+    Mean: 693 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.251Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 704 ns   p99: 736 ns   Max: 1056 ns
+    Mean: 694 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.262Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 736 ns   p99: 736 ns   Max: 1024 ns
+    Mean: 693 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.305Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 736 ns   p99: 736 ns   Max: 1056 ns
+    Mean: 694 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.320Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 704 ns   p95: 704 ns   p99: 736 ns   Max: 1120 ns
+    Mean: 692 ns (n=1000)
+    Result: ok
+slmos> 
+RESULT bench ipc same 1000: [695.0, 693.0, 693.0, 693.0, 693.0, 693.0, 694.0, 693.0, 694.0, 692.0] mean 693.3 median 693.0
+>>> 2026-12-24T08:13:35.362Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1952 ns   p50: 2080 ns   p95: 2176 ns   p99: 2240 ns   Max: 2656 ns
+    Mean: 2082 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.372Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1632 ns   p50: 2112 ns   p95: 2304 ns   p99: 2368 ns   Max: 3360 ns
+    Mean: 2140 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.415Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1760 ns   p50: 2112 ns   p95: 2304 ns   p99: 2336 ns   Max: 3392 ns
+    Mean: 2138 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.430Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1952 ns   p50: 2080 ns   p95: 2144 ns   p99: 2208 ns   Max: 2656 ns
+    Mean: 2084 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.471Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1952 ns   p50: 2080 ns   p95: 2176 ns   p99: 2208 ns   Max: 2272 ns
+    Mean: 2086 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.482Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1824 ns   p50: 2112 ns   p95: 2176 ns   p99: 2240 ns   Max: 3680 ns
+    Mean: 2097 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.525Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1568 ns   p50: 2048 ns   p95: 2144 ns   p99: 2208 ns   Max: 2528 ns
+    Mean: 2051 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1001/1001
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.540Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1952 ns   p50: 2112 ns   p95: 2176 ns   p99: 2208 ns   Max: 2304 ns
+    Mean: 2108 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.582Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1984 ns   p50: 2112 ns   p95: 2176 ns   p99: 2208 ns   Max: 2272 ns
+    Mean: 2106 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T08:13:35.592Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1824 ns   p50: 2112 ns   p95: 2176 ns   p99: 2240 ns   Max: 2528 ns
+    Mean: 2104 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1000/1000, CPU 2 1002/1002
+    Result: ok
+slmos> 
+RESULT bench ipc cross 1000: [2082.0, 2140.0, 2138.0, 2084.0, 2086.0, 2097.0, 2051.0, 2108.0, 2106.0, 2104.0] mean 2099.6 median 2100.5
+>>> 2026-12-24T08:13:35.636Z clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   46 1 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1727 1727 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   46 1 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1727 1727 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+>>> 2026-12-24T08:13:35.677Z clocks auto
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high until the hold ends; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference, a model load or a busy CPU
+  cpu load   46 1 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1727 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high until the hold ends; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference, a model load or a busy CPU
+  cpu load   46 1 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1727 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos>

@@ -212,7 +212,7 @@ full table, including the GPU test verbs, is in
 | `slm xload <name> <total>` | Receive a GGUF over the telnet shell (driven by `scripts/tools/slm-xload.py`). |
 | `slm list` | Loaded models: index, architecture, vocabulary, source size, name. |
 | `slm info <handle>` | One model's metadata. |
-| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp F] [--topk N] [--topp F] [--seed N] [--gpu auto\|cpu\|on] [--threads K]` | Open a session. Defaults: `--ctx 2048`, sampler `topkp` at temperature 0.7, top-k 40, top-p 0.9, seed 1, `--gpu auto`, `--threads` 2 on the Pi 5 and 1 on the Jetson. The banner states the real backend. |
+| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp F] [--topk N] [--topp F] [--seed N] [--gpu auto\|cpu\|on] [--threads K]` | Open a session. Defaults: `--ctx 2048`, sampler `topkp` at temperature 0.7, top-k 40, top-p 0.9, seed 1, `--gpu auto`, `--threads` 3 on the Pi 5 (with a 27 W supply; [with 15 W give 2](../pi5-baremetal-status.md#threads-and-power-supply)), 4 on QEMU ARM64, 1 on the Jetson and x86-64. The banner states the real backend. |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode; stream the reply. |
 | `slm stream <session> [--raw] [--max N]` | Read a prompt from the console until a blank line, then run it as `slm prompt`. |
 | `slm stop <session>` | Stop a running prompt from another shell session. Takes no lock, so it never waits for the prompt. |
@@ -314,11 +314,11 @@ on the CPU path comes from CPU timers, and SwiGLU counts as `matmul-mlp` there.
 
 `--threads K` (1 to 64) is the number of CPUs a step on the CPU path may use
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)); the
-output does not depend on it. The default is 2 on the Pi 5, 4 on QEMU ARM64 and 1
-on the Jetson and x86-64. The Pi 5 value is provisional: with 3 and 4 threads
-one board on a 15 W supply reported under-voltage and throttled
-([preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)). With
-more than 2, look at the `Throttling:` line of `thermal` while a prompt runs.
+output does not depend on it. The default is 3 on the Pi 5, 4 on QEMU ARM64 and 1
+on the Jetson and x86-64. **Use a 27 W supply on a Pi 5, or `--threads 2`.**
+On a 15 W (5 V / 3 A) charger pi-5-1 reported under-voltage and throttling
+(`0x50005`) with 3 and 4 threads and SmolLM2-135M
+([details](../pi5-baremetal-status.md#threads-and-power-supply)).
 More than the board has is the same as all of them,
 and the banner says so: `threads=64(4 CPUs available)`. The GPU program does not
 use it. `slm threads` shows what the worker tasks did, `slm threads reset`
@@ -378,7 +378,7 @@ The `stop=` field of the summary line gives the reason:
 | `max` | Reached `--max`. |
 | `stopped` | `slm stop` or Ctrl-C. |
 | `ctx-full` | The context is full, or the prompt didn't fit and nothing ran. |
-| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. Also after a failed GPU step when the CPU's KV cache doesn't fit the Rust heap: a console line says so, and the next prompt starts a new conversation on the CPU. |
+| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. Also after a failed GPU step when the KV cache or the work buffers of the CPU path don't fit the Rust heap: a console line says so, and the next prompt starts a new conversation on the CPU. |
 | `empty` | The prompt text was empty; nothing ran. |
 
 `callback` (the token consumer asked to stop, which the runner's bus path can

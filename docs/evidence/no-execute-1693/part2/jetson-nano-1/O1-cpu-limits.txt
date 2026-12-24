@@ -1,0 +1,17 @@
+ok   main, 1 threads: 4 texts equal the reference
+ok   main, 2 threads: 4 texts equal the reference
+ok   main, 4 threads: 4 texts equal the reference
+ok   main, 6 threads: 4 texts equal the reference
+ok   main, 1: 0 threaded steps, chunks on CPUs none but the caller
+ok   main, 2: 387 threaded steps, chunks on CPUs 1 (10221918)
+ok   main, 4: 387 threaded steps, chunks on CPUs 1 (5104482), 2 (5109742), 3 (5112188)
+ok   main, 6: 387 threaded steps, chunks on CPUs 1 (3213487), 2 (3216768), 3 (3220711), 4 (3775998), 5 (3778195)
+ok   main before: 6 CPUs online, ticks in 2 s 205, 205, 205, 205, 206, 206, bench smp 5 of 5
+ok   main after: 6 CPUs online, ticks in 2 s 206, 206, 206, 206, 207, 207, bench smp 5 of 5
+ok   main: both liveness checks there
+ok   main: clocks fixed, changes ['0', '0', '0', '0']
+main, 1 threads: first token 16984 ms, decode 3.856 tok/s -> at most 17154 ms, at least 3.837 tok/s
+main, 2 threads: first token 9498 ms, decode 6.899 tok/s -> at most 9593 ms, at least 6.865 tok/s
+main, 4 threads: first token 5454 ms, decode 12.027 tok/s -> at most 5509 ms, at least 11.967 tok/s
+main, 6 threads: first token 3693 ms, decode 17.713 tok/s -> at most 3730 ms, at least 17.624 tok/s
+FAILED: 0

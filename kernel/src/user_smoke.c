@@ -174,6 +174,31 @@ void user_abi_sleep_loop_main(void *arg)
 }
 
 /*
+ * Do one thing EL0 may not do; `arg` is an enum user_abi_fault. The kernel
+ * must end the program there. Reports 's' if it got past it (#1693).
+ */
+void user_abi_fault_main(void *arg) USER_SMOKE_SECTION;
+void user_abi_fault_main(void *arg)
+{
+    switch ((uint32_t)(uintptr_t)arg) {
+    case USER_ABI_FAULT_NULL_WRITE:
+        __asm__ volatile("str wzr, [%0]" :: "r"((uint64_t)0) : "memory");
+        break;
+    case USER_ABI_FAULT_RUN_STACK: {
+        volatile uint32_t code[1];
+        code[0] = 0xD65F03C0u;   /* ret */
+        __asm__ volatile("blr %0" :: "r"(code) : "x30", "memory");
+        break;
+    }
+    default:
+        __asm__ volatile("udf #0");
+        break;
+    }
+    user_abi_report('s');
+    sys_exit(0);
+}
+
+/*
  * One sys_recv() into a buffer filled with 'X'. Reports '0' or '-' for the
  * return value, then the buffer, with '.' for a NUL.
  */

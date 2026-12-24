@@ -1,0 +1,154 @@
+>>> 2026-12-24T16:16:29.236Z usertest
+usertest
+usertest: ok
+slmos> 
+<<< 0.0 s
+>>> @sleep:2
+>>> 2026-12-24T16:16:31.284Z userelf
+userelf
+userelf: ok
+slmos> 
+<<< 0.0 s
+>>> @sleep:2
+>>> 2026-12-24T16:16:33.301Z run hello
+run hello
+Starting 'hello' in user mode (task 253)
+slmos> 
+<<< 0.0 s
+>>> @sleep:3
+>>> 2026-12-24T16:16:36.314Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x1835f
+    0     99167  47504877  47633554        66640
+    1     99226    442344  283939       140983
+    2     99226    348517  164837       148207
+    3     99226    328082  144370       138013
+    4     99226    262148   70220       141716
+    5     99224    266075   75018       143247
+  timer_handler_count: 473199
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  cpu ran at 1728 1728 1727 1728 1727 1728 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  47170751       143       930  235797390         0
+    1    407886       530       613   1873758         0
+    2    343921       447       829   1571017         0
+    3    325838       377       881   1479030         0
+    4    260405       868      1795   1266749         0
+    5    261707       736      1505   1262819         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:16:36.355Z bench smp
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  Dispatched 'smp4' to CPU 4
+  Dispatched 'smp5' to CPU 5
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 2)
+  CPU 3: COMPLETED (ran on CPU 2)
+  CPU 4: COMPLETED (ran on CPU 2)
+  CPU 5: COMPLETED (ran on CPU 2)
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:16:36.356Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+all steps done
+>>> 2026-12-24T16:16:44.615Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224151058, sha 483afc296)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:16:44.615Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x1869a
+    0     99994  47604918  47732300        68713
+    1    100055    444023  283963       141821
+    2    100055    350213  164878       149052
+    3    100055    329763  144398       138851
+    4    100056    263832   70255       142553
+    5    100053    267801   75087       144110
+  timer_handler_count: 477190
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  cpu ran at 1728 1727 1728 1727 1727 1728 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  47268923       151       943  236288181         0
+    1    409560       533       614   1880222         0
+    2    345601       453       837   1577766         0
+    3    327510       378       890   1485840         0
+    4    262076       871      1806   1275078         0
+    5    263399       742      1520   1271226         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:16:44.659Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+all steps done

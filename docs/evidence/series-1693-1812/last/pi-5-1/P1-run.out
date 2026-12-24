@@ -1,0 +1,23 @@
+RESULT bench context 1 1000: [235.0, 235.0, 234.0, 235.0, 234.0, 234.0, 235.0, 234.0, 233.0, 234.0] mean 234.3
+RESULT bench ipc same 1000: [943.0, 937.0, 937.0, 938.0, 937.0, 938.0, 937.0, 937.0, 936.0, 938.0] mean 937.8
+RESULT bench ipc cross 1000: [2938.0, 2939.0, 2941.0, 2940.0, 2939.0, 2936.0, 2933.0, 2940.0, 2939.0, 2935.0] mean 2938.0
+START temp=37.2 throttle=0x0 after 0 s of idle
+REQ 1 temp=37.8 throttle=0x0 ttft=803 decode=2877
+REQ 2 temp=42.7 throttle=0x0 ttft=700 decode=2878
+REQ 3 temp=45.5 throttle=0x0 ttft=803 decode=2876
+REQ 4 temp=46.6 throttle=0x0 ttft=803 decode=2877
+REQ 5 temp=46.0 throttle=0x0 ttft=701 decode=2877
+REQ 6 temp=46.0 throttle=0x0 ttft=803 decode=2877
+REQ 7 temp=47.1 throttle=0x0 ttft=803 decode=2877
+REQ 8 temp=48.2 throttle=0x0 ttft=701 decode=2896
+REQ 9 temp=48.8 throttle=0x0 ttft=709 decode=2911
+REQ 10 temp=48.8 throttle=0x0 ttft=812 decode=2913
+REQ 11 temp=48.8 throttle=0x0 ttft=709 decode=2911
+REQ 12 temp=49.3 throttle=0x0 ttft=709 decode=2912
+REQ 13 temp=49.9 throttle=0x0 ttft=812 decode=2913
+REQ 14 temp=51.0 throttle=0x0 ttft=811 decode=2911
+REQ 15 temp=48.8 throttle=0x0 ttft=709 decode=2912
+REQ 16 temp=51.0 throttle=0x0 ttft=812 decode=2913
+END temp=52.1 throttle=0x0
+hello: run hello Starting 'hello' in user mode (task 77) slmos>
+done

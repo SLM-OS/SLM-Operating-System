@@ -108,6 +108,8 @@ OPTIONS = [
     dict(name="EVICTION_DEFAULT_POLICY", via="make", where="Makefile:138, CMakeLists.txt:2674; Rust option_env!",
          default=same("lru"), flip=same("xgboost"), applies=PLATFORMS,
          note="string knob read through option_env! at compile time; one non-default value built"),
+    dict(name="WEIGHT_PAGER", via="make", where="Makefile (WEIGHT_PAGER), CMakeLists.txt option(WEIGHT_PAGER); cargo feature weight_pager",
+         default=same("OFF"), applies=PLATFORMS, note="`slm pager` (#1534); test kernels have it on by default"),
     dict(name="EMBED_DEMO_SCRIPTS", via="make", where="Makefile:158, CMakeLists.txt:385",
          default=same("ON"), applies=PLATFORMS),
     dict(name="USER_BENCH", via="make", where="Makefile:175, CMakeLists.txt:370",

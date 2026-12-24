@@ -136,12 +136,13 @@ endif()
 # is kept as a backward-compatible alias below so existing Pi 5
 # Makefile / CMake invocations keep working.
 #
-# Only applicable on platforms that have the exception-frame problem:
-# Pi 5 and Jetson. The trampoline's per-CPU state is cacheable BSS. QEMU
-# virt does not need the trampoline (its emulated timer IRQ allows
-# schedule-from-ISR), and x86-64 has no ELR. If SECONDARY_PREEMPT=ON
-# is passed on a non-applicable platform it is silently ignored, with
-# a status message for diagnosability.
+# Needed on platforms that have the exception-frame problem: Pi 5 and
+# Jetson. The trampoline's per-CPU state is cacheable BSS. QEMU virt does
+# not need it (its emulated timer IRQ allows schedule-from-ISR) and has it
+# OFF by default; ON there is an explicit opt-in that lets tests run the
+# boards' path (#1673, CI job qemu-test-el0-preempt). x86-64 has no ELR:
+# there SECONDARY_PREEMPT=ON is ignored, with a status message for
+# diagnosability.
 #
 # Default OFF here because turning it on requires functional timer IRQ
 # delivery on all CPUs. The Makefile turns it on where that holds:
@@ -156,11 +157,11 @@ if(PI5_SECONDARY_PREEMPT)
     set(SECONDARY_PREEMPT ON)
 endif()
 if(SECONDARY_PREEMPT)
-    if(PLATFORM STREQUAL "RASPI5" OR PLATFORM STREQUAL "JETSON_ORIN_NANO")
+    if(NOT PLATFORM STREQUAL "X86_64")
         add_compile_definitions(SECONDARY_PREEMPT=1)
     else()
         message(STATUS "SECONDARY_PREEMPT=ON ignored on PLATFORM=${PLATFORM} "
-                       "(only Pi 5 and Jetson use the ELR trampoline)")
+                       "(the ELR trampoline is ARM64 only)")
     endif()
 endif()
 
@@ -419,6 +420,18 @@ option(LOCKDEP "Lock checks: C lockdep-lite and the Rust lockdep feature (debug 
 if(LOCKDEP)
     add_compile_definitions(CONFIG_LOCKDEP=1)
     message(STATUS "LOCKDEP=ON: lock-discipline debug checks")
+endif()
+
+# SLM weight pager (#1534, `slm pager`, docs/eviction.md): OFF in production
+# images. The Rust half is the runtime's `weight_pager` cargo feature, which
+# the Makefile passes with the same setting.
+option(WEIGHT_PAGER "Page SLM weights through the 2 MB weight pool (measurement only)" OFF)
+if(WEIGHT_PAGER)
+    if(DISABLE_EVICTION)
+        message(FATAL_ERROR "WEIGHT_PAGER=ON needs the eviction policies (DISABLE_EVICTION=OFF)")
+    endif()
+    add_compile_definitions(CONFIG_WEIGHT_PAGER=1)
+    message(STATUS "WEIGHT_PAGER=ON: slm pager")
 endif()
 
 option(STAGE25_TRACE_PI5 "Pi 5 vector + trampoline trace markers (debug only)" OFF)
@@ -1131,9 +1144,9 @@ set(KERNEL_SOURCES
     # logs and exits, used by the `usertest` shell command.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/user_smoke.c>
 
-    # ELF loader for EL0 user-mode tasks. Companion to elf.c which
-    # loads ELFs into kernel space; this variant maps PT_LOAD
-    # segments into a per-task user L1 with the right RWX bits.
+    # ELF loader for EL0 user-mode tasks: maps PT_LOAD segments
+    # into a per-task user L1 with the right RWX bits. elf.c has
+    # the header check it uses.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/elf_user.c>
 
     # Semihosting (for QEMU test exit)
@@ -1326,6 +1339,9 @@ set(TEST_SOURCES
     # Dedicated wolfssl heap tests (wolf_heap.c) — alloc / free /
     # realloc paths + magic-stamp + double-free regression.
     kernel/tests/test_wolf_heap.c
+    # AES-GCM known answers + throughput through the hardened wolfCrypt
+    # (#1559). Same TU-level NET_SSHD gate.
+    kernel/tests/test_wolf_aes_gcm.c
     # /etc/sshd.conf parser tests (sshd_autostart.c) — decimal / bool
     # / line parsers exercised in isolation via the test-hook header.
     kernel/tests/test_sshd_autostart.c
@@ -1374,6 +1390,7 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_nc_axis.c>
     # One cache line per per-CPU lock / word (#1263). Every platform.
     kernel/tests/test_percpu_layout.c
+    kernel/tests/test_el0_preempt.c
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_http.c>
     # Carrier contract between NIC drivers and the net layer (#25).
@@ -1691,6 +1708,10 @@ if(ENABLE_BOOT_TESTS)
     endif()
 endif()
 
+if(WEIGHT_PAGER)
+    target_sources(slmos.elf PRIVATE kernel/src/slm_pager_sd.c)
+endif()
+
 # SLM golden tests against llama.cpp (#475). On every platform, since the
 # runtime takes different code paths per architecture, but only in boot-test
 # kernels: TEST_SOURCES go into every image, and these fixtures are about 1.1 MB.
@@ -1699,6 +1720,9 @@ if(ENABLE_BOOT_TESTS)
         kernel/tests/test_slm_golden.c
         kernel/tests/test_slm_prog.c
         kernel/tests/slm_golden_embed.S)
+    if(WEIGHT_PAGER)
+        target_sources(slmos.elf PRIVATE kernel/tests/test_slm_pager.c)
+    endif()
     set(SLM_GOLDEN_DIR ${CMAKE_SOURCE_DIR}/scripts/fixtures/slm)
     set_source_files_properties(
         kernel/tests/slm_golden_embed.S
@@ -2030,7 +2054,7 @@ set_source_files_properties(
 # ============================================================================
 # EL0 hello ELF (user/hello/) — built stand-alone with the ARM64
 # toolchain and embedded into the kernel image via .incbin so the
-# `elftest` shell command can load it without a filesystem.
+# `run hello` and `userelf` can load it without a filesystem.
 # ============================================================================
 #
 # Built only on ARM64 platforms (the EL0 path is not yet wired on
@@ -2426,6 +2450,9 @@ if(ENABLE_NETWORKING AND NET_SSHD AND NOT PLATFORM STREQUAL "X86_64")
         kernel/lib/wolfcrypt/src/sp_int.c
         kernel/lib/wolfcrypt/src/wolfmath.c
         kernel/lib/wolfcrypt/src/pwdbased.c
+        # SLM-OS file: #error unless wolfCrypt is built hardened (#1559,
+        # kernel/lib/wolfcrypt/slmos_harden.h).
+        kernel/lib/wolfcrypt/src/slmos_harden_check.c
     )
 
     add_library(wolfcrypt STATIC ${WOLFCRYPT_SOURCES})
@@ -2998,6 +3025,20 @@ target_link_options(slmos.elf PRIVATE
 )
 # -lgcc must come after object files (provides __popcountdi2 etc.)
 target_link_libraries(slmos.elf PRIVATE gcc)
+
+# #1559: WOLFSSL_AES_TOUCH_LINES hides AES table indices only if the tables
+# start on 64-byte lines (aes.c aligns them). Check the linked image; on a
+# failure delete it, and any slmos.bin from an earlier build, so the next
+# build relinks and no deployable image survives the failed build.
+if(ENABLE_NETWORKING AND NET_SSHD AND NOT PLATFORM STREQUAL "X86_64")
+    add_custom_command(
+        TARGET slmos.elf POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E env NM_ARM64=${CMAKE_NM}
+                bash ${CMAKE_SOURCE_DIR}/scripts/check-wolfcrypt-harden.sh --elf slmos.elf
+                || (${CMAKE_COMMAND} -E rm -f slmos.elf slmos.bin && false)
+        COMMENT "Checking wolfCrypt AES table alignment (#1559)"
+    )
+endif()
 
 # Create binary image from ELF (for booting)
 add_custom_command(

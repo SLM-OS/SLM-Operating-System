@@ -1,0 +1,10 @@
+ssh: connect to host 192.168.4.5 port 22: Connection refused
+Traceback (most recent call last):
+  File "~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Qwen-time-to-first-token/docs/evidence/ttft-1744/final/tools/run_final.py", line 87, in <module>
+    while abs(cycle['pr'].offset(ip)[0]) > 1:
+              ^^^^^^^^^^^^^^^^^^^^^^
+  File "~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Qwen-time-to-first-token/docs/evidence/d1-power/tools/power_run.py", line 151, in offset
+    b = float(p.stdout.readline())
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: could not convert string to float: ''
+rc 1

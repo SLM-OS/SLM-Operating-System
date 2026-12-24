@@ -364,6 +364,8 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_passwd);
     /* Dedicated wolfssl heap (wolf_heap.c) — alloc/free/realloc paths. */
     RUN_SUITE(test_suite_wolf_heap);
+    /* AES-GCM known answers through the hardened wolfCrypt (#1559). */
+    RUN_SUITE(test_suite_wolf_aes_gcm);
     /* /etc/sshd.conf parser (sshd_autostart.c). */
     RUN_SUITE(test_suite_sshd_autostart);
 #endif
@@ -418,6 +420,9 @@ static int harness_run_suites(void)
 #if defined(ENABLE_BOOT_TESTS)
     /* Boot-test kernels only: the suite embeds about 1.1 MB of fixtures. */
     RUN_SUITE(test_suite_slm_golden);
+#if defined(CONFIG_WEIGHT_PAGER)
+    RUN_SUITE(test_suite_slm_pager);
+#endif
     RUN_SUITE(test_suite_slm_prog);
 #endif
     /* Networking tests run on all platforms with ENABLE_NETWORKING */
@@ -484,6 +489,9 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_bench_user);
 #endif
 #endif /* !PLATFORM_X86_64 */
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_SUITE(test_suite_el0_preempt);      /* ignored on x86-64: no EL0 */
+#endif
 
     /* Rust FFI tests */
     harness_banner("Rust FFI Tests");

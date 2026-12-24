@@ -2041,6 +2041,45 @@ static void test_profile_reads_without_the_lock(void)
     pmm_free_pages(w, wp);
 }
 
+/* #1744: `slm gpu profile` reads the prefill shape too. After a step that
+ * stopped at the cut, the launches past it have no time: 0, not a difference
+ * with a slot that was never written. */
+static void test_profile_after_a_cut_run(void)
+{
+    fake_up();
+    uint32_t wp;
+    void *w = alloc_weights(&wp);
+    TEST_ASSERT_NOT_NULL(w);
+    struct slm_prog_open_args a = open_args(w);
+    a.flags = SLM_PROG_FLAG_PROFILE;
+    a.max_launches[1] = 4;
+    struct slm_prog_open_out o;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_open(&a, &o));
+    struct slm_prog_op op = {
+        .kernel = SLM_PROG_K_ADD, .rows = 2, .dim = { 256 }, .ptr = { 0x10, 0x20, 0x30 },
+    };
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_add(o.handle, 1, &op));
+    TEST_ASSERT_EQUAL_INT(1, slm_prog_add(o.handle, 1, &op));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_cut(o.handle, 1));
+    op.rows = 1;    /* what follows the cut does one row */
+    TEST_ASSERT_EQUAL_INT(2, slm_prog_add(o.handle, 1, &op));
+    TEST_ASSERT_EQUAL_INT(3, slm_prog_add(o.handle, 1, &op));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_finish(o.handle, 1));
+    struct slm_prog_run_stats st;
+    g_fk.profile_ts = true;     /* the fake GPU stamps launches 0 and 1 */
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_run_cut(o.handle, 1, &st));
+    uint64_t ns[4];
+    memset(ns, 0xAB, sizeof(ns));
+    TEST_ASSERT_EQUAL_UINT32(4, slm_prog_profile(o.handle, 1, ns, 4u));
+    TEST_ASSERT_EQUAL_UINT64(10, ns[0]);
+    TEST_ASSERT_EQUAL_UINT64(20, ns[1]);
+    TEST_ASSERT_EQUAL_UINT64(0, ns[2]);
+    TEST_ASSERT_EQUAL_UINT64(0, ns[3]);
+    slm_prog_close(o.handle);
+    fake_down();
+    pmm_free_pages(w, wp);
+}
+
 /* #1166: the 44 KB matmul's launch gets the shared memory configuration, and
  * loses it when the launch becomes another kernel's, as opcheck does. Every
  * kernel's bits: test_prog_sm_config_per_kernel in
@@ -2792,7 +2831,8 @@ static void test_e2e_build(void)
     TEST_ASSERT_EQUAL_UINT32(SLM_PATH_PROGRAM, g.path);
     /* The embedding, two layers of 15, the final norm, the LM head. */
     TEST_ASSERT_EQUAL_UINT32(1u + 2u * 15u + 2u, g.launches);
-    TEST_ASSERT_EQUAL_UINT32(SLM_PROG_PROMPT_ROWS, g.max_batch);
+    /* Not SLM_PROG_PROMPT_ROWS: a step has at most as many rows as the context. */
+    TEST_ASSERT_EQUAL_UINT32(64u, g.max_batch);
     /* Layer: 9 barriers inside, 1 before the next one; final norm and head. */
     TEST_ASSERT_TRUE(g.barriers > 15u);
     TEST_ASSERT_TRUE(g.barriers < g.launches);
@@ -3112,6 +3152,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_two_sessions_never_overlap);
     RUN_TEST(test_cache_ops_never_skipped_while_another_step_runs);
     RUN_TEST(test_profile_reads_without_the_lock);
+    RUN_TEST(test_profile_after_a_cut_run);
     RUN_TEST(test_sm_config_of_the_44kb_matmul);
     RUN_TEST(test_deadline_starts_at_the_doorbell);
     RUN_TEST(test_prog_barrier_cap);

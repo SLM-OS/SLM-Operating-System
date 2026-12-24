@@ -8,13 +8,17 @@
  *
  *   - Curve25519 KEX
  *   - Ed25519 host keys
- *   - ChaCha20-Poly1305 AEAD (chacha20-poly1305@openssh.com)
+ *   - AES, for the ciphers wolfSSH 1.4.18 offers (internal.c
+ *     cannedEncAlgoNames): aes{256,192,128}-gcm@openssh.com,
+ *     aes{256,192,128}-ctr and aes{256,192,128}-cbc (HAVE_AES_CBC comes
+ *     from settings.h unless NO_AES_CBC; see the HAVE_AES block)
  *   - SHA-256 + HMAC-SHA-256
  *   - HKDF (used by SSH for key derivation)
  *   - scrypt (for #199d password hashing)
  *
- * Everything else — RSA, DH, ECC NIST curves, AES, 3DES, MD5, TLS,
- * SFTP, SCP, X11 forwarding, agent forwarding — is feature-gated off.
+ * Everything else — RSA, DH, ECC NIST curves, 3DES, MD5, TLS, SFTP, SCP,
+ * X11 forwarding, agent forwarding — is feature-gated off. ChaCha20 and
+ * Poly1305 are compiled in but not offered by wolfSSH.
  */
 
 #ifndef SLMOS_WOLFCRYPT_USER_SETTINGS_H
@@ -65,11 +69,13 @@ extern "C" {
  *     under `#ifdef WOLFSSL_HAVE_MIN`-style inline blocks. */
 #define WOLFSSL_MISC_INCLUDED
 
-/* HASHDRBG seed source — wired to SLM-OS rng_get_bytes (which itself
- * draws from RNDR / RDRAND / SHA-256-mixed jitter pool depending on
- * platform). wolfSSL's HASHDRBG then mixes the entropy through its
- * own well-audited DRBG, so wolfSSL crypto consumers see the
- * SLM-OS entropy floor with an additional layer of conditioning. */
+/* HASHDRBG seed source — wired to SLM-OS rng_get_bytes, the SHA-256
+ * pool of CPU-timer jitter plus the firmware seeds absorbed at boot
+ * (DTB rng-seed / kaslr-seed on Pi 5 and QEMU, EFI_RNG_PROTOCOL on
+ * Jetson; no platform that runs sshd has a CPU TRNG). Per-platform
+ * table: docs/security.md "Seed sources". wolfSSL's HASHDRBG then
+ * conditions that seed; CUSTOM_RAND_GENERATE_BLOCK must stay
+ * undefined, as it would bypass the DRBG (slmos_harden.h checks). */
 #define CUSTOM_RAND_GENERATE_SEED  slm_wolfcrypt_seed
 
 /* ----- Inline asm / optimisations ----- */
@@ -79,9 +85,56 @@ extern "C" {
  * random.c (and a few other files). */
 #define NO_INLINE
 
-#define WC_NO_HARDEN            /* defer constant-time hardening to #199e audit */
+/* ----- Timing and side-channel hardening (#1559) ----- */
+
+/* wolfSSL's ./configure turns these three on by default ("harden"); a
+ * user_settings.h build gets only what it defines. WC_NO_HARDEN, which
+ * this file set from the first sshd commit (358d6358, #893) until #1559,
+ * is gone: it selected the non-constant-time modular exponentiation in
+ * sp_int.c and silenced settings.h's harden warning. In this
+ * configuration that code was linked but unreachable (no RSA, DH or ECC),
+ * so the SSH handshake ran the same code with or without it. On this
+ * math backend (sp_int, WOLFSSL_SP_MATH_ALL) the constant-time
+ * exponentiation is chosen by WC_NO_HARDEN and WC_NO_CACHE_RESISTANT
+ * both being undefined; sp_int.c never tests TFM_TIMING_RESISTANT.
+ *
+ *   - WOLFSSL_AES_TOUCH_LINES, WC_CACHE_LINE_SZ 64: the one secret-indexed
+ *     code an option governs that SSH runs. libwolfcrypt is built with
+ *     -mgeneral-regs-only, so AES is wolfSSL's software T-table code on
+ *     every packet: GCM's counter blocks and key H and CTR use the
+ *     encrypt tables (Te), and CBC decryption, offered when a client picks
+ *     aes*-cbc, uses the decrypt tables (Td, Td4). Plain table code
+ *     reads T[i][secret byte]; TOUCH_LINES replaces each lookup
+ *     with a masked read of one word from every 64-byte line of the table
+ *     (aes.c GetTable / GetTable_Multi / XorTable_Multi), in the rounds
+ *     and the key schedule, so the lines touched do not depend on key or
+ *     data. aes.c's tables are aligned to 64 bytes (SLM-OS patch, #1559)
+ *     so each table covers exactly its 16 lines per 1 KiB. 64 is the
+ *     Cortex-A76 (Pi 5) and A78AE (Orin) data cache line; the aarch64
+ *     default here would be 32. Chosen over WC_AES_BITSLICED: see
+ *     docs/security.md "Timing and side-channel hardening".
+ *   - TFM_TIMING_RESISTANT: tested only by fast-math (tfm.c, not vendored,
+ *     and wolfmath.c under USE_FAST_MATH) and RSA's non-blocking mode,
+ *     none of which is compiled. Kept so that a
+ *     later switch to fast-math or tfm cannot link the variable-time
+ *     paths; on sp_int the guard is "WC_NO_HARDEN not defined".
+ *   - ECC_TIMING_RESISTANT: constant-time NIST-curve scalar
+ *     multiplication. NO_ECC today; same reason. Curve25519 and Ed25519
+ *     (fe_operations.c, ge_operations.c) are constant time without it.
+ *   - WC_RSA_BLINDING: RSA private-key blinding, which draws from the RNG.
+ *     NO_RSA today; same reason.
+ *
+ * WC_NO_CACHE_RESISTANT stays undefined: sp_int.c then uses its
+ * constant-address exponentiation, and aes.c's GetTable masking (above)
+ * is compiled at all. Not covered by any option: GCM_SMALL's GMULT
+ * branches on bits of H (#1644). kernel/lib/wolfcrypt/slmos_harden.h
+ * fails the build (libwolfcrypt and `make check-wolfcrypt-harden`) if any
+ * of this is undone. */
+#define WOLFSSL_AES_TOUCH_LINES
+#define WC_CACHE_LINE_SZ 64
 #define TFM_TIMING_RESISTANT
 #define ECC_TIMING_RESISTANT
+#define WC_RSA_BLINDING
 
 /* SP-math single-precision only (curve25519/ed25519 use field-level
  * arithmetic, no general bigint needed). */

@@ -16,6 +16,12 @@
 #include "../include/uart.h"
 #include "../include/ncmem.h"
 #include "../include/dtb.h"
+#include "../include/exec_probe.h"
+#include "../include/platform.h"
+#include "../include/sched.h"
+#include "../include/smp.h"
+#include "../include/spinlock.h"
+#include "../include/task.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -1650,9 +1656,387 @@ static void test_user_reserve_table_full_rejects(void)
  * Test Suite Entry Point
  * ============================================================================ */
 
+#if defined(ENABLE_BOOT_TESTS)
+/* ============================================================================
+ * Memory permissions (#1693): only the kernel's code is executable, and its
+ * code and constants are read-only
+ * ============================================================================ */
+
+/* The image is code, constants, writable data, in this order. */
+#if defined(PLATFORM_X86_64)
+extern char KERNEL_PHYS[];
+#define CODE_START ((uint64_t)(uintptr_t)KERNEL_PHYS)
+#else
+extern char _start[];
+#define CODE_START ((uint64_t)(uintptr_t)_start)
+#endif
+extern char __rodata_start[], __data_start[];
+#define CODE_END    ((uint64_t)(uintptr_t)__rodata_start)
+#define CONST_END   ((uint64_t)(uintptr_t)__data_start)
+
+/* What the walk found. Addresses are virtual, within the lower half. */
+struct exec_walk {
+    uint32_t leaves;        /* mappings seen, of any kind */
+    uint32_t code;          /* executable ones inside the code */
+    uint32_t outside;       /* executable ones reaching outside it */
+    uint32_t constants;     /* read-only, not executable ones in the constants */
+    uint32_t writable;      /* writable ones that hold code or constants */
+    uint64_t first;         /* the first wrong one */
+    uint64_t first_size;
+};
+
+static void exec_walk_leaf(struct exec_walk *w, uint64_t va, uint64_t pa,
+                           uint64_t size, bool exec, bool write)
+{
+    const bool in_code = pa >= CODE_START && pa + size <= CODE_END;
+    const bool in_constants = pa >= CODE_END && pa + size <= CONST_END;
+    const bool exec_outside = exec && !in_code;
+    const bool writable = write && pa < CONST_END && pa + size > CODE_START;
+
+    if ((exec_outside || writable) && w->outside + w->writable == 0) {
+        w->first = va;
+        w->first_size = size;
+    }
+    w->leaves++;
+    w->code += exec && in_code;
+    w->outside += exec_outside;
+    w->constants += in_constants && !exec && !write;
+    w->writable += writable;
+}
+
+/* Executable or writable by the kernel or by EL0. `shift` is the size covered
+ * by one entry of `table`, 39 (x86-64) or 30 (ARM64) for the root. */
+static void exec_walk_table(struct exec_walk *w, uint64_t table, uint64_t va,
+                            unsigned int shift, bool parent_exec, bool parent_write)
+{
+    const volatile uint64_t *t = (const volatile uint64_t *)(uintptr_t)table;
+
+    for (uint64_t i = 0; i < 512; i++) {
+        const uint64_t e = t[i];
+        const uint64_t entry_va = va + (i << shift);
+        const uint64_t size = 1ULL << shift;
+#if defined(PLATFORM_X86_64)
+        const bool present = (e & 1) != 0;
+        const bool leaf = shift == 12 || (e & (1ULL << 7)) != 0;
+        const bool exec = parent_exec && (e >> 63) == 0;
+        const bool write = parent_write && (e & 2) != 0;
+#else
+        const uint64_t type = e & 3;
+        const bool present = shift == 12 ? type == 3 : (type & 1) != 0;
+        const bool leaf = shift == 12 || type == 1;
+        /* A leaf is closed only with both UXN and PXN, and read-only with
+         * AP[2]. The table entries' own XN and AP bits are never set, so the
+         * parents' values stay true. */
+        const bool exec = parent_exec && ((e >> 53) & 3) != 3;
+        const bool write = parent_write && (!leaf || (e & (1ULL << 7)) == 0);
+#endif
+        if (!present) {
+            continue;
+        }
+        if (leaf) {
+            exec_walk_leaf(w, entry_va, e & 0x0000FFFFFFFFF000ULL & ~(size - 1), size,
+                           exec, write);
+        } else {
+            exec_walk_table(w, e & 0x0000FFFFFFFFF000ULL, entry_va, shift - 9, exec, write);
+        }
+    }
+}
+
+static void check_exec_walk(uint64_t root)
+{
+    struct exec_walk w = { 0 };
+#if defined(PLATFORM_X86_64)
+    exec_walk_table(&w, root & 0x0000FFFFFFFFF000ULL, 0, 39, true, true);
+#else
+    exec_walk_table(&w, root & 0x0000FFFFFFFFF000ULL, 0, 30, true, true);
+#endif
+    uart_printf("[EXEC] code 0x%lx-0x%lx, constants to 0x%lx: %u mappings, "
+                "%u of code, %u executable outside it, %u of constants, "
+                "%u writable with code or constants",
+                (unsigned long)CODE_START, (unsigned long)CODE_END,
+                (unsigned long)CONST_END, w.leaves, w.code, w.outside,
+                w.constants, w.writable);
+    if (w.outside + w.writable != 0) {
+        uart_printf(", first wrong 0x%lx size 0x%lx", (unsigned long)w.first,
+                    (unsigned long)w.first_size);
+    }
+    uart_puts("\n");
+    TEST_ASSERT_TRUE_MESSAGE(w.code > 0, "the walk did not find the code");
+    TEST_ASSERT_TRUE_MESSAGE(w.constants > 0, "the walk did not find the constants");
+    TEST_ASSERT_EQUAL_UINT32(0, w.outside);
+    TEST_ASSERT_EQUAL_UINT32(0, w.writable);
+}
+
+/* The tables the hardware walks, not the ones vmm_init meant to build. */
+static void test_code_and_constants_are_mapped_read_only(void)
+{
+#if defined(PLATFORM_X86_64)
+    uint64_t cr3;
+    __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+    check_exec_walk(cr3);
+#else
+    uint64_t low, high;
+    __asm__ volatile("mrs %0, ttbr0_el1" : "=r"(low));
+    __asm__ volatile("mrs %0, ttbr1_el1" : "=r"(high));
+    check_exec_walk(low);
+    check_exec_walk(high);
+#endif
+}
+
+struct exec_probe exec_probes[MAX_CPUS];
+
+/* Call `code`, which holds a return instruction. True if the CPU refused to
+ * fetch it, false if it ran. */
+static __attribute__((noinline)) bool exec_is_refused(const void *code)
+{
+    irq_flags_t irq = irq_save();
+    struct exec_probe *p = &exec_probes[cpu_id()];
+    uint64_t refused;
+
+    p->write = false;
+    p->target = (uint64_t)(uintptr_t)code;
+#if defined(PLATFORM_X86_64)
+    __asm__ volatile(
+        "lea 1f(%%rip), %%rax\n"
+        "mov %%rax, %[resume]\n"
+        "mov %%rsp, %%rbx\n"
+        "xor %%r12d, %%r12d\n"
+        "call *%[code]\n"
+        "jmp 2f\n"
+        "1: mov %%rbx, %%rsp\n"         /* drop the call's return address */
+        "mov $1, %%r12d\n"
+        "2: mov %%r12, %[refused]\n"
+        : [refused] "=r"(refused), [resume] "=m"(p->resume)
+        : [code] "r"(code)
+        : "rax", "rbx", "r12", "cc", "memory");
+#else
+    __asm__ volatile(
+        "adr x9, 1f\n"
+        "str x9, %[resume]\n"
+        "mov x10, #0\n"
+        "blr %[code]\n"
+        "b 2f\n"
+        "1: mov x10, #1\n"
+        "2: mov %[refused], x10\n"
+        : [refused] "=r"(refused), [resume] "=m"(p->resume)
+        : [code] "r"(code)
+        : "x9", "x10", "x30", "cc", "memory");
+#endif
+    p->target = 0;
+    irq_restore(irq);
+    return refused != 0;
+}
+
+/* Store the word at `addr` back to it. True if the CPU refused, false if the
+ * store went through; either way the word keeps its value. */
+static __attribute__((noinline)) bool write_is_refused(const void *addr)
+{
+    irq_flags_t irq = irq_save();
+    struct exec_probe *p = &exec_probes[cpu_id()];
+    const uint32_t value = *(const volatile uint32_t *)addr;
+    uint64_t refused;
+
+    p->write = true;
+    p->target = (uint64_t)(uintptr_t)addr;
+#if defined(PLATFORM_X86_64)
+    __asm__ volatile(
+        "lea 1f(%%rip), %%rax\n"
+        "mov %%rax, %[resume]\n"
+        "xor %%ebx, %%ebx\n"
+        "movl %[value], (%[addr])\n"
+        "jmp 2f\n"
+        "1: mov $1, %%ebx\n"
+        "2: mov %%rbx, %[refused]\n"
+        : [refused] "=r"(refused), [resume] "=m"(p->resume)
+        : [addr] "r"(addr), [value] "r"(value)
+        : "rax", "rbx", "cc", "memory");
+#else
+    __asm__ volatile(
+        "adr x9, 1f\n"
+        "str x9, %[resume]\n"
+        "mov x10, #0\n"
+        "str %w[value], [%[addr]]\n"
+        "b 2f\n"
+        "1: mov x10, #1\n"
+        "2: mov %[refused], x10\n"
+        : [refused] "=r"(refused), [resume] "=m"(p->resume)
+        : [addr] "r"(addr), [value] "r"(value)
+        : "x9", "x10", "cc", "memory");
+#endif
+    p->target = 0;
+    irq_restore(irq);
+    return refused != 0;
+}
+
+#if defined(PLATFORM_X86_64)
+#define RETURN_WORD 0xC3C3C3C3U     /* ret, four times */
+#else
+#define RETURN_WORD 0xD65F03C0U     /* ret */
+#endif
+
+/* A return instruction in the constants and one in the writable data. */
+static const volatile uint32_t return_in_constants = RETURN_WORD;
+static volatile uint32_t return_in_data = RETURN_WORD;
+
+static void plant_return(void *code)
+{
+    *(volatile uint32_t *)code = RETURN_WORD;
+#if defined(PLATFORM_X86_64)
+    __asm__ volatile("mfence" ::: "memory");
+#else
+    __asm__ volatile("dc cvau, %0\n dsb ish\n ic ivau, %0\n dsb ish\n isb"
+                     :: "r"(code) : "memory");
+#endif
+}
+
+/* The Rust heap. C's malloc() is the Lua heap, which is inside the image. */
+extern uint64_t *rust_test_heap_box(void);
+extern void rust_test_heap_unbox(uint64_t *word);
+
+#define EXEC_IN_CODE    (1u << 0)  /* control: a function in .text ran */
+#define EXEC_HEAP       (1u << 1)
+#define EXEC_STACK      (1u << 2)
+#define EXEC_PAGE_LOW   (1u << 3)
+#define EXEC_PAGE_HIGH  (1u << 4)
+#define EXEC_CONSTANTS  (1u << 5)
+#define EXEC_DATA       (1u << 6)
+#define WROTE_DATA      (1u << 7)  /* control: a store to .data went through */
+#define WROTE_CODE      (1u << 8)
+#define WROTE_CONSTANTS (1u << 9)
+#define EXEC_CONTROLS   (EXEC_IN_CODE | WROTE_DATA)
+
+static struct {
+    void *heap, *low, *high;
+    volatile uint32_t ran;          /* EXEC_*, WROTE_*: these went through */
+    volatile uint32_t done;
+    uint64_t root;                  /* page-table root this CPU uses */
+} exec_run;
+
+static __attribute__((noinline)) void exec_control(void)
+{
+    __asm__ volatile("" ::: "memory");
+}
+
+static void exec_probe_task(void *arg)
+{
+    (void)arg;
+    uint64_t on_stack[2];
+    uint32_t ran = 0;
+
+    plant_return(on_stack);
+    const void *code = (const void *)(uintptr_t)exec_control;
+    const void *constant = (const void *)(uintptr_t)&return_in_constants;
+    const void *data = (const void *)(uintptr_t)&return_in_data;
+    /* x86-64 functions need not start on a word */
+    const void *code_word = (const void *)((uintptr_t)code & ~(uintptr_t)3);
+
+    ran |= exec_is_refused(code) ? 0 : EXEC_IN_CODE;
+    ran |= exec_is_refused(constant) ? 0 : EXEC_CONSTANTS;
+    ran |= exec_is_refused(data) ? 0 : EXEC_DATA;
+    ran |= write_is_refused(data) ? 0 : WROTE_DATA;
+    ran |= write_is_refused(code_word) ? 0 : WROTE_CODE;
+    ran |= write_is_refused(constant) ? 0 : WROTE_CONSTANTS;
+    ran |= exec_is_refused(exec_run.heap) ? 0 : EXEC_HEAP;
+    ran |= exec_is_refused(on_stack) ? 0 : EXEC_STACK;
+    ran |= exec_is_refused(exec_run.low) ? 0 : EXEC_PAGE_LOW;
+    ran |= exec_is_refused(exec_run.high) ? 0 : EXEC_PAGE_HIGH;
+#if defined(PLATFORM_X86_64)
+    __asm__ volatile("mov %%cr3, %0" : "=r"(exec_run.root));
+#else
+    __asm__ volatile("mrs %0, ttbr1_el1" : "=r"(exec_run.root));
+#endif
+    exec_run.ran = ran;
+    __atomic_store_n(&exec_run.done, 1, __ATOMIC_RELEASE);
+}
+
+/* Every CPU sets up its own MMU, so each is asked. */
+static void test_memory_permissions_on_every_cpu(void)
+{
+    /* 1 MB needs its own large mapping on most platforms; the single page is
+     * likelier to come from the odd-sized memory next to the image. */
+    const size_t free_before = pmm_get_free_pages();
+    exec_run.low = pmm_alloc_pages(1);
+    exec_run.high = pmm_alloc_pages(256);
+    exec_run.heap = rust_test_heap_box();
+    TEST_ASSERT_NOT_NULL(exec_run.low);
+    TEST_ASSERT_NOT_NULL(exec_run.high);
+    TEST_ASSERT_NOT_NULL(exec_run.heap);
+    plant_return(exec_run.low);
+    plant_return(exec_run.high);
+    plant_return(exec_run.heap);
+
+    uint32_t asked = 0, unfinished = 0, no_control = 0, ran_any = 0;
+    uint64_t root0 = 0;
+    bool same_root = true;
+    for (uint32_t cpu = 0; cpu < cpu_count && unfinished == 0; cpu++) {
+        if (!cpu_is_online(cpu)) {
+            continue;
+        }
+        exec_run.done = 0;
+        exec_run.ran = 0;
+        struct task *t = task_create_with_priority("exec_probe", exec_probe_task,
+                                                   NULL, TASK_PRIORITY_HIGH);
+        if (t == NULL) {
+            unfinished++;
+            break;
+        }
+        task_set_affinity(t, cpu);
+        scheduler_add_task_to_cpu(t, cpu);
+        for (uint32_t ms = 0; ms < 5000 && !exec_run.done; ms++) {
+            task_sleep_ms(1);
+        }
+        if (!exec_run.done) {
+            scheduler_terminate_task(t);
+            task_destroy(t);
+            unfinished++;
+            break;
+        }
+        asked++;
+        no_control += (exec_run.ran & EXEC_CONTROLS) == EXEC_CONTROLS ? 0 : 1;
+        ran_any |= exec_run.ran & ~EXEC_CONTROLS;
+        if (asked == 1) {
+            root0 = exec_run.root;
+        }
+        same_root = same_root && exec_run.root == root0;
+        uart_printf("[EXEC] cpu %u ran code in:%s%s%s%s%s%s%s; wrote to:%s%s%s\n", cpu,
+                    (exec_run.ran & EXEC_IN_CODE) ? " code" : "",
+                    (exec_run.ran & EXEC_CONSTANTS) ? " constants" : "",
+                    (exec_run.ran & EXEC_DATA) ? " data" : "",
+                    (exec_run.ran & EXEC_HEAP) ? " heap" : "",
+                    (exec_run.ran & EXEC_STACK) ? " stack" : "",
+                    (exec_run.ran & EXEC_PAGE_LOW) ? " page" : "",
+                    (exec_run.ran & EXEC_PAGE_HIGH) ? " 1MB-block" : "",
+                    (exec_run.ran & WROTE_DATA) ? " data" : "",
+                    (exec_run.ran & WROTE_CODE) ? " code" : "",
+                    (exec_run.ran & WROTE_CONSTANTS) ? " constants" : "");
+    }
+
+    rust_test_heap_unbox(exec_run.heap);
+    pmm_free_pages(exec_run.high, 256);
+    pmm_free_pages(exec_run.low, 1);
+    /* A finished task's stack is freed a little later. The tests after this
+     * one count free pages, so wait for the last of them. */
+    for (uint32_t ms = 0; ms < 1000 && pmm_get_free_pages() < free_before; ms++) {
+        task_sleep_ms(1);
+    }
+
+    TEST_ASSERT_TRUE_MESSAGE(unfinished == 0, "a CPU did not run the probe");
+    TEST_ASSERT_EQUAL_UINT32(cpus_online, asked);
+    TEST_ASSERT_TRUE_MESSAGE(no_control == 0, "kernel code or a store to data was refused");
+    TEST_ASSERT_EQUAL_HEX32(0, ran_any);
+    TEST_ASSERT_TRUE_MESSAGE(same_root, "CPUs use different page tables");
+}
+#endif /* ENABLE_BOOT_TESTS */
+
 int test_suite_pmm(void)
 {
     UnityBegin("PMM Buddy Allocator Tests");
+
+#if defined(ENABLE_BOOT_TESTS)
+    /* Memory permissions (#1693) */
+    RUN_TEST(test_code_and_constants_are_mapped_read_only);
+    RUN_TEST(test_memory_permissions_on_every_cpu);
+#endif
 
     /* Basic allocation */
     RUN_TEST(test_single_page_alloc);

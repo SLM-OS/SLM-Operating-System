@@ -4,14 +4,15 @@
  * When an AP receives a SIPI (Startup IPI), it begins execution in 16-bit
  * real mode at the physical address specified in the SIPI vector field
  * (vector × 4096). This code transitions the AP from real mode through
- * protected mode to long mode, loads the BSP's page tables, GDT, and IDT,
- * sets up a per-CPU stack, then jumps to the 64-bit AP entry point.
+ * protected mode to long mode on the boot page tables, loads the BSP's GDT
+ * and IDT, and jumps to ap_enter_kernel in the kernel image. That loads the
+ * kernel's page tables and a per-CPU stack, then calls the 64-bit AP entry.
  *
  * Memory layout (configured by BSP before sending SIPI):
  *   AP_TRAMPOLINE_BASE (0x8000):
  *     [0x000 - 0xF00]  This code (copied here by BSP)
  *     [0xF00]          ap_boot_params structure (filled by BSP):
- *       +0x00: cr3      (uint64_t) — BSP's PML4 physical address
+ *       +0x00: cr3      (uint64_t) — boot PML4 physical address
  *       +0x08: gdt_ptr  (10 bytes) — GDT pointer (limit + base)
  *       +0x12: idt_ptr  (10 bytes) — IDT pointer (limit + base)
  *       +0x1C: stack    (uint64_t) — per-CPU stack top
@@ -88,18 +89,12 @@ ap_pm_entry:
     or      $0x620, %eax
     mov     %eax, %cr4
 
-    /* Load BSP's PML4 into CR3.
+    /* Load the boot PML4 into CR3, not the kernel's.
      *
-     * Identity-map dependency: the trampoline runs at TRAMP_BASE
-     * (sub-1MB, page 8). The BSP's PML4 must contain a valid
-     * identity mapping covering at least this page so that the
-     * fetch immediately after `mov %eax, %cr0` (CR0.PG = 1, lines
-     * below) finds a translation for the current EIP. trampoline32.S
-     * builds PD[0] with 512 × 2MB pages covering 0-1GB, which
-     * includes TRAMP_BASE, so this works today. If VMM is ever
-     * rebuilt with a non-identity low region, APs will hang at
-     * the CR0 write because long-mode entry needs paging-on but
-     * the page tables don't map this PC. */
+     * The fetch after `mov %eax, %cr0` (CR0.PG = 1, below) needs a
+     * translation for the current EIP, which is in page 8, below 1 MB.
+     * The kernel's tables map that page not executable (#1693); the boot
+     * tables map 0-4GB executable. */
     mov     PARAM_CR3, %eax
     mov     %eax, %cr3
 
@@ -109,10 +104,11 @@ ap_pm_entry:
     or      $0x100, %eax
     wrmsr
 
-    /* CR0: PG=1 (activates long mode), MP=1 (bit 1), EM=0 (bit 2). */
+    /* CR0: PG=1 (activates long mode), MP=1 (bit 1), EM=0 (bit 2), WP=1
+     * (bit 16: read-only pages are read-only for the kernel too, #1693). */
     mov     %cr0, %eax
     and     $~0x4, %eax
-    or      $0x80000002, %eax
+    or      $0x80010002, %eax
     mov     %eax, %cr0
 
     /* Load the BSP's 64-bit GDT */
@@ -139,24 +135,9 @@ ap_lm_entry:
     /* Load IDT */
     lidt    PARAM_IDT
 
-    /* Load per-CPU stack */
-    mov     PARAM_STACK, %rsp
-
-    /* Signal BSP: AP is running in long mode */
-    movl    $1, PARAM_FLAG
-
-    /* Load logical CPU ID as first argument (RDI) */
-    mov     PARAM_CPUID, %edi
-
-    /* Call (not jmp) the 64-bit AP entry point: PARAM_STACK is page-
-     * aligned, and the pushed return address gives the SysV
-     * RSP % 16 == 8 at C function entry that SSE spills rely on (#237).
-     * ap_entry_64 never returns. */
-    mov     PARAM_ENTRY, %rax
-    call    *%rax
-
-    /* Should never reach here */
-    ud2
+    /* Leave this page for the kernel image, which stays executable */
+    movabs  $ap_enter_kernel, %rax
+    jmp     *%rax
 
 /*
  * Temporary 32-bit GDT for the real→protected mode transition.
@@ -176,5 +157,40 @@ ap_gdt32_ptr:
     .long   ap_gdt32 - ap_trampoline_start + TRAMP_BASE  /* base (physical) */
 
 ap_trampoline_end:
+
+/*
+ * From here on the code runs in the kernel image and is not copied. It
+ * switches the AP to the kernel's page tables. EFER.NXE comes first: with it
+ * clear, an NX bit in a table entry is a reserved bit and every access
+ * through that entry faults.
+ */
+.align 16
+ap_enter_kernel:
+    mov     x86_efer_nxe(%rip), %edi            /* 0 on a CPU without NX */
+    mov     $0xC0000080, %ecx
+    rdmsr
+    or      %edi, %eax
+    wrmsr
+    lea     pml4(%rip), %rax
+    mov     %rax, %cr3
+
+    /* Load per-CPU stack; it may be above the 4 GB the boot tables map */
+    mov     PARAM_STACK, %rsp
+
+    /* Signal BSP: AP is running in long mode */
+    movl    $1, PARAM_FLAG
+
+    /* Load logical CPU ID as first argument (RDI) */
+    mov     PARAM_CPUID, %edi
+
+    /* Call (not jmp) the 64-bit AP entry point: PARAM_STACK is page-
+     * aligned, and the pushed return address gives the SysV
+     * RSP % 16 == 8 at C function entry that SSE spills rely on (#237).
+     * ap_entry_64 never returns. */
+    mov     PARAM_ENTRY, %rax
+    call    *%rax
+
+    /* Should never reach here */
+    ud2
 
 .section .note.GNU-stack, "", @progbits

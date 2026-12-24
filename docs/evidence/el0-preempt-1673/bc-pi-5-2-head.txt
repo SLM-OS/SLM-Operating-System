@@ -1,0 +1,89 @@
+[Captured 4 lines in 14.4s, pattern 'slmos>' matched]
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
+
+[Captured 17 lines in 4.0s, timeout]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223230628, sha 5ad3c4643-dirty)
+staged image:   none
+active kernel:  kernel_2712.img (8584032 bytes)
+slmos>
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 389 ns
+    Mean: 232 ns (n=1000)
+    Round trip (two switches): 464 ns
+    Result: ok
+slmos>
+slmos> bench con
+
+[Captured 18 lines in 4.0s, timeout]
+
+
+Unknown benchmark: con
+Available: context, irq, ipc, deadline, isolate, shared, smp, gpu, sched-policy, eviction-e2e, xgb-equiv, infer-stress, stats, all
+Command returned error: 1
+slmos>
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos>
+slmos> bench con
+
+[Captured 20 lines in 4.0s, timeout]
+
+
+Unknown benchmark: con
+Available: context, irq, ipc, deadline, isolate, shared, smp, gpu, sched-policy, eviction-e2e, xgb-equiv, infer-stress, stats, all
+Command returned error: 1
+slmos>
+slmos>
+slmos>
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 296 ns
+    Mean: 232 ns (n=1000)
+    Round trip (two switches): 464 ns
+    Result: ok
+slmos>
+slmos> bench c
+
+[Captured 7 lines in 0.0s, pattern 'None' matched]
+bench context 1 1000
+
+Unknown benchmark: cbench
+Available: context, irq, ipc, deadline, isolate, shared, smp, gpu, sched-policy, eviction-e2e, xgb-equiv, infer-stress, stats, all
+Command returned error: 1
+slmos>
+slmos>
+
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 297 ns
+    Mean: 232 ns (n=1000)
+    Round trip (two switches): 464 ns
+    Result: ok
+slmos>
+slmos>

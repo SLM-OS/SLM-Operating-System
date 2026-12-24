@@ -1,0 +1,15 @@
+===== 2026-12-24T16:02:53Z cmd: poke
+poke
+Command returned error: -1
+slmos> 
+===== end (41 B, 0.0 s, prompt)
+===== 2026-12-24T16:07:31Z cmd: poke
+poke
+Command returned error: -1
+slmos> 
+===== end (41 B, 0.0 s, prompt)
+===== 2026-12-24T16:11:19Z cmd: poke
+poke
+Command returned error: -1
+slmos> 
+===== end (41 B, 0.0 s, prompt)

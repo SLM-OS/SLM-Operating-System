@@ -1,0 +1,90 @@
+>>> 2026-12-24T05:12:02.618Z nvgpu cold check
+nvgpu cold check
+check sched: PASS - argmax 8 (want 8), 0/42 logits outside 1e-3
+check eviction: PASS - row 0 score bits 0x3f2c7335 (want 0x3f2c7334, 1e-4)
+slmos> 
+>>> 2026-12-24T05:12:02.984Z slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 357 ms
+slmos> 
+>>> 2026-12-24T05:12:03.160Z slm launch 0 --ctx 4096 --sampler greedy --seed 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+>>> 2026-12-24T05:12:11.663Z slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15281 us/token
+slmos> 
+>>> 2026-12-24T05:12:11.713Z clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 80 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+>>> 2026-12-24T05:12:11.720Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T05:12:15.841Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=46 ms  decode=62.665 tok/s  total=4115 ms tokens=256 bytes=1376 stop=max
+slmos> 
+>>> 2026-12-24T05:12:15.891Z clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 6 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 82 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+>>> 2026-12-24T05:12:15.956Z clocks auto
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 6 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 82 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+>>> 2026-12-24T05:12:15.959Z slm status
+slm status
+models=1 sessions=1 (run `slm gpu` for per-op tier state)
+slmos> 
+>>> 2026-12-24T05:12:15.963Z slm close 0
+slm close 0
+Closed session 0
+slmos> 

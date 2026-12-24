@@ -1,0 +1,81 @@
+== power mode as booted
+NV Power Mode: 25W
+1
+inactive
+disabled
+BootOrder: 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006
+System clock synchronized: yes
+# R36 (release), REVISION: 4.7, GCID: 42132812, BOARD: generic, EABI: aarch64, DATE: Thu Sep 18 22:54:44 UTC 2025
+== versions
+version: 1.1.1-dev (build 12977, commit 1579b0254)
+built with GNU 11.4.0 for Linux aarch64
+1579b02545274244eb159d204218d8dfab37baf0
+CMAKE_BUILD_TYPE:STRING=Release
+CMAKE_CUDA_ARCHITECTURES:UNINITIALIZED=87
+GGML_CUDA:BOOL=ON
+Warning: client version is 0.40.21
+7521d75042b335d25a547cda426b298578185c061ad930a0e117239eb9f69039  /root/d1/llama.cpp/build/bin/llama-server
+2d40f7c94b5c2ece516323d281e1e33374017306260a3610b9a735a927a8376a  /usr/local/bin/ollama
+-rwxr-xr-x 1 root root 24056 Dec 23 05:10 /root/d1/llama.cpp/build/bin/llama-server
+== models
+6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83  llama-3.2-1b-instruct-q4_k_m.gguf
+6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  qwen2.5-1.5b-instruct-q4_k_m.gguf
+6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  /usr/share/ollama/.ollama/models/blobs/sha256-6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
+6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83  /usr/share/ollama/.ollama/models/blobs/sha256-6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83
+== prompts and client, board against repository
+same p1.txt
+same L512.txt
+same L2048.txt
+same llama32/p1.nobos.txt
+same llama32/L512.nobos.txt
+same llama32/L2048.nobos.txt
+same client
+== one request each
+NV Power Mode: MAXN_SUPER
+2
+start qwen llama Mem:            7619         477        6858          36         284        6907
+
+llama p1.txt r1: ttft 170.9 ms decode 44.23565983991895
+llama p1.txt r2: ttft 57.1 ms decode 44.909491524170015
+
+
+start qwen ollama Mem:            7619         481        6853          36         284        6902
+{"model":"qwen2.5-1.5b-d1","created_at":"2026-12-24T01:38:00.136397051Z","response":".","done":true,"done_reason":"length","total_duration":15445550084,"load_duration":15340858321,"prompt_eval_count":1,"prompt_eval_cached_count":0,"prompt_eval_duration":102632000,"eval_count":1,"eval_duration":1000}NAME                      ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL   
+qwen2.5-1.5b-d1:latest    80d07dad1d40    1.2 GB    100% GPU     4096       llamacpp    Forever    
+
+ollama p1.txt r1: ttft 130.0 ms decode 45.36408309353276
+ollama p1.txt r2: ttft 59.5 ms decode 45.46588770813742
+
+
+start llama llama Mem:            7619         480        6855          36         283        6904
+
+llama p1.nobos.txt r1: ttft 169.0 ms decode 67.31288798950658
+llama p1.nobos.txt r2: ttft 45.7 ms decode 67.38560500778107
+
+
+start llama ollama Mem:            7619         486        6849          36         284        6898
+{"model":"llama32-1b-d1","created_at":"2026-12-24T01:39:40.91500909Z","response":",","done":true,"done_reason":"length","total_duration":14873554948,"load_duration":14853582798,"prompt_eval_count":2,"prompt_eval_cached_count":0,"prompt_eval_duration":17877000,"eval_count":1,"eval_duration":1000}NAME                    ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL   
+llama32-1b-d1:latest    bbccbd010ac6    1.0 GB    100% GPU     4096       llamacpp    Forever    
+
+ollama p1.nobos.txt r1: ttft 119.9 ms decode 67.60835956238377
+ollama p1.nobos.txt r2: ttft 47.1 ms decode 67.4665315930482
+
+
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=89
+cpu-thermal=52593 gpu-thermal=54250 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=51937 soc1-thermal=52718 soc2-thermal=51875 tj-thermal=53937 
+ 17:40:26 up 5 min,  0 users,  load average: 1.38, 0.99, 0.46
+%CPU COMMAND; 1.0 sshd; 0.9 systemd; 0.8 RTW_CMD_THREAD;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         6562416 kB MemAvailable:    6971000 kB Cached:           595944 kB 
+
+== back to 25W
+Error: /root/.jetsonclocks_conf.txt file not found !
+NV Power Mode: 25W
+1

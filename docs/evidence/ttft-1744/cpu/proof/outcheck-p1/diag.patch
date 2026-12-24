@@ -1,0 +1,81 @@
+11a89331c8852dab103ef0ebc186728b2230417e
+DIAGNOSTIC ONLY, not for main: outcheck on p1 with both paths' logits (#1744)
+
+
+diff --git a/runtime/src/slm/output_check.rs b/runtime/src/slm/output_check.rs
+index 639625233..289a2622e 100644
+--- a/runtime/src/slm/output_check.rs
++++ b/runtime/src/slm/output_check.rs
+@@ -41,6 +41,8 @@ pub const OUTCHECK_NEAR_TIE: f32 = 2.0 * GOLDEN_EXACT_TOLERANCE;
+ /// Context for both sides: prompt plus steps, with room to spare.
+ const OUTCHECK_CTX: usize = 128;
+ 
++static BATCHED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
++
+ /// Verdict codes in [`OutputCheckReport::verdict`].
+ pub const OUTCHECK_PASS_IDENTICAL: u32 = 0;
+ pub const OUTCHECK_PASS_NEAR_TIE: u32 = 1;
+@@ -186,8 +188,15 @@ pub(crate) fn greedy_program(
+             BuildError::Failed(w) => Failed(w),
+         })?;
+     let mut out = Vec::new();
+-    for (i, &t) in ids.iter().enumerate() {
+-        prog.run(core::slice::from_ref(&t), i, &mut out).map_err(Failed)?;
++    let mut i = 0;
++    while i < ids.len() {
++        let n = if BATCHED.load(core::sync::atomic::Ordering::Relaxed) {
++            crate::slm::gpu_program::prompt_step_rows(ids.len() - i, prog.max_batch as usize)
++        } else {
++            1
++        };
++        prog.run(&ids[i..i + n], i, &mut out).map_err(Failed)?;
++        i += n;
+     }
+     for i in 0..picks.len() {
+         if out.len() != info.vocab_size as usize {
+@@ -228,7 +237,15 @@ fn print_tokens(model: u32, label: &str, picks: &[u32]) {
+ 
+ pub fn output_check_run(model: u32, rep: &mut OutputCheckReport) -> Result<(), &'static str> {
+     *rep = OutputCheckReport { first_diff: -1, threshold_milli: milli(OUTCHECK_NEAR_TIE), ..Default::default() };
+-    let ids = registry::with_loaded_slm(model as usize, |slm| slm.tokenizer().map(|tk| tk.encode(OUTCHECK_PROMPT)))
++    let ids = registry::with_loaded_slm(model as usize, |slm| {
++        // DIAGNOSTIC ONLY, not for main (#1744): the benchmark prompt p1.
++        let text = if slm.arch().embedding_length == 1536 {
++            include_str!("../../../scripts/bench/prompts/p1.txt")
++        } else {
++            include_str!("../../../scripts/bench/prompts/llama32/p1.txt")
++        };
++        slm.tokenizer().map(|tk| tk.encode_with_specials(text))
++    })
+         .flatten()
+         .ok_or("model has no tokenizer")?;
+     if ids.is_empty() || ids.len() + OUTCHECK_STEPS > OUTCHECK_CTX {
+@@ -239,6 +256,28 @@ pub fn output_check_run(model: u32, rep: &mut OutputCheckReport) -> Result<(), &
+     let (mut gpu_first, mut cpu_first) = (Vec::new(), Vec::new());
+     rep.gpu_us_per_token = run_gpu(model, &ids, &mut rep.gpu, &mut gpu_first)?;
+     run_cpu(model, &ids, &mut rep.cpu, &mut margins, &mut cpu_first)?;
++    // DIAGNOSTIC ONLY: the prompt in batches, as a session runs it.
++    let mut batch_picks = [0u32; 2];
++    let mut batch_first = Vec::new();
++    BATCHED.store(true, core::sync::atomic::Ordering::Relaxed);
++    let r = run_gpu(model, &ids, &mut batch_picks, &mut batch_first);
++    BATCHED.store(false, core::sync::atomic::Ordering::Relaxed);
++    r?;
++    let (g, c) = (top2(&batch_first).0 as usize, top2(&cpu_first).0 as usize);
++    for (name, row) in [("gpu batch", &batch_first), ("gpu single", &gpu_first), ("cpu", &cpu_first)] {
++        let (pick, margin) = top2(row);
++        let line = format!(
++            "[p1] {name}: pick {pick} margin {margin:.5}; logit[{g}]={:.5} logit[{c}]={:.5} gap {:.5}\n\0",
++            row[g], row[c], row[g] - row[c]
++        );
++        crate::kernel_ffi::print(line.as_bytes());
++    }
++    for (name, row) in [("gpu batch", &batch_first), ("gpu single", &gpu_first)] {
++        if let Some(d) = crate::slm::act_diff::diff(row, &cpu_first) {
++            let line = format!("[p1] {name} vs cpu: max|d|={:.4} rms(d)={:.4} cos={:.6}\n\0", d.max_abs, d.rms_diff, d.cosine);
++            crate::kernel_ffi::print(line.as_bytes());
++        }
++    }
+     for i in 0..OUTCHECK_STEPS {
+         rep.cpu_margin_milli[i] = milli(margins[i]);
+     }

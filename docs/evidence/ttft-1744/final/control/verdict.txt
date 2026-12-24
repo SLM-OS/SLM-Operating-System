@@ -1,0 +1,45 @@
+
+### first token, ms: control boot against five boots (limit 1.5 %)
+
+| Model | Prompt | Runtime | five boots | control boot | Difference | |
+|---|---|---|---|---|---|---|
+| Qwen | 64 | llama.cpp | 52.7 [52.6-52.8] | 52.7 | +0.03 % |  |
+| Qwen | 64 | Ollama | 59.5 [59.4-59.6] | 59.6 | +0.32 % |  |
+| Qwen | 512 | llama.cpp | 271.9 [271.9-272.0] | 272.1 | +0.08 % |  |
+| Qwen | 512 | Ollama | 280.1 [279.6-280.9] | 280.4 | +0.09 % |  |
+| Qwen | 2048 | llama.cpp | 1108.2 [1106.0-1108.7] | 1105.7 | -0.22 % |  |
+| Qwen | 2048 | Ollama | 1124.3 [1122.2-1125.1] | 1123.4 | -0.08 % |  |
+| Llama | 66 | llama.cpp | 41.4 [41.4-41.5] | 41.4 | +0.06 % |  |
+| Llama | 66 | Ollama | 47.6 [47.5-48.4] | 47.6 | -0.00 % |  |
+| Llama | 512 | llama.cpp | 201.8 [201.7-202.2] | 201.7 | -0.07 % |  |
+| Llama | 512 | Ollama | 214.9 [208.3-228.9] | 212.4 | -1.13 % |  |
+| Llama | 2048 | llama.cpp | 817.7 [816.5-818.4] | 816.5 | -0.14 % |  |
+| Llama | 2048 | Ollama | 837.4 [836.3-856.8] | 836.5 | -0.11 % |  |
+
+### decode, tok/s: control boot against five boots (limit 0.5 %)
+
+| Model | Prompt | Runtime | five boots | control boot | Difference | |
+|---|---|---|---|---|---|---|
+| Qwen | 64 | llama.cpp | 45.09 [45.07-45.13] | 45.07 | -0.04 % |  |
+| Qwen | 64 | Ollama | 45.29 [45.24-45.30] | 45.23 | -0.13 % |  |
+| Qwen | 512 | llama.cpp | 44.95 [44.93-44.98] | 44.94 | -0.03 % |  |
+| Qwen | 512 | Ollama | 44.98 [44.93-45.02] | 44.96 | -0.04 % |  |
+| Qwen | 2048 | llama.cpp | 43.69 [43.68-43.74] | 43.78 | +0.22 % |  |
+| Qwen | 2048 | Ollama | 43.90 [43.90-43.91] | 43.85 | -0.10 % |  |
+| Llama | 66 | llama.cpp | 67.32 [67.27-67.39] | 67.27 | -0.08 % |  |
+| Llama | 66 | Ollama | 67.27 [67.19-67.34] | 67.27 | +0.00 % |  |
+| Llama | 512 | llama.cpp | 66.61 [66.59-66.63] | 66.56 | -0.08 % |  |
+| Llama | 512 | Ollama | 66.55 [66.49-66.58] | 66.45 | -0.15 % |  |
+| Llama | 2048 | llama.cpp | 63.81 [63.80-63.82] | 63.74 | -0.11 % |  |
+| Llama | 2048 | Ollama | 64.13 [64.01-64.27] | 64.12 | -0.01 % |  |
+
+### energy, J/token: control boot against five boots (limit 1.0 %)
+
+| Model | Prompt | Runtime | five boots | control boot | Difference | |
+|---|---|---|---|---|---|---|
+| Qwen | 64 | llama.cpp | 0.5208 [0.5190-0.5270] | 0.5249 | +0.79 % |  |
+| Qwen | 64 | Ollama | 0.5173 [0.5165-0.5235] | 0.5224 | +0.99 % |  |
+| Llama | 66 | llama.cpp | 0.3825 [0.3820-0.3872] | 0.3865 | +1.05 % | BEYOND THE LIMIT |
+| Llama | 66 | Ollama | 0.3802 [0.3799-0.3835] | 0.3836 | +0.89 % |  |
+
+Boots: five boots 5, control boot 1. Figures beyond their limit or missing: 1 of 28

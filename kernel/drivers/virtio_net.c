@@ -783,6 +783,13 @@ uint32_t virtio_net_get_tx_stall_count(void) {
     return tx_stall_warn_count;
 }
 
+bool virtio_net_tx_idle(void) {
+    irq_flags_t flags = spin_lock_irqsave(&tx_lock);
+    bool idle = !tx_has_inflight();
+    spin_unlock_irqrestore(&tx_lock, flags);
+    return idle;
+}
+
 /*
  * Test hook: run the watchdog check as if we'd just observed
  * no-progress + in-flight=true, with the last-progress timestamp

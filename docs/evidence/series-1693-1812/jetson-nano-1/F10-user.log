@@ -1,0 +1,106 @@
+>>> cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcb680 val[0]=0x1b2f
+    0      6959   1795164  1783374        61141
+    1      6979     60353   52489        60802
+    2      6978     34290   20410        60790
+    3      6978     14133     135        50779
+    4      6978     14102      79        50777
+    5      6978     14345     433        50842
+  timer_handler_count: 41550
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=57/729  cpu1=57/729  cpu2=57/729  cpu3=57/729  cpu4=57/729  cpu5=57/729
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   1781358        65        59   8906171         0
+    1     28094        84        20    131275         0
+    2     32606        77        27    158802         0
+    3     14021        12       101     69934         0
+    4     13995         6       115     69817         0
+    5     14057        10       109     70111         0
+  CPU 0 TTBR0: 0x80b99000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+>>> bench smp
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  Dispatched 'smp4' to CPU 4
+  Dispatched 'smp5' to CPU 5
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 2)
+  CPU 3: COMPLETED (ran on CPU 3)
+  CPU 4: COMPLETED (ran on CPU 3)
+  CPU 5: COMPLETED (ran on CPU 5)
+
+slmos> 
+>>> usertest
+usertest
+usertest: ok
+slmos> 
+>>> userelf
+userelf
+userelf: ok
+slmos> 
+>>> run hello
+run hello
+Starting 'hello' in user mode (task 105)
+slmos> 
+>>> run hello x
+run hello x
+run: programs take no arguments
+Command returned error: -1
+slmos> 
+>>> run test
+run test
+Unknown program: test
+Use 'run' to list available programs.
+Command returned error: -1
+slmos> 
+>>> net status
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: <board>
+    Link: connected
+    DHCP bound at: 35.846962 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=1 dhcp_restarts=0 last_ms=35814
+    RX 231 pkts 22139 bytes (dropped 0)  TX 90 pkts 22396 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 
+>>> ls /boot/models
+ls /boot/models
+/boot/models:
+  qwen2.5-1.5b-instruct-q4_k_m.gguf  (1117320736 bytes)
+  llama-3.2-1b-instruct-q4_k_m.gguf  (807694464 bytes)
+slmos> 

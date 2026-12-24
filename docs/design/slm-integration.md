@@ -72,7 +72,7 @@ from the C shell through `rust_slm_*` FFI (`kernel/include/slm_ffi.h`).
 | Layer | Where | Notes |
 |---|---|---|
 | GGUF v3 parser | `runtime/src/slm/gguf.rs` | Header, metadata, tensor descriptors; weights are used in place (no decode pass; quantised blocks stay packed). |
-| Tokenizer (BBPE) | `runtime/src/slm/tokenizer.rs` | Vocabulary and merges from the GGUF metadata; GPT-2 byte-to-unicode mapping, byte fallback. The pre-tokenizer comes from `tokenizer.ggml.pre`: Llama 3 (`llama-bpe` and llama.cpp's aliases, with its `ignore_merges`), Qwen2 (`qwen2` and aliases) or SmolLM2 (`smollm`); any other name, or none, is refused at load with the name printed, never guessed (#1486). Checked against llama.cpp's ids and chunks on a 516-string corpus (`docs/testing.md`). |
+| Tokenizer (BBPE) | `runtime/src/slm/tokenizer.rs` | Vocabulary and merges from the GGUF metadata; GPT-2 byte-to-unicode mapping, byte fallback. The pre-tokenizer comes from `tokenizer.ggml.pre`: Llama 3 (`llama-bpe` and llama.cpp's aliases, with its `ignore_merges`), Qwen2 (`qwen2` and aliases) or SmolLM2 (`smollm`); any other name, or none, is refused at load with the name printed, never guessed (#1486). Checked against llama.cpp's ids and chunks on a 516-string corpus (`docs/testing.md`). The merges (`runtime/src/slm/bpe.rs`) work on token ids: flat arrays hold the rules by left piece, and chunks over 48 bytes use a heap, so a long word without a break costs n log n (#1744). |
 | Chat template | `runtime/src/slm/chat_template.rs` | Qwen ChatML; `slm prompt --raw` bypasses it and parses special-token names. |
 | CPU transformer ops | `runtime/src/inference/ops_transformer.rs` | RMSNorm, RoPE, GQA, SwiGLU, and the matmul dispatch by weight type. |
 | Quantised kernels | `runtime/src/inference/quant.rs`, `quant_dot.rs` | Q4_K, Q5_0, Q6_K, Q8_0 dequantisation (GGML's block layouts, MIT) and row dot products, NEON on ARM64 ("CPU path" below). |
@@ -148,7 +148,7 @@ Pool and heap sizes per platform come from `kernel/include/config.h`
 |---|---|---|---|---|
 | Weight pool (2 MB blocks) | 256 MB | 512 MB | 1024 MB | weights of models loaded from VFS or `slm xload` |
 | Workspace pool (2 MB blocks) | 128 MB | 256 MB | 256 MB | per-layer scratch (ONNX engine; SLM scratch is on the heap) |
-| Rust heap | 4 MB | 256 MB | 1024 MB | CPU-path KV cache, `ForwardScratch`, tokenizer tables |
+| Rust heap | 4 MB | 256 MB | 1024 MB | CPU-path KV cache, `ForwardScratch` (for a prompt on the CPU path, or once a GPU step failed), tokenizer: 9.2 MB for Qwen2.5, 9.5 MB for Llama 3.2, of which lookup tables 3.9 and 5.0 MB (requested bytes, counted on the host; 26.6 and 35.9 MB before #1744) |
 | Boot-model pages (Jetson) | — | — | size of the GGUFs on the ESP | models the EFI stub read at boot, borrowed by `slm load /boot/models/<name>.gguf` and never freed (ADR 0002) |
 | GPU program arena (Jetson) | — | — | per session; 132 MB for Qwen2.5-1.5B at `--ctx 4096` | activations, KV cache, QMDs, cbufs, pushbuffers ([`slm-gpu-program.md`](slm-gpu-program.md)) |
 
@@ -186,7 +186,7 @@ prompt runs.
 | `slm xload <name> <total>` | Stream a GGUF over the telnet shell into memory, without a LittleFS round trip. |
 | `slm list`, `slm info <handle>` | Loaded models; one model's metadata. |
 | `slm unload <handle>` | Release a model. Refused while a prompt runs on it or while a GPU program maps its weights (including a closed session whose close still waits for the program lock, #1159). Tensors it staged in the GPU weights pool are given back (#1556). |
-| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` (1 to 64) is the number of CPUs a step on the CPU path may use; default 2 on the Pi 5 (provisional: 3 and 4 under-volted one board), 4 on QEMU ARM64, 1 on the Jetson and x86-64 (`SLM_DEFAULT_THREADS`). |
+| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` (1 to 64) is the number of CPUs a step on the CPU path may use; default 3 on the Pi 5 (with a 27 W supply; with 15 W use 2, [why](../pi5-baremetal-status.md#threads-and-power-supply)), 4 on QEMU ARM64, 1 on the Jetson and x86-64 (`SLM_DEFAULT_THREADS`). |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode to end-of-sequence or `--max` (default 256), streaming tokens. `\n`, `\t`, `\\` are unescaped. Ctrl-C stops it. One prompt at a time. |
 | `slm stream <session> [--raw] [--max N]` | Read the prompt from the UART line, then prompt. |
 | `slm stop <session>` | Stop a running prompt from another shell (an atomic flag, no lock). The conversation continues. |
@@ -273,10 +273,11 @@ costs no parallelism: with 4 threads Qwen2.5-1.5B gets 4 chunks of 3 heads,
 while SmolLM2-135M's 9 heads in 3 groups get at most 3 times faster. The pool
 itself is described in
 [`scheduler.md`](../scheduler.md#loops-split-over-the-cpus-1170). For
-the speed there are five [Pi 5 boots with two
-threads](../evidence/cpu-par-1170/speed-pi-5-2/README.md), 1.49 times
-`main` with one, a [preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)
-with up to four, and one [Jetson boot](../evidence/cpu-par-1170/jetson/README.md)
+the speed there are five [Pi 5 boots with one to four
+threads](../evidence/cpu-par-1170/pi-5-1-27w/README.md) on a 27 W supply (pi-5-1,
+SmolLM2-135M; three, the default, decode 1.97 times as fast as one), five
+[boots with two](../evidence/cpu-par-1170/speed-pi-5-2/README.md) on a 15 W
+charger, 1.49 times `main` with one, and one [Jetson boot](../evidence/cpu-par-1170/jetson/README.md)
 with up to six (Qwen2.5-1.5B, 4.42 times one thread).
 
 | Weights | Activations | Dot product |

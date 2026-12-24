@@ -1,0 +1,23 @@
+RESULT bench context 1 1000: [234.0, 235.0, 234.0, 235.0, 234.0, 234.0, 234.0, 234.0, 234.0, 234.0] mean 234.2
+RESULT bench ipc same 1000: [944.0, 940.0, 938.0, 939.0, 938.0, 939.0, 939.0, 940.0, 939.0, 939.0] mean 939.5
+RESULT bench ipc cross 1000: [2935.0, 2937.0, 2931.0, 2936.0, 2936.0, 2939.0, 2937.0, 2935.0, 2937.0, 2937.0] mean 2936.0
+START temp=37.2 throttle=0x0 after 0 s of idle
+REQ 1 temp=37.2 throttle=0x0 ttft=806 decode=3080
+REQ 2 temp=42.7 throttle=0x0 ttft=806 decode=3079
+REQ 3 temp=43.3 throttle=0x0 ttft=806 decode=3080
+REQ 4 temp=44.9 throttle=0x0 ttft=806 decode=2976
+REQ 5 temp=47.1 throttle=0x0 ttft=703 decode=2874
+REQ 6 temp=47.1 throttle=0x0 ttft=806 decode=3081
+REQ 7 temp=47.1 throttle=0x0 ttft=806 decode=3081
+REQ 8 temp=46.6 throttle=0x0 ttft=806 decode=3080
+REQ 9 temp=47.7 throttle=0x0 ttft=806 decode=2903
+REQ 10 temp=49.9 throttle=0x0 ttft=712 decode=2912
+REQ 11 temp=49.3 throttle=0x0 ttft=712 decode=3117
+REQ 12 temp=48.8 throttle=0x0 ttft=814 decode=2914
+REQ 13 temp=51.0 throttle=0x0 ttft=814 decode=2910
+REQ 14 temp=49.9 throttle=0x0 ttft=814 decode=2912
+REQ 15 temp=50.4 throttle=0x0 ttft=712 decode=2910
+REQ 16 temp=51.5 throttle=0x0 ttft=814 decode=2912
+END temp=51.5 throttle=0x0
+hello: run hello Unknown program: hello Use 'run' to list available programs. Command returned error: -1 slmos>
+done

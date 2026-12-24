@@ -734,7 +734,7 @@ Translate a virtual address to physical. Returns 0 if not mapped.
 ```c
 bool vmm_is_mapped(uint64_t virt);
 ```
-Check whether a virtual address is mapped. This and `vmm_virt_to_phys()` look only at the kernel's own block mappings, not at EL0 tasks' tables.
+Check whether a virtual address is mapped. This and `vmm_virt_to_phys()` look only at the kernel's own mappings, not at EL0 tasks' tables.
 
 ```c
 int vmm_ensure_kernel_l2_table(uint64_t virt);

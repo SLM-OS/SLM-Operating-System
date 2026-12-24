@@ -220,7 +220,7 @@ empty again after one
 | `slm ...` | All | GGUF language models (see [below](#slm)) |
 | `tasks` | All | List tasks: ID, name, state, priority, CPU, context switches |
 | `ubench [syscall\|ipc]` | ARM64, `make kernel` with `USER_BENCH=ON`. Test kernels have the option on by default, but not the command | Cost of a system call from EL0 and of a round trip between two EL0 tasks ([`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubench)) |
-| `userelf` | ARM64 | Run the embedded EL0 hello program |
+| `userelf` | ARM64 | Run the embedded EL0 hello program (that of `run hello`), wait for it and print `userelf: ok` |
 | `usertest` | ARM64 | Run the EL0 smoke task |
 | `ktest <tests> [repeat]` † | Test kernels | Rerun named boot tests ([`testing.md`](testing.md#running-selected-tests-filter-and-repeat)) |
 
@@ -236,10 +236,10 @@ empty again after one
 | Command | Available | Purpose |
 |---|---|---|
 | `admin` | All | Admin and telemetry screen: runs `/mnt/files/admin.lua` ([`demo-admin.md`](demo-admin.md)) |
-| `elftest` † | All | Check the ELF loader |
+| `elftest` † | All | Check the ELF header rules (loads and runs nothing) |
 | `lua [-e "code" \| <file>]` | All | Lua prompt, one line of code, or a script ([`lua.md`](lua.md)) |
 | `lua-admin ...` † | All | Same, with the bindings that change global state |
-| `run <name>` † | All | Run a built-in program |
+| `run [<name>]` † | ARM64 | List the built-in programs, or start one in user mode (EL0), for example `run hello`. Programs take no arguments; their log lines go to the serial console. On x86-64, which has no user mode yet, `run` prints an error |
 
 ### Network
 
@@ -272,7 +272,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `dtb-dump` | All | Firmware device tree as hex |
 | `kernel ...` † | All; useful on Pi 5 | [Kernel replacement](#kernel-replacement-pi-5) |
 | `peek <phys-hex> [count]` | All | Read 1 to 256 words of physical memory |
-| `poke <phys-hex> <value-hex>` † | All | Write one 32-bit word |
+| `poke <phys-hex> <value-hex>` † | All | Write one 32-bit word. Refuses the kernel's code and constants, which are read-only |
 | `coherency regs\|litmus\|neg` † | ARM64 | [Cache-coherency litmus](#coherency) |
 | `gpu ...` | ARM64 | [GPU state and switches](#gpu-arm64) |
 | `hailo ...` † | ARM64 | Hailo NPU control; `help hailo` lists the verbs. [Shelved](hailo.md): inference on the NPU does not complete |
@@ -390,6 +390,8 @@ syntax.
 | `slm threads [reset \| wait spin\|wfe]` | What the CPU workers behind `--threads` did since the boot or the last reset: steps, shared loops, time working and waiting per CPU. `wait` picks how a worker waits between two loops (#1170) |
 | `slm outcheck <handle>` | Compare 16 greedy tokens from the GPU with the CPU path |
 | `slm trace ...` | Record a per-operator trace |
+| `slm pager on <MB> [ram \| sd <dir> \| sd <slot>=<path> ...] [--verify-all]` | `WEIGHT_PAGER=ON` images only: page the weights of CPU prompts through a weight pool of `<MB>` (even, 4 to 1024), filled from the loaded model (`ram`, the default) or the SD card. `<dir>` holds `<model name>.gguf` for every loaded model, with the names of `slm list`; `<slot>=<path>` names each file. Paths are on the boot FAT partition (`0:/slmstore/models`). See [`eviction.md`](eviction.md#slm-weight-pager-1534) |
+| `slm pager off \| stats \| reset` | Back to the loaded model and the old pool size; print the counters on one line (also during a prompt); empty the pool and zero the counters. A failure prints `slm pager: error: <reason>` |
 | `slm runner start\|stop\|status`, `slm ask "<text>"` | Keep a model in a component and send it prompts |
 
 `slm` takes the shell lock only for the verbs that need it, so `slm stop` works
