@@ -37,11 +37,15 @@ and #1170 sessions, not checked here:
   restart, and the boot is done again.
 - **Model:** SmolLM2-135M-Instruct Q4_K_M, from the card, for both sides. The pinned file is
   105,454,144 bytes, sha256
-  `8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684`. The shell has no hash
-  command, so the check boot compares the size (`stat`) and logs what `slm load` reports; the
-  #1170 session is asked, through the lead, for the sha256 of the file it stored. Without
-  that the report says "same size, content not verified". With another size the run stops and
-  the lead is told. This run does not write the file, so A and B read the same one. The
+  `8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684`. The #1170
+  session reports the same size and sha256 for the host file it stored, and that it found
+  all 25,797 data blocks of it in the store image it copied to the card (sha256
+  `aa0af476...`). SLM-OS mounts the store writable, so the store on the card has changed since
+  (`f17d7d46...`), and the model's blocks in that version were not compared. All 80 requests of
+  that session's five boots gave the reference text. So the source file is verified by hash;
+  the copy on the card by size and by equal texts, not by hash. The shell has no hash
+  command: every boot compares the size (`stat`) and keeps what `slm load` prints. With another
+  size the run stops and the lead is told. This run does not write the file. The
   upload (`tools/pi5_upload.py`) is not used unless the lead agrees again.
 - **Card, board off, before the first write:** `sdwire_info`, then `sdwire_hash` of
   `kernel_2712.img` and `slmstore/files.lfs`. The kernel found there is kept under a name of
@@ -92,10 +96,15 @@ thread because two gave a wider spread in `docs/results.md` (66.15 ± 1.59 tok/s
 | 4 | `slm launch 0 --ctx 2048 --sampler greedy --seed 1 --gpu cpu --threads 1` | CPU, one thread |
 | 5 | 30 times: `slm reset 0`, `thermal`, the 64-token prompt with `--raw --max 128` | see below |
 | 6 | `thermal`, `slm stats 0`, `cpu`, `mboxclk 3` | not throttled |
+| 7 | `slm close 0`, the launch of step 4 without `--threads`, the same prompt once, `thermal` | `threads=2`; the text and token count of step 5 |
 
-A boot that shows under-voltage or throttling is void; the run stops there and the lead is
-told. `tools/pi5_boot.sh` still has the earlier steps (upload, three prompts, no `--threads`).
-It is changed to these before the run.
+Step 7 is a check of correctness only, with no speed bar: two threads is what a user gets by
+default, and `--threads 1` alone would leave that path untested on these images.
+
+`tools/pi5_boot.sh` runs the steps and stops at a wrong uptime, sha, file size or throttle word;
+`tools/pi5_check.py` then compares the texts and prints the figures the rules here need. Both
+were tried on the host against a stand-in for the board's shell, not on a board. A boot that
+shows under-voltage or throttling is void; the run stops there and the lead is told.
 
 ## Bars
 
@@ -110,7 +119,8 @@ It is changed to these before the run.
 Medians are over a side's 24 counted requests; each boot's median is given too.
 
 **Delays (#1732):** no request is dropped for its value. A request is counted as delayed if
-its first token, or its decode time, is more than 50 ms above its boot's median. The number
+its first token, or its decode time, is more than 50 ms above its boot's lower quartile (not
+the median, which is itself a delayed value once half the requests are delayed). The number
 of delayed requests is reported per boot. If more than a quarter of a side's counted requests
 are delayed, the medians can't be trusted and the lead is told before any verdict.
 
@@ -125,3 +135,24 @@ step on one side only would miss the decode bar. A missed bar is therefore not y
    **unclear**: reported as a bar not met, with the numbers, and not as a pass.
 
 At most one extra pair is run in all, so at most seven boots.
+
+## Proposed, not agreed yet
+
+Two rules above may not work on pi-5-1. The reason is in #1170's evidence of 2026-12-23
+(`docs/evidence/cpu-par-1170/pi-5-1-after-reseat/`, from before the supply swap: eight boots,
+each with four one-thread requests of the same prompt and up to 256 tokens):
+
+- **The chip may not reach 50 C.** It was at 31 to 44 C after those requests, so with one thread it
+  could settle near the step or below it. Proposal: drop the fixed 50 C and require the same
+  side of the step instead. In each measured boot the counted requests' median decode is compared
+  with that of the first five requests. Either all four boots are at least 0.7 % slower (past
+  the step), or all four are less than 0.7 % slower (not past it). The other two conditions
+  stay: no step inside the counted requests, and median temperatures within 3 C.
+- **Delays are frequent.** 14 of those 32 requests had a first token about 100 ms (7 to 8 %)
+  late. At that rate the limit of a quarter is passed on most runs, and a median can land on a
+  delayed value by chance. Proposal: if more than a quarter of either side's counted requests are
+  delayed, the bars are applied to the quartile on the undelayed side (lower for the first
+  token, upper for decode) over all 24 requests of each side. The medians are still reported
+  beside it, and no request is dropped.
+
+Until the lead agrees, the rules above stand as written.

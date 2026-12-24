@@ -1,12 +1,27 @@
 #!/bin/bash
-# usage: pi5_boot.sh <ip> <outdir>   one cold boot on the Pi 5 (METHOD-pi5.md), at slmos>
-# Uploads the model into RAM (the card isn't touched), then runs the 64-token prompt.
+# usage: pi5_boot.sh <ip> <new outdir> <image sha> <epoch s of the power-on command> [<warm-up requests, default 18>]
+# One cold boot on the Pi 5 (METHOD-pi5.md), at slmos>: the model stored on the card, the warm-up and
+# 12 counted requests on one thread, then one with the default thread count. Then: pi5_check.py.
 set -eu -o pipefail
-T=$(cd "$(dirname "$0")" && pwd); W=$(cd "$T/../../../../.." && pwd); O=$2; mkdir -p "$O"
+T=$(cd "$(dirname "$0")" && pwd); W=$(cd "$T/../../../../.." && pwd); O=$2; mkdir "$O"
 SH="python3 $W/scripts/bench/slmos_shell.py $1"; P=$W/scripts/bench/prompts/p1.txt
-python3 -B "$T/pi5_upload.py" "$1" | tee "$O/upload.txt"
-$SH "$O/start.txt" 30 "kernel status" "cpu" "thermal" "mboxclk 3"
-$SH "$O/bench.txt" 120 "slm launch 0 --ctx 2048 --sampler greedy --seed 1 --gpu cpu" \
-   "slm reset 0" "@prompt:$P:128" "slm reset 0" "@prompt:$P:128" "slm reset 0" "@prompt:$P:128" "slm stats 0"
-$SH "$O/end.txt" 30 "cpu" "thermal" "mboxclk 3"
-grep 'slm\] ttft' "$O/bench.txt"
+M=/mnt/files/smol.gguf; L="slm launch 0 --ctx 2048 --sampler greedy --seed 1 --gpu cpu"
+die() { echo "STOP: $*"; exit 1; }
+
+$SH "$O/start.txt" 30 "uptime" "kernel status" "stat $M" "cpu" "thermal" "mboxclk 3"
+up=$(sed -n 's/^Uptime: \([0-9]*\):\([0-9]*\):\([0-9]*\).*/\1 \2 \3/p' "$O/start.txt")
+[ -n "$up" ] || die "no uptime"
+read -r h m s <<< "$up"; up=$((h * 3600 + 10#$m * 60 + 10#$s)); since=$(($(date +%s) - $4))
+echo "uptime $up s, power-on command $since s ago" | tee "$O/restart.txt"
+[ "$up" -le "$since" ] || die "the board did not restart"
+grep -q "sha $3)" "$O/start.txt" || die "not image $3"
+grep -q "Size: 105454144 bytes" "$O/start.txt" || die "$M is missing or has another size"
+grep -q "Throttling: *0x0 (now: none; since boot: none)" "$O/start.txt" || die "throttle word not 0x0"
+
+$SH "$O/load.txt" 180 "slm load $M"
+grep -q "loaded handle=0" "$O/load.txt" || die "the model did not load"
+req=(); for ((i = 0; i < ${5:-18} + 12; i++)); do req+=("slm reset 0" "thermal" "@prompt:$P:128"); done
+$SH "$O/bench.txt" 120 "$L --threads 1" "${req[@]}" "thermal"
+$SH "$O/end.txt" 30 "slm stats 0" "cpu" "mboxclk 3"
+$SH "$O/default.txt" 120 "slm close 0" "$L" "@prompt:$P:128" "thermal"
+grep -h '^\[slm\] session' "$O/bench.txt" "$O/default.txt"
