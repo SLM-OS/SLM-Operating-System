@@ -299,6 +299,7 @@ claimed; a claimed board is not touched.
 |-----------|---------|
 | Board | Raspberry Pi 5 (BCM2712), 4 GB RAM |
 | Power supply | 27 W on both boards since 2026-12-24, as the owner reported; before that both ran on generic 5 V / 3 A (15 W) chargers, on which SLM prompts need `--threads 2` ([why](pi5-baremetal-status.md#threads-and-power-supply)). The supply can't be read from the board |
+| Cooling | `pi-5-2`: none (no heatsink, no fan), as the owner reported on 2026-12-24; an active cooler is ordered. `pi-5-1`: not recorded. A speed or energy figure states the cooling it was taken with |
 | EEPROM | The September 2024 bootloader build only. Do NOT update it: builds after January 2025 break bare-metal RP1 UART access ([`pi5-baremetal-status.md`](pi5-baremetal-status.md)) |
 | Deploy | SDWire on both boards (`sd-wire-2` on `pi-5-1`, `sd-wire-3` on `pi-5-2` as labctl assigned them on 2026-12-08; check `lab://sdwire-devices`): [`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md) |
 | Console | CP2102 USB-to-UART adapter on the lab host, wired to GPIO 14/15 (pins 8/10), 115200 8N1 ([Hardware reference](#hardware-reference)) |

@@ -20,7 +20,9 @@ measured on jetson-nano-2 on 2026-12-24 (UTC; the figures of the earlier build o
 [Cross-CPU IPC](#cross-cpu-ipc-after-the-wake-interrupt) was measured on
 2026-12-15 on two other boards. The CPU-path figures marked #1544 are from 2026-12-19
 (UTC, [evidence][m-1544]), those at 2.4 GHz from 2026-12-20
-([evidence][m-1544c]). These sections give their own method and evidence. The D1 boards:
+([evidence][m-1544c]). The comparison of
+[SmolLM2 on the Pi 5's CPU](#smollm2-135m-on-the-pi-5-against-llamacpp) is from
+2026-12-24 ([evidence][m-p5f]). These sections give their own method and evidence. The D1 boards:
 
 - **jetson-nano-1**: Jetson Orin Nano Super Developer Kit, 8 GB.
 - **pi-5-2**: Raspberry Pi 5 Model B Rev 1.1, 8 GB.
@@ -608,20 +610,22 @@ prompt files in `scripts/bench/prompts/llama32/`. In short:
 | SmolLM2-135M, CPU path, one thread (Jetson) | With the kernels of #1544 (**[below method]**: 1 boot): **31.67 tok/s** over 256 tokens (n=3), 36.65 over 16 (n=5), TTFT 1.65 s; D1: 2.744 tok/s over 16, TTFT 22.9 s (n=15, 3 boots). Decode slows as the context grows | `-t 1` 40.6 tok/s over 128 tokens | SLM-OS: [#1544][m-1544], D1 Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jlsmol] |
 | Qwen2.5-1.5B, CPU path, one thread (Jetson) | **3.10 tok/s**, TTFT 20.5 s (n=5, **[below method]**: 1 boot) with the kernels of #1544; D1: 0.395 tok/s [0.395-0.396], TTFT 160.8 s (n=6) | `-t 1` 4.80 tok/s (decode); `-t 6` 23.45 tok/s | SLM-OS: [#1544][m-1544], D1 Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jl] |
 | Qwen2.5-1.5B on the Pi 5 | **does not run** (see below) | `-t 4`: tg128 10.75 tok/s (board thermally throttled) | [Linux][m-pl] |
-| SmolLM2-135M, CPU path, one thread (Pi 5) | **33.70 tok/s**, TTFT 1.5-1.6 s (n=5 cold boots) at 2.4 GHz, the clock SLM-OS now sets during a prompt; 21.34 tok/s, TTFT 2.37 s (n=5 cold boots) at 1.5 GHz; D1: 1.470 tok/s, TTFT 40.7 s (n=5, **[below method]**: 1 boot) | llama-server `-t 1` 46.40 tok/s; llama-bench `-t 1` 52.7, `-t 4` 75.4 tok/s (all at 2.4 GHz; four threads throttled) | [2.4 GHz][m-1544c], [1.5 GHz][m-1544], [D1 SLM-OS][m-ps], [Linux][m-pl] |
+| SmolLM2-135M, CPU path, one thread (Pi 5) | **44.87 ± 0.44 tok/s**, TTFT 1413 ms (n=5 cold boots, 2026-12-24, commit `4e526d56c`) | llama-server `-t 1` **46.45 ± 0.10 tok/s**, TTFT 847 ms without tokenizing (n=5 cold boots) | [evidence][m-p5f] |
+| The same, two, three (SLM-OS's default) and four threads (Pi 5) | **pending**: waits for an active cooler | **pending**: waits for an active cooler | [why](#smollm2-135m-on-the-pi-5-against-llamacpp) |
+| SmolLM2-135M, CPU path, one thread (Pi 5), earlier builds | 33.70 tok/s, TTFT 1.5-1.6 s (n=5 cold boots, 2026-12-20) at 2.4 GHz; 21.34 tok/s, TTFT 2.37 s (n=5 cold boots) at 1.5 GHz; D1: 1.470 tok/s, TTFT 40.7 s (n=5, **[below method]**: 1 boot) | llama-server `-t 1` 46.40 tok/s; llama-bench `-t 1` 52.7, `-t 4` 75.4 tok/s (all at 2.4 GHz; four threads throttled) | [2.4 GHz][m-1544c], [1.5 GHz][m-1544], [D1 SLM-OS][m-ps], [Linux][m-pl] |
 | MNIST CNN, CPU ONNX engine (`model bench mnist 200`) | Jetson 1970 µs [1959-2004] (n=9, 3 boots); Pi 5 3537 µs (n=7, **[below method]**: 2 boots) | ONNX Runtime, same model: Jetson 158.9 µs one thread, 87.0 µs default; Pi 5 136.0 / 68.5 µs | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]; ONNX Runtime: [Jetson][m-jl] (`ort-mnist.txt`), [Pi 5][m-pl] (`ort-mnist.txt`) |
 
 - **D1's GPU results cover Qwen2.5-1.5B only.** Llama-3.2-1B's GPU program was
   wrong during D1 and was fixed afterwards (#1431, #1468). The current GPU
   figures of both models are from 2026-12-24
   ([Language-model inference](#language-model-inference-against-linux-jetson)).
-- **The CPU path is still slower than llama.cpp, by 1.38 times on the Pi 5 at
-  the same clock** (SmolLM2, one thread, 2.4 GHz, 33.70 against llama-server's
-  46.40 tok/s on the same prompt and 256 tokens; 1.56 times against
-  llama-bench's 52.7). D1's build was 12 times slower on the Jetson for Qwen,
-  and 32 and 36 times on the Pi 5 against the same two figures. Two changes
-  closed most of the Pi 5 gap
-  ([#1544](https://github.com/SLM-OS/SLM-Operating-System/issues/1544)):
+- **The CPU path is still slower than llama.cpp, on the Pi 5 by 3.4 % in decode
+  and 1.67 times to the first token** (one thread, 2.4 GHz;
+  [below](#smollm2-135m-on-the-pi-5-against-llamacpp)). D1's build was 12 times
+  slower on the Jetson for Qwen, and 32 times on the Pi 5. Three changes closed
+  most of the Pi 5 gap, two of
+  [#1544](https://github.com/SLM-OS/SLM-Operating-System/issues/1544) and one of
+  [#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633):
   - **NEON kernels, 14.5 times faster** ([evidence][m-1544]). 89.5 % of
     SmolLM2's weights (Q5_0, Q8_0 and Q6_K) had none, and the existing Q4_K
     kernel loaded its vectors byte by byte.
@@ -632,16 +636,18 @@ prompt files in `scripts/bench/prompts/llama32/`. In short:
     rising by 0.2 to 0.4 °C per minute at the end; the room temperature was
     not recorded). The firmware starts throttling at about 80 °C, so a longer
     run or a warmer room may throttle.
-- **What is left of the Pi 5 gap is work per token.** No profile of llama.cpp
-  exists to say which work. The figures above are from before the kernels of
-  [#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633) for
-  attention, SiLU, softmax, the norms and RoPE, with which one Pi 5 decodes at
-  43.8 tok/s instead of 33.4 ([evidence](evidence/neon-rest-1633/README.md)).
-  The SLM-OS figures are on one thread; llama.cpp on four threads is 2.4 times
-  faster (82.30 tok/s). SLM-OS can use several CPUs since
-  [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170): with two
-  threads pi-5-2 decoded at 66.15 ± 1.59 tok/s, 1.49 times the 44.25 ± 0.31 of
-  `main` with one (five cold boots each;
+  - **NEON for the rest of the forward pass, 1.31 times faster**
+    ([evidence](evidence/neon-rest-1633/README.md)). Attention, SiLU, softmax,
+    the norms and RoPE were still scalar; with their kernels pi-5-1 decodes at
+    43.8 tok/s instead of 33.4.
+- **Several threads on the Pi 5** (SmolLM2,
+  [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)). Three are
+  the default. On pi-5-1 with a 27 W supply one to four threads decoded at
+  43.70 ± 0.53, 67.96 ± 0.96, 85.98 ± 0.40 and 86.04 ± 1.10 tok/s (five cold
+  boots; [evidence](evidence/cpu-par-1170/pi-5-1-27w/README.md)). llama.cpp was
+  not run on that board, so this is no comparison. An earlier pair of images on
+  pi-5-2, with a 15 W charger, gave 66.15 ± 1.59 tok/s with two threads against
+  44.25 ± 0.31 with one (five cold boots each;
   [evidence](evidence/cpu-par-1170/speed-pi-5-2/README.md)). Most of the spread
   is delays of 0.1 s while the clock governor waits for a slow firmware reply.
   They occur in every setting, `main` included, but were more frequent with two
@@ -651,13 +657,10 @@ prompt files in `scripts/bench/prompts/llama32/`. In short:
   against 44.35 ± 0.53, 1.53 times (four cold boots each;
   [evidence](evidence/cpu-par-1170/pi-5-1-after-reseat/README.md)). With one
   thread the change costs 0.5 % on pi-5-2 and 1.6 % on pi-5-1, on requests
-  without a delay. Energy is preliminary: 0.196 J per token with two
-  threads instead of 0.25, on one boot of pi-5-1 with a generic 15 W charger
-  ([evidence](evidence/cpu-par-1170/merged-pi5/README.md)); it will be measured
-  again on the official 27 W supply. Figures for three and four threads wait for
-  that supply too: in a
-  [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md) the board,
-  on a 15 W supply, reported under-voltage with them.
+  without a delay. The energy per token on pi-5-1 with the 27 W supply was
+  0.2513, 0.1941, 0.1778 and 0.1876 J with one to four threads, on one boot. On a
+  15 W supply the board reported under-voltage with three and four
+  ([preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md)).
 - **Several CPUs on the Jetson, a check of one boot, below method:**
   Qwen2.5-1.5B decoded at 3.35 tok/s with one thread, 5.93 with two, 10.06 with
   four and 14.81 with six (n=3 prompts of 64 tokens each), with the same text
@@ -677,6 +680,39 @@ prompt files in `scripts/bench/prompts/llama32/`. In short:
   stalls ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)).
 - The Pi OS Qwen run reached 84 °C and reported throttling, so it understates an
   actively cooled Pi 5.
+
+### SmolLM2-135M on the Pi 5 against llama.cpp
+
+Measured on 2026-12-24 (UTC) on pi-5-2, **a bare chip without heatsink or fan, on a
+27 W supply**: SLM-OS at commit `4e526d56c`, llama.cpp `1579b025`'s llama-server on
+Raspberry Pi OS, a 64-token prompt and 256 generated tokens, greedy, up to 2.4 GHz on
+both sides. Five cold boots per side, mean ± sd over the boots. Every boot started
+its load at 40 to 44 °C; none reported throttling, and the highest temperature was
+66.4 °C ([evidence][m-p5f]).
+
+| Threads | Measure | SLM-OS | llama.cpp | SLM-OS / llama.cpp |
+|---:|---|---:|---:|---:|
+| 1 | Decode, tok/s | 44.87 ± 0.44 | **46.45 ± 0.10** | 0.966 |
+| 1 | First token, each side's own timer, ms | 1413 ± 7 | **847 ± 2** | 1.67 |
+| 1 | Energy per token at the wall, J | 0.1603 ± 0.0014 | **0.1422 ± 0.0007** | 1.13 |
+| 2 | all | **pending**, waits for the cooler | **pending**, waits for the cooler | |
+| 3 (SLM-OS's default) | all | **pending**, waits for the cooler | **pending**, waits for the cooler | |
+| 4 | all | **pending**, waits for the cooler | **pending**, waits for the cooler | |
+
+- **Why two to four threads are pending:** on the bare chip llama.cpp's last requests
+  with two threads became up to 2.7 % slower at about 80 °C, in both boots tried, and
+  four threads reached the firmware's temperature limit (81.8 °C) in about a minute.
+  Runs with throttling are discarded, so both sides will be measured under an active
+  cooler.
+- **The decode difference is small.** Slow firmware replies of about 0.1 s
+  ([#1732](https://github.com/SLM-OS/SLM-Operating-System/issues/1732)) are in
+  SLM-OS's figure. Without them, calculated on four of the five boots, it is
+  45.18 tok/s, 2.7 % behind. That is below the 3 % this comparison needs to call
+  something a difference.
+- **The first token is where SLM-OS is clearly behind.** Its timer includes
+  tokenizing, which llama-server's leaves out; llama.cpp's client saw 849 ms. The
+  slow firmware replies account for about 71 ms of the 1413.
+- **The sides ran about eight hours apart,** not interleaved.
 
 ## What runs where
 
@@ -1233,6 +1269,31 @@ every value from which no difference to it is shown.
 
 ### Raspberry Pi 5
 
+**Now, on a 27 W supply** (2026-12-24, pi-5-2 as a bare chip without heatsink or fan,
+SmolLM2-135M on one thread, five cold boots per side,
+[method and limits](#smollm2-135m-on-the-pi-5-against-llamacpp),
+[evidence][m-p5f]):
+
+| | SLM-OS `4e526d56c` | llama.cpp on Raspberry Pi OS |
+|---|---:|---:|
+| Idle, model loaded | 2.950 ± 0.018 W | **2.727 ± 0.003 W** |
+| Mean power over whole requests | 5.726 ± 0.014 W | 5.742 ± 0.026 W |
+| **Energy per token** | 0.1603 ± 0.0014 J | **0.1422 ± 0.0007 J** |
+| Energy per token above idle | 0.0777 ± 0.0010 J | **0.0747 ± 0.0006 J** |
+| Two, three and four threads | **pending**, waits for the cooler | **pending**, waits for the cooler |
+
+- **SLM-OS uses 12.7 % more energy per token,** at the same power under load, because
+  a request takes 0.82 s longer: 0.57 s to the first token, 0.19 s of decode and
+  0.06 s of pause between requests (its shell is driven over the network, llama.cpp's
+  client runs on the board). Above idle it uses 4.1 % more.
+- **SLM-OS idles 0.22 W (8 %) higher** with the model loaded.
+- Energy with one to four threads on the other board, SLM-OS only:
+  [above](#other-models-the-cpu-path-and-the-pi-5).
+
+**Before, on a generic 15 W charger.** The tables and notes from here on were measured
+from 2026-12-15 to 2026-12-20. The supply's own losses are in every figure, so they
+are not comparable with the ones above.
+
 | | SLM-OS | Raspberry Pi OS |
 |---|---|---|
 | Idle, no model loaded | 3.32 ± 0.02 W (n=7) | **3.00 ± 0.01 W** (n=5) |
@@ -1245,14 +1306,14 @@ every value from which no difference to it is shown.
 | **Energy per token, J** | 0.2215 ± 0.0003 | 0.2399 ± 0.0004 | 3.120 ± 0.005 | 0.1583 ± 0.0009 | **0.1406 ± 0.0006** |
 | Energy per token, idle subtracted, J | 0.0991 ± 0.0002 | **0.0490 ± 0.0003** | 0.280 ± 0.004 | 0.0825 ± 0.0007 | 0.1005 ± 0.0006 |
 
-- **SLM-OS idles 0.32 W (11 %) higher** than Pi OS and boots to the network on
+- **SLM-OS idled 0.32 W (11 %) higher** than Pi OS and boots to the network on
   42 % less energy, from the same SD card. Its end point is a telnet server and
   Pi OS's is sshd, which does more at start-up. The idle figure is older than
   PR #1658, which also changed the telnet input wait on the Pi 5, and was not
   measured again.
-- **SLM-OS's CPU inference uses 1.4 times llama.cpp's energy per token** at one
+- **SLM-OS's CPU inference used 1.4 times llama.cpp's energy per token** at one
   thread and the same clock, 2.4 GHz, and 1.6 times llama.cpp's on four threads.
-  With idle power subtracted it uses 1.2 times at one thread. Before the NEON
+  With idle power subtracted it used 1.2 times at one thread. Before the NEON
   kernels of [#1544](https://github.com/SLM-OS/SLM-Operating-System/issues/1544)
   it used 20 and 22 times.
 - **The higher clock saves energy for the whole board, 8 % per token,** because
@@ -1409,6 +1470,9 @@ board were not part of D1.
   and **Linux kernel image sizes**.
 - **Qwen2.5-1.5B on the Pi 5** (does not load) and **Pi 5 Ethernet throughput**
   (#1425).
+- **The Pi 5's CPU against llama.cpp with two, three and four threads** on the 27 W
+  supply: pending, waits for an active cooler
+  ([why](#smollm2-135m-on-the-pi-5-against-llamacpp)).
 - **GPU figures for SmolLM2** (no GPU program).
 - **SLM-OS's default clock mode with the present build**, and an over-current event
   during an SLM-OS boot (SLM-OS cannot read the counter).
@@ -1427,6 +1491,7 @@ The campaign report's section 12 gives the reason for each.
 
 [m-1544]: evidence/neon-decode-1544/README.md
 [m-1544c]: evidence/cpu-clock-1544/README.md
+[m-p5f]: evidence/pi5-cpu-final/README.md
 [fb-method]: evidence/ttft-1744/final/METHOD.md
 [fb-log]: evidence/ttft-1744/final/LOG.md
 [fb-sums]: evidence/ttft-1744/final/SHA256SUMS
