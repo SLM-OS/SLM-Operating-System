@@ -30,8 +30,9 @@ Decode, which stage 3's stop rule uses, has not changed.
 the current one, as that stage's text provides for. Decode is within 0.1 % of it. The
 new energies per token, 0.440 J (Qwen) and 0.351 J (Llama), were measured after an
 unexplained rise of about 0.24 W in the board's power. The first token, listed below
-among the things where SLM-OS is behind, is now ahead of llama.cpp's on five of the six
-prompts measured
+among the things where SLM-OS is behind, is now ahead of llama.cpp's at all 22 prompt
+lengths measured on Qwen and at 19 of 22 on Llama, and still behind on Llama at 66 and 80
+tokens
 ([results](../results.md#language-model-inference-against-linux-jetson)).
 
 ## Context

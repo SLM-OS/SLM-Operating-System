@@ -117,7 +117,10 @@ measured on jetson-nano-2 on 2026-12-24, over five cold boots per side
 A Linux control boot between the SLM-OS boots checks that the board still reads the
 same; when it is off by more than the limits of the claims, Linux is measured again
 beside SLM-OS, as happened here. A Linux boot during which the board's over-current
-counter goes up is void and replaced; SLM-OS cannot read that counter. The figures
+counter goes up is void and replaced; SLM-OS cannot read that counter. SLM-OS computes
+prompts in groups of 64 tokens and the main prompt lengths are multiples of 64, except
+Llama's 66, so the first token was also measured at 22 lengths, over two boots per side
+([method](evidence/ttft-1744/final/METHOD-lengths.md)). The figures
 replace those of 2026-12-23 ([raw data](evidence/gpu-speed-1488/README.md)), D1's Qwen
 figures and the Llama figures of 2026-12-08; only the Llama ones of 2026-12-08 came from
 warm resets. D1's own
@@ -234,9 +237,10 @@ than Linux" result. What `results.md` supports:
   per token ([ADR 0003](adr/0003-slm-gpu-graph.md)), with FP16 activations
   ([ADR 0004](adr/0004-fp16-activations.md)) and decode bound by memory
   bandwidth ([ADR 0005](adr/0005-dod6-decode-bandwidth.md)).
-- **Time to first token is shorter on five of six prompts** than with llama.cpp and
-  Ollama. On Llama's 66-token prompt llama.cpp is ahead (41.4 against 44 ms), and
-  nothing is claimed against Ollama.
+- **Time to first token is shorter than llama.cpp's** at all 22 prompt lengths measured on
+  Qwen and at 19 of 22 on Llama. At 66 and 80 tokens on Llama llama.cpp is ahead (41.4
+  against 44 ms at 66). Against Ollama three lengths per model were measured; SLM-OS leads
+  at all but Llama's 66 tokens, where nothing is claimed.
 - **The CPU inference paths are much slower** than llama.cpp and ONNX Runtime
   (single-threaded, size-optimised, no tuned BLAS).
 - **Kernel-task switches and same-CPU round trips are shorter** than the Linux

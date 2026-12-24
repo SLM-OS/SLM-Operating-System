@@ -26,9 +26,10 @@ that SLM-OS brings up itself.
 Qwen2.5-1.5B Q4_K_M at 62.58 tok/s and Llama-3.2-1B at 80.15 after a short
 prompt, 39 % and 19 % faster than llama.cpp CUDA under JetPack 6.2.1 on the same
 board at identical clocks, and it keeps 34-35 % and 19-20 % over llama.cpp and
-Ollama after 2048 tokens. Its first token comes 11 to 32 % earlier than llama.cpp's on
-five of the six prompts measured, and 6 % later on the sixth, Llama's of 66 tokens
-(44 against 41.4 ms). Its energy per token,
+Ollama after 2048 tokens. Its first token comes 7 to 32 % earlier than llama.cpp's at
+all 22 prompt lengths measured on Qwen and at 19 of 22 on Llama; at 66 and 80 tokens
+Llama's comes 6 and 5 % later, because a prompt just past a multiple of 64 tokens is
+computed as if it filled the next 64. Its energy per token,
 from the same boots at the wall plug, is 16.1 % (Qwen) and 9.1 % (Llama) below
 llama.cpp's, or 15.5 % and 8.2 % against an earlier set of Linux boots of that day. The CPU forward pass is
 slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and three, the Pi 5 default, decode SmolLM2-135M 1.97 times as fast as one on [pi-5-1, five boots](evidence/cpu-par-1170/pi-5-1-27w/README.md). SLM-OS reaches its

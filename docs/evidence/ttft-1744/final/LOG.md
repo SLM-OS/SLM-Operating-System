@@ -238,3 +238,50 @@ What to keep in mind with these figures:
 - One llama.cpp/Llama energy value, 0.3909 J/token in boot 7, is 1.1 % above that set's
   median. The boot counts, as nothing is void for its value.
 - SLM-OS prints the first token in whole milliseconds; the rule's extra 1 ms covers that.
+
+## Corrections and notes, 2026-12-24, after a review of the results
+
+- **The control boot's energy deviation is +1.03 %, not +1.05 %.** The entry of
+  10:43-11:20 and `control/verdict.txt` give +1.05 %, which was calculated from J/token
+  rounded to four decimals. From the windows' joules and tokens it is 0.38646 against
+  0.38250 J, +1.03 %. In the same way the other three are +0.78, +0.89 and +0.97 % (above:
+  +0.79 to +0.99 %), and the second set's Linux energy medians are 0.8 to 1.0 % above the
+  first set's (above: 0.8 to 1.1 %). The verdict stays, because the limit is 1 %.
+- **The trigger was marginal, and what it led to favours SLM-OS on energy.** With the second
+  Linux set its lead is 16.1 and 15.6 % on Qwen and 9.1 and 8.4 % on Llama (against
+  llama.cpp and Ollama), with the first 15.5, 14.9, 8.2 and 7.6 %.
+- **The times in this log are approximate; the commit times are the reliable ones.** "Decided
+  at 02:57" (Linux boot 2 of the first set) was committed at 02:55:05 (`a6d5cfb39`), and
+  "Decided at 11:20" (the four more Linux boots) at 11:19:02 (`e08bf99ff`), so the times
+  written here are late by up to about two minutes. Both commits came before the boots they decide
+  about.
+- **The over-current counter** rose in 6 of the 16 complete Linux boots, only in Llama energy
+  runs, at 25.6 to 25.9 W. SLM-OS draws 27.7 W in the same runs. An event that SLM-OS cannot
+  see is there at least as likely.
+
+## First token at other prompt lengths
+
+By [`METHOD-lengths.md`](METHOD-lengths.md), committed as `b144854e5` at 17:17:48 and pushed
+before the first boot. Times are from the tools' records.
+
+- 17:18-17:20: SD Linux started from the boot menu, power mode 25W as booted, image sha256
+  `a2d0e634...` checked and staged in the session slot.
+- 17:22-17:24, SLM-OS boot 1 (lengths going up); 17:26-17:29, Linux boot 1 (up);
+  17:31-17:35, Linux boot 2 (down); 17:37-17:39, SLM-OS boot 2 (down). All four cold, after
+  at least 45 s with the outlet off.
+- **Nothing void, no repeat, no deviation in what decides a figure.** SLM-OS: 176 of 176
+  clock checks ok, 4 of 4 `outcheck` PASS, no `[ERROR]` line. Linux: 176 of 176 state
+  records matched, all counters 0. All 1056 requests (528 per side) had the token count of their length.
+  Each prompt's four output tokens were the same in every request, on both sides.
+- Linux boot 2 staged the image for SLM-OS boot 2 before it shut down, so SD Linux was not
+  started once more in between.
+- Qwen's first token on SLM-OS was 234 and 985 ms at 512 and 2048 tokens on boot 1 (232 and
+  979 on boot 2), against 232 and 975 to 977 ms in the main boots. The GPU time is higher by
+  the same amount in every request of the boot. The cause is not known; it is below the
+  1.5 % limit.
+- 17:40: session slot cleared, boot order as before, no BootNext, SD Linux at 25W, board off
+  (`lengths/session/after.txt`).
+
+Result (`lengths/tables.txt`): on Qwen SLM-OS is ahead of llama.cpp at all 22 lengths, on
+Llama at 19. On Llama it is behind at 66 tokens (+6.3 %) and 80 (+5.3 %), and at 96 nothing
+is claimed.

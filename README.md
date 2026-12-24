@@ -46,8 +46,8 @@ commit `af7d7d1a`, with the clock governor of
    gives 45.1 and 67.4 tok/s and Ollama 45.3 and 67.3, so SLM-OS is **38-39 %**
    faster on Qwen and **19 %** on Llama. After a 2048-token prompt the lead is
    34-35 % and 19-20 %. The first token comes earlier than llama.cpp's too, by
-   11 to 32 %, on five of the six prompts measured. **Not faster:** the first token of
-   Llama's 66-token prompt ([Limits](#limits)).
+   7 to 32 %, at all 22 prompt lengths measured on Qwen and at 19 of 22 on Llama. **Not
+   faster:** the first token of Llama prompts of 66 to 96 tokens ([Limits](#limits)).
    Same board, same GGUF files, same prompts, greedy decoding,
    identical clocks, which are also Linux's fastest stock power mode.
    [Source](docs/results.md#language-model-inference-against-linux-jetson)
@@ -67,13 +67,15 @@ commit `af7d7d1a`, with the clock governor of
 
 ## Limits
 
-- **On a short Llama prompt the first token is slower than llama.cpp's.** On the
-  Jetson GPU Llama-3.2-1B's first token after 66 prompt tokens takes 44 ms against
-  41.4 ms, 6 % longer. Against Ollama's 47.6 ms no lead is claimed there, because it is
-  within the timing difference: the Linux times include HTTP and SLM-OS's do not, so
-  this gap is wider than shown and SLM-OS's leads on the other prompts are smaller.
-  llama.cpp and Ollama are stock builds with default settings. Prompt processing is
-  tracked in
+- **A prompt just past a multiple of 64 tokens costs extra time to the first token,** on
+  both models, because the GPU computes prompts in groups of 64 tokens. On Qwen the lead
+  over llama.cpp falls from 32 % at 64 tokens to 7 % at 66. **On Llama SLM-OS is behind
+  there:** 44 ms against 41.4 ms at 66 tokens and 44.5 against 42.3 at 80 (5-6 % longer),
+  with no difference claimed at 96. The prompt lengths in the table below are multiples of
+  64, except 66. Against Ollama only those lengths were measured, and at 66 tokens no lead
+  is claimed. The Linux times include HTTP and SLM-OS's do not, so these gaps are wider
+  than shown and SLM-OS's leads smaller. llama.cpp and Ollama are stock builds with default
+  settings. Prompt processing is tracked in
   [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
   [Source](docs/results.md#language-model-inference-against-linux-jetson)
 - **Only two models run on the GPU.** Qwen2.5-1.5B and Llama-3.2-1B have GPU
@@ -298,8 +300,8 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
 
 ## Roadmap (planned, not done)
 
-- Faster processing of short prompts on the GPU, where Llama's first token is still
-  behind llama.cpp's ([#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)).
+- Faster processing of prompts just past a multiple of 64 tokens on the GPU; at 66 and 80
+  tokens Llama's first token is still behind llama.cpp's ([#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)).
 - Measure the CPU forward pass on several CPUs on the boards
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
 - Power telemetry from the boards' own sensors

@@ -138,13 +138,17 @@ the two sides overlap. A first-token lead has to pass one more test, because of 
 timing: SLM-OS's median plus 1 ms must be at least 1.5 % below the server's **own**
 prompt time.
 
-**SLM-OS is behind in one place: llama.cpp gives the first token of the 66-token
-Llama prompt earlier**, 41.4 against 44 ms. Against Ollama on that prompt nothing is
-claimed: SLM-OS's 44 ms is below the client's 47.6 ms, but 44 + 1 ms is 4.0 % above
-Ollama's own prompt time of 43.3 ms.
+**SLM-OS is behind llama.cpp on Llama prompts a little over 64 tokens**: 44 against
+41.4 ms at 66 tokens in the table below, and also at 80 tokens in the
+[measurement of more lengths](#first-token-at-other-prompt-lengths). Against Ollama at 66
+tokens nothing is claimed: SLM-OS's 44 ms is below the client's 47.6 ms, but 44 + 1 ms is
+4.0 % above Ollama's own prompt time of 43.3 ms.
 
 Time to first token (TTFT), ms. Lower is better; bold marks the best of the
-three runtimes:
+three runtimes. **These prompt lengths are multiples of 64 tokens, except Llama's 66.**
+SLM-OS computes prompts in groups of 64 tokens, so at 64 tokens this table shows it at
+its best: with two tokens more its lead over llama.cpp on Qwen falls from 32 to 7 %
+([all lengths](#first-token-at-other-prompt-lengths)).
 
 | Model | Prompt tokens | SLM-OS, earlier build | SLM-OS now | llama.cpp CUDA (llama-server) | Ollama 0.40.21 | Now against the earlier build | Against llama.cpp | Against Ollama |
 |---|---|---|---|---|---|---|---|---|
@@ -189,15 +193,12 @@ tokens 158 / 161 / 256, and 256 each on the others.
 - **A long context slows decode by a few percent on both sides.** From the short prompt to 2048 tokens
   Llama's decode falls by 4.8 % on SLM-OS and 5.3 % on llama.cpp, Qwen's by 5.9 % and
   3.1 %.
-- **First token: SLM-OS leads on five of the six prompts**, by 11 to 32 % against
+- **First token: SLM-OS leads on five of these six prompts**, by 11 to 32 % against
   llama.cpp and by 13 to 39 % against Ollama. **On the sixth, Llama's 66 tokens, it is
   2.6 to 3.6 ms (6 to 9 %) behind llama.cpp**, and nothing is claimed against Ollama; the
-  range comes from SLM-OS's cut-off milliseconds. Why that prompt is slow is only partly
-  known: the prompt matrix products compute whole groups of 64 rows, so 66 rows cost
-  nearly what 128 do
-  ([measurements](design/slm-gpu-program.md#prompt-steps-without-logits-1166)). That
-  gap is tracked in
-  [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
+  range comes from SLM-OS's cut-off milliseconds. Over 22 lengths against llama.cpp the
+  picture is [the same in kind](#first-token-at-other-prompt-lengths): ahead on Qwen at
+  all of them, and on Llama at all but 66, 80 and 96 tokens.
 - **Whole request (derived).** The first token plus 255 decode steps at the
   median rates: SLM-OS finishes before llama.cpp and Ollama on every prompt here. Against
   llama.cpp Qwen takes 4.11 s against 5.71 s on the short prompt and 5.30 s against
@@ -259,6 +260,67 @@ tokens 158 / 161 / 256, and 256 each on the others.
   load each, **[below method]**). It maps pages the EFI stub already filled from
   the ESP; the ESP read itself was not timed.
 
+### First token at other prompt lengths
+
+The three lengths above say little about the lengths between them, so the first token was
+measured at 22 lengths against llama.cpp ([method][fb-len-method],
+[tables with the server's own times][fb-len], both sides on 2026-12-24, 17:21 to 17:39
+UTC). **This was added after the figures above were known**, because a review pointed out
+that SLM-OS led only where the length is a multiple of 64. It replaces none of them.
+
+Same board, SLM-OS image, server settings, clocks and 1.5 % limit as above, but **two cold
+boots per side instead of five**, so **[below method]**. A figure is the mean of the two
+boots, each the median of five requests with 4 output tokens. Ollama was left out, because
+its unload and warm-up before every request would have taken over an hour per boot. Time to
+first token, ms:
+
+| Prompt tokens | Qwen: SLM-OS | llama.cpp | Difference | Llama: SLM-OS | llama.cpp | Difference |
+|---|---|---|---|---|---|---|
+| 32 | **33.0** | 39.7 | -16.9 % | **23.5** | 27.8 | -15.6 % |
+| 64 | **36.0** | 52.5 | -31.5 % | **26.0** | 37.6 | -30.9 % |
+| 65 | **49.0** | 59.2 | -17.2 % | **35.0** | 41.2 | -15.1 % |
+| 66 | **55.0** | 59.3 | -7.2 % | 44.0 | **41.4** | **+6.3 %** |
+| 80 | **56.0** | 60.5 | -7.5 % | 44.5 | **42.3** | **+5.3 %** |
+| 96 | **58.0** | 66.9 | -13.3 % | 46.0 | 46.6 | not claimed |
+| 100 | **58.5** | 74.1 | -21.0 % | **46.0** | 51.2 | -10.2 % |
+| 127 | **61.0** | 85.1 | -28.3 % | **48.0** | 58.0 | -17.3 % |
+| 128 | **61.0** | 85.0 | -28.2 % | **48.0** | 57.4 | -16.4 % |
+| 129 | **74.0** | 99.8 | -25.8 % | **57.0** | 72.1 | -21.0 % |
+| 130 | **87.0** | 100.0 | -13.0 % | **65.5** | 72.3 | -9.4 % |
+| 160 | **93.0** | 102.5 | -9.2 % | **69.5** | 74.4 | -6.6 % |
+| 192 | **96.5** | 114.3 | -15.6 % | **71.5** | 83.3 | -14.2 % |
+| 193 | **109.5** | 125.1 | -12.5 % | **81.0** | 90.7 | -10.7 % |
+| 256 | **116.5** | 141.9 | -17.9 % | **86.5** | 103.1 | -16.1 % |
+| 257 | **129.5** | 168.0 | -22.9 % | **96.0** | 120.0 | -20.0 % |
+| 300 | **150.0** | 188.4 | -20.4 % | **109.0** | 134.4 | -18.9 % |
+| 512 | **233.0** | 271.8 | -14.3 % | **172.0** | 201.6 | -14.7 % |
+| 513 | **246.5** | 287.6 | -14.3 % | **181.0** | 211.3 | -14.3 % |
+| 1000 | **471.5** | 536.6 | -12.1 % | **347.0** | 398.1 | -12.8 % |
+| 2048 | **982.0** | 1106.0 | -11.2 % | **724.0** | 816.6 | -11.3 % |
+| 2049 | **996.0** | 1124.4 | -11.4 % | **734.5** | 827.8 | -11.3 % |
+
+- **On Qwen SLM-OS is ahead at all 22 lengths**, by 7 to 32 %. The lead is smallest at 66
+  and 80 tokens.
+- **On Llama it is ahead at 19 of 22**, by 7 to 31 %. **It is behind at 66 tokens (6 %) and
+  80 (5 %)**, and nothing is claimed at 96. The lengths between 66 and 100 that are not in
+  the table were not measured. The Linux times include HTTP and SLM-OS's do not, so the
+  true deficits are larger and the leads smaller.
+- **A prompt just past a multiple of 64 costs SLM-OS extra time.** From 64 to 66 tokens its
+  first token takes 19 ms longer on Qwen and 18 ms on Llama; from 66 to 128 only 6 and 4 ms
+  more. Its prompt matrix products compute whole groups of 64 rows, so 66 rows are
+  computed as 128. In [a profile][ttft-program-log] of the 66-token Llama prompt (before
+  #1824) they took 39.5 of 49 ms, and up to about 17 ms of that went to rows nobody asked
+  for (derived). One token over costs less, because the last token then runs as a step of
+  its own.
+- **llama.cpp's time has steps too**, at other lengths, so the lead does not simply follow
+  the multiples of 64: it is larger at 257 tokens than at 256, and the same at 513 and
+  2049 as at 512 and 2048.
+- The gap on short prompts is tracked in
+  [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
+- **Repeatability.** The lengths this table shares with the main one agree with it within
+  0.7 % on both sides. SLM-OS's two boots differ by at most 1 ms up to 300 tokens and by at
+  most 0.9 % above. The four output tokens were the same on both sides at every length.
+
 ### Energy per token at matched clocks
 
 Wall energy of the whole board at the outlet, not GPU energy, from the same boots
@@ -282,7 +344,7 @@ model loaded, the clocks held high and no request running. n = 5 boots, median
 - **The board's power rose by about 0.24 W, and the cause is not known.** It happened
   between 05:38 and 05:52 (UTC) on 2026-12-24, during the first set of Linux boots, and
   was still there in the control boot. The "SLM-OS now" boots and the Linux boots of
-  this table all ran after it. The Linux energies here are 0.8 to 1.1 % above those of
+  this table all ran after it. The Linux energies here are 0.8 to 1.0 % above those of
   the first set, four of whose five counted boots ran before the rise. **Against that
   first set SLM-OS's lead is smaller**: 15.5 and 14.9 % on Qwen, 8.2 and 7.6 % on Llama.
 - **The two SLM-OS builds are not compared on energy.** The earlier one was measured
@@ -294,6 +356,9 @@ model loaded, the clocks held high and no request running. n = 5 boots, median
   without the cache. SLM-OS and llama.cpp process the whole prompt every time.
 - **SLM-OS draws more power while it decodes**, 16 % more than llama.cpp on Qwen and
   7 % more on Llama. The saving comes from finishing sooner.
+- **The program that sends the requests runs on different machines.** On Linux it runs on
+  the measured board, so its CPU work is in Linux's energy; for SLM-OS it runs on the lab
+  host and is in neither figure. This favours SLM-OS by an amount that was not measured.
 - **At clocks held high only.** Linux's 25W mode and SLM-OS's default clock mode
   were not part of this energy measurement.
 - **Energy figures of the two boards must not be compared directly.**
@@ -336,9 +401,10 @@ before the first run.
 Linux boots ran first, between 01:41 and 07:51 (UTC) on 2026-12-24, and SLM-OS's
 boots followed. After the second of those a Linux control boot repeated all 28 Linux
 figures. 27 were within the limits. llama.cpp's energy per token on Llama was not:
-0.3865 against 0.3825 J, +1.05 %. By the rule written beforehand, four more Linux boots
-followed, and the five of that session, the control boot included, replaced the first
-five for every figure. Both sets are published
+0.3865 against 0.3825 J, +1.03 % at a limit of 1 %. By the rule written beforehand, four
+more Linux boots followed, and the five of that session, the control boot included,
+replaced the first five for every figure. **The trigger was marginal, and the replacement
+raises SLM-OS's energy lead**, by 0.7 to 0.9 percentage points. Both sets are published
 ([first set][fb-r1], [second set][fb-result]). Between them the medians moved by:
 
 | Second set against the first | Largest difference |
@@ -346,7 +412,7 @@ five for every figure. Both sets are published
 | First token | -2.3 % (Ollama, Llama, 512 tokens); all others within 0.2 % |
 | Decode | within 0.1 % |
 | Energy, Qwen: llama.cpp / Ollama | +0.8 % / +0.9 % |
-| Energy, Llama: llama.cpp / Ollama | +1.1 % / +0.8 % |
+| Energy, Llama: llama.cpp / Ollama | +1.0 % / +0.9 % |
 
 **Void boots.** A Linux boot is void if the board's over-current counter (`oc3`) goes
 up during a run. That happened on three boots of each set, always in a Llama energy
@@ -356,7 +422,9 @@ One more boot of the first set was lost when the lab host's network changed.
 - The five counted boots of the second set are 1, 4, 6, 7 and 9. Boot 1 ran between
   SLM-OS's second and third boots, the others after its last.
 - **SLM-OS cannot read this counter**, so an event during its boots would have gone
-  unseen. This is a difference between the two sides.
+  unseen. This is a difference between the two sides. The counter rose only in Llama energy
+  runs, in 6 of the 16 complete Linux boots, at a board power of 25.6 to 25.9 W. SLM-OS draws
+  27.7 W in the same runs, so an unseen event there is at least as likely.
 - **All 28 verdicts are the same in four ways of counting**: against either Linux set,
   with the void boots left out or counted ([tables][fb-results]).
 
@@ -510,7 +578,8 @@ prompt files in `scripts/bench/prompts/llama32/`. In short:
   GPU speed changes kept 59 %.
 - **The first token comes earlier than llama.cpp's after 512 and 2048 tokens**, 172 and
   725 ms against 201.8 and 816.7 ms, **and later after the 66-token prompt**, 44 ms
-  against 41.4 ms.
+  against 41.4 ms. Of [22 lengths](#first-token-at-other-prompt-lengths) it is earlier at
+  19, later at 66 and 80 tokens, and at 96 nothing is claimed.
 - **Energy per token is 9.1 % below llama.cpp's and 8.4 % below Ollama's**, or 8.2 and
   7.6 % against the first Linux set
   ([Energy per token at matched clocks](#energy-per-token-at-matched-clocks)).
@@ -1357,6 +1426,9 @@ The campaign report's section 12 gives the reason for each.
 [fb-results]: evidence/ttft-1744/final/result/
 [fb-slmos]: evidence/ttft-1744/final/slmos/
 [fb-linux2]: evidence/ttft-1744/final/linux-2/
+[fb-len-method]: evidence/ttft-1744/final/METHOD-lengths.md
+[fb-len]: evidence/ttft-1744/final/lengths/tables.txt
+[ttft-program-log]: evidence/ttft-1744/program/LOG.md#where-llamas-48-ms-at-66-tokens-go
 [gs-after]: evidence/gpu-speed-1488/after/tables.md
 [gs-base]: evidence/gpu-speed-1488/baseline/tables.md
 [gs-log]: evidence/gpu-speed-1488/LOG.md
