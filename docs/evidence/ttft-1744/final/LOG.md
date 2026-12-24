@@ -125,3 +125,10 @@ Of the counted boots only boot 12 was measured after the rise in power, so the m
 energies are those of the earlier level. If the rise lasts, the control boot's energies
 come out about 1 % above these medians, at the limit, and four more Linux boots are
 likely to be needed in the SLM-OS session.
+
+## SLM-OS side
+
+- 10:06, image for all five boots, built by the command of `RUNSHEET.md` from a clean
+  checkout of `main` at `429a2dac38e56ed7faaf77fe48da3f856372de32` (with #1811, #1823
+  and #1824), after `make kernel-clean`: build 20261224100401, `slmos.bin` 10182144
+  bytes, sha256 `a2d0e634503e62f16ea5eba548f0fb792517637923696e86aec9c7530e5b019d`.
