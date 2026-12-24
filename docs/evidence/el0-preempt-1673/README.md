@@ -1,12 +1,14 @@
 # #1673 board runs: the tick preempts EL0 code
 
 Console captures of `kernel/tests/test_el0_preempt.c` on jetson-nano-1 and
-pi-5-1, and of `bench context` on jetson-nano-1 and pi-5-2. All were taken
-through labctl. The boot captures of the tests were taken on cold power-on boots.
+pi-5-1, and of `bench context` on jetson-nano-1, pi-5-1 and pi-5-2. All were
+taken through labctl. The boot captures of the tests were taken on cold power-on
+boots.
 
 In these files home-directory paths were replaced with `~` (the source paths in
 the `FAILED at` lines of the two `nofix` files) and MAC addresses with `<mac>`
-(in the two `bc-*-base.txt` files). Nothing else was changed.
+(in `bc-pi-5-2-base.txt` and `bc-jetson-nano-1-base.txt`). Nothing else was
+changed.
 
 ## Commit 0d527738a (2026-12-23)
 
@@ -39,15 +41,17 @@ The control captures print "preempted 1 times on CPU 1". That is an error in the
 count of this commit, which included the first time a task was switched in. No
 loop was preempted there. Later commits count correctly.
 
-## `bench context` (2026-12-23)
+## `bench context` (2026-12-23; pi-5-1 2026-12-24 UTC)
 
-`bench context 1 1000` on production images, one cold boot per image: main
-55b4e9566 without the change (`base`) and 5ad3c4643, this branch with that main
-merged in (`head`). The figures are the `Mean` lines, in ns. The ledger row is in
-`docs/perf/context-switch.md`.
+`bench context 1 1000` on production images, one cold boot per board and image:
+main 55b4e9566 without the change (`base`) and 5ad3c4643, this branch with that
+main merged in (`head`). The figures are the `Mean` lines, in ns. The ledger row
+is in `docs/perf/context-switch.md`.
 
 | File | Image sha256 (first 8 digits) | Runs | Mean of the runs |
 |---|---|---|---|
+| `bc-pi-5-1-base.txt` | `537e8a56` | 234, 233, 233, 232, 234, 233 | 233.2 |
+| `bc-pi-5-1-head.txt` | `046cfc2c` | 231, 232, 232, 232, 231, 232 | 231.7 |
 | `bc-pi-5-2-base.txt` | `537e8a56` | 234, 234, 234, 234 | 234.0 |
 | `bc-pi-5-2-head.txt` | `046cfc2c` | 232, 233, 232, 232 | 232.3 |
 | `bc-jetson-nano-1-base.txt` | `5c30e06a` | 162, 162, 161, 160, 162, 160 | 161.2 |
@@ -58,9 +62,11 @@ merged in (`head`). The figures are the `Mean` lines, in ns. The ledger row is i
 - **Build ids:** `kernel status` prints `-dirty` because untracked build logs lay
   in the tree. No tracked file differed. `bc-jetson-nano-1-head.txt` has no
   `kernel status` line; its image is identified by the sha256 of `SESSION.efi`,
-  which the deploy script read back from the board.
-- **Lost input:** the Pi 5 console dropped some of the pasted input. That is why
+  which the deploy script read back from the board. On pi-5-1 the sha256 was read
+  back from the card before each boot.
+- **Lost input:** the pi-5-2 console dropped some of the pasted input. That is why
   it has four runs and not six, and why its files have `Unknown benchmark` lines.
+  pi-5-1 ran the same two images later, with six runs each.
   The one `Unknown command` line in `bc-jetson-nano-1-head.txt` is of the same
   kind.
 
