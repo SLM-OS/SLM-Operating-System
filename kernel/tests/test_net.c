@@ -973,6 +973,7 @@ static void test_virtqueue_add_two_distinct_buffers(void)
  * ============================================================================ */
 
 #include "net_driver.h"
+#include "test_wait.h"
 #include "arch/sys_arch.h"  /* sys_now() for DHCP timeout polling */
 #include "lwip/stats.h"     /* MEMP_PBUF_POOL peak tracking for #581 regression test */
 #include "lwip/tcp.h"       /* #1415 loopback probes */
@@ -1853,16 +1854,85 @@ static void test_net_driver_has_tx_reap(void)
     }
 }
 
+/* Wait until the device has completed every frame sent so far, so that a
+ * test starts with an empty TX pool. QEMU completes frames when the host
+ * runs its device thread, which no number of polls guarantees (#1163).
+ * The board drivers have no such getter: there it only polls. */
+#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
+static bool net_tx_drained(void *ctx)
+{
+    (void)ctx;
+    net_poll();     /* reaps */
+#if defined(PLATFORM_X86_64)
+    return virtio_net_pci_tx_idle();
+#else
+    return virtio_net_tx_idle();
+#endif
+}
+
+static bool net_wait_tx_drained(void)
+{
+    return test_wait_until("TX pool drained", net_tx_drained, NULL,
+                           TEST_WAIT_S(30)) >= 0;
+}
+#else
+static bool net_wait_tx_drained(void)
+{
+    for (int i = 0; i < 32; i++) {
+        net_poll();
+    }
+    return true;
+}
+#endif
+
+/* `n` sends in a row from an empty pool: what they returned, and the time they
+ * took. The host can keep the virtual CPU off in the middle of them, for longer
+ * than any limit here (#1137). So they are timed again until one round is under
+ * `limit_ms`: a send that waits for the device is slow every time. A round that
+ * should have been accepted whole and was not is the last, for the caller to
+ * judge. */
+#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
+#define NET_SEND_ROUNDS     5
+#else
+#define NET_SEND_ROUNDS     1
+#endif
+struct net_sends {
+    int ok, busy, other;
+    uint32_t ms;        /* the fastest round */
+};
+
+static void net_timed_sends(int n, uint32_t limit_ms, struct net_sends *s)
+{
+    const struct net_driver *drv = net_get_driver();
+    *s = (struct net_sends){ .ms = UINT32_MAX };
+    uint8_t frame[64];
+    test_net_build_loopback_frame(frame);
+    for (int round = 0; round < NET_SEND_ROUNDS && s->ms >= limit_ms; round++) {
+        TEST_ASSERT_MESSAGE(net_wait_tx_drained(),
+                            "the device did not complete the frames already sent");
+        s->ok = s->busy = s->other = 0;
+        uint32_t start = sys_now();
+        for (int i = 0; i < n; i++) {
+            int ret = drv->send(frame, sizeof(frame));
+            s->ok += ret == 0 ? 1 : 0;
+            s->busy += ret == NET_E_BUSY ? 1 : 0;
+            s->other += ret != 0 && ret != NET_E_BUSY ? 1 : 0;
+        }
+        uint32_t ms = sys_now() - start;
+        s->ms = ms < s->ms ? ms : s->ms;
+        if (s->other != 0 || (s->busy != 0 && (uint32_t)n <= drv->tx_depth)) {
+            break;
+        }
+    }
+}
+
 /*
  * Test: send() returns promptly without spinning for completion (#204).
  *
  * The pre-#204 send() spun up to VIRTIO_NET_TX_TIMEOUT_MS (100 ms)
  * waiting for the device to ack. The async send returns as soon as
- * the descriptor is queued, which on QEMU is microseconds. Use
- * sys_now() to bound a single send: 50 ms catches the 100 ms
- * spin-wait regression while tolerating scheduler jitter under
- * systemd-run CPU quota (vCPU stalls of several ms are plausible
- * when 4 vCPUs compete for 2 host cores).
+ * the descriptor is queued, which on QEMU is microseconds. 50 ms
+ * catches the 100 ms spin-wait regression.
  */
 static void test_net_send_returns_quickly(void)
 {
@@ -1871,16 +1941,10 @@ static void test_net_send_returns_quickly(void)
         return;
     }
 
-    const struct net_driver *drv = net_get_driver();
-    uint8_t frame[64];
-    test_net_build_loopback_frame(frame);
-
-    uint32_t start = sys_now();
-    int ret = drv->send(frame, sizeof(frame));
-    uint32_t elapsed = sys_now() - start;
-
-    TEST_ASSERT_MESSAGE(ret == 0, "driver send should accept the frame");
-    TEST_ASSERT_MESSAGE(elapsed < 50,
+    struct net_sends s;
+    net_timed_sends(1, 50, &s);
+    TEST_ASSERT_MESSAGE(s.ok == 1, "driver send should accept the frame");
+    TEST_ASSERT_MESSAGE(s.ms < 50,
         "driver send should return promptly (async, not spin-wait) — #204");
 }
 
@@ -1938,34 +2002,16 @@ static void test_net_send_pool_exhaustion(void)
         return;
     }
 
-    const struct net_driver *drv = net_get_driver();
-    uint8_t frame[64];
-    test_net_build_loopback_frame(frame);
-
     /* Push past pool size (16) without any intervening net_poll */
-    int ok = 0, busy = 0, other = 0;
-    uint32_t start = sys_now();
-    for (int i = 0; i < 32; i++) {
-        int ret = drv->send(frame, sizeof(frame));
-        if (ret == 0) {
-            ok++;
-        } else if (ret == NET_E_BUSY) {
-            busy++;
-        } else {
-            other++;
-        }
-    }
-    uint32_t elapsed = sys_now() - start;
-
-    TEST_ASSERT_MESSAGE(other == 0,
+    struct net_sends s;
+    net_timed_sends(32, 500, &s);
+    TEST_ASSERT_MESSAGE(s.other == 0,
         "pool overflow must only produce NET_E_BUSY, no other error codes");
-    TEST_ASSERT_MESSAGE(ok + busy == 32,
+    TEST_ASSERT_MESSAGE(s.ok + s.busy == 32,
         "every send must return either 0 or NET_E_BUSY (#204)");
-    /* 500ms ceiling matches the 50ms single-send bound × 32 × margin;
-     * under systemd-run CPUQuota=200% with 4 vCPUs on 2 host cores,
-     * pooled scheduler jitter can accumulate. The point is catching
-     * a reintroduced spin (100 ms × 32 = 3.2 s), not tight timing. */
-    TEST_ASSERT_MESSAGE(elapsed < 500,
+    /* The point is catching a reintroduced spin (100 ms × 32 = 3.2 s), not
+     * tight timing. */
+    TEST_ASSERT_MESSAGE(s.ms < 500,
         "32 async submits must not spin — total < 500 ms");
 
     /* Drain completions so subsequent tests have a clean pool */
@@ -2005,26 +2051,14 @@ static void test_net_burst_8_sends_async(void)
      * first so frames from earlier tests do not hold slots. */
     TEST_ASSERT_MESSAGE(drv->tx_depth > 0, "driver must state its TX depth");
     int burst = drv->tx_depth < 8 ? (int)drv->tx_depth : 8;
-    for (int i = 0; i < 32; i++) {
-        net_poll();
-    }
-    uint8_t frame[64];
-    test_net_build_loopback_frame(frame);
-
-    uint32_t start = sys_now();
-    int ok = 0;
-    for (int i = 0; i < burst; i++) {
-        if (drv->send(frame, sizeof(frame)) == 0) {
-            ok++;
-        }
-    }
-    uint32_t submit_elapsed = sys_now() - start;
+    struct net_sends s;
+    net_timed_sends(burst, 100, &s);
 
     static char msg[96];
     uart_snprintf(msg, sizeof(msg), "%s: %d of %d back-to-back sends fit in its %u-deep TX pool",
-                  drv->name, ok, burst, (unsigned)drv->tx_depth);
-    TEST_ASSERT_MESSAGE(ok == burst, msg);
-    TEST_ASSERT_MESSAGE(submit_elapsed < 100,
+                  drv->name, s.ok, burst, (unsigned)drv->tx_depth);
+    TEST_ASSERT_MESSAGE(s.ok == burst, msg);
+    TEST_ASSERT_MESSAGE(s.ms < 100,
         "async submits should complete in <100ms (was 100ms each when sync)");
 
     /* Drive completion: net_poll calls tx_reap, freeing pool slots */
