@@ -29,6 +29,7 @@ T=$(mktemp -d)
 # ended before the log's reader: a stub blocks for good on a FIFO nobody reads.
 RUN=
 READER=
+WATCHER=
 end_run() {
     [ -n "$RUN" ] || return 0
     kill -KILL "$RUN" 2>/dev/null   # in case it has not got as far as setsid
@@ -37,9 +38,11 @@ end_run() {
     RUN=
 }
 end_reader() {
-    [ -n "$READER" ] || return 0
-    kill -KILL "$READER" 2>/dev/null
-    wait "$READER" 2>/dev/null
+    local p
+    for p in $READER $WATCHER; do
+        kill -KILL "$p" 2>/dev/null
+        wait "$p" 2>/dev/null
+    done
 }
 trap 'end_run; end_reader; rm -rf "$T"' EXIT
 trap 'exit 130' INT
@@ -104,23 +107,24 @@ printf '#!/usr/bin/env bash\necho "scp-call" >> "$T_LOG"\ncp "$1" "${2#root@*:}"
 # drop_caches is a FIFO. Every stub logs through it as well, so the log has
 # the order of the writes, however late its reader runs (#1735). The script
 # writes a bare number. `<>`: with a reader that opens it again after each
-# writer, a write just before the close would be lost. If this test was killed
-# with no chance to clean up, the reader does that once the log is quiet.
+# writer, a write just before the close would be lost. No `read -t`: a timeout in
+# the middle of a line loses it.
 mkfifo "$T/drop"
 ( trap - EXIT INT TERM
-  while :; do
-      if read -r -t 1 l; then
-          [ -z "${READER_DELAY:-}" ] || sleep "$READER_DELAY"    # for checking this test
-          case "$l" in [0-9]*) l="drop_caches $l" ;; esac
-          echo "$l" >> "$LOG"
-      elif ! kill -0 $$ 2>/dev/null; then
-          RUN=$(cat "$T/run" 2>/dev/null)
-          end_run
-          rm -rf "$T"
-          exit
-      fi
+  while read -r l; do
+      [ -z "${READER_DELAY:-}" ] || sleep "$READER_DELAY"    # for checking this test
+      case "$l" in [0-9]*) l="drop_caches $l" ;; esac
+      echo "$l" >> "$LOG"
   done <> "$T/drop" ) &
 READER=$!
+# Cleans up if this test is killed with no chance to do it.
+( trap - EXIT INT TERM
+  while kill -0 $$ 2>/dev/null; do sleep 1; done
+  RUN=$(cat "$T/run" 2>/dev/null)
+  end_run
+  kill -KILL "$READER" 2>/dev/null
+  rm -rf "$T" ) &
+WATCHER=$!
 
 export TMPDIR="$T" T_LOG="$T/drop" T_DIR="$T" PATH="$T/bin:$PATH"
 export JUD_SSH="bash $T/sshshim" JUD_SCP="bash $T/scpshim" JUD_RTMP="$T/rtmp" JUD_DROP_CACHES="$T/drop"
