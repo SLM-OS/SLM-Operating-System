@@ -676,7 +676,7 @@ pub fn check_threads(
 // makes, over the same tokens, teacher-forced. Each step must have every logit
 // within `GOLDEN_EXACT_TOLERANCE` (0.1) of that row and the same top token as
 // llama.cpp. The `long` case's prompt is 64 tokens, so in batch mode it goes
-// through one prefill step of 64 rows, the most the program takes.
+// through one prefill step of 64 rows.
 
 /// Feed each prompt as one prefill batch, as `slm prompt` does, instead of one
 /// token at a time. Keep in step with `slm_shell.c`.

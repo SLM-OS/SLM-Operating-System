@@ -464,7 +464,7 @@ static void test_encode_kernels(void)
         .kernel = SLM_PROG_K_MM_Q4K, .rows = 8, .dim = { 1536, 8960 },
         .ptr = { 0x1000, 0x2000, 0x3000, 0x4000 }, .scal = { SLM_PROG_MM_OUT_F16 },
     };
-    /* Choice of kernel, as the harness's add_mm. */
+    /* Choice of kernel. */
     TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q4K_HMMA_B8, (uint32_t)slm_prog_op_sass(&op));
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_B8, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_HEX64(0xA000, l.shader_gpu_va);
@@ -622,7 +622,9 @@ static void test_encode_kernels(void)
     /* Prefill, small N: b8, one CTA per (tile, x tile of 8 rows). */
     op.dim[1] = 256;
     op.rows = 9;
+    op.ptr[1] = weights + 8u;                   /* pf takes the aligned ones */
     TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q4K_HMMA_B8, (uint32_t)slm_prog_op_sass(&op));
+    op.ptr[1] = weights;
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_B8, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_UINT32(18, l.grid_x);
     TEST_ASSERT_EQUAL_UINT32(2, l.grid_y);
@@ -1098,6 +1100,8 @@ static struct {
     bool no_gqa_hd64; /* one from before #1488: the hd 128 pair only */
     bool no_gqa_w8;
     bool no_bs16;     /* an operator library from before #1166 */
+    bool no_pf;       /* one from before #1744 */
+    uint32_t no_sass; /* this kernel alone is missing (0: none) */
     uint32_t last_sass; /* the last kernel looked up */
     bool last_launch_writes; /* a completed step's last launch stores a zero */
 } g_fk;
@@ -1120,6 +1124,11 @@ static int fk_kernel_va(uint32_t sass, uint64_t *va)
     if (g_fk.no_bs16 && (sass == SLM_SASS_MM_Q4K_HMMA_AHEAD || sass == SLM_SASS_MM_Q6K_HMMA_BS16)) {
         return -1;
     }
+    if (g_fk.no_pf && (sass == SLM_SASS_MM_Q4K_HMMA_PF8 || sass == SLM_SASS_MM_Q4K_HMMA_PF16 ||
+                       sass == SLM_SASS_MM_Q6K_HMMA_PF8 || sass == SLM_SASS_MM_Q6K_HMMA_PF16)) {
+        return -1;
+    }
+    if (g_fk.no_sass != 0u && sass == g_fk.no_sass) return -1;
     if (g_fk.no_q6k && sass == SLM_SASS_MM_Q6K_HMMA_B1) return -1;
     if (g_fk.no_q6k_b1s && sass == SLM_SASS_MM_Q6K_HMMA_B1S) return -1;
     if (g_fk.no_b64 && (sass == SLM_SASS_MM_Q4K_HMMA_BS || sass == SLM_SASS_MM_Q6K_HMMA_BS)) return -1;
@@ -2053,7 +2062,13 @@ static void test_sm_config_of_the_44kb_matmul(void)
     TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
     TEST_ASSERT_EQUAL_HEX32(17u | (34u << 8) | (42u << 16), slm_prog_sm_config(o.handle, 0, 0));
     TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 1));
-    op.kernel = SLM_PROG_K_MM_Q6K;      /* 24 KB */
+    op.kernel = SLM_PROG_K_MM_Q6K;      /* pf8, 64 KB */
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
+    TEST_ASSERT_EQUAL_HEX32(17u | (34u << 8) | (42u << 16), slm_prog_sm_config(o.handle, 0, 0));
+    op.rows = 128;                      /* pf16, 78 KB: one CTA per SM */
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
+    TEST_ASSERT_EQUAL_HEX32(26u | (42u << 8) | (42u << 16), slm_prog_sm_config(o.handle, 0, 0));
+    op.rows = 1;                        /* b1s, under 32 KB: unset again */
     TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
     TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 0));
 
@@ -2118,6 +2133,18 @@ static void test_session_without_weights(void)
 static void test_kernel_lookup_and_batch(void)
 {
     fake_up();
+    TEST_ASSERT_EQUAL_UINT32(256u, SLM_PROG_PROMPT_ROWS);
+    TEST_ASSERT_EQUAL_UINT32(SLM_PROG_PROMPT_ROWS, slm_prog_max_batch(false));
+    TEST_ASSERT_EQUAL_UINT32(64u, slm_prog_max_batch(true));
+    /* #1744: one missing pf kernel is enough to stay at 64 rows. */
+    static const uint32_t pf[] = { SLM_SASS_MM_Q4K_HMMA_PF8, SLM_SASS_MM_Q4K_HMMA_PF16,
+                                   SLM_SASS_MM_Q6K_HMMA_PF8, SLM_SASS_MM_Q6K_HMMA_PF16 };
+    for (unsigned i = 0; i < 4u; i++) {
+        g_fk.no_sass = pf[i];
+        TEST_ASSERT_EQUAL_UINT32(64u, slm_prog_max_batch(false));
+    }
+    g_fk.no_sass = 0;
+    g_fk.no_pf = true;
     TEST_ASSERT_EQUAL_UINT32(64u, slm_prog_max_batch(false));
     g_fk.no_b64 = true;
     TEST_ASSERT_EQUAL_UINT32(8u, slm_prog_max_batch(false));
@@ -2193,8 +2220,125 @@ static void test_gqa_falls_back_to_w8_without_hmma_sass(void)
     pmm_free_pages(w, wp);
 }
 
-/* #1166: every shape benched on the board, at the row counts benched, takes the
- * kernel that replaced bs. */
+/* #1744: which pf kernel a prompt step's matmul takes, and its launch. */
+static void test_prefill_matmul_pf_launch(void)
+{
+    static const struct {
+        uint32_t rows, n;
+        bool pf16;
+        uint32_t grid_x, grid_y, nw;
+    } want[] = {
+        /* to 8 rows: up to N = 2048 only */
+        { 2, 2048, false, 1, 16, 8 },    { 8, 1536, false, 1, 16, 6 },
+        { 2, 256, false, 1, 4, 4 },
+        /* rows from 9 to 64: one group of 64 */
+        { 9, 8960, false, 1, 70, 8 },    { 64, 8960, false, 1, 70, 8 },
+        /* small N: warps follow N times the groups, so that the SMs fill */
+        { 64, 256, false, 1, 4, 4 },     { 256, 256, false, 4, 4, 4 },
+        { 256, 512, false, 4, 4, 8 },
+        /* past 64 of the last 128: pf16, 96 weight rows a CTA */
+        { 65, 1536, true, 1, 16, 6 },    { 128, 1536, true, 1, 16, 6 },
+        { 129, 1536, false, 3, 12, 8 },  { 192, 1536, false, 3, 12, 8 },
+        { 193, 1536, true, 2, 16, 6 },   { 256, 1537, true, 2, 17, 6 },
+        { 256, 8960, true, 2, 94, 6 },   { 511, 8960, true, 4, 94, 6 },
+    };
+    for (unsigned q = 0; q < 2u; q++) {
+        for (unsigned i = 0; i < sizeof(want) / sizeof(want[0]); i++) {
+            struct slm_prog_op op = {
+                .kernel = q ? SLM_PROG_K_MM_Q6K : SLM_PROG_K_MM_Q4K, .rows = want[i].rows,
+                .dim = { 1536, want[i].n }, .ptr = { 0x1000, 0x2000, 0x3000 }, .scal = { 1u, 0u },
+            };
+            struct ga10b_prog_launch l;
+            uint8_t a[GA10B_PROG_CBUF_STRIDE] = { 0 };
+            int sass = slm_prog_op_sass(&op);
+            TEST_ASSERT_EQUAL_INT(want[i].pf16 ? (q ? SLM_SASS_MM_Q6K_HMMA_PF16 : SLM_SASS_MM_Q4K_HMMA_PF16)
+                                               : (q ? SLM_SASS_MM_Q6K_HMMA_PF8 : SLM_SASS_MM_Q4K_HMMA_PF8),
+                                  sass);
+            TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, (uint32_t)sass, 0xA000, &l, a));
+            TEST_ASSERT_EQUAL_UINT32(want[i].grid_x, l.grid_x);
+            TEST_ASSERT_EQUAL_UINT32(want[i].grid_y, l.grid_y);
+            TEST_ASSERT_EQUAL_UINT32(want[i].nw, l.block_y);
+            TEST_ASSERT_EQUAL_UINT32(1u | (want[i].nw << 8) | SLM_PROG_MM_XFIRST, arg32(a, 0x2C));
+            /* Every weight row and every x row has a CTA. */
+            TEST_ASSERT_TRUE(l.grid_y * 16u * want[i].nw >= want[i].n);
+            TEST_ASSERT_TRUE(l.grid_x * (want[i].pf16 ? 128u : 64u) >= want[i].rows);
+            /* Two CTAs fit on an SM: 164 KB, 65536 registers. */
+            TEST_ASSERT_TRUE(2u * l.smem_size_bytes <= 164u * 1024u);
+            TEST_ASSERT_TRUE(2u * 32u * want[i].nw * l.register_count_v <= 65536u);
+        }
+    }
+    /* Refused: more rows than were checked, half a block, weights that the
+     * kernel can't read. Those weights run on the kernels of a 64-row step. */
+    struct ga10b_prog_launch l;
+    uint8_t a[GA10B_PROG_CBUF_STRIDE] = { 0 };
+    struct slm_prog_op op = {
+        .kernel = SLM_PROG_K_MM_Q4K, .rows = 512, .dim = { 1536, 8960 },
+        .ptr = { 0x1000, 0x2000, 0x3000 },
+    };
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_PF16, 0xA000, &l, a));
+    op.rows = 513;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_PF16, 0xA000, &l, a));
+    op.rows = 64;
+    op.dim[0] = 1536 + 128;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_PF16, 0xA000, &l, a));
+    op.dim[0] = 1536;
+    op.ptr[1] = 0x2008;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_PF16, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q4K_HMMA_BS, slm_prog_op_sass(&op));
+    op.kernel = SLM_PROG_K_MM_Q6K;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_PF16, 0xA000, &l, a));
+    op.ptr[1] = 0x2001;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_PF16, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q6K_HMMA_BS16, slm_prog_op_sass(&op));
+    /* To 8 rows b8 keeps those weights, and every N above 2048. */
+    op.rows = 8;
+    op.dim[1] = 2048;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q6K_HMMA_B8, slm_prog_op_sass(&op));
+    op.ptr[1] = 0x2000;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q6K_HMMA_PF8, slm_prog_op_sass(&op));
+    op.dim[1] = 2049;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q6K_HMMA_B8, slm_prog_op_sass(&op));
+    op.kernel = SLM_PROG_K_MM_Q4K;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q4K_HMMA_B8, slm_prog_op_sass(&op));
+}
+
+/* #1744: an operator library without the pf kernels runs a 64-row step on the
+ * kernels of #1166, and on b8 for a small N. */
+static void test_prefill_matmul_falls_back_without_pf(void)
+{
+    static const struct { uint32_t kernel, n, rows; int sass; } want[] = {
+        { SLM_PROG_K_MM_Q4K, 2048, 64, SLM_SASS_MM_Q4K_HMMA_AHEAD },
+        { SLM_PROG_K_MM_Q6K, 2048, 64, SLM_SASS_MM_Q6K_HMMA_BS16 },
+        { SLM_PROG_K_MM_Q4K, 256, 64, SLM_SASS_MM_Q4K_HMMA_B8 },
+        { SLM_PROG_K_MM_Q6K, 256, 64, SLM_SASS_MM_Q6K_HMMA_B8 },
+        { SLM_PROG_K_MM_Q4K, 2048, 8, SLM_SASS_MM_Q4K_HMMA_B8 },
+        { SLM_PROG_K_MM_Q6K, 2048, 8, SLM_SASS_MM_Q6K_HMMA_B8 },
+    };
+    fake_up();
+    uint32_t wp;
+    void *w = alloc_weights(&wp);
+    TEST_ASSERT_NOT_NULL(w);
+    struct slm_prog_open_args a = open_args(w);
+    struct slm_prog_open_out o;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_open(&a, &o));
+    g_fk.no_pf = true;
+    for (unsigned i = 0; i < sizeof(want) / sizeof(want[0]); i++) {
+        struct slm_prog_op op = {
+            .kernel = want[i].kernel, .rows = want[i].rows, .dim = { 2048, want[i].n },
+            .ptr = { 0x100, 0x200, 0x300 },
+        };
+        TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &op) >= 0);
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)want[i].sass, g_fk.last_sass);
+        op.rows = 65;                           /* more than those take */
+        TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_ARG, slm_prog_add(o.handle, 0, &op));
+    }
+    slm_prog_close(o.handle);
+    fake_down();
+    pmm_free_pages(w, wp);
+}
+
+/* #1166, #1744: every shape benched on the board, at row counts of a 64-row
+ * step, takes a kernel that replaced bs. */
 static void test_prefill_matmul_takes_the_faster_kernel(void)
 {
     static const struct { uint32_t k, n; bool q6; } shape[] = {
@@ -2209,7 +2353,7 @@ static void test_prefill_matmul_takes_the_faster_kernel(void)
             .kernel = shape[i].q6 ? SLM_PROG_K_MM_Q6K : SLM_PROG_K_MM_Q4K,
             .dim = { shape[i].k, shape[i].n }, .ptr = { 0x100, 0x200, 0x300 },
         };
-        uint32_t want = shape[i].q6 ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_AHEAD;
+        uint32_t want = shape[i].q6 ? SLM_SASS_MM_Q6K_HMMA_PF8 : SLM_SASS_MM_Q4K_HMMA_PF8;
         for (unsigned r = 0; r < sizeof(rows) / sizeof(rows[0]); r++) {
             op.rows = rows[r];
             TEST_ASSERT_EQUAL_UINT32(want, (uint32_t)slm_prog_op_sass(&op));
@@ -2237,6 +2381,7 @@ static void test_prefill_matmul_falls_back_to_bs(void)
             .kernel = fmt[i].kernel, .rows = 64, .dim = { 2048, 2048 },
             .ptr = { 0x100, 0x200, 0x300 },
         };
+        g_fk.no_pf = true;
         g_fk.no_bs16 = false;
         g_fk.no_b64 = false;
         TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &op) >= 0);
@@ -2647,7 +2792,7 @@ static void test_e2e_build(void)
     TEST_ASSERT_EQUAL_UINT32(SLM_PATH_PROGRAM, g.path);
     /* The embedding, two layers of 15, the final norm, the LM head. */
     TEST_ASSERT_EQUAL_UINT32(1u + 2u * 15u + 2u, g.launches);
-    TEST_ASSERT_EQUAL_UINT32(64u, g.max_batch);
+    TEST_ASSERT_EQUAL_UINT32(SLM_PROG_PROMPT_ROWS, g.max_batch);
     /* Layer: 9 barriers inside, 1 before the next one; final norm and head. */
     TEST_ASSERT_TRUE(g.barriers > 15u);
     TEST_ASSERT_TRUE(g.barriers < g.launches);
@@ -2972,6 +3117,8 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_prog_barrier_cap);
     RUN_TEST(test_kernel_lookup_and_batch);
     RUN_TEST(test_gqa_falls_back_to_w8_without_hmma_sass);
+    RUN_TEST(test_prefill_matmul_pf_launch);
+    RUN_TEST(test_prefill_matmul_falls_back_without_pf);
     RUN_TEST(test_prefill_matmul_takes_the_faster_kernel);
     RUN_TEST(test_prefill_matmul_falls_back_to_bs);
     RUN_TEST(test_q6k_falls_back_to_b1_without_b1s_sass);

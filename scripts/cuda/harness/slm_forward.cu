@@ -182,6 +182,8 @@ static int mm_bs16_nw(int N) { return std::min(8, std::max(4, (N + 255) / 256));
  * slm_prog.c, MM_B1S_MIN_N. */
 static bool mm_staged(bool q6, int N) { return q6 && N >= 1024; }
 
+/* The kernel choice of slm_prog.c before #1744: SLM-OS has since moved prompt
+ * steps to the pf kernels, which mm_pf_bench.cu times under JetPack. */
 static void add_mm(Program &P, const Model &M, const Arena &A, const std::string &name,
                    const std::string &cls, const GgufTensor &t, const float *bias, const half *x,
                    void *out, int B, int flags)
