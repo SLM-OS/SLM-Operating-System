@@ -7,8 +7,8 @@ the older issue this design answers.
 Figures marked **(measured)** come from [`../results.md`](../results.md) or
 [`../perf/context-switch.md`](../perf/context-switch.md). Figures marked
 **(estimate)** are derived in [Cost basis](#cost-basis). The cost of a system call
-from EL0 and of a round trip between two EL0 tasks was measured on 2026-12-23,
-after the first version, and is given there too; nothing else was measured for this
+from EL0 and of a round trip between two EL0 tasks was measured on 2026-12-23
+(commit `417febf3a`), after the first version, and is given there too; nothing else was measured for this
 ADR.
 
 **Changed on acceptance, 2026-12-23.** Stage 1 now includes making sshd the default
@@ -418,7 +418,7 @@ nothing a user sees; (d) is the visible step.
   processes over 4 µs, the tables in this ADR are redone before stage 2. Measured on
   2026-12-23 with the Jetson at `clocks fixed` (CPU 1728 MHz, EMC 3199 MHz), the slowest
   figures are 0.374 µs and 3.57 µs, both on the Pi 5; the Jetson's slowest same-CPU
-  round trip is 2.12 µs. On these figures the rule counts as **not hit** (owner's decision, 2026-12-23;
+  round trip is 2.12 µs. On these figures, those of `417febf3a`, the rule counts as **not hit** (owner's decision, 2026-12-23;
   [Cost basis](#cost-basis)). Two limits of that:
   - It is decided on a model of stage 1's calls, because the calls do not exist yet. The
     real ones are measured against the same limits before stage 2.
@@ -601,7 +601,11 @@ bytes, 5.06 and 8.22 µs for 256 bytes. Costs derived from round trips do not ho
 
 The measured figures are means of 5 cold boots on jetson-nano-1 at fixed clocks and on
 pi-5-2 at its idle clock ([method and results](../benchmarks.md#user-mode-system-call-and-round-trip-ubench),
-[captures](../evidence/user-bench-1673/README.md)). They leave out PAN, the fault fixup,
+[captures](../evidence/user-bench-1673/README.md)). They are the figures of commit
+`417febf3a`. `main` has since changed how the message queues wake a waiting task, which
+every round trip does (#1765: `scheduler_wake_task()` instead of
+`scheduler_add_task()`), so the round trips of a newer kernel can differ. The code of
+the system-call rows is the same. The figures leave out PAN, the fault fixup,
 object references, quotas, the check for a pending kill and matching a reply to its
 client, so stage 1's calls will cost somewhat more. The figure closest to stage 1's stop
 rule, 256 bytes on the Pi 5, has 0.43 µs left, about 0.14 µs for each of its three calls.
@@ -697,8 +701,8 @@ sources, read at `50548717`:
 
 ## What would overturn this
 
-- Stage 1 measures a system call or a round trip above its stop rule, on the Jetson with
-  `clocks fixed`.
+- Stage 1 measures a system call or a round trip above its stop rule, with the Jetson
+  at `clocks fixed`.
 - A core used by a supported board reports CSV3 as 0, or a speculative read of kernel
   memory from a process is shown on a board with stage 1's steps in place: then the
   TTBR1 move and a kernel map without process memory come first.

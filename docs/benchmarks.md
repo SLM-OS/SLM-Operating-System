@@ -271,6 +271,10 @@ compared.
 **Results**, 2026-12-23: means of 5 cold boots, commit `417febf3a`, jetson-nano-1
 with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
 ([all lines, spread and captures](evidence/user-bench-1673/README.md)).
+All `ubench` figures below are those of that commit. `main` has since changed how the
+message queues wake a waiting task, which every round trip does (#1765:
+`scheduler_wake_task()` instead of `scheduler_add_task()`), so the round trips of a
+newer kernel can differ. The code of the system-call lines is the same.
 
 | Figure | Jetson | Pi 5 | Limit |
 |---|---|---|---|
@@ -278,8 +282,8 @@ with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
 | Round trip, one CPU, 8 / 64 / 256 bytes | 1.39 / 1.55 / 2.12 µs | 2.32 / 2.62 / 3.57 µs | 4 µs |
 | Round trip, two CPUs, 8 / 64 / 256 bytes | 2.85 / 3.11 / 3.75 µs | 4.03 / 4.36 / 5.51 µs | none |
 
-**Verdict: stage 1's stop rule is not hit, with the Jetson at `clocks fixed`.** Every
-deciding figure is then within its limit on both boards. At the Jetson's idle clocks
+**Verdict, on the figures of `417febf3a`: stage 1's stop rule is not hit, with the
+Jetson at `clocks fixed`.** Every deciding figure is then within its limit on both boards. At the Jetson's idle clocks
 one is not (below). The tightest of the figures that count is the Pi 5's round trip
 with 256 bytes. It has 0.43 µs left, about 0.14 µs for each of its three system calls,
 and the steps listed next still have to fit into that.
@@ -288,7 +292,7 @@ The verdict is decided on a model of stage 1's calls, which do not exist yet. Th
 calls are measured against the same limits before stage 2.
 
 **At the Jetson's idle clocks the limit does not hold for 256 bytes.** One run on one
-boot, in `auto` mode at CPU 729 MHz and EMC 204 MHz ([captures](evidence/user-bench-1673/README.md#one-run-at-the-jetsons-idle-clocks)):
+boot of the same image, in `auto` mode at CPU 729 MHz and EMC 204 MHz ([captures](evidence/user-bench-1673/README.md#one-run-at-the-jetsons-idle-clocks)):
 
 | Figure | Idle clocks | Limit | |
 |---|---|---|---|

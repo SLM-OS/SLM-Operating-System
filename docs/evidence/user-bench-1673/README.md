@@ -5,8 +5,8 @@ Raw captures behind the user-mode figures in
 and in the cost basis of
 [ADR 0019](../../adr/0019-user-mode-isolation.md#cost-basis), taken on 2026-12-23.
 
-**Result:** every line that decides stage 1's stop rule is within its limit on
-both boards, the Jetson at `clocks fixed` and the Pi 5 at 1500 MHz. **At the
+**Result, commit `417febf3a`:** every line that decides stage 1's stop rule is within
+its limit on both boards, the Jetson at `clocks fixed` and the Pi 5 at 1500 MHz. **At the
 Jetson's idle clocks one of them is not:** in one further run the round trip with
 256 bytes on one CPU took 5057.3 ns, over its limit of 4000 ns
 ([below](#one-run-at-the-jetsons-idle-clocks)).
@@ -14,7 +14,8 @@ Jetson's idle clocks one of them is not:** in one further run the round trip wit
 ## Images and boards
 
 Both images are `USER_BENCH=ON` builds of commit `417febf3a`; `kernel status`
-shows it in each of the ten boot captures.
+shows it in each of the ten boot captures. Since then `main` has changed how the
+message queues wake a waiting task, which every round trip does (#1765).
 
 | Board | Build | sha256 of `slmos.bin` |
 |---|---|---|
