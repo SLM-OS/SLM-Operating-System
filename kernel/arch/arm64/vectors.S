@@ -515,6 +515,14 @@ el0_irq:
     LOCKDEP_IRQ_ENTER
     bl      el1_irq_handler     /* Reuse EL1 IRQ handler (timer preemption) */
     LOCKDEP_IRQ_EXIT
+#if defined(SECONDARY_PREEMPT)
+    /* A tick at EL0 only marks a reschedule as pending (#1673). Act on it
+     * here: the handler's C frames are gone and the frame on the task's own
+     * kernel stack holds all of EL0's state, as in SYS_YIELD, so the
+     * trampoline is not needed. May return on another CPU. */
+    mov     x0, sp
+    bl      preempt_el0_irq_exit
+#endif
     restore_regs
     eret
 
@@ -525,6 +533,10 @@ el0_fiq:
     mov     x0, sp
     bl      el1_fiq_handler     /* Reuse EL1 FIQ handler (diag) */
     LOCKDEP_IRQ_EXIT
+#if defined(SECONDARY_PREEMPT)
+    mov     x0, sp              /* As in el0_irq: the tick may be an FIQ */
+    bl      preempt_el0_irq_exit
+#endif
     restore_regs
     eret
 

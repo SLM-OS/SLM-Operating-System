@@ -401,6 +401,26 @@ IRQs on secondary CPUs are deferred to task context via the trampoline
 rather than calling `schedule()` from the ISR (which corrupts the
 abandoned exception frame on real ARM64 hardware).
 
+**EL0 code (#1673)** does not go through the trampoline. When the tick
+interrupts EL0, `el0_irq` / `el0_fiq` call `preempt_el0_irq_exit()`
+(`preempt.c`) after the handler has returned and before
+`restore_regs`; it calls `schedule()` on the task's own kernel stack, as
+`SYS_YIELD` does. The differences from `schedule()` inside the ISR: the
+handler's C frames are gone, `lockdep_irq_exit()` has run, and DAIF is the
+task's. (Not the EOI: every tick path sends it before `timer_handler()`.)
+The evidence that it works is the runs on jetson-nano-1 and pi-5-1 in
+`docs/evidence/el0-preempt-1673/`. The
+task may return on another CPU, so nothing after that call may use a
+per-CPU value read before it. Pi 5 and Jetson
+builds without `SECONDARY_PREEMPT` (`JETSON_HW_TICK=OFF`, the
+cooperative Pi 5 build) are not covered: an EL0 loop without system
+calls can keep its CPU there. Tests:
+`kernel/tests/test_el0_preempt.c`. The default QEMU kernel passes them
+without the call; `make test SECONDARY_PREEMPT=ON` (CI job
+`qemu-test-el0-preempt`) runs it, and
+`scripts/check-el0-preempt-hook.py` checks each Pi 5 and Jetson kernel
+that CI builds.
+
 **Invocation:**
 
 - `make kernel SECONDARY_PREEMPT=ON` — enable on any ARM64 platform.
