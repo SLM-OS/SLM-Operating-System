@@ -1,0 +1,30 @@
+pi-5-2, bare chip: no heatsink, no fan; 27 W supply. SLM-OS main 4e526d56c (sha256 0ae3e0df), SmolLM2-135M Q4_K_M.
+
+| Boot | Threads | requests | tok/s | own ttft ms | client ttft ms | all-in tok/s | pause per prompt ms | J/tok | J/tok above idle | W | idle W | tok/s without delays | own ttft ms without delays | start °C | heat phase °C | highest °C | words | slow requests |
+k1: late replies 16 by the times, 16 on the console: confirmed
+| k1 | 1 | 10 | 45.20 | 1412.00 | - | 35.96 | 66.10 | 0.1596 | 0.0767 | 5.74 | 2.98 | 45.20 | 1341.30 | 41.6 | 41.1-58.7 | 63.6 | 0x0 | 0 |
+k2: late replies 0 by the times, 3 on the console: NOT CONFIRMED (gap: None, times that fit no number: []); judged on the times as measured
+k2: stopped: start temperature 46.6 not in 40.0-44.0 after 300 s
+k3: late replies 15 by the times, 16 on the console: NOT CONFIRMED (gap: None, times that fit no number: []); judged on the times as measured
+| k3 | 1 | 10 | 44.56 | 1413.30 | - | 35.50 | 73.53 | 0.1616 | 0.0786 | 5.74 | 2.95 | - | - | 41.6 | 41.1-59.2 | 64.7 | 0x0 | 4 |
+k4: late replies 10 by the times, 10 on the console: confirmed
+| k4 | 1 | 10 | 45.19 | 1423.00 | - | 35.89 | 66.99 | 0.1591 | 0.0770 | 5.71 | 2.95 | 45.19 | 1342.20 | 41.6 | 40.5-58.7 | 65.3 | 0x0 | 0 |
+k5: late replies 13 by the times, 13 on the console: confirmed
+| k5 | 1 | 10 | 45.18 | 1413.70 | - | 35.90 | 72.11 | 0.1591 | 0.0773 | 5.71 | 2.94 | 45.18 | 1343.00 | 42.2 | 41.1-58.7 | 64.7 | 0x0 | 0 |
+k6: late replies 36 by the times, 36 on the console: confirmed
+| k6 | 1 | 10 | 44.24 | 1403.80 | - | 35.38 | 65.22 | 0.1620 | 0.0789 | 5.73 | 2.94 | 45.17 | 1343.20 | 41.1 | 42.2-59.2 | 64.7 | 0x0 | 2 |
+
+1 thread(s), n = 5
+  tok/s: 44.8732 ± 0.4440  (44.2429 to 45.1976)
+  own ttft ms: 1413.1600 ± 6.8208  (1403.8000 to 1423.0000)
+  client ttft ms: not measured
+  all-in tok/s: 35.7256 ± 0.2645  (35.3799 to 35.9551)
+  pause per prompt ms: 68.7903 ± 3.7643  (65.2222 to 73.5257)
+  J/tok: 0.1603 ± 0.0014  (0.1591 to 0.1620)
+  J/tok above idle: 0.0777 ± 0.0010  (0.0767 to 0.0789)
+  W: 5.7258 ± 0.0142  (5.7080 to 5.7380)
+  idle W: 2.9501 ± 0.0177  (2.9365 to 2.9810)
+  tok/s without delays (n = 4): 45.1822 ± 0.0125  (45.1685 to 45.1976)
+  own ttft ms without delays (n = 4): 1342.4250 ± 0.8655  (1341.3000 to 1343.2000)
+
+power windows without a value: 0
