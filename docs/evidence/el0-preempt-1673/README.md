@@ -79,8 +79,8 @@ is in `docs/perf/context-switch.md`.
 
 ## Shared series (2026-12-24 UTC)
 
-This change was run on the boards together with other open branches, in one image
-of tree 5ee6eedaf: main d146e32f5 with #1809, #1693 part 1, #1695 and this branch
+This change was run on the boards together with other open branches, in images
+built from tree 5ee6eedaf: main d146e32f5 with #1809, #1693 part 1, #1695 and this branch
 at a01e2e45d. The captures are in `docs/evidence/series-1693-1812/`, which comes
 with PR #1828.
 
@@ -95,4 +95,20 @@ with PR #1828.
   the cause: the test fails on plain main d146e32f5 on this board too, and the T1
   image passes it on pi-5-2 (#1832).
 
-**jetson-nano-1:** still running.
+**jetson-nano-1:**
+
+- 10 of 10 boots passed, as reported by the same session.
+- Test image T2: the four tests of `test_el0_preempt.c` passed in 10 of 10 repeats
+  each, ignored=0. In each repeat the exit path made 327 calls of `schedule()`,
+  with 0 faults of the pending flag or the interrupt mask.
+- Test image T1: the 14 tests that exist in the Jetson image passed in 10 of 10
+  repeats each. The log ends with "1 total failure(s)" because the filter also
+  names `test_cpu_that_is_off_gets_no_tasks`, which is not built for the Jetson
+  ("not found (0 runs)").
+- Boot for the SSH test: one check of #1695 (PR #1827) failed, as reported by the
+  same session: the session of a client that had dropped its connection stayed.
+  #1827 is being fixed and is not merged together with this change.
+
+Because #1827 stays out, `sched.c` of the merged head differs from tree 5ee6eedaf,
+so one more boot per board on the exact head repeats the four tests of
+`test_el0_preempt.c`; its result goes into the text of PR #1812.
