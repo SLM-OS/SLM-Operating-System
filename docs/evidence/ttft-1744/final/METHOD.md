@@ -120,6 +120,19 @@ The control boot is not added to the five in the first case.
 Reported with the same three limits, figure by figure. A figure beyond its limit is
 reported as such; it changes nothing in which boots count.
 
+## Added on 2026-12-24 at 05:20, during the Linux boots and before any SLM-OS run
+
+The lab host's own network link became slow during Linux boot 5 (`LOG.md`). On Linux
+the load loop runs on the board, so only the power readings suffer, and the coverage
+rule covers that. SLM-OS's requests are sent from the lab host, so a slow link would
+put idle time between them, into the energy window. Therefore:
+
+- An SLM-OS energy window is also void when the time in it that no request accounts
+  for (window length minus the sum of the requests' own total times) is above 0.12 s
+  per request. The ten published windows of each set had at most 0.114 s.
+- A boot of either side starts only after the lab host's gateway has answered in under
+  40 ms on average for a minute.
+
 ## Not touched meanwhile
 
 During a boot's measured windows nobody else sends commands to the board and this

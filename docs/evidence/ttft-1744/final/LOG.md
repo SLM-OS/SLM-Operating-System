@@ -18,3 +18,39 @@ evidence.
   every figure comes from the same five boots (1, 3, 4, 5, 6). Boot 2's data stay in
   the raw files. The published runs did not record these counters, so whether such an
   event happened in them is unknown.
+- 02:56-03:31, boot 3 (llama.cpp first): complete, nothing void.
+- 03:32-04:10, boot 4 (Ollama first): complete. The Ollama/Llama energy window had
+  86.8 % coverage (a 9.0 s gap at 03:59:19) and was repeated on the same boot at
+  04:07:52. Ollama's first token with Llama at 512 tokens was 228.9 ms, against 208 and
+  215 ms on boots 1 and 3. Single requests take 5 to 28 ms longer than about 208 ms in
+  the published boots as well (`linux-*-llama.ollama.jsonl`), and the median of five
+  moves with their number. Nothing is void because of its value.
+- 04:10-05:38, boot 5 (llama.cpp first): complete after repeats. From about 04:15 to
+  05:21 the lab host's Wi-Fi link was slow (its gateway answered in 0.2 to 7 s;
+  normally 3 to 6 ms), and labctl's power readings, which travel over it, had gaps.
+  Eight of the twelve windows had less than 90 % coverage. All eight were repeated on
+  the same boot from 05:22 on, after a minute with the gateway under 40 ms; the repeats
+  have 95 % or more. The speed series are not touched by the link: the client runs on
+  the board. What loaded the link was not established. Two rules were added to
+  `METHOD.md` because of it.
+- 05:39, first attempt at boot 6: the plug did not answer and labctl did not send the
+  switch command, so the board stayed off; nothing was measured. It was powered on at
+  05:42.
+- 05:42-06:01, boot 6 (Ollama first): void as a whole, the script did not finish. At
+  about 05:52 the lab host's traffic moved from Wi-Fi to a wired link with another
+  address, and the open ssh session was lost near the end of the first series. The 17
+  requests on the board were kept (`partial-6-qwen-ollama.jsonl`). The repeat is boot 8,
+  not 7, because the order follows from the number and boot 2's order is wanted
+  (Ollama first).
+- 06:03-06:43, boot 8 (Ollama first): `oc3_event_cnt` went from 0 to 1 again, this time
+  in the llama.cpp/Llama energy run. Handled as boot 2: boot 10 (the same order)
+  replaces it as a whole. Written down before boot 10 ran. In both events no request of
+  the run took longer than the others, and all clock read-backs were right; the counter
+  went up in two of the 12 Llama energy runs so far, and never in a Qwen run.
+- Boot 8 drew about 0.24 W more than boots 1 to 5 in every window, idle and under load
+  (idle 10.4 instead of 10.2 W), at the same GPU temperature; its energies per token are
+  1.1 to 1.5 % higher. Boot 6 already idled at 10.3 W from 05:52. So the step came
+  between 05:38 and 05:52, when the plug had dropped out for a moment and the lab host
+  was being connected by cable. The cause is unknown. This is no reason to make a boot
+  void. If it lasts, the control boot will show it (`METHOD.md`, "The two sides are
+  hours apart").

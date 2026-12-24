@@ -5,6 +5,7 @@ usage: run_final.py linux <ip> <boot> <raw-dir>           odd boots: llama.cpp f
        run_final.py again <ip> <boot> <raw-dir> llama|ollama qwen|llama <attempt> <window...>
        run_final.py slmos <ip> <boot> <raw-dir> <sha>
        run_final.py check <boot> <raw-dir>                clocks and counters of a Linux boot
+       run_final.py overhead <boot> <raw-dir>             idle time inside SLM-OS's energy windows
 
 Runs gpu-speed-1488/tools/run_cycle.py, the script of the published figures, with
 these changes for Linux only: the runtime order depends on the boot; both servers
@@ -12,6 +13,7 @@ are stopped and the page cache is emptied before each server start; the state
 records hold the throttle and over-current counters and the free memory; the start
 waits until the board's clock is set over the network. The model and prompt loops,
 the client and the windows are the published ones."""
+import json
 import os
 import re
 import sys
@@ -59,8 +61,19 @@ def check(boot, raw):
     return bad or n < 12
 
 
+def overhead(boot, raw):
+    """Time per request that no request accounts for, in the SLM-OS energy windows."""
+    for w in map(json.loads, open(f'{raw}/windows.jsonl')):
+        if w['cycle'] == boot and '/decode' in w['label'] and w['label'].startswith('slmos'):
+            r = w['requests'][1:]
+            lost = (r[-1]['t_end'] - r[0]['t_start'] - sum(x['total_ms'] for x in r) / 1000) / len(r)
+            print(boot, w['label'], f'{lost:.3f} s per request outside the requests', 'ok' if lost <= 0.12 else 'VOID')
+
+
 if __name__ == '__main__':
     what = sys.argv[1]
+    if what == 'overhead':
+        sys.exit(overhead(int(sys.argv[2]), sys.argv[3]))
     if what == 'check':
         sys.exit(bool(check(int(sys.argv[2]), sys.argv[3])))
     ip, boot, out = sys.argv[2], int(sys.argv[3]), os.path.abspath(sys.argv[4])
