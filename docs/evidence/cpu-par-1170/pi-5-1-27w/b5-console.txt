@@ -1,0 +1,23 @@
+(The start of this boot's console was not captured: boot_test gave up because the power strip did not
+confirm the switch-on it had carried out. Below: serial_capture from about 05:17:50 UTC to the end.)
+[slm] GPU: no weights pool and no GPU program on this boot; forward path stays on CPU
+[INFO] Task 'shell-tcp2' (id=12) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-1568 pool_delta= TCP_PCB+1 TCP_SEG-1 PBUF_POOL-1
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[INFO] Task 'shell-tcp2' (id=13) exiting
+[WARN] shell-tcp: session 2 closed with +1456 bytes still on lwIP heap (reason=peer_fin, threshold=1024, measured post-tcp_close) — suspect leak TCP_PCB-1 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=17) exiting
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] shell-tcp: session 2 closed with +1456 bytes still on lwIP heap (reason=peer_fin, threshold=1024, measured post-tcp_close) — suspect leak TCP_PCB-1 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=18) exiting
+[WARN] shell-tcp: session 2 closed with +1552 bytes still on lwIP heap (reason=peer_fin, threshold=1024, measured post-tcp_close) — suspect leak TCP_SEG+1 PBUF_POOL-1
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[INFO] Task 'shell-tcp2' (id=19) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[INFO] Task 'shell-tcp1' (id=11) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 SYS_TIMEOUT-1 PBUF_POOL-1
