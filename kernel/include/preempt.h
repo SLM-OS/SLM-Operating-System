@@ -77,7 +77,7 @@ struct preempt_el0_counts {
     uint64_t calls;         /* schedule() calls for tasks that run unmasked */
     uint64_t flag_set;      /* reschedule_pending still set before schedule() */
     uint64_t masked;        /* of `calls`: made with IRQs masked */
-    uint64_t open_return;   /* returned with IRQs open or a DAIF not that of the entry */
+    uint64_t open_return;   /* returned with IRQs open or a DAIF other than daif_entry */
 };
 extern struct preempt_el0_counts preempt_el0_counts;
 #endif

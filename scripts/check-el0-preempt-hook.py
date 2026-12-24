@@ -13,10 +13,21 @@ this check covers the board kernels, which CI only builds.
 preempt_el0_irq_exit() itself must call schedule() and then mask interrupts
 again (msr daif) on every path to its return: the caller restores ELR and SPSR,
 and an interrupt between those writes and the eret would overwrite them. After
-schedule() it must also call nothing and write no memory but its stack: the task
-may be on another CPU, so a second `reschedule_pending[cpu].v = 0` there would
-drop a request that belongs to the old CPU. An atomic add is allowed, because a
-test kernel counts with it (struct preempt_el0_counts).
+schedule() it must also call nothing and write no memory: the task may be on
+another CPU, so a second `reschedule_pending[cpu].v = 0` there would drop a
+request that belongs to the old CPU. Only instructions known to leave memory
+alone may follow schedule(), with two exceptions:
+
+  - a store addressed through sp (a store to the stack through another
+    register, x29 for example, is rejected);
+  - in a kernel that has the symbol preempt_el0_counts, which only test kernels
+    have, a 64-bit atomic add (ldadd, stadd), the way they count. Its address
+    is not checked: the same source without the counters is checked in the
+    production kernels, where no atomic add is allowed.
+
+Test kernels are checked as CI builds them, at the Release level (-O2) with
+inline LSE atomics. At -O0, -O1 or -Og, or without LSE, the counting is done by
+calls, and a correct test kernel is rejected.
 
 A kernel without resched_trampoline was built without SECONDARY_PREEMPT and has
 nothing to check; --require makes that an error, for a build that must have it.
@@ -26,7 +37,7 @@ qemu-test-el0-preempt kernel (build-matrix.yml); scripts/tests/test-ci-cells.py
 has its self-test.
 
 usage: check-el0-preempt-hook.py [--require] ELF
-       check-el0-preempt-hook.py [--require] --disassembly FILE   (objdump -d text)
+       check-el0-preempt-hook.py [--require] --disassembly FILE   (objdump -t -d text)
 """
 
 import argparse
@@ -38,10 +49,22 @@ OBJDUMP = "aarch64-none-elf-objdump"
 HANDLERS = {"el0_irq": "el1_irq_handler", "el0_fiq": "el1_fiq_handler"}
 HOOK = "preempt_el0_irq_exit"
 HEADER = re.compile(r"^[0-9a-f]+ <(.+)>:$")
-INSN = re.compile(r"^\s*([0-9a-f]+):\s+([a-z][\w.]*)\s*(.*)$")
+INSN = re.compile(r"^\s*([0-9a-f]+):\s+(\.?[a-z][\w.]*)\s*(.*)$")      # also .inst
 BRANCH = re.compile(r"^(b|b\.\w+|cbn?z|tbn?z) (?:.*, )?([0-9a-f]+) <")
-# A call, or a write to memory other than the stack and other than stadd/ldadd.
-CALL_OR_WRITE = re.compile(r"^(blr?\w* |(st(?!add)|swp|cas)\w* (?!.*\[sp\b))")
+# What may follow schedule(), besides branches, ret and the patterns below. A list
+# of what leaves memory alone, not of what writes it: that would be st*, swp*,
+# cas*, ld<op> (ldclr, ldset, ...), dc zva, calls and more in later architectures.
+NO_WRITE = frozenset("""
+    nop isb dsb dmb mrs
+    ldp ldpsw ldr ldrb ldrh ldrsb ldrsh ldrsw ldur ldurb ldurh ldursb ldursh ldursw ldar ldarb ldarh
+    adr adrp mov movk movn movz mvn neg add adds sub subs and ands orr orn eor eon bic bics
+    cmp cmn tst ccmp ccmn csel cset csetm csinc csinv csneg cinc cinv cneg
+    lsl lsr asr ror bfi bfxil ubfx ubfiz sbfx sbfiz uxtb uxth uxtw sxtb sxth sxtw
+    """.split())
+DAIF_WRITE = re.compile(r"^msr (daif, x\d+|daif(set|clr), #\w+)$")
+STACK_STORE = re.compile(r"^(strb?|strh|sturb?|sturh|stp) [^\[]*\[sp(, #-?\d+)?\]")
+COUNT = re.compile(r"^(ldadd|stadd) x")
+COUNTS = re.compile(r"^[0-9a-f]+ .*\spreempt_el0_counts$", re.MULTILINE)     # objdump -t
 
 
 def functions(text):
@@ -55,7 +78,13 @@ def functions(text):
     return out
 
 
-def check_remask(code):
+def leaves_memory_alone(insn, counts):
+    """Whether insn may follow schedule(); counts: the kernel has the counters."""
+    return bool(insn.split()[0] in NO_WRITE or DAIF_WRITE.match(insn)
+                or STACK_STORE.match(insn) or (counts and COUNT.match(insn)))
+
+
+def check_remask(code, counts=False):
     """What is wrong with the hook function's own code, or None. Follows every
     path from the call of schedule() to a return."""
     if not code:
@@ -75,8 +104,6 @@ def check_remask(code):
         if i is None or i >= len(code):
             return f"{HOOK}: a path after schedule() leaves the function without a return"
         insn = code[i][1]
-        if CALL_OR_WRITE.match(insn):
-            return f"{HOOK}: a call or a write to memory after schedule(), where `cpu` is stale: {insn}"
         if re.match(r"msr daif, x\d+$", insn):
             masked = True
         elif insn.startswith("msr daifclr"):
@@ -90,6 +117,9 @@ def check_remask(code):
                 todo.append((i + 1, masked))
         elif insn.startswith("br "):
             todo.append((None, masked))
+        elif not leaves_memory_alone(insn, counts):
+            return (f"{HOOK}: after schedule(), where `cpu` is stale, an instruction "
+                    f"not known to leave memory alone: {insn}")
         else:
             todo.append((i + 1, masked))
     return None
@@ -135,7 +165,7 @@ def main():
         with open(args.file, encoding="utf-8") as f:
             text = f.read()
     else:
-        text = subprocess.run([OBJDUMP, "-d", "--no-show-raw-insn", args.file],
+        text = subprocess.run([OBJDUMP, "-t", "-d", "--no-show-raw-insn", args.file],
                               check=True, text=True, stdout=subprocess.PIPE).stdout
     funcs = functions(text)
     if "resched_trampoline" not in funcs:
@@ -146,7 +176,7 @@ def main():
         print(f"check-el0-preempt-hook: {args.file} is built without SECONDARY_PREEMPT, nothing to check")
         return 0
     errors = [e for v, h in HANDLERS.items() if (e := check(v, h, funcs.get(v)))]
-    if e := check_remask(funcs.get(HOOK)):
+    if e := check_remask(funcs.get(HOOK), counts=bool(COUNTS.search(text))):
         errors.append(e)
     for e in errors:
         print(f"check-el0-preempt-hook: FAIL: {args.file}: {e}")
