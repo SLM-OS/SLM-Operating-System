@@ -1,6 +1,6 @@
 #!/bin/bash
-# mm-pf-emu-test.sh - host checks of the prefill matmuls for prompt steps of more
-# than 64 rows (#1744, scripts/cuda/slm/slm_mm_pf.cu).
+# mm-pf-emu-test.sh - host checks of the prefill matmuls for prompt steps of 2 rows
+# and up, or 9 and up for N > 2048 (#1744, scripts/cuda/slm/slm_mm_pf.cu).
 #
 #   1. mm_pf_emu_test: every case, lane by lane, must pass.
 #   2. Mutants of the source must fail, each on cases picked so that the mutation

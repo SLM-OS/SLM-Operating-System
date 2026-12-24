@@ -7,13 +7,17 @@ engineering measurements behind the ADR. Shell verbs and the board checks are in
 the GPU up and submits work is in [`../gpu.md`](../gpu.md).
 
 **Current figures are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson)**
-(jetson-nano-2, 2026-12-22/23, five cold boots per side). After a short prompt
-the GPU program decodes Qwen2.5-1.5B at 62.63 tok/s and Llama-3.2-1B at 80.08,
-against 45.10 and 67.35 for llama-server (llama.cpp `1579b025`, CUDA 12.6, all
+(jetson-nano-2, 2026-12-24, commit `429a2dac3`, five cold boots per side). After a short prompt
+the GPU program decodes Qwen2.5-1.5B at 62.58 tok/s and Llama-3.2-1B at 80.15,
+against 45.11 and 67.35 for llama-server (llama.cpp `1579b025`, CUDA 12.6, all
 layers on the GPU, stock settings), with 256 greedy tokens, the same GGUF files
 and identical clocks (MAXN_SUPER plus `jetson_clocks`: GPU 1020 MHz, memory
-3199 MHz). Its first token is slower: 55 ms against 52.6 ms on Qwen, 56 ms
-against 41.4 ms on Llama. Every other figure on this page is engineering
+3199 MHz). Its first token comes after 36, 232 and 976 ms on Qwen (64, 512 and 2048
+prompt tokens) against 52.6, 272.1 and 1108.0 ms, and after 44, 172 and 725 ms on Llama
+(66, 512 and 2048) against 41.4, 201.8 and 816.7 ms. Over
+[22 prompt lengths](../results.md#first-token-at-other-prompt-lengths), two boots per side, it is ahead of
+llama.cpp at all of them on Qwen and at 19 on Llama, and behind on Llama at 66 and 80
+tokens: a prompt just past a multiple of 64 pays for rows that are not used. Every other figure on this page is engineering
 history: a dated measurement on an older build, kept for the decision it
 supported.
 
@@ -935,8 +939,7 @@ jetson-nano-2, cold UEFI-direct boot, model from `/boot/models`, GPC
 
 The bar from ADR 0001 is 43.0 tok/s decode and 74 ms for a 63-token
 prefill; this build met both. The bar is from an earlier llama.cpp run; the
-current comparison, in which the first token is slower than llama.cpp's,
-is the one in `results.md`. A decode step takes 19.82 ms: 19.32 ms on the GPU,
+current comparison is the one in `results.md`. A decode step takes 19.82 ms: 19.32 ms on the GPU,
 52 us of L2 evict. The previous build (C3K kernels at 97d69f43, split
 `_b64` for the small-N matmuls) gave 49.42 to 49.44 tok/s, 88.5 ms of
 prefill and 91 to 92 ms to the first token.
@@ -1356,4 +1359,4 @@ CI) that fails when the drain is removed; the plan's barrier placement is `every
 in `make runtime-test`. The reasoning, and how the seed was chosen, are in
 `runtime/src/slm/fixture_check.rs`.
 
-*Last updated: 23 December 2026 (steps of up to 256 rows, the last layer on one row, #1744)*
+*Last updated: 24 December 2026 (current figures of the #1744 benchmark)*

@@ -1,0 +1,7 @@
+<|im_start|>system
+You are a helpful assistant.<|im_end|>
+<|im_start|>user
+Summarize the following document in five sentences.
+
+Overview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they<|im_end|>
+<|im_start|>assistant

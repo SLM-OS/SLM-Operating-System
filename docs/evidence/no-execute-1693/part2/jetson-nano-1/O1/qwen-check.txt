@@ -1,0 +1,28 @@
+===== 2026-12-24T15:48:12Z cmd: slm list
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+slmos> 
+===== end (218 B, 0.0 s, prompt)
+===== 2026-12-24T15:48:12Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (236 B, 0.2 s, prompt)
+===== 2026-12-24T15:48:12Z cmd: slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15266 us/token
+slmos> 
+===== end (180 B, 8.5 s, prompt)
+===== 2026-12-24T15:48:21Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 198.3 s, prompt)
+===== 2026-12-24T15:51:39Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)

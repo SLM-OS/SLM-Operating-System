@@ -1,0 +1,20 @@
+2026-12-24T09:12:47Z
+expected default threads: 2 (SLM_DEFAULT_THREADS for the Pi 5 at eecef182b, in LOG.md)
+72fa540f719b2e81e5bcd8abdf30e500e7d5563fe79a2e4e0b2fff0407010b60  ttft-A-eecef182b.img
+31bfa16dc3331a43eb96b2dade3605c68ac41848152e3bd245291c4519b955da  ttft-B-bdf179532.img
+card before: kernel_2712.img c0912d040fa84e3c, files.lfs f17d7d46e0c4f202 (both as in the last fingerprint)
+2026-12-24T09:17:48Z check boot (A): ok; no step (+0.01 %), 40 to 43 C in the counted requests, 6 of 12 late first tokens; warm-up stays 18
+
+2026-12-24T09:40:40Z EXTRA PAIR A3, B3: the lead's rules, written before the first power-on of the pair and after A1, B1, A2, B2 were seen
+(those four: checker exit 3, no verdict drawn from them; see sides.txt)
+1. A3/B3 replaces A1/B1, because A1 has the slowdown inside its counted requests (upper quartiles -0.97 %, limit 0.5 %), so that rule isn't met.
+2. A2 stays. Its median flag comes from two delayed decodes (44.3 and 41.4 tok/s) in its first five warm-up requests; its table shows 45.98 -> 45.47 from request 14 on, and the upper quartiles say -1.06 %. This was decided by the lead after seeing A2, and the write-up says so.
+3. For A3 and B3: same frozen rules. A side-of-step disagreement counts as past the step only if at least two of the boot's first five requests have a delayed decode and the upper quartiles say -0.7 % or more slowdown. A disagreement, or a miss, on "no step inside" means the boot doesn't fit.
+4. Verdict from A2, B2, A3, B3 with the same bars. The figures over all six measured boots are reported beside it, whichever way they come out.
+5. If a boot doesn't fit, the result is "no result". If a bar is missed, the plan's regression/unclear rule. No further boots in either case: report to the lead, who takes it to the owner.
+6. Warm-up stays 18. 30 requests a boot as before, at least 45 s off before each power-on.
+Images: not rebuilt; the files first tested were still in the build folders, sha256 checked again:
+72fa540f719b2e81e5bcd8abdf30e500e7d5563fe79a2e4e0b2fff0407010b60  ttft-A-eecef182b.img
+31bfa16dc3331a43eb96b2dade3605c68ac41848152e3bd245291c4519b955da  ttft-B-bdf179532.img
+
+2026-12-24T09:45:54Z A3: doesn't fit. "No step inside" missed: last six against first six -7.03 % (medians), -1.77 % (upper quartiles), limit 0.5 %. Not past the step either (+0.02 % by upper quartiles). By rules 3 and 5: "no result", no further boots; B3 not run.

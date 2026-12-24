@@ -1,0 +1,50 @@
+  1: 37.2 C, throttle 0x0, ttft 806, decode 3080, slow lines [101, 101, 101] -> 705, 2878
+  2: 42.7 C, throttle 0x0, ttft 806, decode 3079, slow lines [101, 101, 101] -> 705, 2877
+  3: 43.3 C, throttle 0x0, ttft 806, decode 3080, slow lines [101, 101, 101] -> 705, 2878
+  4: 44.9 C, throttle 0x0, ttft 806, decode 2976, slow lines [101, 101] -> 705, 2875
+  5: 47.1 C, throttle 0x0, ttft 703, decode 2874, slow lines [] -> 703, 2874
+  6: 47.1 C, throttle 0x0, ttft 806, decode 3081, slow lines [101, 102, 101] -> 705, 2878
+  7: 47.1 C, throttle 0x0, ttft 806, decode 3081, slow lines [101, 102, 101] -> 705, 2878
+  8: 46.6 C, throttle 0x0, ttft 806, decode 3080, slow lines [101, 100, 101] -> 705, 2879
+  9: 47.7 C, throttle 0x0, ttft 806, decode 2903, slow lines [101] -> 705, 2903
+  10: 49.9 C, throttle 0x0, ttft 712, decode 2912, slow lines [] -> 712, 2912
+  11: 49.3 C, throttle 0x0, ttft 712, decode 3117, slow lines [101, 101] -> 712, 2915
+  12: 48.8 C, throttle 0x0, ttft 814, decode 2914, slow lines [101] -> 713, 2914
+  13: 51.0 C, throttle 0x0, ttft 814, decode 2910, slow lines [101] -> 713, 2910
+  14: 49.9 C, throttle 0x0, ttft 814, decode 2912, slow lines [101] -> 713, 2912
+  15: 50.4 C, throttle 0x0, ttft 712, decode 2910, slow lines [] -> 712, 2910
+  16: 51.5 C, throttle 0x0, ttft 814, decode 2912, slow lines [101] -> 713, 2912
+ok   main: throttle word 0x0 at every reading
+ok   main: no first-token delay without a slow-reply line
+main: 8 requests before the warm step
+ok   main: requests before the step all within 17 ms ([4, 3, 4, 1, 0, 4, 4, 5])
+ok   main: requests after it at most 52 ms above ([29, 38, 41, 40, 36, 38, 36, 38])
+ok   main: 16 texts equal the series' reply (1 stored)
+main, before the step (8 requests): decode 2874 ms, first token 703 ms -> at most 2888.4 and 710.0 ms
+main, after the step (6 requests): decode 2910 ms, first token 712 ms -> at most 2924.5 and 719.1 ms
+  1: 37.8 C, throttle 0x0, ttft 803, decode 2877, slow lines [101] -> 702, 2877
+  2: 42.7 C, throttle 0x0, ttft 700, decode 2878, slow lines [] -> 700, 2878
+  3: 45.5 C, throttle 0x0, ttft 803, decode 2876, slow lines [101] -> 702, 2876
+  4: 46.6 C, throttle 0x0, ttft 803, decode 2877, slow lines [101] -> 702, 2877
+  5: 46.0 C, throttle 0x0, ttft 701, decode 2877, slow lines [] -> 701, 2877
+  6: 46.0 C, throttle 0x0, ttft 803, decode 2877, slow lines [101] -> 702, 2877
+  7: 47.1 C, throttle 0x0, ttft 803, decode 2877, slow lines [101] -> 702, 2877
+  8: 48.2 C, throttle 0x0, ttft 701, decode 2896, slow lines [] -> 701, 2896
+  9: 48.8 C, throttle 0x0, ttft 709, decode 2911, slow lines [] -> 709, 2911
+  10: 48.8 C, throttle 0x0, ttft 812, decode 2913, slow lines [101] -> 711, 2913
+  11: 48.8 C, throttle 0x0, ttft 709, decode 2911, slow lines [] -> 709, 2911
+  12: 49.3 C, throttle 0x0, ttft 709, decode 2912, slow lines [] -> 709, 2912
+  13: 49.9 C, throttle 0x0, ttft 812, decode 2913, slow lines [101] -> 711, 2913
+  14: 51.0 C, throttle 0x0, ttft 811, decode 2911, slow lines [100] -> 711, 2911
+  15: 48.8 C, throttle 0x0, ttft 709, decode 2912, slow lines [] -> 709, 2912
+  16: 51.0 C, throttle 0x0, ttft 812, decode 2913, slow lines [102] -> 710, 2913
+ok   new: throttle word 0x0 at every reading
+ok   new: no first-token delay without a slow-reply line
+new: 7 requests before the warm step
+ok   new: requests before the step all within 17 ms ([1, 2, 0, 1, 1, 1, 1])
+ok   new: requests after it at most 52 ms above ([20, 35, 37, 35, 36, 37, 35, 36, 37])
+ok   new: 16 texts equal the series' reply (1 stored)
+ok   a state that both boots have (main ['before', 'after'], new ['before', 'after'])
+ok   new, before the step (7 requests): decode 2876 ms, first token 700 ms
+ok   new, after the step (7 requests): decode 2911 ms, first token 709 ms
+FAILED: 0

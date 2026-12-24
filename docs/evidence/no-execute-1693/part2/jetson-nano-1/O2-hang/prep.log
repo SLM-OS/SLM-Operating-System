@@ -1,0 +1,26 @@
+>>> 2026-12-24T17:28:13.771Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T17:28:13.771Z slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 345 ms
+slmos> 
+<<< 0.3 s
+>>> 2026-12-24T17:28:14.118Z slm list
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             128256    770         llama-3.2-1b-instruct-q4_k_m
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T17:28:14.118Z poke
+poke
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+all steps done

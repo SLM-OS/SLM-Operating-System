@@ -271,7 +271,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `dtb-dump` | All | Firmware device tree as hex |
 | `kernel ...` † | All; useful on Pi 5 | [Kernel replacement](#kernel-replacement-pi-5) |
 | `peek <phys-hex> [count]` | All | Read 1 to 256 words of physical memory |
-| `poke <phys-hex> <value-hex>` † | All | Write one 32-bit word |
+| `poke <phys-hex> <value-hex>` † | All | Write one 32-bit word. Refuses the kernel's code and constants, which are read-only |
 | `coherency regs\|litmus\|neg` † | ARM64 | [Cache-coherency litmus](#coherency) |
 | `gpu ...` | ARM64 | [GPU state and switches](#gpu-arm64) |
 | `hailo ...` † | ARM64 | Hailo NPU control; `help hailo` lists the verbs. [Shelved](hailo.md): inference on the NPU does not complete |

@@ -1,0 +1,528 @@
+{"boot": 1, "model": "qwen", "n": 32, "run": 1, "ttft_ms": 34, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.96 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 1, "model": "qwen", "n": 32, "run": 2, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.82 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 1, "model": "qwen", "n": 32, "run": 3, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.83 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 1, "model": "qwen", "n": 32, "run": 4, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.78 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 1, "model": "qwen", "n": 32, "run": 5, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.75 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 1, "model": "qwen", "n": 32, "run": 6, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.76 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 1, "model": "qwen", "n": 64, "run": 1, "ttft_ms": 37, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 36.13 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 1, "model": "qwen", "n": 64, "run": 2, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 36.09 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 1, "model": "qwen", "n": 64, "run": 3, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 36.09 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 1, "model": "qwen", "n": 64, "run": 4, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 36.10 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 1, "model": "qwen", "n": 64, "run": 5, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 36.08 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 1, "model": "qwen", "n": 64, "run": 6, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 36.06 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 1, "model": "qwen", "n": 65, "run": 1, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 49.05 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 65, "run": 2, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 49.03 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 65, "run": 3, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 49.03 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 65, "run": 4, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 49.02 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 65, "run": 5, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 49.03 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 65, "run": 6, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 49.05 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 66, "run": 1, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 55.26 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 66, "run": 2, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 55.23 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 66, "run": 3, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 55.24 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 66, "run": 4, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 55.24 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 66, "run": 5, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 55.27 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 66, "run": 6, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 55.26 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 80, "run": 1, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 56.21 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 80, "run": 2, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 56.16 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 80, "run": 3, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 56.16 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 80, "run": 4, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 56.18 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 80, "run": 5, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 56.19 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 80, "run": 6, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 56.18 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 96, "run": 1, "ttft_ms": 59, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 58.24 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 96, "run": 2, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 58.20 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 96, "run": 3, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 58.18 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 96, "run": 4, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 58.19 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 96, "run": 5, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 58.17 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 96, "run": 6, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 58.17 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 100, "run": 1, "ttft_ms": 59, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.59 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 100, "run": 2, "ttft_ms": 59, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.53 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 100, "run": 3, "ttft_ms": 59, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.54 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 100, "run": 4, "ttft_ms": 59, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.54 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 100, "run": 5, "ttft_ms": 59, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.55 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 100, "run": 6, "ttft_ms": 59, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.55 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 127, "run": 1, "ttft_ms": 62, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 61.05 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 127, "run": 2, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 61.06 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 127, "run": 3, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 61.06 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 127, "run": 4, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 61.04 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 127, "run": 5, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 61.07 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 127, "run": 6, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 61.04 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 128, "run": 1, "ttft_ms": 62, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 61.10 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 128, "run": 2, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 61.09 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 128, "run": 3, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 61.10 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 128, "run": 4, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 61.08 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 128, "run": 5, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 61.06 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 128, "run": 6, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 61.07 ms over 1 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 129, "run": 1, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 74.07 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 129, "run": 2, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 74.07 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 129, "run": 3, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 74.09 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 129, "run": 4, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 74.09 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 129, "run": 5, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 74.09 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 129, "run": 6, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 74.08 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 130, "run": 1, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.88 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 130, "run": 2, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.93 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 130, "run": 3, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.93 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 130, "run": 4, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.95 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 130, "run": 5, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.95 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 130, "run": 6, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.96 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 160, "run": 1, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.88 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 160, "run": 2, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.82 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 160, "run": 3, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.86 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 160, "run": 4, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.88 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 160, "run": 5, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.86 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 160, "run": 6, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.86 ms over 2 steps", "text": "The document provides an"}
+{"boot": 1, "model": "qwen", "n": 192, "run": 1, "ttft_ms": 97, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 95.33 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 192, "run": 2, "ttft_ms": 97, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 95.30 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 192, "run": 3, "ttft_ms": 97, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 95.29 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 192, "run": 4, "ttft_ms": 97, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 95.28 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 192, "run": 5, "ttft_ms": 97, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 95.28 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 192, "run": 6, "ttft_ms": 97, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 95.21 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 193, "run": 1, "ttft_ms": 110, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 108.25 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 193, "run": 2, "ttft_ms": 110, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 108.26 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 193, "run": 3, "ttft_ms": 110, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 108.21 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 193, "run": 4, "ttft_ms": 110, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 108.33 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 193, "run": 5, "ttft_ms": 110, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 108.26 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 193, "run": 6, "ttft_ms": 110, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 108.28 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 256, "run": 1, "ttft_ms": 117, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 116.58 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 256, "run": 2, "ttft_ms": 117, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 116.51 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 256, "run": 3, "ttft_ms": 117, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 116.54 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 256, "run": 4, "ttft_ms": 117, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 116.50 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 256, "run": 5, "ttft_ms": 117, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 116.54 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 256, "run": 6, "ttft_ms": 117, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 116.53 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 257, "run": 1, "ttft_ms": 130, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 129.58 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 257, "run": 2, "ttft_ms": 130, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 129.60 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 257, "run": 3, "ttft_ms": 130, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 129.63 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 257, "run": 4, "ttft_ms": 130, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 129.60 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 257, "run": 5, "ttft_ms": 130, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 129.60 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 257, "run": 6, "ttft_ms": 130, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 129.65 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 300, "run": 1, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 149.00 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 300, "run": 2, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 148.98 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 300, "run": 3, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 148.99 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 300, "run": 4, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 149.00 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 300, "run": 5, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 148.99 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 300, "run": 6, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 149.00 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 512, "run": 1, "ttft_ms": 234, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 233.12 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 512, "run": 2, "ttft_ms": 234, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 233.16 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 512, "run": 3, "ttft_ms": 234, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 233.09 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 512, "run": 4, "ttft_ms": 234, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 233.00 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 512, "run": 5, "ttft_ms": 234, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 233.11 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 512, "run": 6, "ttft_ms": 234, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 233.18 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 513, "run": 1, "ttft_ms": 247, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 246.25 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 513, "run": 2, "ttft_ms": 247, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 246.28 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 513, "run": 3, "ttft_ms": 247, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 246.26 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 513, "run": 4, "ttft_ms": 247, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 246.32 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 513, "run": 5, "ttft_ms": 247, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 246.34 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 513, "run": 6, "ttft_ms": 247, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 246.33 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 1000, "run": 1, "ttft_ms": 473, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 470.94 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 1000, "run": 2, "ttft_ms": 473, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 470.95 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 1000, "run": 3, "ttft_ms": 473, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 471.08 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 1000, "run": 4, "ttft_ms": 473, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 471.03 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 1000, "run": 5, "ttft_ms": 473, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 471.06 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 1000, "run": 6, "ttft_ms": 473, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 471.05 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 2048, "run": 1, "ttft_ms": 986, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 982.72 ms over 8 steps", "text": "The SLM-"}
+{"boot": 1, "model": "qwen", "n": 2048, "run": 2, "ttft_ms": 985, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 983.23 ms over 8 steps", "text": "The SLM-"}
+{"boot": 1, "model": "qwen", "n": 2048, "run": 3, "ttft_ms": 985, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 983.04 ms over 8 steps", "text": "The SLM-"}
+{"boot": 1, "model": "qwen", "n": 2048, "run": 4, "ttft_ms": 985, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 982.85 ms over 8 steps", "text": "The SLM-"}
+{"boot": 1, "model": "qwen", "n": 2048, "run": 5, "ttft_ms": 985, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 982.59 ms over 8 steps", "text": "The SLM-"}
+{"boot": 1, "model": "qwen", "n": 2048, "run": 6, "ttft_ms": 985, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 982.48 ms over 8 steps", "text": "The SLM-"}
+{"boot": 1, "model": "qwen", "n": 2049, "run": 1, "ttft_ms": 999, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 996.80 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 2049, "run": 2, "ttft_ms": 999, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 996.92 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 2049, "run": 3, "ttft_ms": 999, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 997.06 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 2049, "run": 4, "ttft_ms": 999, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 996.71 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 2049, "run": 5, "ttft_ms": 999, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 996.92 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "qwen", "n": 2049, "run": 6, "ttft_ms": 999, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 997.04 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 1, "model": "llama", "n": 32, "run": 1, "ttft_ms": 24, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.68 ms over 1 steps", "text": "There is no document"}
+{"boot": 1, "model": "llama", "n": 32, "run": 2, "ttft_ms": 24, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.53 ms over 1 steps", "text": "There is no document"}
+{"boot": 1, "model": "llama", "n": 32, "run": 3, "ttft_ms": 24, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.54 ms over 1 steps", "text": "There is no document"}
+{"boot": 1, "model": "llama", "n": 32, "run": 4, "ttft_ms": 24, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.54 ms over 1 steps", "text": "There is no document"}
+{"boot": 1, "model": "llama", "n": 32, "run": 5, "ttft_ms": 24, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.53 ms over 1 steps", "text": "There is no document"}
+{"boot": 1, "model": "llama", "n": 32, "run": 6, "ttft_ms": 24, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.54 ms over 1 steps", "text": "There is no document"}
+{"boot": 1, "model": "llama", "n": 64, "run": 1, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.63 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 64, "run": 2, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.62 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 64, "run": 3, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.63 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 64, "run": 4, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.61 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 64, "run": 5, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.61 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 64, "run": 6, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.61 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 65, "run": 1, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.79 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 65, "run": 2, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.77 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 65, "run": 3, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.80 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 65, "run": 4, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.80 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 65, "run": 5, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.80 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 65, "run": 6, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.78 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 1, "model": "llama", "n": 66, "run": 1, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.94 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 1, "model": "llama", "n": 66, "run": 2, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.93 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 1, "model": "llama", "n": 66, "run": 3, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.93 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 1, "model": "llama", "n": 66, "run": 4, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.93 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 1, "model": "llama", "n": 66, "run": 5, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.92 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 1, "model": "llama", "n": 66, "run": 6, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.93 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 1, "model": "llama", "n": 80, "run": 1, "ttft_ms": 45, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.66 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 80, "run": 2, "ttft_ms": 45, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.63 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 80, "run": 3, "ttft_ms": 45, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.61 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 80, "run": 4, "ttft_ms": 45, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.59 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 80, "run": 5, "ttft_ms": 45, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.63 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 80, "run": 6, "ttft_ms": 45, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.61 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 96, "run": 1, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.76 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 96, "run": 2, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.74 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 96, "run": 3, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.73 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 96, "run": 4, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.75 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 96, "run": 5, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.77 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 96, "run": 6, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.74 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 100, "run": 1, "ttft_ms": 47, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 46.21 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 100, "run": 2, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 46.16 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 100, "run": 3, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 46.15 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 100, "run": 4, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 46.14 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 100, "run": 5, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 46.15 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 100, "run": 6, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 46.15 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 127, "run": 1, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.77 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 127, "run": 2, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.74 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 127, "run": 3, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.72 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 127, "run": 4, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.75 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 127, "run": 5, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.75 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 127, "run": 6, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.75 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 128, "run": 1, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.83 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 128, "run": 2, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.79 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 128, "run": 3, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.80 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 128, "run": 4, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.80 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 128, "run": 5, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.78 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 128, "run": 6, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.82 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 129, "run": 1, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 57.04 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 129, "run": 2, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 57.05 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 129, "run": 3, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 57.04 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 129, "run": 4, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 57.03 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 129, "run": 5, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 57.02 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 129, "run": 6, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 57.02 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 130, "run": 1, "ttft_ms": 65, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 64.96 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 130, "run": 2, "ttft_ms": 66, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 65.01 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 130, "run": 3, "ttft_ms": 66, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 65.01 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 130, "run": 4, "ttft_ms": 66, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 65.03 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 130, "run": 5, "ttft_ms": 66, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 65.00 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 130, "run": 6, "ttft_ms": 66, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 65.04 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 160, "run": 1, "ttft_ms": 70, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.78 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 160, "run": 2, "ttft_ms": 70, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.76 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 160, "run": 3, "ttft_ms": 70, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.77 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 160, "run": 4, "ttft_ms": 70, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.80 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 160, "run": 5, "ttft_ms": 70, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.77 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 160, "run": 6, "ttft_ms": 70, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.79 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 192, "run": 1, "ttft_ms": 72, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.94 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 192, "run": 2, "ttft_ms": 72, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.96 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 192, "run": 3, "ttft_ms": 72, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.97 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 192, "run": 4, "ttft_ms": 72, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.95 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 192, "run": 5, "ttft_ms": 72, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.95 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 192, "run": 6, "ttft_ms": 72, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.95 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 193, "run": 1, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 80.18 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 193, "run": 2, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 80.20 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 193, "run": 3, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 80.23 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 193, "run": 4, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 80.20 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 193, "run": 5, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 80.21 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 193, "run": 6, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 80.19 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 256, "run": 1, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.75 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 256, "run": 2, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.73 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 256, "run": 3, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.73 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 256, "run": 4, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.75 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 256, "run": 5, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.74 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 256, "run": 6, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.73 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 257, "run": 1, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.96 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 257, "run": 2, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.89 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 257, "run": 3, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.94 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 257, "run": 4, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.83 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 257, "run": 5, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.80 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 257, "run": 6, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.64 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 300, "run": 1, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.47 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 300, "run": 2, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.46 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 300, "run": 3, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.25 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 300, "run": 4, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.29 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 300, "run": 5, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.34 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 300, "run": 6, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.26 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 512, "run": 1, "ttft_ms": 173, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.93 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 512, "run": 2, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.62 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 512, "run": 3, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.44 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 512, "run": 4, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.59 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 512, "run": 5, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.53 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 512, "run": 6, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.46 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 513, "run": 1, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.91 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 513, "run": 2, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.75 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 513, "run": 3, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.79 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 513, "run": 4, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.75 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 513, "run": 5, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.73 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 513, "run": 6, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.81 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 1000, "run": 1, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.82 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 1000, "run": 2, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.67 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 1000, "run": 3, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.66 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 1000, "run": 4, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.64 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 1000, "run": 5, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.72 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 1000, "run": 6, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.72 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2048, "run": 1, "ttft_ms": 725, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.68 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2048, "run": 2, "ttft_ms": 724, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.68 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2048, "run": 3, "ttft_ms": 724, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.71 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2048, "run": 4, "ttft_ms": 724, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.55 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2048, "run": 5, "ttft_ms": 724, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.52 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2048, "run": 6, "ttft_ms": 724, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.72 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2049, "run": 1, "ttft_ms": 734, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.47 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2049, "run": 2, "ttft_ms": 734, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.57 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2049, "run": 3, "ttft_ms": 734, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.33 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2049, "run": 4, "ttft_ms": 734, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.39 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2049, "run": 5, "ttft_ms": 734, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.28 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 1, "model": "llama", "n": 2049, "run": 6, "ttft_ms": 734, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.34 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "qwen", "n": 2049, "run": 1, "ttft_ms": 1001, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 997.98 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 2049, "run": 2, "ttft_ms": 993, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 991.07 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 2049, "run": 3, "ttft_ms": 991, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 988.90 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 2049, "run": 4, "ttft_ms": 994, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 991.17 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 2049, "run": 5, "ttft_ms": 993, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 990.97 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 2049, "run": 6, "ttft_ms": 993, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 991.07 ms over 9 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 2048, "run": 1, "ttft_ms": 979, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 977.24 ms over 8 steps", "text": "The SLM-"}
+{"boot": 2, "model": "qwen", "n": 2048, "run": 2, "ttft_ms": 980, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 977.43 ms over 8 steps", "text": "The SLM-"}
+{"boot": 2, "model": "qwen", "n": 2048, "run": 3, "ttft_ms": 980, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 977.26 ms over 8 steps", "text": "The SLM-"}
+{"boot": 2, "model": "qwen", "n": 2048, "run": 4, "ttft_ms": 979, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 977.04 ms over 8 steps", "text": "The SLM-"}
+{"boot": 2, "model": "qwen", "n": 2048, "run": 5, "ttft_ms": 979, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 976.91 ms over 8 steps", "text": "The SLM-"}
+{"boot": 2, "model": "qwen", "n": 2048, "run": 6, "ttft_ms": 979, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 976.86 ms over 8 steps", "text": "The SLM-"}
+{"boot": 2, "model": "qwen", "n": 1000, "run": 1, "ttft_ms": 470, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 468.11 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 1000, "run": 2, "ttft_ms": 470, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 468.31 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 1000, "run": 3, "ttft_ms": 470, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 468.27 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 1000, "run": 4, "ttft_ms": 470, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 468.23 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 1000, "run": 5, "ttft_ms": 470, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 468.25 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 1000, "run": 6, "ttft_ms": 470, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 468.38 ms over 4 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 513, "run": 1, "ttft_ms": 246, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 244.89 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 513, "run": 2, "ttft_ms": 246, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 244.93 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 513, "run": 3, "ttft_ms": 246, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 244.95 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 513, "run": 4, "ttft_ms": 246, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 244.97 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 513, "run": 5, "ttft_ms": 246, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 245.02 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 513, "run": 6, "ttft_ms": 246, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 245.03 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 512, "run": 1, "ttft_ms": 232, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 231.88 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 512, "run": 2, "ttft_ms": 233, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 231.98 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 512, "run": 3, "ttft_ms": 232, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 231.87 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 512, "run": 4, "ttft_ms": 232, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 231.87 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 512, "run": 5, "ttft_ms": 232, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 231.85 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 512, "run": 6, "ttft_ms": 232, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 231.83 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 300, "run": 1, "ttft_ms": 149, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 148.17 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 300, "run": 2, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 148.24 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 300, "run": 3, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 148.22 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 300, "run": 4, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 148.20 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 300, "run": 5, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 148.20 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 300, "run": 6, "ttft_ms": 150, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 148.15 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 257, "run": 1, "ttft_ms": 130, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 128.99 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 257, "run": 2, "ttft_ms": 129, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 128.96 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 257, "run": 3, "ttft_ms": 129, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 128.94 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 257, "run": 4, "ttft_ms": 129, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 128.93 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 257, "run": 5, "ttft_ms": 129, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 128.99 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 257, "run": 6, "ttft_ms": 129, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 128.96 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 256, "run": 1, "ttft_ms": 116, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 115.96 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 256, "run": 2, "ttft_ms": 116, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 115.95 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 256, "run": 3, "ttft_ms": 116, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 115.92 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 256, "run": 4, "ttft_ms": 116, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 115.92 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 256, "run": 5, "ttft_ms": 116, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 115.89 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 256, "run": 6, "ttft_ms": 116, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 115.92 ms over 1 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 193, "run": 1, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 107.77 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 193, "run": 2, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 107.74 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 193, "run": 3, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 107.78 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 193, "run": 4, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 107.72 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 193, "run": 5, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 107.76 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 193, "run": 6, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 107.74 ms over 3 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 192, "run": 1, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 94.76 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 192, "run": 2, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 94.76 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 192, "run": 3, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 94.76 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 192, "run": 4, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 94.76 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 192, "run": 5, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 94.77 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 192, "run": 6, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 94.75 ms over 2 steps", "text": "SLM-OS"}
+{"boot": 2, "model": "qwen", "n": 160, "run": 1, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.37 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 160, "run": 2, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.32 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 160, "run": 3, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.37 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 160, "run": 4, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.35 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 160, "run": 5, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.36 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 160, "run": 6, "ttft_ms": 93, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 91.32 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 130, "run": 1, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.53 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 130, "run": 2, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.53 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 130, "run": 3, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.52 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 130, "run": 4, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.53 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 130, "run": 5, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.45 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 130, "run": 6, "ttft_ms": 87, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 85.52 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 129, "run": 1, "ttft_ms": 75, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 73.77 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 129, "run": 2, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 73.70 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 129, "run": 3, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 73.68 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 129, "run": 4, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 73.70 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 129, "run": 5, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 73.68 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 129, "run": 6, "ttft_ms": 74, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 73.65 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 128, "run": 1, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 60.77 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 128, "run": 2, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 60.74 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 128, "run": 3, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 60.77 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 128, "run": 4, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 60.74 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 128, "run": 5, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 60.73 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 128, "run": 6, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 60.74 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 127, "run": 1, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 60.79 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 127, "run": 2, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 60.76 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 127, "run": 3, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 60.74 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 127, "run": 4, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 60.76 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 127, "run": 5, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 60.74 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 127, "run": 6, "ttft_ms": 61, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 60.75 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 100, "run": 1, "ttft_ms": 59, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.30 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 100, "run": 2, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.24 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 100, "run": 3, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.24 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 100, "run": 4, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.24 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 100, "run": 5, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.25 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 100, "run": 6, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 58.25 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 96, "run": 1, "ttft_ms": 59, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 57.91 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 96, "run": 2, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 57.91 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 96, "run": 3, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 57.92 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 96, "run": 4, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 57.89 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 96, "run": 5, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 57.88 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 96, "run": 6, "ttft_ms": 58, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 57.91 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 80, "run": 1, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 55.94 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 80, "run": 2, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 55.92 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 80, "run": 3, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 55.89 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 80, "run": 4, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 55.89 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 80, "run": 5, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 55.90 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 80, "run": 6, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 55.93 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 66, "run": 1, "ttft_ms": 56, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 55.00 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 66, "run": 2, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 54.95 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 66, "run": 3, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 54.96 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 66, "run": 4, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 54.95 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 66, "run": 5, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 54.95 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 66, "run": 6, "ttft_ms": 55, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 54.94 ms over 1 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 65, "run": 1, "ttft_ms": 50, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 48.81 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 65, "run": 2, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 48.78 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 65, "run": 3, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 48.81 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 65, "run": 4, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 48.77 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 65, "run": 5, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 48.78 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 65, "run": 6, "ttft_ms": 49, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 48.80 ms over 2 steps", "text": "The document provides an"}
+{"boot": 2, "model": "qwen", "n": 64, "run": 1, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 35.92 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 2, "model": "qwen", "n": 64, "run": 2, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 35.89 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 2, "model": "qwen", "n": 64, "run": 3, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 35.92 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 2, "model": "qwen", "n": 64, "run": 4, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 35.92 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 2, "model": "qwen", "n": 64, "run": 5, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 35.94 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 2, "model": "qwen", "n": 64, "run": 6, "ttft_ms": 36, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 35.91 ms over 1 steps", "text": "Virtual memory is a"}
+{"boot": 2, "model": "qwen", "n": 32, "run": 1, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.65 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 2, "model": "qwen", "n": 32, "run": 2, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.65 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 2, "model": "qwen", "n": 32, "run": 3, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.64 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 2, "model": "qwen", "n": 32, "run": 4, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.64 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 2, "model": "qwen", "n": 32, "run": 5, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.65 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 2, "model": "qwen", "n": 32, "run": 6, "ttft_ms": 33, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 32.63 ms over 1 steps", "text": "I'm sorry,"}
+{"boot": 2, "model": "llama", "n": 2049, "run": 1, "ttft_ms": 735, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.65 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2049, "run": 2, "ttft_ms": 734, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.53 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2049, "run": 3, "ttft_ms": 735, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.78 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2049, "run": 4, "ttft_ms": 735, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.90 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2049, "run": 5, "ttft_ms": 735, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.78 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2049, "run": 6, "ttft_ms": 734, "tokens": 4, "stop": "max", "tokens_in": 2049, "gpu": "prefill 732.70 ms over 9 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2048, "run": 1, "ttft_ms": 724, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.83 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2048, "run": 2, "ttft_ms": 724, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.87 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2048, "run": 3, "ttft_ms": 724, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.85 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2048, "run": 4, "ttft_ms": 725, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 723.07 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2048, "run": 5, "ttft_ms": 725, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.99 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 2048, "run": 6, "ttft_ms": 724, "tokens": 4, "stop": "max", "tokens_in": 2048, "gpu": "prefill 722.91 ms over 8 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 1000, "run": 1, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.85 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 1000, "run": 2, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.84 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 1000, "run": 3, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.80 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 1000, "run": 4, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.80 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 1000, "run": 5, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.77 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 1000, "run": 6, "ttft_ms": 347, "tokens": 4, "stop": "max", "tokens_in": 1000, "gpu": "prefill 345.82 ms over 4 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 513, "run": 1, "ttft_ms": 182, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.90 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 513, "run": 2, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.85 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 513, "run": 3, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.89 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 513, "run": 4, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.85 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 513, "run": 5, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 181.02 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 513, "run": 6, "ttft_ms": 181, "tokens": 4, "stop": "max", "tokens_in": 513, "gpu": "prefill 180.89 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 512, "run": 1, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.61 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 512, "run": 2, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.61 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 512, "run": 3, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.63 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 512, "run": 4, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.57 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 512, "run": 5, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.60 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 512, "run": 6, "ttft_ms": 172, "tokens": 4, "stop": "max", "tokens_in": 512, "gpu": "prefill 171.58 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 300, "run": 1, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.14 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 300, "run": 2, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.15 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 300, "run": 3, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.14 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 300, "run": 4, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.14 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 300, "run": 5, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.12 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 300, "run": 6, "ttft_ms": 109, "tokens": 4, "stop": "max", "tokens_in": 300, "gpu": "prefill 108.15 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 257, "run": 1, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.50 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 257, "run": 2, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.49 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 257, "run": 3, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.48 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 257, "run": 4, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.48 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 257, "run": 5, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.49 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 257, "run": 6, "ttft_ms": 96, "tokens": 4, "stop": "max", "tokens_in": 257, "gpu": "prefill 95.47 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 256, "run": 1, "ttft_ms": 86, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.27 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 256, "run": 2, "ttft_ms": 86, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.29 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 256, "run": 3, "ttft_ms": 86, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.27 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 256, "run": 4, "ttft_ms": 86, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.27 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 256, "run": 5, "ttft_ms": 86, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.24 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 256, "run": 6, "ttft_ms": 86, "tokens": 4, "stop": "max", "tokens_in": 256, "gpu": "prefill 86.24 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 193, "run": 1, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 79.76 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 193, "run": 2, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 79.79 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 193, "run": 3, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 79.79 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 193, "run": 4, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 79.76 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 193, "run": 5, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 79.77 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 193, "run": 6, "ttft_ms": 81, "tokens": 4, "stop": "max", "tokens_in": 193, "gpu": "prefill 79.78 ms over 3 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 192, "run": 1, "ttft_ms": 71, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.57 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 192, "run": 2, "ttft_ms": 71, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.58 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 192, "run": 3, "ttft_ms": 71, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.59 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 192, "run": 4, "ttft_ms": 71, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.59 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 192, "run": 5, "ttft_ms": 71, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.55 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 192, "run": 6, "ttft_ms": 71, "tokens": 4, "stop": "max", "tokens_in": 192, "gpu": "prefill 70.59 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 160, "run": 1, "ttft_ms": 69, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.40 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 160, "run": 2, "ttft_ms": 69, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.41 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 160, "run": 3, "ttft_ms": 69, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.38 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 160, "run": 4, "ttft_ms": 69, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.38 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 160, "run": 5, "ttft_ms": 69, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.40 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 160, "run": 6, "ttft_ms": 69, "tokens": 4, "stop": "max", "tokens_in": 160, "gpu": "prefill 68.41 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 130, "run": 1, "ttft_ms": 66, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 64.71 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 130, "run": 2, "ttft_ms": 66, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 64.71 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 130, "run": 3, "ttft_ms": 65, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 64.67 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 130, "run": 4, "ttft_ms": 65, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 64.69 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 130, "run": 5, "ttft_ms": 65, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 64.70 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 130, "run": 6, "ttft_ms": 65, "tokens": 4, "stop": "max", "tokens_in": 130, "gpu": "prefill 64.68 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 129, "run": 1, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 56.75 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 129, "run": 2, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 56.76 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 129, "run": 3, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 56.76 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 129, "run": 4, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 56.73 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 129, "run": 5, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 56.73 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 129, "run": 6, "ttft_ms": 57, "tokens": 4, "stop": "max", "tokens_in": 129, "gpu": "prefill 56.76 ms over 2 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 128, "run": 1, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.54 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 128, "run": 2, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.55 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 128, "run": 3, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.57 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 128, "run": 4, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.58 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 128, "run": 5, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.58 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 128, "run": 6, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 128, "gpu": "prefill 47.60 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 127, "run": 1, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.54 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 127, "run": 2, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.51 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 127, "run": 3, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.53 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 127, "run": 4, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.51 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 127, "run": 5, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.50 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 127, "run": 6, "ttft_ms": 48, "tokens": 4, "stop": "max", "tokens_in": 127, "gpu": "prefill 47.52 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 100, "run": 1, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 45.96 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 100, "run": 2, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 45.92 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 100, "run": 3, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 45.91 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 100, "run": 4, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 45.91 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 100, "run": 5, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 45.91 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 100, "run": 6, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 100, "gpu": "prefill 45.93 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 96, "run": 1, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.51 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 96, "run": 2, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.52 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 96, "run": 3, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.51 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 96, "run": 4, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.50 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 96, "run": 5, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.53 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 96, "run": 6, "ttft_ms": 46, "tokens": 4, "stop": "max", "tokens_in": 96, "gpu": "prefill 45.52 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 80, "run": 1, "ttft_ms": 45, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.42 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 80, "run": 2, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.37 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 80, "run": 3, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.40 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 80, "run": 4, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.37 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 80, "run": 5, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.37 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 80, "run": 6, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 80, "gpu": "prefill 44.37 ms over 1 steps", "text": "Here is a summary"}
+{"boot": 2, "model": "llama", "n": 66, "run": 1, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.71 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 2, "model": "llama", "n": 66, "run": 2, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.70 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 2, "model": "llama", "n": 66, "run": 3, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.70 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 2, "model": "llama", "n": 66, "run": 4, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.70 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 2, "model": "llama", "n": 66, "run": 5, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.68 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 2, "model": "llama", "n": 66, "run": 6, "ttft_ms": 44, "tokens": 4, "stop": "max", "tokens_in": 66, "gpu": "prefill 43.68 ms over 1 steps", "text": "I'd be happy"}
+{"boot": 2, "model": "llama", "n": 65, "run": 1, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.66 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 65, "run": 2, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.63 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 65, "run": 3, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.65 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 65, "run": 4, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.64 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 65, "run": 5, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.64 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 65, "run": 6, "ttft_ms": 35, "tokens": 4, "stop": "max", "tokens_in": 65, "gpu": "prefill 34.64 ms over 2 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 64, "run": 1, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.49 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 64, "run": 2, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.49 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 64, "run": 3, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.48 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 64, "run": 4, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.49 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 64, "run": 5, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.48 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 64, "run": 6, "ttft_ms": 26, "tokens": 4, "stop": "max", "tokens_in": 64, "gpu": "prefill 25.49 ms over 1 steps", "text": "Unfortunately, there is"}
+{"boot": 2, "model": "llama", "n": 32, "run": 1, "ttft_ms": 24, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.43 ms over 1 steps", "text": "There is no document"}
+{"boot": 2, "model": "llama", "n": 32, "run": 2, "ttft_ms": 23, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.42 ms over 1 steps", "text": "There is no document"}
+{"boot": 2, "model": "llama", "n": 32, "run": 3, "ttft_ms": 23, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.41 ms over 1 steps", "text": "There is no document"}
+{"boot": 2, "model": "llama", "n": 32, "run": 4, "ttft_ms": 23, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.41 ms over 1 steps", "text": "There is no document"}
+{"boot": 2, "model": "llama", "n": 32, "run": 5, "ttft_ms": 23, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.40 ms over 1 steps", "text": "There is no document"}
+{"boot": 2, "model": "llama", "n": 32, "run": 6, "ttft_ms": 24, "tokens": 4, "stop": "max", "tokens_in": 32, "gpu": "prefill 23.41 ms over 1 steps", "text": "There is no document"}

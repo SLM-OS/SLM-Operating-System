@@ -1,0 +1,35 @@
+  SLM-OS v0.4.0 build 20261224084416 (bdf179532)
+[ERROR] lines: 0
+Connection to 192.168.4.5 2323 port [tcp/*] succeeded!
+'uptime': 32 B, 0.0 s, prompt
+Uptime: 0:00:41
+since power-on: 45 s
+boot.sh rc=0
+ok   clocks fixed, 0 changes (start)
+ok   clocks fixed, 0 changes (end)
+ok   qwen: 6 benchmark prompts
+ok   qwen prompt 1: first token 37 ms (at most 43), 62.347 tok/s (at least 62.29)
+ok   qwen prompt 1: first token 36 ms (at most 43), 62.340 tok/s (at least 62.29)
+ok   qwen prompt 2: first token 234 ms (at most 242), 61.916 tok/s (at least 61.54)
+ok   qwen prompt 2: first token 232 ms (at most 242), 61.920 tok/s (at least 61.54)
+ok   qwen prompt 3: first token 977 ms (at most 999), 59.021 tok/s (at least 58.64)
+ok   qwen prompt 3: first token 977 ms (at most 999), 59.017 tok/s (at least 58.64)
+ok   qwen: 6 benchmark texts equal the reference
+ok   qwen: outcheck
+ok   qwen: the injected hang cost time (12.837 tok/s)
+ok   qwen: both texts after the hang equal the usual one
+ok   qwen: next prompt 232 ms, 61.924 tok/s
+ok   llama: 6 benchmark prompts
+ok   llama prompt 1: first token 44 ms (at most 47), 79.914 tok/s (at least 79.67)
+ok   llama prompt 1: first token 44 ms (at most 47), 80.137 tok/s (at least 79.67)
+ok   llama prompt 2: first token 173 ms (at most 176), 79.284 tok/s (at least 78.83)
+ok   llama prompt 2: first token 172 ms (at most 176), 79.289 tok/s (at least 78.83)
+ok   llama prompt 3: first token 724 ms (at most 732), 76.410 tok/s (at least 75.86)
+ok   llama prompt 3: first token 722 ms (at most 732), 76.417 tok/s (at least 75.86)
+ok   llama: 6 benchmark texts equal the reference
+ok   llama: outcheck
+ok   llama: the injected hang cost time (23.053 tok/s)
+ok   llama: both texts after the hang equal the usual one
+ok   llama: next prompt 172 ms, 79.302 tok/s
+FAILED: 0
+RUN DONE

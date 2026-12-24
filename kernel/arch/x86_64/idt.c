@@ -197,11 +197,12 @@ void exception_handler(struct interrupt_frame *frame)
 
 #if defined(ENABLE_BOOT_TESTS)
     /* A test's expected fault (exec_probe.h): a fetch (bit 4) from a page
-     * that is present (bit 0). */
-    if (vec == 14 && (frame->error_code & 0x11) == 0x11) {
+     * that is present (bit 0), or a write (bit 1) to one. */
+    const bool refused_write = (frame->error_code & 0x3) == 0x3;
+    if (vec == 14 && (refused_write || (frame->error_code & 0x11) == 0x11)) {
         uint64_t cr2;
         __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
-        if (exec_probe_take(cr2, &frame->rip)) {
+        if (exec_probe_take(cr2, refused_write, &frame->rip)) {
             return;
         }
     }

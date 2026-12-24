@@ -96,8 +96,10 @@ the Linux side is HTTP wall time from request to first streamed token.
 manifests), the same prompts with matching token counts, greedy decoding, the
 same 256-token cap and 4096 context, and identical clocks.
 **What does not match:** TTFT is an in-kernel stamp on SLM-OS and HTTP wall
-time on Linux, which works against Linux (measured alike, SLM-OS's TTFT gap would
-be wider, by 1 to 7 ms against llama-server and 4 to 17 ms against Ollama); Ollama keeps a prompt cache
+time on Linux, which works against Linux (by 1 to 7 ms with llama-server and 4 to
+16 ms with Ollama, plus up to 1 ms because SLM-OS cuts its stamp to whole
+milliseconds). A TTFT lead of SLM-OS is therefore claimed only if its median plus
+1 ms is at least 1.5 % below the server's own prompt time; Ollama keeps a prompt cache
 that no option disables, so each timed Ollama request followed an unload and a
 one-token warm-up; and the Linux runtimes ran stock settings, not tuned ones.
 
@@ -109,11 +111,19 @@ with SLM-OS's own CPU path, and `slm gpu opcheck <handle>` checks each GPU
 operator against an exact reference.
 
 **Two models have GPU results,** Qwen2.5-1.5B and Llama-3.2-1B. Both were
-measured on jetson-nano-2 on 2026-12-22/23, over five cold boots per side
+measured on jetson-nano-2 on 2026-12-24, over five cold boots per side
 ([`results.md`](results.md#language-model-inference-against-linux-jetson);
-[method and raw data](evidence/gpu-speed-1488/README.md)). They replace D1's Qwen
-figures and the Llama figures of 2026-12-08; only the Llama ones came from warm
-resets. D1's own
+[method](evidence/ttft-1744/final/METHOD.md), [log](evidence/ttft-1744/final/LOG.md)).
+A Linux control boot between the SLM-OS boots checks that the board still reads the
+same; when it is off by more than the limits of the claims, Linux is measured again
+beside SLM-OS, as happened here. A Linux boot during which the board's over-current
+counter goes up is void and replaced; SLM-OS cannot read that counter. SLM-OS computes
+prompts in groups of 64 tokens and the main prompt lengths are multiples of 64, except
+Llama's 66, so the first token was also measured at 22 lengths, over two boots per side
+([method](evidence/ttft-1744/final/METHOD-lengths.md)). The figures
+replace those of 2026-12-23 ([raw data](evidence/gpu-speed-1488/README.md)), D1's Qwen
+figures and the Llama figures of 2026-12-08; only the Llama ones of 2026-12-08 came from
+warm resets. D1's own
 Llama GPU captures predate the fix of
 [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431) and support no
 claim. SmolLM2-135M has no GPU program (its hidden size, 576, is not a
@@ -227,8 +237,10 @@ than Linux" result. What `results.md` supports:
   per token ([ADR 0003](adr/0003-slm-gpu-graph.md)), with FP16 activations
   ([ADR 0004](adr/0004-fp16-activations.md)) and decode bound by memory
   bandwidth ([ADR 0005](adr/0005-dod6-decode-bandwidth.md)).
-- **Time to first token is slower**, and with a long prompt llama.cpp finishes
-  a whole request first.
+- **Time to first token is shorter than llama.cpp's** at all 22 prompt lengths measured on
+  Qwen and at 19 of 22 on Llama (two boots per side). At 66 and 80 tokens on Llama llama.cpp is ahead (41.4
+  against 44 ms at 66). Against Ollama three lengths per model were measured; SLM-OS leads
+  at all but Llama's 66 tokens, where nothing is claimed.
 - **The CPU inference paths are much slower** than llama.cpp and ONNX Runtime
   (single-threaded, size-optimised, no tuned BLAS).
 - **Kernel-task switches and same-CPU round trips are shorter** than the Linux
@@ -598,4 +610,4 @@ would help, not a default:
 
 ---
 
-*Last updated: 19 December 2026*
+*Last updated: 24 December 2026*

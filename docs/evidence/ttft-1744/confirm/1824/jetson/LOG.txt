@@ -1,0 +1,4 @@
+2026-12-24T08:45:59Z
+bdf179532720bfeb97e4c20256f5cf3ec9a0e0b1
+NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+96a377e8d89ae70a44ce2e229827badee4d9da3b8c938804d23a67ceec838ed2  build/kernel-jetson-nano-2/slmos.bin

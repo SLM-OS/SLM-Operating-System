@@ -76,9 +76,10 @@ static uint64_t l1_table[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
  *          holds the image), l2_ram_gb3 (last GB); the RAM between uses 1GB blocks
  */
 
-/* Page tables for the 2 MB blocks that the kernel image shares with other
- * memory, one at each end of it at most (#1693). */
-#define IMAGE_EDGE_TABLES 2
+/* Page tables for the 2 MB blocks in which the permissions change (#1693):
+ * where the kernel's code starts, where its constants start and where its
+ * writable data starts. The data has the permissions of the RAM after it. */
+#define IMAGE_EDGE_TABLES 3
 static uint64_t l3_image_edge[IMAGE_EDGE_TABLES][ENTRIES_PER_TABLE]
     __attribute__((aligned(PAGE_SIZE)));
 #if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_JETSON_ORIN_NANO)
@@ -104,7 +105,7 @@ static uint64_t l2_sysram[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)))
 static uint64_t l2_mmio_pcie[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
 static uint64_t l2_mmio_gic[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
 static uint64_t l2_mmio_rp1[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
-/* L2 table for the first GB: only the image in it is executable (#1693) */
+/* L2 table for the first GB, which holds the image (make_ram_entry) */
 static uint64_t l2_ram_gb0[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
 /* L2 table for 4th GB: splits L1[3] so last 2MB can be non-cacheable */
 static uint64_t l2_ram_gb3[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
@@ -374,35 +375,48 @@ static uint64_t *get_l2_table(uint64_t va)
     return (uint64_t *)PA_TO_KVA(l2_pa);
 }
 
+/* Where the permissions change in RAM. The linker scripts align all three to
+ * a page. Built-in EL0 code (.text.user) lies with the constants: the kernel
+ * never runs it, and EL0 has its own mapping of it. */
+extern char _start[], __rodata_start[], __data_start[];
+#define CODE_START  ((uint64_t)(uintptr_t)_start)
+#define CONST_START ((uint64_t)(uintptr_t)__rodata_start)
+#define DATA_START  ((uint64_t)(uintptr_t)__data_start)
+
+/* What the kernel may do with the page of RAM at `pa` (#1693). */
+static uint32_t ram_flags(uint64_t pa)
+{
+    if (pa < CODE_START || pa >= DATA_START) {
+        return VMM_FLAGS_KERNEL_DATA;
+    }
+    return pa < CONST_START ? VMM_FLAGS_KERNEL_CODE : VMM_FLAGS_KERNEL_RO;
+}
+
 /*
- * The boot table's L2 entry for the 2 MB of RAM at `pa` (#1693): executable
- * inside the kernel image, not executable outside it. A block that holds
- * both gets an L3 table that decides page by page. Runs with the MMU off,
- * so nothing live changes and no TLB maintenance is needed.
+ * The boot table's L2 entry for the 2 MB of RAM at `pa`: a block, or an L3
+ * table when the permissions change inside it. Runs with the MMU off, so
+ * nothing live changes and no TLB maintenance is needed.
  */
 static uint64_t make_ram_entry(uint64_t pa)
 {
-    extern char _start[], __kernel_end[];
     static uint32_t edge_tables_used;
-    const uint64_t image_start = (uint64_t)(uintptr_t)_start;
-    const uint64_t image_end = (uint64_t)(uintptr_t)__kernel_end;
-    const uint32_t exec = VMM_FLAGS_KERNEL_DATA | VMM_FLAG_EXEC;
+    const uint64_t edges[] = { CODE_START, CONST_START, DATA_START };
+    bool split = false;
 
-    if (pa >= image_end || pa + BLOCK_SIZE <= image_start) {
-        return make_block_desc(pa, VMM_FLAGS_KERNEL_DATA);
+    for (size_t i = 0; i < sizeof(edges) / sizeof(edges[0]); i++) {
+        split = split || (edges[i] > pa && edges[i] < pa + BLOCK_SIZE);
     }
-    if (pa >= image_start && pa + BLOCK_SIZE <= image_end) {
-        return make_block_desc(pa, exec);
+    if (!split) {
+        return make_block_desc(pa, ram_flags(pa));
     }
 
     if (edge_tables_used >= IMAGE_EDGE_TABLES) {
-        panic("vmm: more than two image edge blocks");
+        panic("vmm: no page table left for the edges of the image");
     }
     uint64_t *l3 = l3_image_edge[edge_tables_used++];
     for (uint32_t i = 0; i < ENTRIES_PER_TABLE; i++) {
         const uint64_t page = pa + (uint64_t)i * PAGE_SIZE;
-        const bool in_image = page >= image_start && page < image_end;
-        l3[i] = make_page_desc(page, in_image ? exec : VMM_FLAGS_KERNEL_DATA);
+        l3[i] = make_page_desc(page, ram_flags(page));
     }
     return make_table_desc((uint64_t)(uintptr_t)l3);
 }
@@ -669,6 +683,14 @@ bool vmm_is_mapped(uint64_t virt)
     uint64_t size;
 
     return get_leaf(virt, &size) != 0;
+}
+
+bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len)
+{
+    /* The same tables are in TTBR0 and TTBR1. */
+    const uint64_t pa = virt >= KERNEL_VA_BASE ? KVA_TO_PA(virt) : virt;
+
+    return pa < CODE_START ? len > CODE_START - pa : pa < DATA_START;
 }
 
 /*
@@ -1344,20 +1366,17 @@ static int vmm_run_tests(void)
      * Write a magic value via high VA, read back via identity VA
      */
     {
-        /* Use an address in our mapped region, after kernel code */
-        volatile uint64_t *identity_ptr = (volatile uint64_t *)(RAM_BASE + 0x100000);
-        volatile uint64_t *high_ptr = (volatile uint64_t *)(KERNEL_VA_BASE | RAM_BASE | 0x100000);
+        static volatile uint64_t word;      /* writable: not kernel code */
+        volatile uint64_t *identity_ptr = &word;
+        volatile uint64_t *high_ptr =
+            (volatile uint64_t *)(KERNEL_VA_BASE | (uint64_t)(uintptr_t)&word);
         uint64_t magic = 0xDEADBEEFCAFEBABEUL;
-        uint64_t original = *identity_ptr;
 
         /* Write via high address */
         *high_ptr = magic;
 
         /* Read via identity address */
         uint64_t readback = *identity_ptr;
-
-        /* Restore original value */
-        *identity_ptr = original;
 
         if (readback == magic) {
             uart_puts("  [PASS] Write via TTBR1, read via TTBR0 works\n");
@@ -1869,8 +1888,8 @@ static void vmm_setup_platform(void)
     /*
      * Map RAM. Pi 5 has 4GB (or 8GB) starting at PA 0x0.
      *
-     * L1[0]:   L2 table — the kernel image is here, and only it is
-     *          executable (#1693).
+     * L1[0]:   L2 table — the kernel image is here, with permissions
+     *          of its own (make_ram_entry, #1693).
      * L1[1-2]: 1GB block descriptors (write-back cacheable).
      * L1[3]:   L2 table — 511 WB 2MB blocks + 1 NC 2MB block at the top.
      *          The NC block (PA 0xFFE00000) holds device DMA buffers that

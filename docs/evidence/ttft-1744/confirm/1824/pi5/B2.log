@@ -1,0 +1,109 @@
+'uptime': 32 B, 0.0 s, prompt
+'kernel status': 161 B, 0.1 s, prompt
+'stat /mnt/files/smol.gguf': 111 B, 0.0 s, prompt
+'cpu': 2057 B, 0.1 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'mboxclk 3': 76 B, 0.1 s, prompt
+uptime 19 s, power-on command 31 s ago
+'slm load /mnt/files/smol.gguf': 226 B, 44.0 s, prompt
+'slm launch 0 --ctx 2048 --sampler greedy --seed 1 --gpu cpu --threads ': 161 B, 0.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.3 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.4 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.4 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 300 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.3 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.4 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.3 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.3 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.3 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.3 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1085 B, 4.3 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+'slm stats 0': 444 B, 0.0 s, prompt
+'cpu': 2060 B, 0.1 s, prompt
+'mboxclk 3': 76 B, 0.1 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm launch 0 --ctx 2048 --sampler greedy --seed 1 --gpu cpu': 149 B, 0.1 s, prompt
+'slm prompt 0 --raw --max 128 @~/projects/CS-496-Capstone-SLM-': 1084 B, 2.8 s, prompt
+'thermal': 302 B, 0.1 s, prompt
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=2048 seed=1
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=2048 seed=1

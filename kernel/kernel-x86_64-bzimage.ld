@@ -113,3 +113,7 @@ ASSERT(__multiboot_end <= KERNEL_PHYS + 0x200,
  * section (exported via `.global`). */
 ASSERT(gdt64_ptr < 0x100000000,
     "gdt64 must fit in trampoline32.S's .long gdt64 (sub-4GB)")
+
+/* #1693: vmm_x86.c changes the page permissions at these addresses. */
+ASSERT(__rodata_start % 4096 == 0 && __data_start % 4096 == 0,
+    "Constants and data must start on a page of their own (#1693)")
