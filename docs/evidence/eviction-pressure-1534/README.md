@@ -120,8 +120,10 @@ and the cost per fault from which an optimal policy would save 5 % of the run:
 
 Measured or estimated costs to compare: Jetson RAM 1.2 ms, NVMe about 1.4 ms (estimate);
 Pi RAM 1.7 ms, SD 671 ms. Modelled shares and break-even costs use the length of the
-traced run, which is longer than an untraced one (Pi seed 1: 22.1 s against 15.5 s), so the
-shares are a little low and the break-even costs a little high
+traced run, which is longer than an untraced one, so the shares are too low and the
+break-even costs too high. For seed 1 the untraced run gives 44 instead of 48 ms on the
+Jetson and 39 instead of 56 ms on the Pi. In the smaller pool the break-even costs are under
+0.5 ms on every trace
 ([Jetson](results/seeds-jetson-nano-1.md), [Pi](results/seeds-pi-5-2.md)).
 
 ## What this says about learned eviction
