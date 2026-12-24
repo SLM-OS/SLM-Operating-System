@@ -25,26 +25,20 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../jetson-uefi-deploy.sh"
 T=$(mktemp -d)
-# The script under test runs in a session of its own, so that all of it can be
-# ended before the log's reader: a stub blocks for good on a FIFO nobody reads.
-RUN=
-READER=
-WATCHER=
+# All that the script under test starts has T_DIR=$T in its environment, and is
+# found by that: a pid noted earlier may belong to another process by now.
 end_run() {
-    [ -n "$RUN" ] || return 0
-    kill -KILL "$RUN" 2>/dev/null   # in case it has not got as far as setsid
-    wait "$RUN" 2>/dev/null
-    while pkill -KILL -s "$RUN"; do :; done
-    RUN=
-}
-end_reader() {
-    local p
-    for p in $READER $WATCHER; do
-        kill -KILL "$p" 2>/dev/null
-        wait "$p" 2>/dev/null
+    local try pids
+    for ((try = 0; try < 50; try++)); do
+        pids=$(env -u T_DIR grep -lzxF "T_DIR=$T" /proc/[0-9]*/environ 2>/dev/null |
+               while IFS=/ read -r _ _ pid _; do echo "$pid"; done)
+        [ -n "$pids" ] || return
+        kill -KILL $pids 2>/dev/null
+        /bin/sleep 0.1
     done
 }
-trap 'end_run; end_reader; rm -rf "$T"' EXIT
+# The jobs are the script under test, the log's reader and the watcher.
+trap 'kill -KILL $(jobs -pr) 2>/dev/null; wait 2>/dev/null; end_run; rm -rf "$T"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 fails=0
@@ -111,20 +105,19 @@ printf '#!/usr/bin/env bash\necho "scp-call" >> "$T_LOG"\ncp "$1" "${2#root@*:}"
 # the middle of a line loses it.
 mkfifo "$T/drop"
 ( trap - EXIT INT TERM
-  while read -r l; do
+  while read -r l && [ "$l" != QUIT ]; do
       [ -z "${READER_DELAY:-}" ] || sleep "$READER_DELAY"    # for checking this test
       case "$l" in [0-9]*) l="drop_caches $l" ;; esac
       echo "$l" >> "$LOG"
   done <> "$T/drop" ) &
-READER=$!
-# Cleans up if this test is killed with no chance to do it.
+# Cleans up if this test is killed with no chance to do it: another parent means
+# that the test is gone.
 ( trap - EXIT INT TERM
-  while kill -0 $$ 2>/dev/null; do sleep 1; done
-  RUN=$(cat "$T/run" 2>/dev/null)
+  me=$BASHPID
+  while [ "$(ps -o ppid= -p "$me" | tr -d ' ')" = $$ ]; do sleep 1; done
   end_run
-  kill -KILL "$READER" 2>/dev/null
+  echo QUIT 1<> "$T/drop"
   rm -rf "$T" ) &
-WATCHER=$!
 
 export TMPDIR="$T" T_LOG="$T/drop" T_DIR="$T" PATH="$T/bin:$PATH"
 export JUD_SSH="bash $T/sshshim" JUD_SCP="bash $T/scpshim" JUD_RTMP="$T/rtmp" JUD_DROP_CACHES="$T/drop"
@@ -166,10 +159,9 @@ logged() {  # <regex>: wait for the line; 60 s is a hang guard
     done
 }
 run() {
-    setsid "$SCRIPT" "$@" > "$T/out" 2>&1 < /dev/null &
-    RUN=$!
-    echo "$RUN" > "$T/run"
-    wait "$RUN"; rc=$?
+    # In the background: a trap waits for a command in the foreground.
+    "$SCRIPT" "$@" > "$T/out" 2>&1 < /dev/null &
+    wait $!; rc=$?
     ! grep -q "rebooting" "$T/out" || logged '^systemctl reboot'
     ! grep -q "powering off" "$T/out" || logged '^systemctl poweroff'   # --no-reboot (#1539)
     echo SYNC > "$T/drop"
