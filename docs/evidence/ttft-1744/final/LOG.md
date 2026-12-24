@@ -132,3 +132,25 @@ likely to be needed in the SLM-OS session.
   checkout of `main` at `429a2dac38e56ed7faaf77fe48da3f856372de32` (with #1811, #1823
   and #1824), after `make kernel-clean`: build 20261224100401, `slmos.bin` 10182144
   bytes, sha256 `a2d0e634503e62f16ea5eba548f0fb792517637923696e86aec9c7530e5b019d`.
+- 10:10, check boot (not counted): image sha as built, both models load, both `outcheck`
+  results PASS, no `[ERROR]` line.
+- 10:14-10:27, boot 1, and 10:30-10:42, boot 2: complete. All 34 clock checks ok, all
+  `outcheck` results PASS, no `[ERROR]` line, all energy windows with full coverage, at
+  most 0.017 s per request outside the requests. The text of all six prompts is the
+  published one.
+- 10:43-11:20, control boot (Linux, llama.cpp first): complete, booted in 25W, counters
+  0, clocks matched, all windows covered. **Verdict: one of 28 figures is beyond its
+  limit**, llama.cpp/Llama energy 0.3865 against 0.3825 J/token, +1.05 % (limit 1 %);
+  the other three energies are +0.79 to +0.99 %, first tokens within 1.13 %, decode
+  within 0.22 % (`control/verdict.txt`). The rise in power of 05:38 to 05:52 is still
+  there (idle 10.3 to 10.4 W).
+- So four more Linux boots follow, and the five of this session (the control boot as
+  boot 1, then 2 to 5) replace the earlier five for all figures; both sets are
+  published. Decided at 11:20, before any of them: the order alternates by the number as
+  before (2 and 4 Ollama first), and they take turns with the remaining SLM-OS boots:
+  SLM-OS 3, Linux 2, SLM-OS 4, Linux 3, SLM-OS 5, Linux 4, Linux 5. The void rules are
+  the same, the counter included, with the limit of three boots replaced for it. A
+  replaced boot gets the next free number of its order. The data go to `linux-2/`.
+- The first reading of the control boot's power came back averaged, because the spans
+  asked for held more than 2000 readings; the same readings were fetched again in
+  shorter pieces. No window was repeated.
