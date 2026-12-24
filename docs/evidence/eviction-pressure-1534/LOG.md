@@ -26,3 +26,24 @@ pi-5-2 (three; the first two did not reach a paged arm). Image `9b8524955`,
    measures that without evictions. A comparison with `resident` contains both.
 7. **The traces** of seeds 1 to 5 are recorded after the arms of the last counted boot.
    Seed 1 was also recorded in the Jetson trial boot, to check the recorder's capacity.
+
+## 2026-12-24, after counted boot 2 of 5 on each board, from the critic's first round
+
+The image and the arms already measured stay as they are. The changes were made with the
+results of boots 1 and 2 known; none of them removes an arm or relaxes a criterion.
+
+8. **Whole-request time is compared as well as decode speed.** After a change of tenant,
+   all blocks are read before the first token, so decode speed can't show the cost of
+   `switch-lru`. The table now compares tokens per second of request time (tokens /
+   sum of `total_ms`) and TTFT with `resident`, by the same rule as decode speed.
+   METHOD.md's comparison by decode speed alone would have hidden that cost.
+9. **Counters after every request, and a new arm `fit2-lru` on the Jetson** (Llama and
+   SmolLM2 in the 1024 MB pool, where both fit), from boot 3 on: n=3. `fit-lru` covers
+   Qwen only, so those two tenants had no measure of the pager's own overhead. The
+   counters are also read in `resident`, so the gaps between prompts are the same in
+   every arm; boots 1 and 2 lack these gaps in all arms.
+10. **The full cost of a fault is fitted, not taken from the counters.** `fill_ns` +
+    `decide_ns` leaves out the snapshot of the pool, the bookkeeping, and the comparison
+    of a block's first fill. The cost is the slope of request time on faults, with one
+    constant per request, over all paged arms with the same source; requests in which a
+    block was compared are left out. Criterion 4 uses this cost.

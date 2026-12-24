@@ -38,9 +38,10 @@ SD = 'sd ' + ' '.join(f'{i}=0:/slmstore/smol1534.gguf' for i in range(3))
 ARMS = {
     'jetson': {
         'resident': (None, '', '', 'all'),
-        'fit-lru': (1024, 'ram', 'lru', 'qwen'),
+        'fit-lru': (1024, 'ram', 'lru', ('qwen',)),
         **{f'switch-{x}': (1024, 'ram', x, 'all') for x in ('lru', 'lfu', 'first_candidate')},
-        **{f'over-{x}': (896, 'ram', x, 'all') for x in ('lru', 'lfu', 'first_candidate')}},
+        **{f'over-{x}': (896, 'ram', x, 'all') for x in ('lru', 'lfu', 'first_candidate')},
+        'fit2-lru': (1024, 'ram', 'lru', ('llama', 'smol'))},      # from boot 3 on (LOG.md, 9)
     'pi': {
         'resident': (None, '', '', 'all'),
         'fit-lru': (320, 'ram', 'lru', 'all'),
@@ -149,7 +150,7 @@ def main():
 
     for arm in names:
         pool, source, policy, which = arms[arm]
-        reqs = [(i, *q) for i, q in enumerate(everything) if which in ('all', 'short', q[0])]
+        reqs = [(i, *q) for i, q in enumerate(everything) if which in ('all', 'short') or q[0] in which]
         if which == 'short':
             reqs = [(0, reqs[0][1], 4, reqs[0][3])]
         if pool:
@@ -165,7 +166,14 @@ def main():
         time.sleep(SETTLE)
         t0, done, first = time.time(), [], None
         while not done or (which != 'short' and time.time() - t0 < MIN_S):
-            done += [ask(arm, *q) for q in reqs]
+            for q in reqs:
+                done.append(ask(arm, *q))
+                # Also without the pager, so every arm has the same gaps between prompts.
+                stats = sh.cmd('slm pager stats')
+                if pool:
+                    now = counters(stats)
+                    done[-1]['pager'] = {k: now[k] for k in ('faults', 'evictions', 'accesses', 'fill_ns',
+                                                             'decide_ns', 'verified')}
             if pool and first is None:
                 first = counters(sh.cmd('slm pager stats'))
         t1 = time.time()
