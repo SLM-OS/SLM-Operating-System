@@ -22,9 +22,9 @@ Image: `main` at `ae8957ea9`, `make kernel PLATFORM=RASPI5`, sha256 `05ff1d5f347
 `thermal` was read between the requests, when the clock was back at 1.5 GHz, not during them. The statement therefore rests on two things:
 
 - **The "since boot" bits** of the throttle word, which were 0 at every reading. On the 15 W charger they were set after the first run with 4 threads and stayed set.
-- **The kernel's own check:** during a prompt it reads the word every 500 ms and prints `[WARN] cpu_boost: the firmware holds the CPU back ...` when a "now" bit is set. No such line is in any captured console.
+- **The kernel's own check:** during a prompt it reads the word every 500 ms and prints `[WARN] cpu_boost: the firmware holds the CPU back ...` when a "now" bit is set. No such line is in any captured console. The warning has not been seen firing anywhere in this evidence, so its absence is weaker support than the "since boot" bits.
 
-**The consoles have gaps.** b5's starts about 15 s late, before its first request. The one of runs C and D misses 07:20:04 to 07:23:00, 07:25:50 to 07:28:24, 07:34:04 to 07:37:04 and 07:45:34 to 07:45:37 UTC (from the capture times); 110 of its 412 requests started in these gaps, 61 of them in run C. For those only the "since boot" bits count.
+**The consoles have gaps.** b5's starts about 15 s late, before its first request. The one of runs C and D misses 07:17:10 to 07:17:14, 07:20:04 to 07:23:00, 07:25:50 to 07:28:24, 07:34:04 to 07:37:04 and 07:45:34 to 07:45:37 UTC (from the capture times); 110 of its 412 requests started in these gaps, 62 of them in run C. For those only the "since boot" bits count.
 
 ## Run B: five boots, every setting in each
 
@@ -56,11 +56,11 @@ Per setting and boot: one request that is not counted, then three timed ones. Th
 
 | Threads | CPU 1, µs per chunk | CPU 2 | CPU 3 |
 |---:|---:|---:|---:|
-| 2 | 3.79 | | |
+| 2 | 3.78 | | |
 | 3 | 4.35 | 4.33 | |
-| 4 | 5.69 | 5.69 | 5.13 |
+| 4 | 5.70 | 5.69 | 5.13 |
 
-- **Every chunk takes longer with more threads.** a1 and the other four boots show the same (CPU 1: 3.75 to 3.79, 4.35 to 4.39 and 5.69 to 5.74 µs). This is a sign that the CPUs compete for something they share, for example memory. The cause was not shown.
+- **Every chunk takes longer with more threads.** a1 and the other four boots show the same (CPU 1: 3.75 to 3.79, 4.35 to 4.39 and 5.69 to 5.73 µs). This is a sign that the CPUs compete for something they share, for example memory. The cause was not shown.
 - **Attention can't use the fourth thread with this model.** Its 9 query heads share 3 KV heads and are split into at most 3 chunks (`heads_per_chunk` in `runtime/src/inference/ops_transformer.rs`).
 
 ### One slowdown of about 1 % in every boot, cause unknown
