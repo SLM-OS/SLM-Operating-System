@@ -138,3 +138,20 @@ a four-core i7-6700). Median of the three, us a token, main's encoder against th
 These depend on what else the host runs. Figures quoted before this file existed (7.4 to
 0.51 and 2.7 to 0.39 at 2048 tokens) had no raw output; a reviewer's rerun gave 4.15 to 0.30
 and 1.64 to 0.23.
+
+## 2026-12-24, host: main with the weight pager merged in (6a86429f2)
+
+Main ae8957ea9 brought the weight pager (#1534), which changes `step()` in `decoder.rs` too.
+`make runtime-test` on the merge: 489 passed, 0 failed, 16 ignored with `slm`; 537 passed,
+0 failed, 19 ignored with `slm,ai_eviction_models,weight_pager`.
+
+`a_session_that_left_the_gpu_can_page` (`pager_tests.rs`) is new: a GPU step fails, the session
+goes on on the CPU, the pager is turned on, and the next prompt pages. Whether it can fail:
+
+| `step()` | Result |
+|---|---|
+| the pager's line switched off (`false &&`, not committed) | FAILED at the read that fails: 4 tokens and `MaxTokens` instead of none and `NoLogits`, so the prompt went on after the error |
+| as committed | ok, and the whole feature set again 537 passed, 0 failed |
+
+The break shows the part with the failed read. That the paged tokens equal the resident ones was
+not broken on purpose.
