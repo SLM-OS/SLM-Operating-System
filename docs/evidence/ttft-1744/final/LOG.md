@@ -167,3 +167,17 @@ likely to be needed in the SLM-OS session.
   from 0 to 1 between the last two state records, which enclose the Ollama/Llama energy
   run. Void, the second; boot 7 (the same order) replaces it. Clocks right, windows
   covered.
+- 13:02-13:16, SLM-OS boot 5: complete, as the boots before. All five SLM-OS boots
+  together: 85 of 85 clock checks ok, 10 of 10 `outcheck` PASS, no `[ERROR]` line, no
+  void or repeated window, text of all six prompts the published one in every boot.
+- 13:18-13:52, Linux boot 4 of the second set (Ollama first): complete, counters 0,
+  clocks matched, windows covered.
+- 13:54-14:28, Linux boot 5 of the second set (llama.cpp first): `oc3_event_cnt` went
+  from 0 to 1 between the last two state records, which enclose the Ollama/Llama energy
+  run. Void, the third; boot 9 (the same order) replaces it. Clocks right, windows
+  covered. In this set the counter has gone up in 3 of 5 Ollama/Llama energy runs and in
+  none of the 15 others.
+- Decided at 14:30, before boots 6, 7 and 9 ran: these three are the last replacements.
+  If the counter goes up in one of them, no further Linux boot is run, the remaining
+  ones included, and the lead decides which boots count, as in the first set. The
+  figures are shown with and without the void boots in any case.
