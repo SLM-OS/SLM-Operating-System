@@ -1052,15 +1052,19 @@ static struct task *create_job_in(const struct task *slot)
 }
 
 /* The request stays in the slot's word after the task ended. The slot's next
- * task has another generation, so it prompts, and is killed, as any other. */
-static void test_request_does_not_outlive_its_task(void)
+ * task has another generation, so it prompts, and is killed, as any other.
+ * `begun`: the kill found the prompt running, and the task ended by itself.
+ * Otherwise the request is this task's, which lives on: only the generation
+ * tells that it is not meant for the slot's next task. */
+static void check_slot_after_kill(bool begun, size_t heap)
 {
-    setup_prompt();
-    size_t heap = 0;
-    settle_heap(&heap);
     struct task *const earlier = task_create("earlier", job_entry, NULL);
     TEST_ASSERT_NOT_NULL(earlier);
-    start_running_prompt();
+    if (begun) {
+        start_running_prompt();
+    } else {
+        start_parked_job(parked_job_entry);
+    }
     struct task *const slot = job.task;
     const uint32_t old_gen = job.generation;
     const int rc = task_kill_deferring(slot, old_gen);
@@ -1078,6 +1082,15 @@ static void test_request_does_not_outlive_its_task(void)
     TEST_ASSERT_TRUE(kill_defer_in_section_for_test(job.task, job.generation));
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill_deferring(job.task, job.generation));
     expect_everything_back("kill in a reused slot", heap);
+}
+
+static void test_request_does_not_outlive_its_task(void)
+{
+    setup_prompt();
+    size_t heap = 0;
+    settle_heap(&heap);
+    check_slot_after_kill(true, heap);
+    check_slot_after_kill(false, heap);
     teardown_prompt();
 }
 
