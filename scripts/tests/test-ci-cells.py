@@ -9,6 +9,7 @@ wiring, the debug-checks cells (#1701), and the qemu-test jobs' names and
 x86-64 entry (#1616). Needs no toolchain and no network.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -295,12 +296,16 @@ class El0PreemptHook(unittest.TestCase):
             "mrs x21, daif", "msr daif, x19", "bl 500 <schedule>", "msr daif, x21",
             "ldr x21, [sp, #32]", "ldp x29, x30, [sp], #48", "ret"]
 
-    def check(self, irq=HOOK, fiq=HOOK, trampoline=True, options=(), order=None, hook=EXIT):
+    # The symbol only test kernels have, as objdump -t prints it.
+    COUNTS = "0000000000ded288 g     O .bss\t0000000000000020 preempt_el0_counts\n"
+    REJECTED = "an instruction not known to leave memory alone"
+
+    def check(self, irq=HOOK, fiq=HOOK, trampoline=True, options=(), order=None, hook=EXIT, symbols=""):
         def vector(name, handler, hook):
             body = order or ["stp x0, x1, [sp]", f"bl 100 <{handler}>", *hook,
                              "ldr x0, [sp, #784]", "msr fpcr, x0", "ldp x0, x1, [sp]", "eret"]
             return f"0000000000000200 <{name}>:\n" + "".join(f" {i:x}:\t{x}\n" for i, x in enumerate(body, 0x200))
-        text = vector("el0_irq", "el1_irq_handler", irq) + vector("el0_fiq", "el1_fiq_handler", fiq)
+        text = symbols + vector("el0_irq", "el1_irq_handler", irq) + vector("el0_fiq", "el1_fiq_handler", fiq)
         if trampoline:
             text += "0000000000000400 <resched_trampoline>:\n 400:\teret\n"
             if hook:
@@ -370,6 +375,85 @@ class El0PreemptHook(unittest.TestCase):
             rc, out = self.check(hook=body)
             self.assertEqual(rc, 1, body)
             self.assertIn(message, out)
+
+    def test_no_write_after_schedule(self):
+        """The task may be on another CPU after schedule(): a second
+        reschedule_pending[cpu].v = 0 there clears the old CPU's flag."""
+        start, after = self.EXIT[:4], self.EXIT[6:]
+        call, mask = "bl 500 <schedule>", "msr daif, x21"
+        # The function's own stack, and the clear before schedule(): good.
+        for body in ([*start, call, "str x0, [sp, #40]", mask, *after],
+                     [*start, "str wzr, [x20, x1]", call, mask, *after],
+                     [*start, "ldclr w1, w0, [x20]", call, mask, *after]):
+            rc, out = self.check(hook=body)
+            self.assertEqual(rc, 0, out)
+        for insn in ("str wzr, [x20, x1]", "ldclr w1, w0, [x20]", "swp wzr, w0, [x20]",
+                     "dc zva, x20", ".inst 0x00000001 ; undefined", "bl 600 <other>", "blr x3"):
+            for body in ([*start, call, insn, mask, *after], [*start, call, mask, insn, *after]):
+                rc, out = self.check(hook=body)
+                self.assertEqual(rc, 1, body)
+                self.assertIn(f"{self.REJECTED}: {insn}", out)
+        # On one path only.
+        rc, out = self.check(hook=[*start, call, mask, "cbz x0, 308 <preempt_el0_irq_exit+0x8>",
+                                   "ret", "str wzr, [x20]", "ret"])
+        self.assertEqual(rc, 1)
+        self.assertIn(self.REJECTED, out)
+
+    def test_atomic_add_only_where_the_counters_are(self):
+        """The counters' atomic add is a write like any other in a kernel
+        without them, that is, in every production kernel."""
+        start, after = self.EXIT[:4], self.EXIT[6:]
+        for insn in ("ldadd x0, x0, [x19]", "stadd x0, [x19]"):
+            body = [*start, "bl 500 <schedule>", "msr daif, x21", insn, *after]
+            rc, out = self.check(hook=body, symbols=self.COUNTS)
+            self.assertEqual(rc, 0, out)
+            for symbols in ("", self.COUNTS.replace("preempt_el0_counts", "preempt_el0_counts_x")):
+                rc, out = self.check(hook=body, symbols=symbols)
+                self.assertEqual(rc, 1, body)
+                self.assertIn(f"{self.REJECTED}: {insn}", out)
+
+    def test_what_may_follow_schedule(self):
+        """The rule itself, over the instruction set."""
+        spec = importlib.util.spec_from_file_location(
+            "hook_checker", os.path.join(ROOT, "scripts", "check-el0-preempt-hook.py"))
+        checker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(checker)
+        allowed = checker.leaves_memory_alone
+        for counts in (False, True):
+            for insn in ("ldp x29, x30, [sp], #48", "ldr x21, [sp, #32]", "ldrb w0, [x1]", "ldar w0, [x1]",
+                         "mrs x0, daif", "msr daif, x21", "msr daifset, #0x2", "mov x0, #0x1 // #1",
+                         "cmp x22, x0", "add x19, x19, #0x6e0", "adrp x0, 80772000 <x>", "nop",
+                         "str x0, [sp]", "strb w0, [sp, #7]", "stur w0, [sp, #-4]",
+                         "stp x0, x1, [sp, #16]", "stp x0, x1, [sp, #-16]!"):
+                self.assertTrue(allowed(insn, counts), insn)
+            rejected = [
+                # Stores: only through sp, at a constant offset. The stack
+                # through another register, x29 for one, is not exempt.
+                *(f"{op} w0, [{at}]" for op in ("str", "strb", "strh", "stur", "sturb", "sturh")
+                  for at in ("x20", "x20, #4", "x29", "x29, #24", "sp, x1")),
+                "str w0, [x20], #4", "str w0, [x20, #4]!", "stp x0, x1, [x29, #16]",
+                "stnp x0, x1, [x20]", "stlr w0, [x20]", "stlrb w0, [x20]", "stlur w0, [x20]",
+                "sttr w0, [x20]", "st1 {v0.16b}, [x20]", "stxr w1, w0, [x20]", "stlxr w1, w0, [x20]",
+                "stxp w2, x0, x1, [x20]", "stg x0, [x20]", "stzgm x0, [x20]", "st64b x0, [x20]",
+                # Atomics: every operation, ordering and size, and the st<op>
+                # aliases; compare and swap; a load that begins an exclusive.
+                *(f"{op}{order}{size} w1, w0, [x20]" for order in ("", "a", "l", "al") for size in ("", "b", "h")
+                  for op in ("ldadd", "ldclr", "ldset", "ldeor", "ldsmax", "ldsmin", "ldumax", "ldumin",
+                             "swp", "cas")),
+                *(f"{op}{order} w1, [x20]" for order in ("", "l")
+                  for op in ("stadd", "stclr", "stset", "steor", "stsmax", "stsmin", "stumax", "stumin")),
+                "ldaddal x1, x0, [x20]", "ldclrp x0, x1, [x20]", "swpp x0, x1, [x20]",
+                "caspal w0, w1, w2, w3, [x20]", "ldxr w0, [x20]",
+                # Cache and system instructions, calls, exceptions, copies.
+                "dc zva, x20", "dc gva, x20", "dc ivac, x20", "sys #3, C7, C4, #1, x20", "msr tpidr_el1, x0",
+                "msr daif, xzr", "bl 600 <other>", "blr x3", "blraaz x3", "svc #0x0", "hvc #0x0", "smc #0x0",
+                "cpyfp [x0]!, [x1]!, x2!", "setp [x0]!, x1!, x2", ".inst 0x00000001 ; undefined"]
+            for insn in rejected:
+                self.assertFalse(allowed(insn, counts), insn)
+        # The counters are 64 bits wide, reschedule_pending[cpu].v is 32.
+        for insn in ("ldadd x1, x0, [x20]", "stadd x1, [x20]"):
+            self.assertTrue(allowed(insn, True), insn)
+            self.assertFalse(allowed(insn, False), insn)
 
     def test_kernel_without_secondary_preempt(self):
         self.assertEqual(self.check(irq=[], fiq=[], trampoline=False)[0], 0)

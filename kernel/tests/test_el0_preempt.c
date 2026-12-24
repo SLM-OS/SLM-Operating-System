@@ -14,7 +14,7 @@
  *     in x3-x30, q0-q31, FPCR, FPSR, SP_EL0 and TPIDR_EL0 and compares them
  *     all the time, across many preemptions on one CPU and then on another.
  *     It also checks the counts preempt_el0_irq_exit() keeps in a test kernel:
- *     pending flag cleared, schedule() called with IRQs open, return masked.
+ *     pending flag cleared, schedule() called with IRQs open, DAIF put back.
  *
  * Which kernels they fail on: builds with SECONDARY_PREEMPT (the Pi 5 and
  * Jetson defaults, on QEMU an opt-in that CI job qemu-test-el0-preempt runs)
@@ -694,7 +694,7 @@ static const char *ep_exit_path_error(uint64_t calls_before)
     uint64_t masked = __atomic_load_n(&preempt_el0_counts.masked, __ATOMIC_RELAXED);
     uint64_t open_return = __atomic_load_n(&preempt_el0_counts.open_return, __ATOMIC_RELAXED);
     uart_printf("[el0-preempt] exit path: %lu schedule() calls, %lu with the flag still set, "
-                "%lu with IRQs masked; %lu returns with IRQs open\n",
+                "%lu with IRQs masked; %lu returns with IRQs open or another DAIF\n",
                 (unsigned long)calls, (unsigned long)flag_set, (unsigned long)masked,
                 (unsigned long)open_return);
     if (flag_set != 0) {
@@ -704,7 +704,7 @@ static const char *ep_exit_path_error(uint64_t calls_before)
         return "preempt_el0_irq_exit() called schedule() with IRQs masked (#1673)";
     }
     if (open_return != 0) {
-        return "preempt_el0_irq_exit() returned with IRQs open (#1673)";
+        return "preempt_el0_irq_exit() did not return with the DAIF it was called with (#1673)";
     }
     if (calls < EP_PREEMPTIONS) {
         return "the EL0 loops were not preempted through preempt_el0_irq_exit() (#1673)";
