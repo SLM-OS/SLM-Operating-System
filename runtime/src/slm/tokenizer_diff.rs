@@ -229,6 +229,25 @@ fn random_vocabularies_give_mains_ids() {
     assert!(missing > 1000, "only {missing} pieces without a token: the fallback was hardly run");
 }
 
+/// Llama 3 looks a whole chunk up before it merges, up to the longest token
+/// the vocabulary can have, 512 bytes. No rule makes these tokens, so only
+/// that lookup finds them.
+#[test]
+fn a_chunk_as_long_as_the_longest_token_is_looked_up() {
+    let word = |n: usize| "a".repeat(n);
+    let mut tokens: Vec<(String, i32)> = [1, 9, 511, 512].iter().map(|&n| (word(n), 1)).collect();
+    tokens.push((String::from("aa"), 1));
+    let p = Pair::of(&vocab_gguf(&tokens, &[String::from("a a")], "llama-bpe"));
+    for (n, id) in [(9, 1), (511, 2), (512, 3)] {
+        assert_eq!(p.new.encode(&word(n)), [id], "{n} bytes");
+        p.same(&word(n));
+    }
+    // One byte more than any token: 256 pairs and a single one.
+    let ids = p.new.encode(&word(513));
+    assert_eq!((ids.len(), ids[0], ids[256]), (257, 4, 0));
+    p.same(&word(513));
+}
+
 /// The longest prompt the FFI takes, 1 MiB, as one word, as one run of a
 /// character, and as words without digits (SmolLM2's split looked for the
 /// next digit once per chunk). In time that grows with the square of the

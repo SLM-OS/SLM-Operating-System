@@ -372,8 +372,12 @@ fn gpu_failure_without_room_for_the_scratch_ends_the_prompt() {
     let sid = open(model, GREEDY);
     assert_eq!(crate::rust_slm_session_configure(sid as u32, GPU_CPU, 1), 0);
     let want = tokens(sid);
+    let prompt_len = session::snapshot(sid as usize).unwrap().tokens_in;
     close(sid);
     for run in [0, 1, 4] {
+        // The prompt goes in steps of two; run 4 is in the decode.
+        let fed = (2 * run).min(prompt_len);
+        assert_eq!(fed < prompt_len, run < 4, "{prompt_len} tokens");
         let on_gpu = || {
             soft::reset_knobs();
             soft::knobs().max_batch = 2;
@@ -383,7 +387,11 @@ fn gpu_failure_without_room_for_the_scratch_ends_the_prompt() {
             sid
         };
         let sid = on_gpu();
-        assert_eq!(tokens(sid).len(), want.len(), "run {run}");
+        let got = tokens(sid);
+        assert_eq!(got.len(), want.len(), "run {run}");
+        if run == 0 {
+            assert_eq!(got, want, "every token is the CPU's");
+        }
         assert_eq!(session::snapshot(sid as usize).unwrap().path, ForwardPath::Cpu);
         close(sid);
         for size in SCRATCH_SIZES {
@@ -394,6 +402,7 @@ fn gpu_failure_without_room_for_the_scratch_ends_the_prompt() {
             let s = session::snapshot(sid as usize).unwrap();
             assert_eq!((s.path, s.last_stop_reason), (ForwardPath::Cpu, StopReason::NoLogits));
             assert_eq!((s.busy, s.kv_len, s.cpu_tokens), (false, 0, 0), "nothing ran");
+            assert_eq!(s.tokens_in, fed, "run {run}: the prompt ends at the failed step");
             let pending = session::with_session(sid as usize, |s| s.pending_token).unwrap();
             assert_eq!(pending, None, "no reply to go on from");
             // Still no room: an error, and the session stays.
