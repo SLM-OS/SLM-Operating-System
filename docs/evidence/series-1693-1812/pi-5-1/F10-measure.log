@@ -1,0 +1,592 @@
+uploaded in 203 s
+>>> 2026-12-24T02:44:27.722Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224005636, sha 5ee6eedaf)
+staged image:   none
+active kernel:  kernel_2712.img (8698720 bytes)
+slmos> 
+>>> 2026-12-24T02:44:27.787Z cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa24680 val[0]=0x53b2
+    0     21426  263575496  516148107        43722
+    1     21461     42925       4        65153
+    2     21461     42922       0        65152
+    3     21461     42922       0        65152
+  timer_handler_count: 65005
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  10987406         0         0  32961396         0
+    1     42924         1         0    122485         0
+    2     42922         0         0    102274         0
+    3     42922         0         0    107519         0
+  CPU 0 TTBR0: 0x9f2000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+>>> 2026-12-24T02:44:27.813Z clocks
+clocks
+Unknown command: clocks
+Type 'help' for available commands.
+slmos> 
+>>> 2026-12-24T02:44:27.886Z thermal
+thermal
+SoC temperature: 37.2 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T02:44:27.956Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 444 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.036Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 296 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.063Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 296 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.127Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 296 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.196Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 315 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.276Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 297 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.303Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 297 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.366Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 296 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.437Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 297 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.516Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 278 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.544Z clocks
+clocks
+Unknown command: clocks
+Type 'help' for available commands.
+slmos> 
+RESULT bench context 1 1000: [234.0, 234.0, 234.0, 234.0, 234.0, 233.0, 233.0, 234.0, 234.0, 234.0] median 234 min 233 max 234
+>>> 2026-12-24T02:44:28.566Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 888 ns   p50: 944 ns   p95: 982 ns   p99: 1018 ns   Max: 1796 ns
+    Mean: 938 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.636Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 888 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1241 ns
+    Mean: 932 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.716Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1241 ns
+    Mean: 932 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.743Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 888 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1241 ns
+    Mean: 932 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.807Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 926 ns   p95: 963 ns   p99: 1000 ns   Max: 1240 ns
+    Mean: 932 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.877Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 926 ns   p95: 963 ns   p99: 981 ns   Max: 1259 ns
+    Mean: 931 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.957Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 888 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1260 ns
+    Mean: 932 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:28.984Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 888 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1297 ns
+    Mean: 932 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.049Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 926 ns   p95: 963 ns   p99: 1000 ns   Max: 1241 ns
+    Mean: 932 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.116Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1259 ns
+    Mean: 931 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.144Z clocks
+clocks
+Unknown command: clocks
+Type 'help' for available commands.
+slmos> 
+RESULT bench ipc same 1000: [938.0, 932.0, 932.0, 932.0, 932.0, 931.0, 932.0, 932.0, 932.0, 931.0] median 932 min 931 max 938
+>>> 2026-12-24T02:44:29.207Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2481 ns   p50: 2926 ns   p95: 3019 ns   p99: 3056 ns   Max: 3277 ns
+    Mean: 2936 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1001/1001
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.277Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2778 ns   p50: 2944 ns   p95: 3019 ns   p99: 3056 ns   Max: 3519 ns
+    Mean: 2940 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.357Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2371 ns   p50: 2944 ns   p95: 3019 ns   p99: 3074 ns   Max: 3537 ns
+    Mean: 2940 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1000/1000, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.436Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2815 ns   p50: 2944 ns   p95: 3019 ns   p99: 3056 ns   Max: 3815 ns
+    Mean: 2942 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.516Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2777 ns   p50: 2944 ns   p95: 3018 ns   p99: 3056 ns   Max: 4240 ns
+    Mean: 2937 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.597Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2778 ns   p50: 2926 ns   p95: 3000 ns   p99: 3056 ns   Max: 3945 ns
+    Mean: 2935 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.678Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2778 ns   p50: 2926 ns   p95: 3018 ns   p99: 3056 ns   Max: 4482 ns
+    Mean: 2937 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.757Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2778 ns   p50: 2944 ns   p95: 3019 ns   p99: 3056 ns   Max: 3685 ns
+    Mean: 2938 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.836Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2796 ns   p50: 2944 ns   p95: 3018 ns   p99: 3056 ns   Max: 4018 ns
+    Mean: 2937 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.917Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2777 ns   p50: 2944 ns   p95: 3019 ns   p99: 3056 ns   Max: 3814 ns
+    Mean: 2939 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-24T02:44:29.944Z clocks
+clocks
+Unknown command: clocks
+Type 'help' for available commands.
+slmos> 
+RESULT bench ipc cross 1000: [2936.0, 2940.0, 2940.0, 2942.0, 2937.0, 2935.0, 2937.0, 2938.0, 2937.0, 2939.0] median 2938 min 2935 max 2942
+>>> 2026-12-24T02:44:30.027Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+slmos> 
+>>> 2026-12-24T02:44:30.043Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T02:44:34.588Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=863 ms  decode=69.638 tok/s  total=4525 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T02:44:34.598Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T02:44:39.248Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=967 ms  decode=69.651 tok/s  total=4628 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T02:44:39.257Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T02:44:43.807Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=864 ms  decode=69.655 tok/s  total=4525 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T02:44:43.837Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T02:44:48.479Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=966 ms  decode=69.650 tok/s  total=4627 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T02:44:48.507Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T02:44:53.149Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=966 ms  decode=69.667 tok/s  total=4626 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T02:44:53.178Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T02:44:57.724Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=863 ms  decode=69.530 tok/s  total=4531 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T02:44:57.735Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T02:45:02.428Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=975 ms  decode=68.911 tok/s  total=4675 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T02:45:02.488Z thermal
+thermal
+SoC temperature: 48.2 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=7 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+RESULT decode_ms [3662, 3661, 3661, 3661, 3660, 3668, 3700] ttft [863, 967, 864, 966, 966, 863, 975] base (3690, 870) delay-steps 4 texts 1 | before 37.2 C, 0x0 (now: none; since boot: none) | after 48.2 C, 0x0 (now: none; since boot: none)
+>>> 2026-12-24T02:45:02.506Z clocks
+clocks
+Unknown command: clocks
+Type 'help' for available commands.
+slmos> 
+done

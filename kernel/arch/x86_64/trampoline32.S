@@ -23,9 +23,9 @@
 .set MULTIBOOT1_CHECKSUM,  -(MULTIBOOT1_MAGIC + MULTIBOOT1_FLAGS)
 
 /* Page tables and stack - defined in entry64.S */
-.extern pml4
-.extern pdpt
-.extern pd
+.extern boot_pml4
+.extern boot_pdpt
+.extern boot_pd
 .extern stack_top
 
 /* 64-bit entry point - defined in entry64.S */
@@ -159,24 +159,25 @@ _start:
     /*
      * Set up page tables for identity mapping first 4GB.
      * Uses 2MB pages: 4 PD pages × 512 entries = 2048 × 2MB = 4GB.
-     * vmm_init() extends mapping above 4GB from 64-bit C code.
+     * These are boot tables: vmm_init() replaces them with the kernel's own,
+     * which cover all RAM and make only the image executable (#1693).
      */
 
-    /* Zero all page table memory (PML4 + PDPT + 20 PD pages = 22 pages) */
-    mov $pml4, %edi
+    /* Zero the boot tables (PML4 + PDPT + 4 PD pages = 6 pages) */
+    mov $boot_pml4, %edi
     xor %eax, %eax
-    mov $(4096 * 22 / 4), %ecx
+    mov $(4096 * 6 / 4), %ecx
     rep stosl
 
     /* PML4[0] -> PDPT */
-    mov $pml4, %edi
-    mov $pdpt, %eax
+    mov $boot_pml4, %edi
+    mov $boot_pdpt, %eax
     or $0x3, %eax
     mov %eax, (%edi)
 
     /* PDPT[0..3] -> PD[0..3] (4 entries, each covering 1GB) */
-    mov $pdpt, %edi
-    mov $pd, %eax
+    mov $boot_pdpt, %edi
+    mov $boot_pd, %eax
     or $0x3, %eax
     mov $4, %ecx
 2:  mov %eax, (%edi)
@@ -186,8 +187,8 @@ _start:
     jnz 2b
 
     /* Fill PD[0..3] with 2048 x 2MB pages (4GB identity mapping) */
-    mov $pd, %edi
-    mov $0x83, %eax         /* Present + Writable + 2MB */
+    mov $boot_pd, %edi
+    mov $0x83, %eax        /* Present + Writable + 2MB */
     mov $2048, %ecx         /* 4 × 512 entries */
 1:  mov %eax, (%edi)
     add $0x200000, %eax
@@ -205,7 +206,7 @@ _start:
     mov %eax, %cr4
 
     /* Load PML4 into CR3 */
-    mov $pml4, %eax
+    mov $boot_pml4, %eax
     mov %eax, %cr3
 
     /* Enable long mode in EFER MSR */

@@ -1,0 +1,60 @@
+[Captured 59 lines in 0.2s, pattern 'None' matched]
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xbc4640 val[0]=0x380
+    0       896   4194612  4366866        43690
+    1       960      2049     120        44683
+    2       961      2051     110        44700
+    3       932      5747    8499        44126
+  timer_handler_count: 3174
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   4022194         2         0  12064977         0
+    1      2026        21        29      5000         0
+    2      2016         8        28      5064         0
+    3      1501         0         0      4488         0
+  CPU 0 TTBR0: 0xb92000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x2000000
+  PL011 RIS:   0x40  MIS: 0x40
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos>
+slmos>

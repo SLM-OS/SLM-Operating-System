@@ -1,0 +1,40 @@
+[Captured 39 lines in 214.5s, pattern 'Unmounted LittleFS|Powering off|PANIC|SYNC FAILED' matched]
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 102 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 102 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030004, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030004, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[INFO] Unmounted LittleFS from 'filesstore0'

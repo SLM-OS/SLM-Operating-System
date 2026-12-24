@@ -42,12 +42,11 @@ boundary:
 1. **User pointers are not checked.** `validate_user_ptr()` rejects only NULL,
    zero length and wrap-around. A kernel address passes, and an unmapped address
    faults inside the kernel and stops the CPU.
-2. **An EL0 loop keeps its CPU on the boards.** On the default Pi 5 and Jetson
-   builds the tick only sets `reschedule_pending`; the switch happens in
-   `maybe_arm_resched_trampoline()`, which `el0_irq` does not call and which
-   accepts only an interrupted kernel context
-   (`kernel/arch/arm64/vectors.S`, `kernel/sched/preempt.c`). Only QEMU preempts
-   EL0.
+2. **An EL0 loop keeps its CPU on the boards.** Closed in stage 1 (#1673): on
+   the default Pi 5 and Jetson builds `el0_irq` and `el0_fiq` now call
+   `preempt_el0_irq_exit()`, which switches tasks when the tick has set
+   `reschedule_pending` (`kernel/arch/arm64/vectors.S`,
+   `kernel/sched/preempt.c`). When this ADR was written only QEMU preempted EL0.
 3. **Authority is ambient.** `SYS_SEND` publishes to any topic, `SYS_INFER`
    passes user pointers to the engine, `SYS_LOG` writes to the console, and
    `SYS_MMAP` limits one call to 64 MB but not the total.
@@ -631,7 +630,9 @@ Other inputs:
   [#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258) (ADR 0014).
 - Claims are bounded: until stage 5 a bug in lwIP, telnet or SSH parsing is still a
   kernel bug, and kernel memory stays writable and executable at once, which makes any
-  kernel bug easier to exploit. Making it write-xor-execute is separate work under #29.
+  kernel bug easier to exploit. Making it write-xor-execute is separate work, now under
+  way as #1693: memory outside the kernel image is no longer executable, and the image
+  itself (text read-only, data not executable) is that issue's second part.
 - Each process costs memory: a 256 KB kernel stack per task and its page tables; 3.4
   has the budget for model processes, and limits them to four at a time.
 - A conversation can end without the user asking: a session idle for five minutes loses

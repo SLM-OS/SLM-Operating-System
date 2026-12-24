@@ -391,10 +391,9 @@ static int boot_ap(uint32_t logical_cpu_id, uint8_t apic_id)
     /* Set up boot parameters at TRAMP_BASE + PARAMS_OFF */
     volatile uint8_t *params_base = (volatile uint8_t *)(AP_TRAMPOLINE_BASE + AP_PARAMS_OFF);
 
-    /* CR3 — BSP's PML4 */
-    uint64_t cr3;
-    __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
-    *(volatile uint64_t *)(params_base + 0x00) = cr3;
+    /* CR3 — the boot tables: the kernel's own do not let the AP execute this
+     * page. ap_enter_kernel switches to them (#1693). */
+    *(volatile uint64_t *)(params_base + 0x00) = (uint64_t)(uintptr_t)boot_pml4;
 
     /* GDT pointer (limit + 64-bit base) */
     *(volatile uint16_t *)(params_base + 0x08) = gdt64_ptr.limit;
@@ -610,11 +609,6 @@ void psci_system_off(void)
 /* spinlock_hw_enabled is referenced by spinlock.h */
 volatile int spinlock_hw_enabled = 1;  /* x86-64 coherency always works */
 
-/* Page table symbols from entry64.S */
-extern uint64_t pml4[];
-extern uint64_t pdpt[];
-extern uint64_t pd[];      /* 20 PD pages (80KB) */
-
 /* Detected RAM end address — used by PMM instead of hardcoded RAM_SIZE */
 uintptr_t x86_detected_ram_end = 0;
 
@@ -642,47 +636,13 @@ void vmm_init(void)
         gb_needed = 20;  /* Limited by reserved PD pages */
     }
 
-    uart_printf("[VMM] Detected RAM end: 0x%lx (%lu GB)\n", ram_end, gb_needed);
-
-    /* trampoline32.S already mapped 0-4GB (PDPT[0..3] → PD[0..3]).
-     * Extend PDPT[4..N] → PD[4..N] for RAM above 4GB.
-     *
-     * Single-socket assumption. The CR3 reload below flushes THIS
-     * CPU's TLB, but a peer CPU on another socket could still hold
-     * stale `pdpt[i]` / `pd_page[j]` translations cached from
-     * before these stores. SLM-OS today only boots SMP within a
-     * single socket via LAPIC IPIs to local APIC IDs, so this is
-     * fine. A future multi-socket / multi-CPU-package SMP path
-     * needs a TLB shoot-down IPI here (see Linux's
-     * flush_tlb_others). The writes themselves are made through
-     * the cacheable identity map, so MESI handles cache visibility
-     * — the gap is purely TLB-side. */
-    if (gb_needed > 4) {
-        for (uint64_t i = 4; i < gb_needed; i++) {
-            /* Point PDPT[i] at PD[i] (each PD is 4096 bytes apart) */
-            uint64_t pd_phys = (uint64_t)&pd[512 * i];  /* PD[i] base (identity mapped) */
-            pdpt[i] = pd_phys | 0x3;  /* Present + Writable */
-
-            /* Fill PD[i] with 512 × 2MB pages */
-            uint64_t *pd_page = &pd[512 * i];
-            for (uint64_t j = 0; j < 512; j++) {
-                uint64_t phys = (i << 30) | (j << 21);  /* i*1GB + j*2MB */
-                pd_page[j] = phys | 0x83;  /* Present + Writable + 2MB */
-            }
-        }
-
-        uart_printf("[VMM] Flushing TLB...\n");
-
-        /* Flush TLB by reloading CR3 */
-        uint64_t cr3;
-        __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
-        __asm__ volatile("mov %0, %%cr3" :: "r"(cr3) : "memory");
-
-        uart_printf("[VMM] Extended identity mapping: %lu GB (%lu PD pages)\n",
-                    gb_needed, gb_needed);
-    } else {
-        uart_printf("[VMM] Boot mapping sufficient (4 GB)\n");
+    if (gb_needed < 4) {
+        gb_needed = 4;  /* device registers sit below 4 GB */
     }
+
+    uart_printf("[VMM] Detected RAM end: 0x%lx, mapping %lu GB\n", ram_end, gb_needed);
+
+    x86_kernel_map_init(gb_needed);
 
     /* Clamp detected RAM end to what's actually mapped.
      * Subtract one page to ensure the last free block's header

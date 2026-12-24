@@ -258,7 +258,7 @@ void user_main(void)
 ```
 
 Such code is built as an ELF program. `user/hello/` is a complete one, and
-the `userelf` shell command runs it. Code in the kernel image's `.text.user`
+the `run hello` shell command runs it. Code in the kernel image's `.text.user`
 section (`kernel/src/user_smoke.c`) cannot use string literals like these:
 only that section is mapped, and literals are placed elsewhere.
 

@@ -486,6 +486,9 @@ static int harness_run_suites(void)
     harness_banner("Syscall Infrastructure Tests");
     RUN_SUITE(test_suite_syscall);
 #endif /* !PLATFORM_X86_64 */
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_SUITE(test_suite_el0_preempt);      /* ignored on x86-64: no EL0 */
+#endif
 
     /* Rust FFI tests */
     harness_banner("Rust FFI Tests");

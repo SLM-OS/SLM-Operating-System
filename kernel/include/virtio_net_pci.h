@@ -62,6 +62,9 @@ bool virtio_net_pci_msix_enabled(void);
  */
 uint32_t virtio_net_pci_get_tx_stall_count(void);
 
+/** As virtio_net_tx_idle() on the MMIO side. */
+bool virtio_net_pci_tx_idle(void);
+
 /**
  * TEST-ONLY: fire the stuck-descriptor watchdog check with synthetic
  * inputs (no-progress + in-flight pool + elapsed > threshold). Same

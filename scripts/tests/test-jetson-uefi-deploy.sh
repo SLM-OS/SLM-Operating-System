@@ -25,7 +25,22 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../jetson-uefi-deploy.sh"
 T=$(mktemp -d)
-trap 'kill "${READER:-0}" 2>/dev/null; rm -rf "$T"' EXIT
+# All that the script under test starts has T_DIR=$T in its environment, and is
+# found by that: a pid noted earlier may belong to another process by now.
+end_run() {
+    local try pids
+    for ((try = 0; try < 50; try++)); do
+        pids=$(env -u T_DIR grep -lzxF "T_DIR=$T" /proc/[0-9]*/environ 2>/dev/null |
+               while IFS=/ read -r _ _ pid _; do echo "$pid"; done)
+        [ -n "$pids" ] || return
+        kill -KILL $pids 2>/dev/null
+        /bin/sleep 0.1
+    done
+}
+# The jobs are the script under test, the log's reader and the watcher.
+trap 'kill -KILL $(jobs -pr) 2>/dev/null; wait 2>/dev/null; end_run; rm -rf "$T"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 fails=0
 ok()   { echo "  ok   $*"; }
 fail() { echo "  FAIL $*"; fails=$((fails + 1)); }
@@ -71,18 +86,40 @@ while read -r n l; do printf "Boot%s* %s\tHD()/File(x)\n" "$n" "$l"; done < "$E"
 stub stat 'echo 1'
 stub systemctl 'echo "systemctl $*" >> "$T_LOG"'
 stub udevadm 'echo "udevadm $*" >> "$T_LOG"'
+# With LATE_NODE=<file>, the file appears at the third sleep.
+stub sleep '
+if [ -n "${LATE_NODE:-}" ]; then
+    echo >> "$T_DIR/sleeps"; [ "$(wc -l < "$T_DIR/sleeps")" -lt 3 ] || : > "$LATE_NODE"
+fi
+exec /bin/sleep "$@"'
 # ssh runs the remote command line locally; scp copies to $T/rtmp. Both
 # log every call (the reachability probe included), so "the board was
 # not contacted" is an empty log.
 printf '#!/usr/bin/env bash\necho "ssh-call" >> "$T_LOG"\nexec bash -c "$*"\n' > "$T/sshshim"
 printf '#!/usr/bin/env bash\necho "scp-call" >> "$T_LOG"\ncp "$1" "${2#root@*:}"\n' > "$T/scpshim"
 
-# drop_caches is a FIFO whose reader logs each write in order.
+# drop_caches is a FIFO. Every stub logs through it as well, so the log has
+# the order of the writes, however late its reader runs (#1735). The script
+# writes a bare number. `<>`: with a reader that opens it again after each
+# writer, a write just before the close would be lost. No `read -t`: a timeout in
+# the middle of a line loses it.
 mkfifo "$T/drop"
-( while true; do while read -r l; do echo "drop_caches $l" >> "$LOG"; done < "$T/drop"; done ) &
-READER=$!
+( trap - EXIT INT TERM
+  while read -r l && [ "$l" != QUIT ]; do
+      [ -z "${READER_DELAY:-}" ] || sleep "$READER_DELAY"    # for checking this test
+      case "$l" in [0-9]*) l="drop_caches $l" ;; esac
+      echo "$l" >> "$LOG"
+  done <> "$T/drop" ) &
+# Cleans up if this test is killed with no chance to do it: another parent means
+# that the test is gone.
+( trap - EXIT INT TERM
+  me=$BASHPID
+  while [ "$(ps -o ppid= -p "$me" | tr -d ' ')" = $$ ]; do sleep 1; done
+  end_run
+  echo QUIT 1<> "$T/drop"
+  rm -rf "$T" ) &
 
-export T_LOG="$LOG" T_DIR="$T" PATH="$T/bin:$PATH"
+export TMPDIR="$T" T_LOG="$T/drop" T_DIR="$T" PATH="$T/bin:$PATH"
 export JUD_SSH="bash $T/sshshim" JUD_SCP="bash $T/scpshim" JUD_RTMP="$T/rtmp" JUD_DROP_CACHES="$T/drop"
 export WAIT_SECS=5 ESP_DEV="$T/nvme0n1p2"
 # The board's waits, near zero here: the reboot delay after "rebooting"
@@ -109,22 +146,27 @@ reset() {
     printf '0001 UEFI SD Device\n000E SLM-OS NVMe\n' > "$T/entries"; rm -f "$T/bootnext"
 }
 # The script starts `(sleep $JUD_REBOOT_DELAY; systemctl reboot) &` last
-# and returns at once: when it said "rebooting", wait (up to 10 s) for the
-# stub to log the reboot instead of sleeping a fixed time, which raced
-# under load. The drop_caches FIFO reader appends asynchronously, so a
-# marker goes through the FIFO after the run: once the reader has logged
-# it, every earlier write is in the log too (no fixed sleep).
+# and returns at once: when it said "rebooting", wait for the stub to log
+# the reboot instead of sleeping a fixed time, which raced under load. The
+# FIFO reader appends asynchronously, so a marker goes through the FIFO
+# after the run: once the reader has logged it, every earlier write is in
+# the log too (no fixed sleep).
+logged() {  # <regex>: wait for the line; 60 s is a hang guard
+    local end=$((SECONDS + 60))
+    until grep -q "$1" "$LOG"; do
+        [ "$SECONDS" -lt "$end" ] || { fail "not logged within 60 s: $1"; return; }
+        sleep 0.01
+    done
+}
 run() {
-    "$SCRIPT" "$@" > "$T/out" 2>&1; rc=$?
-    if grep -q "rebooting" "$T/out"; then
-        for _ in $(seq 1000); do grep -q '^systemctl reboot' "$LOG" && break; sleep 0.01; done
-    fi
-    if grep -q "powering off" "$T/out"; then   # --no-reboot (#1539)
-        for _ in $(seq 1000); do grep -q '^systemctl poweroff' "$LOG" && break; sleep 0.01; done
-    fi
+    # In the background: a trap waits for a command in the foreground.
+    "$SCRIPT" "$@" > "$T/out" 2>&1 < /dev/null &
+    wait $!; rc=$?
+    ! grep -q "rebooting" "$T/out" || logged '^systemctl reboot'
+    ! grep -q "powering off" "$T/out" || logged '^systemctl poweroff'   # --no-reboot (#1539)
     echo SYNC > "$T/drop"
-    for _ in $(seq 1000); do grep -q '^drop_caches SYNC$' "$LOG" && break; sleep 0.005; done
-    sed -i '/^drop_caches SYNC$/d' "$LOG"
+    logged '^SYNC$'
+    sed -i '/^SYNC$/d' "$LOG"
     return $rc
 }
 # Line number of the first log line matching $1 after line $2 (0 = none).
@@ -321,14 +363,14 @@ for args in "--check 192.0.2.1" "--restore 192.0.2.1" "192.0.2.1 $T/new.efi"; do
        && has '^udevadm settle'; then ok "missing ESP node (${args%% *}): settle, wait, ESP_NOT_PRESENT exit 5, no fsck"
     else fail "missing ESP node (${args%% *}): rc=$rc"; show; fi
 done
-# The node shows up after 0.3 s, well inside the wait (1000 steps of
-# 10 ms): the run waits for it and goes on.
-reset; rm -f "$T/nvme-late"
-( sleep 0.3; : > "$T/nvme-late" ) & late=$!
-if ESP_DEV="$T/nvme-late" ESP_WAIT_SECS=1000 run --check 192.0.2.1 && grep -q "appeared after" "$T/out" \
+# The node shows up at the script's third wait step, not after a fixed time:
+# on a loaded host the script first looked after that (#1735). The run waits
+# for it and goes on.
+reset; rm -f "$T/nvme-late" "$T/sleeps"
+if LATE_NODE="$T/nvme-late" ESP_DEV="$T/nvme-late" ESP_WAIT_SECS=1000 run --check 192.0.2.1 \
+   && grep -q "appeared after 3s" "$T/out" \
    && grep -q "esp:   SLMOS.efi" "$T/out"; then ok "late ESP node: waited for, then --check passed"
 else fail "late ESP node"; show; fi
-wait "$late"
 rm -f "$T/nvme-late"
 if ESP_WAIT_SECS=x run --check 192.0.2.1; [ $? = 2 ]; then ok "ESP_WAIT_SECS must be a number"
 else fail "ESP_WAIT_SECS validation"; show; fi

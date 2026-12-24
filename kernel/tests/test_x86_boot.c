@@ -82,6 +82,8 @@ extern void irq_register(uint8_t irq, void (*handler)(uint8_t));
 #define PAGE_WRITABLE   0x002
 #define PAGE_2MB        0x080
 #define PAGE_SIZE_2MB   0x200000
+#define PAGE_NX         (1ULL << 63)
+#define PAGE_FRAME      0x000FFFFFFFFFF000ULL
 
 /* PIC I/O ports */
 #define PIC1_CMD  0x20
@@ -177,6 +179,13 @@ static void test_efer_long_mode(void)
     TEST_ASSERT_TRUE((efer & (1UL << 10)) != 0);  /* LMA */
 }
 
+/* #1693: without NXE the CPU ignores no-execute pages. The other CPUs are
+ * covered by test_ram_is_not_executable_on_any_cpu. */
+static void test_efer_no_execute_enabled(void)
+{
+    TEST_ASSERT_TRUE((read_efer() & (1UL << 11)) != 0);
+}
+
 static void test_cr3_points_to_pml4(void)
 {
     uint64_t cr3 = read_cr3();
@@ -208,11 +217,16 @@ static void test_pdpt_entry_valid(void)
 
 static void test_pd_2mb_pages(void)
 {
+    /* The first 2 MB hold the start of the image, so they are mapped by a
+     * page table (#1693). */
     uint64_t entry0 = pd[0];
     TEST_ASSERT_TRUE((entry0 & PAGE_PRESENT) != 0);
     TEST_ASSERT_TRUE((entry0 & PAGE_WRITABLE) != 0);
-    TEST_ASSERT_TRUE((entry0 & PAGE_2MB) != 0);
-    TEST_ASSERT_EQUAL_HEX64(0, entry0 & 0xFFFFFFE00000UL);
+    TEST_ASSERT_TRUE((entry0 & PAGE_2MB) == 0);
+    const uint64_t *pt = (const uint64_t *)(uintptr_t)(entry0 & PAGE_FRAME);
+    TEST_ASSERT_EQUAL_HEX64(0, pt[0] & PAGE_FRAME);
+    TEST_ASSERT_TRUE((pt[0xFF] & PAGE_NX) != 0);        /* 1 MB - 4 KB */
+    TEST_ASSERT_TRUE((pt[0x100] & PAGE_NX) == 0);       /* the image's first page */
 
     uint64_t entry1 = pd[1];
     TEST_ASSERT_TRUE((entry1 & PAGE_PRESENT) != 0);
@@ -228,14 +242,26 @@ static void test_pd_2mb_pages(void)
  */
 static void test_pd_full_1gb_mapping(void)
 {
-    /* Boot trampoline now maps 4 GB = 2048 PD entries across PD[0]-PD[3] */
+    /* 4 GB = 2048 PD entries across PD[0]-PD[3]. All are 2 MB pages except
+     * the ones the image shares with other memory, at most two (#1693). */
+    int split = 0;
     for (int i = 0; i < 2048; i++) {
         uint64_t entry = pd[i];
         TEST_ASSERT_TRUE((entry & PAGE_PRESENT) != 0);
-        TEST_ASSERT_TRUE((entry & PAGE_2MB) != 0);
         uint64_t expected_phys = (uint64_t)i * PAGE_SIZE_2MB;
-        TEST_ASSERT_EQUAL_HEX64(expected_phys, entry & 0xFFFFFFE00000UL);
+        if ((entry & PAGE_2MB) != 0) {
+            TEST_ASSERT_EQUAL_HEX64(expected_phys, entry & 0xFFFFFFE00000UL);
+            continue;
+        }
+        split++;
+        const uint64_t *pt = (const uint64_t *)(uintptr_t)(entry & PAGE_FRAME);
+        for (uint64_t j = 0; j < 512; j++) {
+            TEST_ASSERT_EQUAL_HEX64(PAGE_PRESENT | PAGE_WRITABLE,
+                                    pt[j] & (PAGE_PRESENT | PAGE_WRITABLE));
+            TEST_ASSERT_EQUAL_HEX64(expected_phys + j * PAGE_SIZE, pt[j] & PAGE_FRAME);
+        }
     }
+    TEST_ASSERT_TRUE(split >= 1 && split <= 2);
 }
 
 /*
@@ -3718,7 +3744,8 @@ static uint64_t kernel_pde(uint64_t addr)
     return ((const uint64_t *)(uintptr_t)(e & frame))[(addr >> 21) & 511];
 }
 
-#define PAGE_UC_2MB  (PAGE_PRESENT | PAGE_WRITABLE | 0x018 | PAGE_2MB)  /* PWT + PCD */
+/* PWT + PCD; device memory is never executable (#1693) */
+#define PAGE_UC_2MB  (PAGE_PRESENT | PAGE_WRITABLE | 0x018 | PAGE_2MB | PAGE_NX)
 
 /*
  * Test: vmm_map_region maps device memory above the identity map, uncached,
@@ -4355,6 +4382,7 @@ int test_suite_x86_boot(void)
     RUN_TEST(test_cr0_paging_enabled);
     RUN_TEST(test_cr4_pae_enabled);
     RUN_TEST(test_efer_long_mode);
+    RUN_TEST(test_efer_no_execute_enabled);
     RUN_TEST(test_cr3_points_to_pml4);
 
     /* Page table structure tests */

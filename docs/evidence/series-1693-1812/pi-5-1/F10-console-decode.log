@@ -1,0 +1,8 @@
+[Captured 7 lines in 65.0s, timeout]
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-3320 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[INFO] Task 'shell-tcp1' (id=13) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1

@@ -7278,6 +7278,25 @@ pub extern "C" fn rust_test_heap_alloc_free(bytes: usize) -> i32 {
     if ok { 0 } else { -1 }
 }
 
+/// Test-only: a word on the Rust heap for the execute-permission test
+/// (#1693). Give it back with [`rust_test_heap_unbox`].
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+#[no_mangle]
+pub extern "C" fn rust_test_heap_box() -> *mut u64 {
+    alloc::boxed::Box::into_raw(alloc::boxed::Box::new(0u64))
+}
+
+/// Test-only: free a word from [`rust_test_heap_box`].
+///
+/// # Safety
+/// `word` must come from `rust_test_heap_box` and not have been freed.
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+#[no_mangle]
+pub unsafe extern "C" fn rust_test_heap_unbox(word: *mut u64) {
+    // SAFETY: the caller's contract above.
+    drop(unsafe { alloc::boxed::Box::from_raw(word) });
+}
+
 /// `LOCKDEP: rust` lines printed since boot (lockdep kernels; the kernel
 /// test `test_rtlock_netpump_path_irqs_masked` checks it does not move).
 #[no_mangle]

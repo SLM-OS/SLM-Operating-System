@@ -149,18 +149,23 @@ class Workflow(unittest.TestCase):
         ids = [i for i, _ in entries]
         self.assertEqual(ids, ["qemu-test-default", "qemu-test-NET_SSHD=ON",
                                "qemu-test-steal-races", "qemu-test-board-config",
-                               "qemu-test-X86_64"])
+                               "qemu-test-el0-preempt", "qemu-test-X86_64"])
         for i, body in entries:
             for key in ("make_args", "qemu", "packages"):
                 self.assertRegex(body, rf"(?m)^            {key}: ", f"{i} has no {key}")
         # Every entry's whole make_args (#1630): a TEST_FILTER added to one
-        # would pass with most of the suite not run.
+        # would pass with most of the suite not run. Only el0-preempt has one
+        # (#1673); El0PreemptHook checks that it names its whole suite.
         self.assertEqual({i: re.findall(r"(?m)^            make_args: (.*)$", body) for i, body in entries}, {
             "qemu-test-default": ['""'],
             "qemu-test-NET_SSHD=ON": ['"NET_SSHD=ON RUNTIME_TEST=OFF"'],
             "qemu-test-steal-races": ['"STEAL_RACES=ON"'],
             # The scheduler options Pi 5 and Jetson ship (#1702).
             "qemu-test-board-config": ['"AI_SCHED=ON WORK_STEALING=ON RUNTIME_TEST=OFF"'],
+            "qemu-test-el0-preempt": ['"SECONDARY_PREEMPT=ON RUNTIME_TEST=OFF TEST_FILTER='
+                                      'test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,'
+                                      'test_el0_loop_killed_while_queued,'
+                                      'test_el0_registers_kept_when_preempted"'],
             "qemu-test-X86_64": ['"PLATFORM=X86_64"']})
         # What STEAL_RACES=ON runs: the four race tests, and the forced tick
         # of #1515, which no other job forces.
@@ -277,6 +282,136 @@ case " $* " in *" _ci_wide "*) {query};; *) echo "$*" > {d}/built;; esac
             rc, built = self.wide("QEMU_VIRT", query)
             self.assertNotEqual(rc, 0, query)
             self.assertIsNone(built, query)
+
+
+class El0PreemptHook(unittest.TestCase):
+    """scripts/check-el0-preempt-hook.py (#1673) on made-up disassembly, and
+    the build job's step that runs it on every Pi 5 and Jetson kernel."""
+
+    HOOK = ["mov x0, sp", "bl 300 <preempt_el0_irq_exit>"]
+    # preempt_el0_irq_exit() at 0x300, one address per instruction. The early
+    # return (nothing pending) goes to 0x307, past the mask.
+    EXIT = ["stp x29, x30, [sp, #-48]!", "cbz w1, 307 <preempt_el0_irq_exit+0x7>",
+            "mrs x21, daif", "msr daif, x19", "bl 500 <schedule>", "msr daif, x21",
+            "ldr x21, [sp, #32]", "ldp x29, x30, [sp], #48", "ret"]
+
+    def check(self, irq=HOOK, fiq=HOOK, trampoline=True, options=(), order=None, hook=EXIT):
+        def vector(name, handler, hook):
+            body = order or ["stp x0, x1, [sp]", f"bl 100 <{handler}>", *hook,
+                             "ldr x0, [sp, #784]", "msr fpcr, x0", "ldp x0, x1, [sp]", "eret"]
+            return f"0000000000000200 <{name}>:\n" + "".join(f" {i:x}:\t{x}\n" for i, x in enumerate(body, 0x200))
+        text = vector("el0_irq", "el1_irq_handler", irq) + vector("el0_fiq", "el1_fiq_handler", fiq)
+        if trampoline:
+            text += "0000000000000400 <resched_trampoline>:\n 400:\teret\n"
+            if hook:
+                text += "0000000000000300 <preempt_el0_irq_exit>:\n" + "".join(
+                    f" {i:x}:\t{x}\n" for i, x in enumerate(hook, 0x300))
+        with tempfile.NamedTemporaryFile("w", suffix=".dis") as f:
+            f.write(text)
+            f.flush()
+            r = run([sys.executable, os.path.join(ROOT, "scripts", "check-el0-preempt-hook.py"),
+                     *options, "--disassembly", f.name])
+        self.assertEqual(r.stderr, "")
+        return r.returncode, r.stdout
+
+    def test_good_kernel_passes(self):
+        self.assertEqual(self.check()[0], 0)
+        self.assertEqual(self.check(options=["--require"])[0], 0)
+
+    def test_missing_hook_fails(self):
+        for vector, kw in (("el0_irq", dict(irq=[])), ("el0_fiq", dict(fiq=[]))):
+            rc, out = self.check(**kw)
+            self.assertEqual(rc, 1)
+            self.assertIn(f"{vector}: 0 calls of preempt_el0_irq_exit", out)
+
+    def test_misplaced_or_skipped_hook_fails(self):
+        call = "bl 100 <el1_irq_handler>"
+        lockdep = "bl 180 <lockdep_irq_exit>"
+        # A test kernel's order is good; the swapped one is not.
+        rc, out = self.check(irq=[lockdep, *self.HOOK], fiq=[lockdep, *self.HOOK])
+        self.assertEqual(rc, 0, out)
+        for body, message in (
+                ([call, *self.HOOK, lockdep, "msr fpcr, x0", "eret"], "not the last call"),
+                ([call, *self.HOOK, "blr x1", "msr fpcr, x0", "eret"], "not the last call"),
+                ([*self.HOOK, call, "msr fpcr, x0", "eret"], "not called between"),
+                ([call, "msr fpcr, x0", *self.HOOK, "eret"], "not called between"),
+                ([call, "mov x0, x1", self.HOOK[1], "msr fpcr, x0", "eret"], "not passed the trap frame"),
+                ([call, "cbz x0, 210 <el0_irq+0x10>", *self.HOOK, "msr fpcr, x0", "eret"], "can skip")):
+            rc, out = self.check(order=body)
+            self.assertEqual(rc, 1, body)
+            self.assertIn(message, out)
+
+    def test_interrupts_masked_after_schedule(self):
+        """On every path from schedule() to the return."""
+        start, after = self.EXIT[:4], self.EXIT[6:]
+        call, mask = "bl 500 <schedule>", "msr daif, x21"
+        # Both arms of a branch after the call mask: good.
+        rc, out = self.check(hook=[*start, call, "tbz w0, #3, 307 <preempt_el0_irq_exit+0x7>",
+                                   mask, mask, "ret"])
+        self.assertEqual(rc, 0, out)
+        for body, message in (
+                (None, "no preempt_el0_irq_exit"),
+                ([*start, call, *after], "does not mask interrupts"),
+                ([*start, mask, call, *after], "does not mask interrupts"),
+                ([*start, call, mask, "msr daifclr, #0x2", *after], "does not mask interrupts"),
+                # Only one arm masks, by a conditional and by a plain branch.
+                ([*start, call, "cbz x0, 307 <preempt_el0_irq_exit+0x7>", mask, "ret"],
+                 "does not mask interrupts"),
+                ([*start, call, "b.eq 307 <preempt_el0_irq_exit+0x7> // b.none", mask, "ret"],
+                 "does not mask interrupts"),
+                ([*start, call, "b 307 <preempt_el0_irq_exit+0x7>", mask, "ret"],
+                 "does not mask interrupts"),
+                # Without the mask the compiler makes the call a branch.
+                ([*start, *after[:-1], "b 500 <schedule>"], "that returns here"),
+                ([*start, call, mask, "ret", "b 500 <schedule>"], "that returns here"),
+                ([*start, call, mask, "b 600 <other>"], "leaves the function"),
+                ([*start, call, mask, "br x3"], "leaves the function"),
+                ([*start, call, mask], "leaves the function")):
+            rc, out = self.check(hook=body)
+            self.assertEqual(rc, 1, body)
+            self.assertIn(message, out)
+
+    def test_kernel_without_secondary_preempt(self):
+        self.assertEqual(self.check(irq=[], fiq=[], trampoline=False)[0], 0)
+        self.assertEqual(self.check(irq=[], fiq=[], trampoline=False, options=["--require"])[0], 1)
+
+    def test_ci_runs_it(self):
+        self.assertIn("""
+        run: bash scripts/ci/build_cell.sh
+""", workflow())
+        self.assertRegex(workflow(), r"""
+      - name: EL0 preemption hook \(Pi 5, Jetson\)
+        if: matrix\.platform == 'RASPI5' \|\| matrix\.platform == 'JETSON_ORIN_NANO'
+        run: \|
+          python3 scripts/check-el0-preempt-hook\.py \$\{\{ \(endsWith\(matrix\.id, '-default'\) \|\| matrix\.target == 'kernel-test'\) && '--require' \|\| '' \}\} \\
+            build/\$\{\{ matrix\.target == 'kernel-test' && 'kernel-test' \|\| 'kernel' \}\}/slmos\.elf
+""")
+        # The board cells that must have the hook, as that expression picks
+        # them: none of them turns SECONDARY_PREEMPT off.
+        r = run([sys.executable, os.path.join(CI, "build_matrix.py")])
+        required = {c["id"]: c for c in json.loads(r.stdout)["cells"]
+                    if c["platform"] in ("RASPI5", "JETSON_ORIN_NANO")
+                    and (c["id"].endswith("-default") or c["target"] == "kernel-test")}
+        self.assertEqual(set(required), {f"{b}-{c}" for b in ("pi5", "jetson")
+                                         for c in ("default", "test-kernel", "BOOT_TESTS_HW_SET=ON")})
+        for c in required.values():
+            self.assertNotRegex(c["make_args"] + c["extra_cmake"], "PREEMPT|HW_TICK")
+        # The QEMU job that runs the hook: its tests also pass on a kernel
+        # without SECONDARY_PREEMPT, so its image is checked too.
+        self.assertIn("""
+      - name: EL0 preemption hook in the test kernel
+        if: matrix.id == 'qemu-test-el0-preempt'
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          python3 scripts/check-el0-preempt-hook.py --require build/kernel-test/slmos.elf
+""", workflow())
+
+    def test_qemu_job_names_every_test(self):
+        """qemu-test-el0-preempt's TEST_FILTER is the whole suite."""
+        with open(os.path.join(ROOT, "kernel", "tests", "test_el0_preempt.c"), encoding="utf-8") as f:
+            tests = re.findall(r"RUN_TEST\((\w+)\)", f.read())
+        self.assertGreater(len(tests), 2)
+        self.assertEqual(re.findall(r"TEST_FILTER=([\w,]+)", workflow()), [",".join(tests)])
 
 
 class Summary(unittest.TestCase):
