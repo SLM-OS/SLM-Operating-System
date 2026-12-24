@@ -1067,7 +1067,7 @@ test-gqa-emu:
 test-mm-bs16-emu:
 	@bash scripts/cuda/harness/mm-bs16-emu-test.sh $(MM_BS16_EMU_ARGS)
 
-# The matmuls of prompt steps of more than 64 rows (#1744,
+# The matmuls of prompt steps of 2 rows and up, or 9 and up for N > 2048 (#1744,
 # scripts/cuda/slm/slm_mm_pf.cu), the same way: 28 mutants that must fail, and
 # the cubin's launch rules with nvcc. About ten minutes at JOBS=2 on a loaded
 # host; MM_PF_EMU_ARGS=--mutants runs only the mutants and the cubin check.

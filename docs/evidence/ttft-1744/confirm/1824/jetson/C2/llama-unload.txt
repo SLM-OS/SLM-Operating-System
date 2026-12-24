@@ -1,0 +1,5 @@
+===== 2026-12-24T09:01:19Z cmd: slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+===== end (44 B, 0.0 s, prompt)

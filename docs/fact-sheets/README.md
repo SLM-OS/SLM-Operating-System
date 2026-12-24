@@ -61,7 +61,7 @@ Additional notes:
 - Measured figures for every row that has one (inference, boot, network,
   kernel benchmarks, learned policies) are in [`../results.md`](../results.md),
   campaign of 2026-12-06/07 at `602a5e55` (language models on the GPU:
-  2026-12-22/23, at `2f58a9ae`).
+  2026-12-24, at `429a2dac3`).
 
 ## How to use these sheets
 
@@ -75,4 +75,4 @@ Additional notes:
 - [`../design/`](../design/) — design specs and engineering proposals (forward-looking).
 - [`../contracts/`](../contracts/) — stable interface contracts (e.g. runtime blob formats, device-file layout).
 
-*Last updated: 14 December 2026*
+*Last updated: 24 December 2026*

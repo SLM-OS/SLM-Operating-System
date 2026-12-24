@@ -1,0 +1,8 @@
+Not a verdict: counted requests (19 to 30) of every measured boot, pooled
+B B1+B2 n=24: first token median 1353.5, lower quartile 1351.0 ms; decode median 45.847, upper quartile 45.860 tok/s
+A A1+A2 n=24: first token median 1402.0, lower quartile 1352.0 ms; decode median 45.470, upper quartile 45.473 tok/s
+   B against A: -3.46 %, -0.07 %, +0.83 %, +0.85 %
+A A1+A2+A3 n=36: first token median 1443.0, lower quartile 1356.0 ms; decode median 45.470, upper quartile 45.546 tok/s
+   B against A: -6.20 %, -0.37 %, +0.83 %, +0.69 %
+Fastest decode of each boot (before the slowdown): {'A1': 45.98, 'A2': 45.984, 'A3': 45.99, 'B1': 46.403, 'B2': 46.382}
+Fastest first token of each boot: {'A1': 1339, 'A2': 1340, 'A3': 1340, 'B1': 1339, 'B2': 1339}

@@ -1,0 +1,6 @@
+# Litmus run without the writer's dmb, one boot per board
+Written before any board run. Image: boards/nodmb-<board>.bin, test_litmus_patterns_pass, 10 repeats.
+Precondition: the same test passes 10 of 10 in the combined image (dmb present) on that board.
+- Any of the 10 repeats fails with forbidden outcomes: the test catches the missing dmb on that board.
+- All 10 pass: not caught there. This does not block the PR; its text then says the fault was not caught on that board either.
+- A failure for another reason (timeout, panic, no boot) is neither result: stop and report.

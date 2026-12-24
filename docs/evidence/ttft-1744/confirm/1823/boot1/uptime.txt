@@ -1,0 +1,11 @@
+===== 2026-12-24T07:57:48Z cmd: uptime
+uptime
+Uptime: 0:00:48
+slmos> 
+===== end (32 B, 0.0 s, prompt)
+===== 2026-12-24T07:57:48Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224075156, sha 86f58b165)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (178 B, 0.0 s, prompt)

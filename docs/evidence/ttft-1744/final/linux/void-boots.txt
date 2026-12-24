@@ -1,0 +1,4 @@
+2 over-current counter oc3 rose from 0 to 1 during the Ollama/Llama energy run; replaced by boot 6
+6 the lab host changed from Wi-Fi to a wired link at about 05:52, the ssh session was lost and the script did not finish; replaced by boot 8
+8 over-current counter oc3 rose from 0 to 1 during the llama.cpp/Llama energy run; replaced by boot 10
+10 over-current counter oc3 rose from 0 to 1 during the Ollama/Llama energy run; replaced by boot 12
