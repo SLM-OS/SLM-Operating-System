@@ -3,8 +3,22 @@
 Written on 2026-12-23, before any Pi 5 was touched. pi-5-1 only, once, on the PR's final
 head. The Pi 5 runs the same tokenizer and decoder; its prompts always make the scratch.
 
-- **A**: main, **B**: the PR's head; both `make kernel PLATFORM=RASPI5`. Two cold boots
-  each, in the order A B A B.
+**New power supplies (added on 2026-12-24, before any run).** The Pi 5 supplies were swapped
+on 2026-12-24 at about 04:40 UTC. Source: the Review-2 session, which has it from the
+owner; not checked here. So:
+
+- Both sides are measured on the new supply. Nothing is compared with a figure from before
+  the swap, the published Pi 5 decode speed in `docs/results.md` included; where that figure is
+  mentioned, a note says it is from before the swap.
+- No wall power or J/token is compared across the swap.
+- One cold boot more comes first and is not measured: `thermal` prints the firmware's throttle
+  word, for now and since boot, and it is logged. If it shows under-voltage or throttling,
+  the run stops and the lead is told. The word is read again after every measured boot.
+- If decode differs between the sides, A is repeated before the code is blamed; those boots
+  come on top of the five below.
+
+- **A**: main, **B**: the PR's head; both `make kernel PLATFORM=RASPI5`. Five cold boots: the
+  check (image A), then two each in the order A B A B.
 - Model: SmolLM2-135M-Instruct Q4_K_M, the one the Pi 5's figures in `docs/results.md`
   are for; sha256 `8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684`, the
   same file for A and B. The card is looked at first, and whether it has the model is
@@ -13,9 +27,9 @@ head. The Pi 5 runs the same tokenizer and decoder; its prompts always make the 
   board already has and with no setting that outlasts the boot. If an upload fails twice
   on one boot, the run stops and the lead is told.
 - Every boot: `tools/pi5_boot.sh`, the steps below.
-- The supply and the throttling state (`cpu`, `thermal`) are recorded at the start and the
-  end of each boot. One thread, so a 15 W supply should not throttle (three or more
-  threads at 2.4 GHz do); a boot that throttled is void.
+- The throttle word (`thermal`) and the clock are recorded at the start and the end of each
+  boot. The prompts use one thread. A boot that shows under-voltage or throttling is void,
+  and the run stops there.
 
 | Step | Command | Expected |
 |---|---|---|

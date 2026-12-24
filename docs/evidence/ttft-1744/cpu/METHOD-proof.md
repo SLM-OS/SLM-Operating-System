@@ -50,7 +50,31 @@ under it on a later boot.
 This proves the fallback from a failed decode step. A GPU failure in the first prompt step
 has no proof on the board, only host tests (`oom_tests.rs`, `gpu_program.rs`).
 
-`slm outcheck` does not prove this: it calls `ForwardScratch::new` itself for a session
+## Two confirming boots on the final head
+
+Written on 2026-12-24, before either. The proof image 37f9fb1ac doesn't have what main brought
+in since: the weight pager (#1825; it changes `forward.rs`, `decoder.rs`, `registry.rs` and
+`session.rs`, its own code is off in this build), the wolfCrypt settings (#1809) and, by
+then, #1823. So the CPU path's checks are repeated, not only GPU prompts. The build is
+as before, from the final head; the image's sha256 goes into `LOG.md` before the first boot.
+
+Each of the two cold boots, both models:
+
+1. `CHECKS=1 tools/boot.sh`, then `check_boot.py <reference> <boot> --checks`: texts equal to the
+   reference's, `slm outcheck` PASS, recovery from one hang.
+2. `tools/fallback.sh` with the serial console captured, under the strict rule above:
+   `check_fallback.py` says ok for both models, the console shows the fallback line for both,
+   and `slm stats` shows CPU tokens.
+3. No `[ERROR]` line at boot outside the deploy skill's list, 0 clock changes.
+
+The speed bars are those for B, on the medians of the four runs per prompt over both boots.
+`check_boot.py` holds single runs against them; a FAIL line of a single run is reported,
+and the first p1 run after a launch was under the decode bar on main too (62.25 on A1).
+Any other failure stops the series and goes to the lead.
+
+## What `slm outcheck` doesn't show
+
+`slm outcheck` does not prove the fallback: it calls `ForwardScratch::new` itself for a session
 opened on the CPU path (`output_check.rs`), so it shows that the scratch can be made and
 used beside a GPU session's image, not that a failed step makes it. A heap without room
 at that moment is not made on the board; host tests cover it (`oom_tests.rs`).

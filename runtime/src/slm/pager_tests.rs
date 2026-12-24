@@ -627,14 +627,13 @@ fn a_session_that_left_the_gpu_can_page() {
     assert_eq!((paged.0, paged.2), (resident.0, resident.2));
     off().unwrap();
 
+    // What the cache holds then: `a_passing_sd_error_ends_the_prompt`.
     let sid = left_the_gpu();
-    let held = session::snapshot(sid).unwrap().kv_len;
     lab.on_sd(2, 65_536);
     SD_GOOD_READS.store(1, Ordering::Relaxed);
-    let (seen, end, len) = prompt(sid);
+    let (seen, end, _) = prompt(sid);
     assert_eq!((seen.len(), end.stop_reason), (0, StopReason::NoLogits));
     assert_eq!(stats().errors, 1, "went on after the error");
-    assert_eq!(len, held + end.prefill_tokens as usize, "the failed token is not in the cache");
     soft::reset_knobs();
 }
 

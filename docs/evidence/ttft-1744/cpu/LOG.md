@@ -154,4 +154,12 @@ goes on on the CPU, the pager is turned on, and the next prompt pages. Whether i
 | as committed | ok, and the whole feature set again 537 passed, 0 failed |
 
 The break shows the part with the failed read. That the paged tokens equal the resident ones was
-not broken on purpose.
+not broken on purpose. A review found that the test's last assertion, that the failed token is not
+in the cache, held without the roll-back it seemed to check. It is gone;
+`a_passing_sd_error_ends_the_prompt` checks that.
+
+## Pi 5: not run yet
+
+The Review-2 session reports, from the owner, that the Pi 5 power supplies were swapped on
+2026-12-24 at about 04:40 UTC. Not checked here. No figure of this work was taken on a Pi 5 before
+that. `METHOD-pi5.md` says what follows from it.
