@@ -28,8 +28,10 @@ LABEL = {'SLM-OS': 'slmos-', 'llama.cpp': 'linux-llama-', 'Ollama': 'linux-ollam
 def side(d):
     """{(what, model, prompt, runtime): {boot: value}}"""
     f, per = collections.defaultdict(dict), collections.defaultdict(list)
+    p = f'{d}/void-boots.txt'  # "<boot> <reason>", boots replaced as a whole
+    void = {int(x.split()[0]) for x in open(p)} if os.path.exists(p) else set()
     for r in csv.DictReader(open(f'{d}/runs.csv')):
-        if int(r['run']) > 1:
+        if int(r['run']) > 1 and int(r['cycle']) not in void:
             k = (r['model'], r['prompt'], r['runtime'], int(r['cycle']))
             per[('first token, ms',) + k].append(float(r['ttft_ms']))
             per[('decode, tok/s',) + k].append(float(r['decode_tok_s']))
@@ -37,7 +39,7 @@ def side(d):
         _, boot, rest = os.path.basename(p).split('-')
         model, rt, _ = rest.split('.')
         for x in map(json.loads, open(p)):
-            if x['run'] > 1:
+            if x['run'] > 1 and int(boot) not in void:
                 own = x.get('prompt_ms') if rt == 'llama' else x['prompt_eval_ms']
                 k = (model, x['prompt'].split('.')[0], {'llama': 'llama.cpp', 'ollama': 'Ollama'}[rt], int(boot))
                 per[('own prompt time, ms',) + k].append(own)
@@ -47,7 +49,7 @@ def side(d):
             print('NOT 5 REQUESTS:', d, k, len(v))
         f[k[:4]][k[4]] = st.median(v)
     for r in csv.DictReader(open(f'{d}/windows.csv')):
-        if '/decode' not in r['label'] or float(r['coverage']) < 0.9:
+        if '/decode' not in r['label'] or float(r['coverage']) < 0.9 or int(r['cycle']) in void:
             continue
         for rt, pre in LABEL.items():
             for m in MODELS:
