@@ -611,10 +611,11 @@ bytes, 5.06 and 8.22 µs for 256 bytes. Costs derived from round trips do not ho
 The measured figures are means of 5 cold boots on jetson-nano-1 at fixed clocks and on
 pi-5-2 at its idle clock ([method and results](../benchmarks.md#user-mode-system-call-and-round-trip-ubench),
 [captures](../evidence/user-bench-1673/README.md)). They are the figures of commit
-`417febf3a`. `main` has since changed how the message queues wake a waiting task, which
-every round trip does (#1765: `scheduler_wake_task()` instead of
-`scheduler_add_task()`), so the round trips of a newer kernel can differ. The code of
-the system-call rows is the same. The figures leave out PAN, the fault fixup,
+`417febf3a`; a newer kernel's can differ. `main` has since changed how the message
+queues wake a waiting task (#1765), mapped part of the kernel's code in 4 KB pages
+instead of 2 MB blocks (#1693), and let a timer interrupt preempt an EL0 program on the
+boards (#1673); [`benchmarks.md`](../benchmarks.md#user-mode-system-call-and-round-trip-ubench)
+says which rows each affects. The figures leave out PAN, the fault fixup,
 object references, quotas, the check for a pending kill and matching a reply to its
 client, so stage 1's calls will cost somewhat more. The figure closest to stage 1's stop
 rule, 256 bytes on the Pi 5, has 0.43 µs left, about 0.14 µs for each of its three calls.

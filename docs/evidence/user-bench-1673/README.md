@@ -14,8 +14,8 @@ Jetson's idle clocks one of them is not:** in one further run the round trip wit
 ## Images and boards
 
 Both images are `USER_BENCH=ON` builds of commit `417febf3a`; `kernel status`
-shows it in each of the ten boot captures. Since then `main` has changed how the
-message queues wake a waiting task, which every round trip does (#1765).
+shows it in each of the ten boot captures. `main` has since changed code these figures
+depend on; `docs/benchmarks.md` (link above) lists what.
 
 | Board | Build | sha256 of `slmos.bin` |
 |---|---|---|

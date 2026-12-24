@@ -281,11 +281,20 @@ compared.
 **Results**, 2026-12-23: means of 5 cold boots, commit `417febf3a`, jetson-nano-1
 with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
 ([all lines, spread and captures](evidence/user-bench-1673/README.md)).
-All `ubench` figures below are those of that commit. `main` has since changed how the
-message queues wake a waiting task, which every round trip does (#1765:
-`scheduler_wake_task()` instead of `scheduler_add_task()`), so the round trips of a
-newer kernel can differ. The code of the system-call lines is the same, except for
-`SYS_YIELD`, which runs the scheduler.
+All `ubench` figures below are those of that commit; a newer kernel's can differ, and
+have not been measured. `main` has since changed:
+
+- how the message queues wake a waiting task, which every round trip does (#1765:
+  `scheduler_wake_task()` instead of `scheduler_add_task()`);
+- how kernel code is mapped (#1693). A 2 MB block in which the code, the constants or
+  the data start is now mapped as 4 KB pages, which need more TLB entries. On the Pi 5
+  that covers all kernel code, on the Jetson the handlers of the bench calls. It
+  affects the system-call lines as well;
+- what a timer interrupt does when it arrives in an EL0 program: on both boards it can
+  now switch tasks (#1673).
+
+The instructions of the system-call lines are the same, except for `SYS_YIELD`, which
+runs the scheduler.
 
 | Figure | Jetson | Pi 5 | Limit |
 |---|---|---|---|
