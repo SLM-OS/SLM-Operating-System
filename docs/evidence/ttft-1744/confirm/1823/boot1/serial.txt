@@ -1,0 +1,170 @@
+##### capture returned at 2026-12-24T08:00:50.814Z
+[Captured 29 lines in 170.0s, timeout]
+[INFO] Task 'cpu_mhz' (id=38) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=31) exiting
+[INFO] Task 'cpu_mhz' (id=45) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1784 pool_delta= TCP_PCB-2 TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=51) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=44) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp1' (id=57) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp1' (id=58) exiting
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'shell-tcp1' (id=59) exiting
+[INFO] Task 'cpu_mhz' (id=61) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-120 pool_delta= TCP_SEG-1 PBUF_POOL-1
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-232 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=67) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=60) exiting
+[INFO] Task 'cpu_mhz' (id=74) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1904 pool_delta= TCP_PCB-2 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=80) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=73) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+##### capture returned at 2026-12-24T08:03:40.873Z
+[Captured 107 lines in 170.0s, timeout]
+[INFO] Task 'shell-tcp1' (id=86) exiting
+[INFO] Task 'cpu_mhz' (id=88) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=87) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+[slm] outcheck GPU program: [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU path   : [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU top-2 margins (milli): 4340 3560 3298 5341 6527 606 5989 6893 1855 2976 5438 6194 217 5970 4980 1475
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3504 at 27066 rms(d)=0.0731 rms(cpu)=2.3466 cos=0.999517 (n=128256)
+[opcheck] mm_q rows=1 ok: max 0 (at -1297) rms 0 milli, 0 over, gpu 50 us, smcfg 0/0/0
+[opcheck] mm_q vs q8k rows=1 BAD: max 58 (at -5355) rms 14 milli, 36 over, gpu 48 us, smcfg 0/0/0
+[opcheck] mm_k rows=1 ok: max 0 (at 18) rms 0 milli, 0 over, gpu 18 us, smcfg 0/0/0
+[opcheck] mm_k vs q8k rows=1 BAD: max 78 (at -6550) rms 18 milli, 26 over, gpu 18 us, smcfg 0/0/0
+[opcheck] mm_gate rows=1 ok: max 0 (at 1137) rms 0 milli, 0 over, gpu 163 us, smcfg 0/0/0
+[opcheck] mm_gate vs q8k rows=1 BAD: max 35 (at -7140) rms 7 milli, 1 over, gpu 160 us, smcfg 0/0/0
+[opcheck] mm_down rows=1 ok: max 0 (at -553) rms 0 milli, 0 over, gpu 235 us, smcfg 0/0/0
+[opcheck] mm_down_alt rows=1 ok: max 0 (at 434) rms 0 milli, 0 over, gpu 155 us, smcfg 0/0/0
+[opcheck] mm_down_alt vs q8k rows=1 BAD: max 47 (at -1745) rms 13 milli, 26 over, gpu 157 us, smcfg 0/0/0
+[opcheck] mm_o rows=1 ok: max 0 (at 242) rms 0 milli, 0 over, gpu 47 us, smcfg 0/0/0
+[opcheck] mm_o vs q8k rows=1 ok: max 16 (at 108) rms 4 milli, 0 over, gpu 46 us, smcfg 0/0/0
+[opcheck] embed rows=1 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 26 us, smcfg 0/0/0
+[opcheck] rmsnorm rows=1 ok: max 0 (at 242) rms 0 milli, 0 over, gpu 13 us, smcfg 0/0/0
+[opcheck] add rows=1 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 6 us, smcfg 0/0/0
+[opcheck] swiglu rows=1 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 8 us, smcfg 0/0/0
+[opcheck] rope rows=1 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 7 us, smcfg 0/0/0
+[opcheck] rope_norm rows=1 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 7 us, smcfg 0/0/0
+[opcheck] gqa rows=1 ok: max 0 (at 930) rms 0 milli, 0 over, gpu 13 us, smcfg 0/0/0
+[opcheck] mm_q rows=2 ok: max 7 (at -11875) rms 0 milli, 0 over, gpu 93 us, smcfg 17/34/42
+[opcheck] mm_k rows=2 ok: max 15 (at -19968) rms 1 milli, 0 over, gpu 61 us, smcfg 17/34/42
+[opcheck] mm_gate rows=2 ok: max 1 (at -2953) rms 0 milli, 0 over, gpu 283 us, smcfg 0/0/0
+[opcheck] mm_down rows=2 ok: max 0 (at 1695) rms 0 milli, 0 over, gpu 444 us, smcfg 17/34/42
+[opcheck] mm_down_alt rows=2 ok: max 7 (at 8218) rms 1 milli, 0 over, gpu 332 us, smcfg 17/34/42
+[opcheck] mm_o rows=2 ok: max 3 (at -4261) rms 0 milli, 0 over, gpu 92 us, smcfg 17/34/42
+[opcheck] embed rows=2 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 24 us, smcfg 0/0/0
+[opcheck] rmsnorm rows=2 ok: max 0 (at 242) rms 0 milli, 0 over, gpu 12 us, smcfg 0/0/0
+[opcheck] add rows=2 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 5 us, smcfg 0/0/0
+[opcheck] swiglu rows=2 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 8 us, smcfg 0/0/0
+[opcheck] rope rows=2 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 7 us, smcfg 0/0/0
+[opcheck] rope_norm rows=2 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 7 us, smcfg 0/0/0
+[opcheck] gqa rows=2 ok: max 1 (at 2947) rms 0 milli, 0 over, gpu 14 us, smcfg 0/0/0
+[opcheck] mm_q rows=9 ok: max 7 (at -11875) rms 0 milli, 0 over, gpu 92 us, smcfg 17/34/42
+[opcheck] mm_k rows=9 ok: max 15 (at -19968) rms 1 milli, 0 over, gpu 61 us, smcfg 17/34/42
+[opcheck] mm_gate rows=9 ok: max 7 (at 9046) rms 0 milli, 0 over, gpu 332 us, smcfg 17/34/42
+[opcheck] mm_down rows=9 ok: max 1 (at -2562) rms 0 milli, 0 over, gpu 445 us, smcfg 17/34/42
+[opcheck] mm_down_alt rows=9 ok: max 7 (at 8218) rms 1 milli, 0 over, gpu 333 us, smcfg 17/34/42
+[opcheck] mm_o rows=9 ok: max 3 (at -4261) rms 0 milli, 0 over, gpu 92 us, smcfg 17/34/42
+[opcheck] embed rows=9 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 24 us, smcfg 0/0/0
+[opcheck] rmsnorm rows=9 ok: max 0 (at 648) rms 0 milli, 0 over, gpu 12 us, smcfg 0/0/0
+[opcheck] add rows=9 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 6 us, smcfg 0/0/0
+[opcheck] swiglu rows=9 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 11 us, smcfg 0/0/0
+[opcheck] rope rows=9 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 10 us, smcfg 0/0/0
+[opcheck] rope_norm rows=9 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 11 us, smcfg 0/0/0
+[opcheck] gqa rows=9 ok: max 1 (at 2947) rms 0 milli, 0 over, gpu 20 us, smcfg 0/0/0
+[opcheck] mm_q rows=63 ok: max 15 (at 24578) rms 0 milli, 0 over, gpu 96 us, smcfg 17/34/42
+[opcheck] mm_k rows=63 ok: max 15 (at -19968) rms 1 milli, 0 over, gpu 63 us, smcfg 17/34/42
+[opcheck] mm_gate rows=63 ok: max 7 (at 9046) rms 0 milli, 0 over, gpu 354 us, smcfg 17/34/42
+[opcheck] mm_down rows=63 ok: max 3 (at 5136) rms 0 milli, 0 over, gpu 517 us, smcfg 17/34/42
+[opcheck] mm_down_alt rows=63 ok: max 7 (at 8218) rms 1 milli, 0 over, gpu 357 us, smcfg 17/34/42
+[opcheck] mm_o rows=63 ok: max 3 (at -4261) rms 0 milli, 0 over, gpu 99 us, smcfg 17/34/42
+[opcheck] embed rows=63 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 25 us, smcfg 0/0/0
+[opcheck] rmsnorm rows=63 ok: max 0 (at 648) rms 0 milli, 0 over, gpu 20 us, smcfg 0/0/0
+[opcheck] add rows=63 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 22 us, smcfg 0/0/0
+[opcheck] swiglu rows=63 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 63 us, smcfg 0/0/0
+[opcheck] rope rows=63 ok: max 1 (at 2238) rms 0 milli, 0 over, gpu 30 us, smcfg 0/0/0
+[opcheck] rope_norm rows=63 ok: max 1 (at 3060) rms 0 milli, 0 over, gpu 33 us, smcfg 0/0/0
+[opcheck] gqa rows=63 ok: max 1 (at 2947) rms 0 milli, 0 over, gpu 33 us, smcfg 0/0/0
+[opcheck] mm_q rows=64 ok: max 15 (at 24578) rms 0 milli, 0 over, gpu 96 us, smcfg 17/34/42
+[opcheck] mm_k rows=64 ok: max 15 (at -19968) rms 1 milli, 0 over, gpu 63 us, smcfg 17/34/42
+[opcheck] mm_gate rows=64 ok: max 7 (at 9046) rms 0 milli, 0 over, gpu 354 us, smcfg 17/34/42
+[opcheck] mm_down rows=64 ok: max 3 (at 5136) rms 0 milli, 0 over, gpu 521 us, smcfg 17/34/42
+[opcheck] mm_down_alt rows=64 ok: max 7 (at 8218) rms 1 milli, 0 over, gpu 356 us, smcfg 17/34/42
+[opcheck] mm_o rows=64 ok: max 3 (at -4261) rms 0 milli, 0 over, gpu 99 us, smcfg 17/34/42
+[opcheck] embed rows=64 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 24 us, smcfg 0/0/0
+[opcheck] rmsnorm rows=64 ok: max 0 (at 648) rms 0 milli, 0 over, gpu 21 us, smcfg 0/0/0
+[opcheck] add rows=64 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 16 us, smcfg 0/0/0
+[opcheck] swiglu rows=64 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 50 us, smcfg 0/0/0
+[opcheck] rope rows=64 ok: max 1 (at 2238) rms 0 milli, 0 over, gpu 31 us, smcfg 0/0/0
+[opcheck] rope_norm rows=64 ok: max 1 (at 3060) rms 0 milli, 0 over, gpu 31 us, smcfg 0/0/0
+[opcheck] gqa rows=64 ok: max 1 (at 2947) rms 0 milli, 0 over, gpu 34 us, smcfg 0/0/0
+[opcheck] mm_q rows=65 ok: max 15 (at 24578) rms 0 milli, 0 over, gpu 204 us, smcfg 26/42/42
+[opcheck] mm_k rows=65 ok: max 15 (at -19968) rms 1 milli, 0 over, gpu 69 us, smcfg 17/34/42
+[opcheck] mm_gate rows=65 ok: max 7 (at 9046) rms 0 milli, 0 over, gpu 636 us, smcfg 26/42/42
+[opcheck] mm_down rows=65 ok: max 3 (at 5136) rms 0 milli, 0 over, gpu 936 us, smcfg 26/42/42
+[opcheck] mm_down_alt rows=65 ok: max 7 (at 8218) rms 1 milli, 0 over, gpu 749 us, smcfg 26/42/42
+[opcheck] mm_o rows=65 ok: max 3 (at -4261) rms 0 milli, 0 over, gpu 204 us, smcfg 26/42/42
+[opcheck] embed rows=65 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 24 us, smcfg 0/0/0
+[opcheck] rmsnorm rows=65 ok: max 0 (at 648) rms 0 milli, 0 over, gpu 21 us, smcfg 0/0/0
+[opcheck] add rows=65 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 20 us, smcfg 0/0/0
+[opcheck] swiglu rows=65 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 59 us, smcfg 0/0/0
+[opcheck] rope rows=65 ok: max 1 (at 2238) rms 0 milli, 0 over, gpu 32 us, smcfg 0/0/0
+[opcheck] rope_norm rows=65 ok: max 1 (at 3060) rms 0 milli, 0 over, gpu 33 us, smcfg 0/0/0
+[opcheck] gqa rows=65 ok: max 1 (at 2947) rms 0 milli, 0 over, gpu 40 us, smcfg 0/0/0
+[opcheck] mm_q rows=129 ok: max 15 (at 24578) rms 0 milli, 0 over, gpu 263 us, smcfg 17/34/42
+[opcheck] mm_k rows=129 ok: max 15 (at -19968) rms 1 milli, 0 over, gpu 134 us, smcfg 17/34/42
+[opcheck] mm_gate rows=129 ok: max 7 (at 9046) rms 0 milli, 0 over, gpu 1005 us, smcfg 17/34/42
+[opcheck] mm_down rows=129 ok: max 3 (at 5136) rms 0 milli, 0 over, gpu 1456 us, smcfg 17/34/42
+[opcheck] mm_down_alt rows=129 ok: max 7 (at 8218) rms 1 milli, 0 over, gpu 1008 us, smcfg 17/34/42
+[opcheck] mm_o rows=129 ok: max 3 (at -4261) rms 0 milli, 0 over, gpu 268 us, smcfg 17/34/42
+[opcheck] embed rows=129 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 44 us, smcfg 0/0/0
+[opcheck] rmsnorm rows=129 ok: max 0 (at 648) rms 0 milli, 0 over, gpu 26 us, smcfg 0/0/0
+[opcheck] add rows=129 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 23 us, smcfg 0/0/0
+[opcheck] swiglu rows=129 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 83 us, smcfg 0/0/0
+[opcheck] rope rows=129 ok: max 1 (at 2238) rms 0 milli, 0 over, gpu 59 us, smcfg 0/0/0
+[opcheck] rope_norm rows=129 ok: max 1 (at 3060) rms 0 milli, 0 over, gpu 59 us, smcfg 0/0/0
+[opcheck] gqa rows=129 ok: max 1 (at 2947) rms 0 milli, 0 over, gpu 66 us, smcfg 0/0/0
+[opcheck] mm_q rows=256 ok: max 15 (at 24578) rms 0 milli, 0 over, gpu 362 us, smcfg 26/42/42
+##### capture returned at 2026-12-24T08:06:29.215Z
+[Captured 15 lines in 165.0s, timeout]
+[opcheck] mm_gate rows=256 ok: max 7 (at 9046) rms 0 milli, 0 over, gpu 1285 us, smcfg 26/42/42
+[opcheck] mm_down rows=256 ok: max 7 (at -10867) rms 0 milli, 0 over, gpu 1936 us, smcfg 26/42/42
+[opcheck] mm_down_alt rows=256 ok: max 7 (at 8218) rms 1 milli, 0 over, gpu 1378 us, smcfg 26/42/42
+[opcheck] mm_o rows=256 ok: max 3 (at -4261) rms 0 milli, 0 over, gpu 364 us, smcfg 26/42/42
+[opcheck] embed rows=256 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 48 us, smcfg 0/0/0
+[opcheck] rmsnorm rows=256 ok: max 0 (at 1203) rms 0 milli, 0 over, gpu 39 us, smcfg 0/0/0
+[opcheck] add rows=256 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 49 us, smcfg 0/0/0
+[opcheck] swiglu rows=256 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 162 us, smcfg 0/0/0
+[opcheck] rope rows=256 ok: max 1 (at 2238) rms 0 milli, 0 over, gpu 113 us, smcfg 0/0/0
+[opcheck] rope_norm rows=256 ok: max 1 (at 3060) rms 0 milli, 0 over, gpu 111 us, smcfg 0/0/0
+[opcheck] gqa rows=256 ok: max 1 (at 2947) rms 0 milli, 0 over, gpu 134 us, smcfg 0/0/0
+[opcheck] lm_head rows=1 ok: max 0 (at 5358) rms 0 milli, 0 over, gpu 2151 us, smcfg 0/0/0
+[INFO] Task 'shell-tcp1' (id=94) exiting
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1904 pool_delta= TCP_PCB-2 TCP_SEG-4 PBUF_POOL-1
+##### capture returned at 2026-12-24T08:09:35.485Z
+[Captured 11 lines in 41.8s, pattern 'lm_head rows=1' matched]
+[opcheck] mm_down rows=256 ok: max 7 (at 8015) rms 0 milli, 0 over, gpu 1435 us, smcfg 26/42/42
+[opcheck] mm_down_alt rows=256 ok: max 15 (at -19484) rms 0 milli, 0 over, gpu 1011 us, smcfg 26/42/42
+[opcheck] mm_o rows=256 ok: max 7 (at -8890) rms 0 milli, 0 over, gpu 194 us, smcfg 26/42/42
+[opcheck] embed rows=256 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 40 us, smcfg 0/0/0
+[opcheck] rmsnorm rows=256 ok: max 1 (at 2869) rms 0 milli, 0 over, gpu 40 us, smcfg 0/0/0
+[opcheck] add rows=256 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 48 us, smcfg 0/0/0
+[opcheck] swiglu rows=256 ok: max 0 (at 0) rms 0 milli, 0 over, gpu 183 us, smcfg 0/0/0
+[opcheck] rope rows=256 ok: max 1 (at -2199) rms 0 milli, 0 over, gpu 66 us, smcfg 0/0/0
+[opcheck] rope_norm rows=256 ok: max 3 (at 4281) rms 0 milli, 0 over, gpu 67 us, smcfg 0/0/0
+[opcheck] gqa rows=256 ok: max 1 (at 2417) rms 0 milli, 0 over, gpu 112 us, smcfg 0/0/0
+[opcheck] lm_head rows=1 ok: max 0 (at -8306) rms 0 milli, 0 ove

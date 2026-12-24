@@ -1,0 +1,44 @@
+pi5_boot rc=0
+'uptime': 32 B, 0.0 s, prompt
+uptime 19 s, power-on command 31 s ago
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=2048 seed=1
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=2048 seed=1
+ok   throttle word 0x0 in all 33 readings
+ok   30 texts and token counts equal the reference (128 tokens)
+ok   default thread count is 2, its text and token count equal the reference
+ n  start C  first token ms  tok/s
+ 1     37.2            1450  46.365  warm-up
+ 2     41.6            1444  43.145  warm-up
+ 3     42.2            1341  46.375  warm-up
+ 4     41.6            1442  46.349  warm-up
+ 5     42.2            1442  46.357  warm-up
+ 6     42.7            1441  46.378  warm-up
+ 7     43.3            1442  41.655  warm-up
+ 8     42.2            1441  46.383  warm-up
+ 9     42.7            1443  46.366  warm-up
+10     43.3            1443  46.386  warm-up
+11     43.8            1339  46.387  warm-up
+12     45.5            1339  46.403  warm-up
+13     43.8            1340  46.374  warm-up
+14     44.4            1441  46.384  warm-up
+15     44.4            1443  46.202  warm-up
+16     44.4            1343  45.861  warm-up
+17     44.4            1339  45.844  warm-up
+18     44.9            1353  45.838  warm-up
+19     45.5            1350  45.830
+20     46.0            1351  45.845
+21     44.9            1453  45.842  delayed
+22     45.5            1454  45.856  delayed
+23     47.1            1351  45.843
+24     44.9            1353  45.859
+25     44.9            1350  45.862
+26     46.0            1352  45.847
+27     47.1            1351  45.838
+28     46.6            1453  45.832  delayed
+29     47.7            1453  45.861  delayed
+30     46.6            1453  45.844  delayed
+B1: median first token 1352.5 ms, decode 45.844 tok/s; quartiles 1351.0 ms (lower), 45.857 tok/s (upper)
+  delayed 5 of 12 (first token 5, decode 0); median start 46.0 C
+  step, counted against the first five: -1.11 % (upper quartiles -1.10 %); last six against first six: +0.00 % (upper quartiles +0.01 %)
+FAILED: 0
+RUN DONE

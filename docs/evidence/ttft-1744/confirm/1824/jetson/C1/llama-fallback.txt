@@ -1,0 +1,120 @@
+===== 2026-12-24T08:54:33Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 342 ms
+slmos> 
+===== end (299 B, 0.4 s, prompt)
+===== 2026-12-24T08:54:33Z cmd: slm gpu inject hang
+slm gpu inject hang
+next `slm launch`: decode hangs
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-24T08:54:33Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (236 B, 0.2 s, prompt)
+===== 2026-12-24T08:54:33Z cmd: slm gpu inject hang
+slm gpu inject hang
+next `slm launch`: decode hangs
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-24T08:54:33Z cmd: slm prompt 0 --raw --max 32 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a991960ffadc19e75/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+
+[slm] ttft=45 ms  decode=0.872 tok/s  total=35582 ms tokens=32 bytes=170 stop=max
+slmos> 
+===== end (748 B, 35.6 s, prompt)
+===== 2026-12-24T08:55:09Z cmd: slm stats 0 --gpu
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=66  tokens_out=32
+  ttft     : 45 ms
+  prefill  : 66 tokens, 44 ms, 1474.0 tok/s
+  decode   : 32 tokens, 35537 ms total, 0.8 tok/s
+  stop     : max
+  kv_used  : 97 / 4096
+  peak mem : 917 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 243
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  CPU
+    rmsnorm       33  CPU
+    matmul-attn   64  CPU
+    rope          32  CPU
+    gqa           16  CPU
+    matmul-mlp    48  CPU
+    swiglu        16  CPU
+    add           32  CPU
+    lm_head        1  CPU
+  gpu busy : n/a (not on a GPU program)
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (no op at tier 1)
+    tensor-core share of matmul+GQA MACs (derived): n/a (no op at tier 1)
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (CPU)
+    rmsnorm     n/a (CPU)
+    matmul-attn n/a (CPU)
+    rope        n/a (CPU)
+    gqa         n/a (CPU)
+    matmul-mlp  n/a (CPU)
+    swiglu      n/a (CPU)
+    add         n/a (CPU)
+    lm_head     n/a (CPU)
+  backend=CPU(GPU step timed out; channel recovered)
+  threads  : 1
+slmos> 
+===== end (1364 B, 0.0 s, prompt)
+===== 2026-12-24T08:55:09Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-24T08:55:09Z cmd: slm gpu inject off
+slm gpu inject off
+next `slm launch`: decode runs normally
+slmos> 
+===== end (68 B, 0.0 s, prompt)
+===== 2026-12-24T08:55:09Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (149 B, 0.0 s, prompt)
+===== 2026-12-24T08:55:09Z cmd: slm prompt 0 --raw --max 32 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a991960ffadc19e75/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Let's dive into the details of how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview
+[slm] ttft=16991 ms  decode=3.861 tok/s  total=25020 ms tokens=32 bytes=173 stop=max
+slmos> 
+===== end (752 B, 25.0 s, prompt)
+===== 2026-12-24T08:55:34Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=66  tokens_out=32
+  ttft     : 16991 ms
+  prefill  : 66 tokens, 16987 ms, 3.8 tok/s
+  decode   : 32 tokens, 8028 ms total, 3.8 tok/s
+  stop     : max
+  kv_used  : 97 / 4096
+  peak mem : 898 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 243
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=CPU(--gpu cpu)
+  threads  : 1
+slmos> 
+===== end (441 B, 0.0 s, prompt)
+===== 2026-12-24T08:55:34Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-24T08:55:34Z cmd: slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+===== end (44 B, 0.0 s, prompt)

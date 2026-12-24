@@ -1,0 +1,11 @@
+===== 2026-12-24T08:09:40Z cmd: uptime
+uptime
+Uptime: 0:12:40
+slmos> 
+===== end (32 B, 0.0 s, prompt)
+===== 2026-12-24T08:09:40Z cmd: shutdown
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+Powering off. To start the board again: cut the power, wait at least 45 s, then power on.
+Never use a quick power cycle after this: the board can stay silent (#1329).
+===== end (246 B, 8.1 s, TIMEOUT)

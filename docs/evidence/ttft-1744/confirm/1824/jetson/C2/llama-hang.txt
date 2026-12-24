@@ -1,0 +1,116 @@
+===== 2026-12-24T09:01:08Z cmd: slm gpu inject hang
+slm gpu inject hang
+next `slm launch`: decode hangs
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-24T09:01:08Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (236 B, 0.2 s, prompt)
+===== 2026-12-24T09:01:09Z cmd: slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a991960ffadc19e75/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=173 ms  decode=23.053 tok/s  total=7851 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 7.9 s, prompt)
+===== 2026-12-24T09:01:16Z cmd: slm stats 0 --gpu
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=512  tokens_out=177
+  ttft     : 173 ms
+  prefill  : 512 tokens, 172 ms, 2971.2 tok/s
+  decode   : 177 tokens, 7678 ms total, 23.0 tok/s
+  stop     : eos
+  kv_used  : 689 / 4096
+  peak mem : 917 MB (weights + KV + GPU arena)
+  ops/token: tier-1 129, tier-2 114, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       33  tier-2 SIMT
+    matmul-attn   64  tier-1 HMMA
+    rope          32  tier-2 SIMT
+    gqa           16  tier-1 HMMA
+    matmul-mlp    48  tier-1 HMMA
+    swiglu        16  tier-2 SIMT
+    add           32  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 243 per token, 178 barriers, 178 timestamps with --profile
+  dram est : 762 MB weights + 21 MB KV per token (plan, before L2)
+  dram bw  : decode 18.9 GB/s = 18.51 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 34.55 %: not met
+  gpu busy : decode 2144.93 ms over 177 steps (decode wall 7678 ms), prefill 171.77 ms over 2 steps
+             last step 12.15 ms; evict 45 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 100.00 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB)
+  threads  : 1(not used by the GPU program)
+slmos> 
+===== end (1853 B, 0.0 s, prompt)
+===== 2026-12-24T09:01:17Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-24T09:01:17Z cmd: slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a991960ffadc19e75/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=172 ms  decode=79.302 tok/s  total=2404 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.4 s, prompt)
+===== 2026-12-24T09:01:19Z cmd: slm stats 0 --gpu
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=512  tokens_out=177
+  ttft     : 172 ms
+  prefill  : 512 tokens, 172 ms, 2973.1 tok/s
+  decode   : 177 tokens, 2231 ms total, 79.3 tok/s
+  stop     : eos
+  kv_used  : 689 / 4096
+  peak mem : 917 MB (weights + KV + GPU arena)
+  ops/token: tier-1 129, tier-2 114, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       33  tier-2 SIMT
+    matmul-attn   64  tier-1 HMMA
+    rope          32  tier-2 SIMT
+    gqa           16  tier-1 HMMA
+    matmul-mlp    48  tier-1 HMMA
+    swiglu        16  tier-2 SIMT
+    add           32  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 243 per token, 178 barriers, 178 timestamps with --profile
+  dram est : 762 MB weights + 21 MB KV per token (plan, before L2)
+  dram bw  : decode 65.1 GB/s = 63.69 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 34.55 %: met
+  gpu busy : decode 2144.74 ms over 177 steps (decode wall 2231 ms), prefill 171.70 ms over 2 steps
+             last step 12.15 ms; evict 45 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 100.00 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB)
+  threads  : 1(not used by the GPU program)
+slmos> 
+===== end (1849 B, 0.0 s, prompt)
+===== 2026-12-24T09:01:19Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)

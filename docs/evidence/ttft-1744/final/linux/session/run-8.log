@@ -1,0 +1,95 @@
+8
+  linux-ollama-qwen
+  ollama p1.txt r1: ttft 132.2 ms decode 45.44602432498452
+  ollama p1.txt r2: ttft 59.9 ms decode 45.45750761812781
+  ollama p1.txt r3: ttft 60.6 ms decode 45.51679969958912
+  ollama p1.txt r4: ttft 60.4 ms decode 45.482366255637544
+  ollama p1.txt r5: ttft 59.1 ms decode 45.4447335234438
+  ollama p1.txt r6: ttft 59.9 ms decode 45.471290386410054
+  ollama L512.txt r1: ttft 280.0 ms decode 45.3605326758974
+  ollama L512.txt r2: ttft 279.7 ms decode 45.20166484868742
+  ollama L512.txt r3: ttft 279.9 ms decode 45.40340326386745
+  ollama L512.txt r4: ttft 279.4 ms decode 45.16534676883544
+  ollama L512.txt r5: ttft 279.8 ms decode 45.39112818454599
+  ollama L512.txt r6: ttft 286.4 ms decode 45.17332887411818
+  ollama L2048.txt r1: ttft 1119.5 ms decode 44.03783607018736
+  ollama L2048.txt r2: ttft 1124.0 ms decode 44.092827113230555
+  ollama L2048.txt r3: ttft 1121.5 ms decode 44.0750936294445
+  ollama L2048.txt r4: ttft 1125.9 ms decode 44.08978195191665
+  ollama L2048.txt r5: ttft 1129.7 ms decode 44.067043875971926
+  ollama L2048.txt r6: ttft 1123.3 ms decode 44.062819121955386
+8 linux-ollama-qwen/idle-pre 2026-12-24T06:11:15.111Z 2026-12-24T06:12:15.111Z 60.0 
+8 linux-ollama-qwen/idle-post 2026-12-24T06:13:49.718Z 2026-12-24T06:14:49.718Z 60.0 
+8 linux-ollama-qwen/decode 2026-12-24T06:12:21.485Z 2026-12-24T06:13:29.413Z 67.9 3072
+8
+  linux-llama-qwen
+  llama p1.txt r1: ttft 169.2 ms decode 44.37199531988554
+  llama p1.txt r2: ttft 56.3 ms decode 45.090924523097165
+  llama p1.txt r3: ttft 52.6 ms decode 45.092718586953346
+  llama p1.txt r4: ttft 52.7 ms decode 45.088692109655696
+  llama p1.txt r5: ttft 52.7 ms decode 45.08971261408582
+  llama p1.txt r6: ttft 52.6 ms decode 45.09062153973686
+  llama L512.txt r1: ttft 273.6 ms decode 44.9628712478484
+  llama L512.txt r2: ttft 272.4 ms decode 44.959113653113114
+  llama L512.txt r3: ttft 272.6 ms decode 44.95867768595041
+  llama L512.txt r4: ttft 272.2 ms decode 44.93941637972996
+  llama L512.txt r5: ttft 272.1 ms decode 44.961333253402074
+  llama L512.txt r6: ttft 272.4 ms decode 44.95516647691473
+  llama L2048.txt r1: ttft 1110.2 ms decode 43.685470777760706
+  llama L2048.txt r2: ttft 1109.3 ms decode 43.657266829105936
+  llama L2048.txt r3: ttft 1109.3 ms decode 43.6516094861966
+  llama L2048.txt r4: ttft 1110.0 ms decode 43.67859406313698
+  llama L2048.txt r5: ttft 1109.3 ms decode 43.66840643881234
+  llama L2048.txt r6: ttft 1109.7 ms decode 43.67898311216352
+8 linux-llama-qwen/idle-pre 2026-12-24T06:17:28.689Z 2026-12-24T06:18:28.689Z 60.0 
+8 linux-llama-qwen/idle-post 2026-12-24T06:20:03.907Z 2026-12-24T06:21:03.907Z 60.0 
+8 linux-llama-qwen/decode 2026-12-24T06:18:35.065Z 2026-12-24T06:19:43.544Z 68.5 3072
+8
+  linux-ollama-llama
+  ollama p1.nobos.txt r1: ttft 115.4 ms decode 67.56480348803298
+  ollama p1.nobos.txt r2: ttft 47.7 ms decode 67.35119332633863
+  ollama p1.nobos.txt r3: ttft 47.8 ms decode 67.35491461975256
+  ollama p1.nobos.txt r4: ttft 46.7 ms decode 67.60991298657018
+  ollama p1.nobos.txt r5: ttft 47.3 ms decode 67.4505154299641
+  ollama p1.nobos.txt r6: ttft 47.6 ms decode 67.68117934455009
+  ollama L512.nobos.txt r1: ttft 227.1 ms decode 66.8688369513692
+  ollama L512.nobos.txt r2: ttft 208.3 ms decode 66.80895925632883
+  ollama L512.nobos.txt r3: ttft 208.0 ms decode 66.8436799300626
+  ollama L512.nobos.txt r4: ttft 208.5 ms decode 66.89361463674315
+  ollama L512.nobos.txt r5: ttft 207.2 ms decode 66.99086504146594
+  ollama L512.nobos.txt r6: ttft 229.2 ms decode 66.80634205546676
+  ollama L2048.nobos.txt r1: ttft 865.0 ms decode 64.36495971593064
+  ollama L2048.nobos.txt r2: ttft 836.6 ms decode 64.36302987563943
+  ollama L2048.nobos.txt r3: ttft 858.3 ms decode 64.500259202905
+  ollama L2048.nobos.txt r4: ttft 844.8 ms decode 64.42437818470509
+  ollama L2048.nobos.txt r5: ttft 836.8 ms decode 64.54923783788118
+  ollama L2048.nobos.txt r6: ttft 837.5 ms decode 64.56738448754551
+8 linux-ollama-llama/idle-pre 2026-12-24T06:27:35.297Z 2026-12-24T06:28:35.297Z 60.0 
+8 linux-ollama-llama/idle-post 2026-12-24T06:30:08.472Z 2026-12-24T06:31:08.472Z 60.0 
+8 linux-ollama-llama/decode 2026-12-24T06:28:39.816Z 2026-12-24T06:29:48.162Z 68.3 4608
+8
+  linux-llama-llama
+  llama p1.nobos.txt r1: ttft 166.9 ms decode 67.07343857638074
+  llama p1.nobos.txt r2: ttft 45.8 ms decode 67.31269253409849
+  llama p1.nobos.txt r3: ttft 41.4 ms decode 67.29674009312814
+  llama p1.nobos.txt r4: ttft 41.5 ms decode 67.29705977826279
+  llama p1.nobos.txt r5: ttft 41.5 ms decode 67.30864153212417
+  llama p1.nobos.txt r6: ttft 41.4 ms decode 67.34044078675818
+  llama L512.nobos.txt r1: ttft 203.0 ms decode 66.63422929805151
+  llama L512.nobos.txt r2: ttft 201.5 ms decode 66.60065801450118
+  llama L512.nobos.txt r3: ttft 201.4 ms decode 66.58737111753194
+  llama L512.nobos.txt r4: ttft 201.4 ms decode 66.61330636060421
+  llama L512.nobos.txt r5: ttft 201.3 ms decode 66.6628150373534
+  llama L512.nobos.txt r6: ttft 201.3 ms decode 66.65140218867522
+  llama L2048.nobos.txt r1: ttft 816.1 ms decode 63.84092543805515
+  llama L2048.nobos.txt r2: ttft 815.8 ms decode 63.84426605883588
+  llama L2048.nobos.txt r3: ttft 815.7 ms decode 63.84930162635438
+  llama L2048.nobos.txt r4: ttft 815.6 ms decode 63.85486565311883
+  llama L2048.nobos.txt r5: ttft 816.0 ms decode 63.828061719482925
+  llama L2048.nobos.txt r6: ttft 815.8 ms decode 63.81617737593885
+8 linux-llama-llama/idle-pre 2026-12-24T06:33:07.884Z 2026-12-24T06:34:07.884Z 60.0 
+8 linux-llama-llama/idle-post 2026-12-24T06:35:37.827Z 2026-12-24T06:36:37.827Z 60.0 
+8 linux-llama-llama/decode 2026-12-24T06:34:12.387Z 2026-12-24T06:35:17.531Z 65.1 4352
+NOT MATCHED 2026-12-24T06:36:38.289Z linux-llama-llama after energy
+boot 8: 12 state records, 1 not matched; counters oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+rc 0

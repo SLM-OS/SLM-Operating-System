@@ -1,5 +1,6 @@
 /*
- * slm_mm_pf.cu - prefill matmuls for prompt steps of more than 64 rows (#1744):
+ * slm_mm_pf.cu - prefill matmuls for prompt steps of 2 rows and up, or 9 and up
+ * for N > 2048 (#1744; the choice is slm_prog_op_sass in kernel/gpu/slm_prog.c):
  * out[B,N] = x[B,K] @ W[N,K]^T + bias[N].
  *
  * Arguments and cbuf ABI of slm_mm_bs16.cu. x and Q4_K weights 16-byte aligned,

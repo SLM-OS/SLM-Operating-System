@@ -1,0 +1,18 @@
+[Captured 17 lines in 90.0s, timeout]
+[slm-prog] step timed out after 5000 ms: start semaphore fired, end did not: a kernel hung or faulted
+[slm-prog] (full fault state printed at the first timeout of this boot; `nvgpu cold recover status` lists each recovery's registers)
+[gpu] channel recovered: level 2 (L1 -10, L2 0), 124820 us after the failure (recovery 107130 us), epoch 3; CHRAM 0x000008ce->0x000000c6 GR_STATUS 0x00200001 GR_INTR 0x00100000 EXC 0x00000000 FECS mb0 0x00000004 mb6 0x00000000 MMU fault 0x00000000/0x0010400c PBDMA intr 0x00000000; clock gating: 166 rewritten, 0 differ
+[slm-prog] step timed out after 5000 ms: start semaphore fired, end did not: a kernel hung or faulted
+[slm-prog] (full fault state printed at the first timeout of this boot; `nvgpu cold recover status` lists each recovery's registers)
+[gpu] channel recovered: level 2 (L1 -10, L2 0), 124810 us after the failure (recovery 107122 us), epoch 4; CHRAM 0x000008ce->0x000000c6 GR_STATUS 0x00200001 GR_INTR 0x00100000 EXC 0x00000000 FECS mb0 0x00000004 mb6 0x00000000 MMU fault 0x00000000/0x0010400c PBDMA intr 0x00000000; clock gating: 166 rewritten, 0 differ
+[slm] GPU program failed (GPU step timed out; channel recovered); session continues on the CPU, replaying 64 tokens
+[INFO] Task 'shell-tcp1' (id=47) exiting
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_SEG-2 PBUF_POOL-1
+[slm-prog] step timed out after 5000 ms: start semaphore fired, end did not: a kernel hung or faulted
+[slm-prog] (full fault state printed at the first timeout of this boot; `nvgpu cold recover status` lists each recovery's registers)
+[gpu] channel recovered: level 2 (L1 -10, L2 0), 124783 us after the failure (recovery 107093 us), epoch 5; CHRAM 0x000008ce->0x000000c6 GR_STATUS 0x00200001 GR_INTR 0x00100000 EXC 0x00000000 FECS mb0 0x00000004 mb6 0x00000000 MMU fault 0x00000000/0x0010400c PBDMA intr 0x00000000; clock gating: 166 rewritten, 0 differ
+[slm-prog] step timed out after 5000 ms: start semaphore fired, end did not: a kernel hung or faulted
+[slm-prog] (full fault state printed at the first timeout of this boot; `nvgpu cold recover status` lists each recovery's registers)
+[gpu] channel recovered: level 2 (L1 -10, L2 0), 124855 us after the failure (recovery 107165 us), epoch 6; CHRAM 0x000008ce->0x000000c6 GR_STATUS 0x00200001 GR_INTR 0x00100000 EXC 0x00000000 FECS mb0 0x00000004 mb6 0x00000000 MMU fault 0x00000000/0x0010400c PBDMA intr 0x00000000; clock gating: 166 rewritten, 0 differ
+[slm] GPU program failed (GPU step timed out; channel recovered); session continues on the CPU, replaying 66 tokens
