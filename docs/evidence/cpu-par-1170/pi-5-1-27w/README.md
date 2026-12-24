@@ -1,14 +1,18 @@
 # pi-5-1 on the 27 W supply: 1 to 4 threads (#1170)
 
-**Result so far: with the 27 W supply 3 and 4 threads run without under-voltage or throttling. As measured, 4 threads are not faster than 3 (paired difference +0.06 ± 1.47 tok/s, 5 boots). Compared in the same state of the board and without the mailbox delays they are about 0.5 % faster. The heat run and the energy measurement are still to be done.**
+**Result: with the 27 W supply 3 and 4 threads run without under-voltage or throttling, 4 threads also through 10 minutes of back-to-back prompts. 4 threads decode about 0.5 % faster than 3 and use 5.5 % more energy per token.**
 
-This is a speed series of five boots, not a 10-boot reliability series.
+- **Speed (run B, 5 boots):** as measured there is no difference between 3 and 4 threads (paired +0.06 ± 1.47 tok/s). The 0.5 % shows only in the same state of the board and without the mailbox delays.
+- **Heat (run C):** 4 threads, one slowdown of about 1 % after 31 s, then level up to 68.0 °C.
+- **Energy (run D, 5 pairs of windows in one boot):** 0.1778 ± 0.0018 J per token with 3 threads, 0.1876 ± 0.0018 with 4.
+
+Run B is a speed series of five boots, not a 10-boot reliability series.
 
 - **b1 and b2 had only 5 s without power,** b3 to b5 over 75 s.
 - **About the first 15 s of b5's console are missing,** so b5 can't be called free of `[ERROR]` lines. The consoles of a1 and b1 to b4 have none.
 - **The power strip lost commands** before every boot; they are listed below.
 
-pi-5-1, 2026-12-24, 04:49 to 05:21 UTC. Supply: 27 W, fitted by the owner, reported done 2026-12-24 04:38 UTC; its type was not read from the board. SmolLM2-135M Q4_K_M from the 160 MB store on the card, prompt p1 of D1, 256 tokens, `--ctx 4096 --sampler greedy --seed 1 --gpu cpu`, 2.4 GHz during prompts.
+pi-5-1, 2026-12-24, runs A and B 04:49 to 05:21 UTC, runs C and D 07:15 to 07:54 UTC. Supply: 27 W, fitted by the owner, reported done 2026-12-24 04:38 UTC; its type was not read from the board. SmolLM2-135M Q4_K_M from the 160 MB store on the card, prompt p1 of D1, 256 tokens, `--ctx 4096 --sampler greedy --seed 1 --gpu cpu`, 2.4 GHz during prompts.
 
 Image: `main` at `ae8957ea9`, `make kernel PLATFORM=RASPI5`, sha256 `05ff1d5f3477da51ece10b815a9e0d3efb72417087a023af8f5f7790be7f6816`, hashed on the card before the first boot and after the last.
 
@@ -95,6 +99,46 @@ During the uncounted request a second telnet session timed `uptime`, and the hos
 
 43.94, 68.84, 86.78 and 87.44 tok/s with 1, 2, 3 and 4 threads (three requests each, as measured), 25.7 to 44.9 °C, word 0x0. No second telnet session. Not part of the run B figures.
 
+## Runs C and D: heat and energy, one boot
+
+The same image and card. `threads_run.py` unchanged, with the steps `heat:600 idle:300 4`, five times `e3:80 e4:80`, then `e2:80 e1:80 idle:80`. All figures: `energy-tables.txt`, made by `energy.py cd1`. The throttle word was 0x0 at all 189 readings, all 412 requests gave the reference text, and the captured console has no `[ERROR]` line (it was captured in consecutive calls, so lines between two calls are missing; the telnet log is complete). No switch command was lost in this run.
+
+### C: 10 minutes of 4 threads
+
+| Requests | Decode of 256 tokens, ms, as measured | Without the mailbox delays | °C |
+|---|---:|---:|---:|
+| 1 to 8, before the slowdown | 2932.0 ± 3.1 | 2932.0 ± 3.1 | 44.4-48.2 |
+| first 20 after it | 3016.4 ± 83.0 | 2971.0 ± 2.4 | 49.3-57.6 |
+| last 20 | 2971.4 ± 0.9 | 2971.4 ± 0.9 | 64.2-68.0 |
+
+- **One slowdown, no second one.** It came between request 8 (48.2 °C after it) and request 9 (49.3 °C), 31 s after the first request started. The 148 requests after it lie between 2963 and 2975 ms without the delays.
+- **Power rises with the temperature** at the same speed: 11.92 W in the first minute, 12.49 W in the last.
+- **The slowdown went away and came back.** After 300 s idle the first request with 4 threads took 2931 ms, the next one 2974 ms (47.1 and 51.0 °C after them). This fits a dependence on temperature. The cause is still unknown.
+
+### D: energy per token
+
+The board was watched by `power_watch`. `power_samples` gave coverage 1.0 and no gap for every window, so none was thrown out. Power is measured at the wall, including the supply's losses. A window of about 80 s holds whole prompts, with prefill, decode, mailbox delays and the short pauses. J per token is the window's energy by the generated tokens. All windows lie after the slowdown.
+
+| Threads | Windows | W | J per token | Above idle, J per token | Decode tok/s, as measured | Without the mailbox delays | Tokens per s of the window |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 8.81 | 0.2513 | 0.0859 | 43.65 | 43.92 | 35.07 |
+| 2 | 1 | 10.47 | 0.1941 | 0.0866 | 67.96 | 68.16 | 53.97 |
+| 3 | 5 | 11.84 ± 0.16 | 0.1778 ± 0.0018 | 0.0907 ± 0.0019 | 84.49 ± 0.92 | 85.66 ± 0.03 | 66.58 ± 0.67 |
+| 4 | 5 | 12.62 ± 0.09 | 0.1876 ± 0.0018 | 0.1014 ± 0.0012 | 84.86 ± 1.04 | 86.12 ± 0.03 | 67.29 ± 0.74 |
+
+"Above idle" uses the warm idle power of 5.80 W, the 80 s right after the last window. The idle power after 3 to 5 minutes of rest was 5.65 W; it gives 0.0929 and 0.1036 J for 3 and 4 threads.
+
+| 4 minus 3 threads, by pair | 1 | 2 | 3 | 4 | 5 | Mean ± sd |
+|---|---:|---:|---:|---:|---:|---:|
+| J per token | +0.0096 | +0.0094 | +0.0104 | +0.0108 | +0.0087 | +0.0098 ± 0.0008 (+5.5 %) |
+| Above idle | +0.0117 | +0.0112 | +0.0100 | +0.0108 | +0.0099 | +0.0107 ± 0.0008 (+11.8 %) |
+| Decode tok/s, as measured | +2.19 | +1.02 | -1.37 | -0.58 | +0.59 | +0.37 ± 1.39 (+0.4 %) |
+| Without the mailbox delays | +0.50 | +0.49 | +0.42 | +0.45 | +0.48 | +0.47 ± 0.03 (+0.5 %) |
+
+- 3 threads always ran first in a pair, so a drift within a pair would count against 4. From window to window the figures of each setting rise by up to 2.7 %, less than the difference.
+- 1 and 2 threads have one window each and no spread.
+- Energy figures from the 15 W charger are not comparable and are not listed here.
+
 ## Boots and lost switch commands
 
 The power strip dropped off the network again and again from 04:37 UTC. The outlet state, the power readings or the uptime show what happened each time. The times are in `off-times.txt`.
@@ -115,10 +159,11 @@ The power strip dropped off the network again and again from 04:37 UTC. The outl
 
 - `threads_run.py`: the driver, as used for b3 to b5. a1 ran without the second telnet session. b2 also pinged the access point, which doesn't answer, so its response samples are few.
 - `<boot>-console.txt`, `<boot>-telnet.txt`, `<boot>.json`, `<boot>-summary.txt`: raw logs and results. `b5-after.txt`: uptime and throttle word before the last power-off.
+- `cd1*`: runs C and D. `cd1-power.json` holds labctl's answer for each window: the energy from all readings (about 1.7 per s) and the readings averaged over 2 to 10 s. `cd1-after.txt`: uptime and throttle word before the power-off.
 - `text.json`: the reference text.
 
 Addresses and home paths are replaced by `<lan>`, `<mac>`, `<board>` and `<path>`.
 
 ## Not tested
 
-Heat over 10 minutes, power and energy, other models, other prompts, pi-5-2 (still on the 15 W charger).
+Energy in more than one boot, heat with 3 threads, a warmer room or a case, other models, other prompts, how much 4 threads slow other tasks, pi-5-2 (still on the 15 W charger).
