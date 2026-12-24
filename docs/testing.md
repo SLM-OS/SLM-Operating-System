@@ -1108,8 +1108,9 @@ make kernel-test PLATFORM=JETSON_ORIN_NANO TEST_FILTER=$EL0_TESTS
 QEMU does not show what a `schedule()` in the wrong place does to a real CPU,
 so the evidence for the boards is board runs. On jetson-nano-1 and on pi-5-1
 (2026-12-23, `0d527738a`, the three tests of that commit) all three passed at
-boot and 30 of 30 runs passed in `ktest`; with only the call removed all three
-failed. The captures are in `docs/evidence/el0-preempt-1673/`.
+boot and again in `ktest`, in 10 of 10 repeats of each test on each board; with
+only the call removed all three failed. The captures are in
+`docs/evidence/el0-preempt-1673/`.
 
 The tests cannot see from the outside what `preempt_el0_irq_exit()` does with
 the pending flag and the interrupt mask. A test kernel therefore counts, inside
