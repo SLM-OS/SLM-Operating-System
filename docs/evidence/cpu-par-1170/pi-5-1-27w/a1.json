@@ -1,0 +1,366 @@
+{
+ "boot": "a1",
+ "steps": [
+  "1",
+  "2",
+  "3",
+  "4"
+ ],
+ "requests": [
+  {
+   "step": "1",
+   "threads": 1,
+   "n": 0,
+   "counted": false,
+   "start": "2026-12-24T04:50:35.370Z",
+   "end": "2026-12-24T04:50:43.679Z",
+   "tok_s": 42.926,
+   "ttft_ms": 1353,
+   "total_ms": 7293,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 31.2
+  },
+  {
+   "step": "1",
+   "threads": 1,
+   "n": 1,
+   "counted": true,
+   "start": "2026-12-24T04:50:43.814Z",
+   "end": "2026-12-24T04:50:51.148Z",
+   "tok_s": 42.939,
+   "ttft_ms": 1353,
+   "total_ms": 7292,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 35.0
+  },
+  {
+   "step": "1",
+   "threads": 1,
+   "n": 2,
+   "counted": true,
+   "start": "2026-12-24T04:50:51.247Z",
+   "end": "2026-12-24T04:50:58.486Z",
+   "tok_s": 44.441,
+   "ttft_ms": 1455,
+   "total_ms": 7193,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 35.0
+  },
+  {
+   "step": "1",
+   "threads": 1,
+   "n": 3,
+   "counted": true,
+   "start": "2026-12-24T04:50:58.599Z",
+   "end": "2026-12-24T04:51:06.270Z",
+   "tok_s": 44.449,
+   "ttft_ms": 1456,
+   "total_ms": 7193,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 33.9
+  },
+  {
+   "step": "2",
+   "threads": 2,
+   "n": 0,
+   "counted": false,
+   "start": "2026-12-24T04:51:06.506Z",
+   "end": "2026-12-24T04:51:11.691Z",
+   "tok_s": 68.873,
+   "ttft_ms": 872,
+   "total_ms": 4574,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 36.7
+  },
+  {
+   "step": "2",
+   "threads": 2,
+   "n": 1,
+   "counted": true,
+   "start": "2026-12-24T04:51:11.784Z",
+   "end": "2026-12-24T04:51:18.130Z",
+   "tok_s": 68.875,
+   "ttft_ms": 974,
+   "total_ms": 4676,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 35.6
+  },
+  {
+   "step": "2",
+   "threads": 2,
+   "n": 2,
+   "counted": true,
+   "start": "2026-12-24T04:51:18.509Z",
+   "end": "2026-12-24T04:51:24.406Z",
+   "tok_s": 68.869,
+   "ttft_ms": 872,
+   "total_ms": 4574,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 36.1
+  },
+  {
+   "step": "2",
+   "threads": 2,
+   "n": 3,
+   "counted": true,
+   "start": "2026-12-24T04:51:24.576Z",
+   "end": "2026-12-24T04:51:29.388Z",
+   "tok_s": 68.788,
+   "ttft_ms": 873,
+   "total_ms": 4580,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 38.9
+  },
+  {
+   "step": "3",
+   "threads": 3,
+   "n": 0,
+   "counted": false,
+   "start": "2026-12-24T04:51:30.630Z",
+   "end": "2026-12-24T04:51:35.180Z",
+   "tok_s": 81.105,
+   "ttft_ms": 715,
+   "total_ms": 3859,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 38.9
+  },
+  {
+   "step": "3",
+   "threads": 3,
+   "n": 1,
+   "counted": true,
+   "start": "2026-12-24T04:51:36.726Z",
+   "end": "2026-12-24T04:51:40.814Z",
+   "tok_s": 86.706,
+   "ttft_ms": 817,
+   "total_ms": 3758,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 41.1
+  },
+  {
+   "step": "3",
+   "threads": 3,
+   "n": 2,
+   "counted": true,
+   "start": "2026-12-24T04:51:42.317Z",
+   "end": "2026-12-24T04:51:59.472Z",
+   "tok_s": 86.835,
+   "ttft_ms": 715,
+   "total_ms": 3651,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 37.2
+  },
+  {
+   "step": "3",
+   "threads": 3,
+   "n": 3,
+   "counted": true,
+   "start": "2026-12-24T04:51:59.837Z",
+   "end": "2026-12-24T04:52:04.077Z",
+   "tok_s": 86.801,
+   "ttft_ms": 817,
+   "total_ms": 3755,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 40.5
+  },
+  {
+   "step": "4",
+   "threads": 4,
+   "n": 0,
+   "counted": false,
+   "start": "2026-12-24T04:52:05.558Z",
+   "end": "2026-12-24T04:52:13.680Z",
+   "tok_s": 87.487,
+   "ttft_ms": 705,
+   "total_ms": 3620,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 40.0
+  },
+  {
+   "step": "4",
+   "threads": 4,
+   "n": 1,
+   "counted": true,
+   "start": "2026-12-24T04:52:14.120Z",
+   "end": "2026-12-24T04:52:18.391Z",
+   "tok_s": 87.421,
+   "ttft_ms": 706,
+   "total_ms": 3623,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 42.2
+  },
+  {
+   "step": "4",
+   "threads": 4,
+   "n": 2,
+   "counted": true,
+   "start": "2026-12-24T04:52:19.199Z",
+   "end": "2026-12-24T04:52:23.760Z",
+   "tok_s": 87.45,
+   "ttft_ms": 705,
+   "total_ms": 3621,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 41.1
+  },
+  {
+   "step": "4",
+   "threads": 4,
+   "n": 3,
+   "counted": true,
+   "start": "2026-12-24T04:52:23.902Z",
+   "end": "2026-12-24T04:52:28.004Z",
+   "tok_s": 87.461,
+   "ttft_ms": 808,
+   "total_ms": 3724,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 44.9
+  }
+ ],
+ "thermal": [
+  [
+   "2026-12-24T04:49:47.539Z",
+   "before the load",
+   25.7,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:50:35.198Z",
+   "after the load",
+   29.5,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:50:43.793Z",
+   "1 threads, request 0",
+   31.2,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:50:51.226Z",
+   "1 threads, request 1",
+   35.0,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:50:58.575Z",
+   "1 threads, request 2",
+   35.0,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:51:06.368Z",
+   "1 threads, request 3",
+   33.9,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:51:11.767Z",
+   "2 threads, request 0",
+   36.7,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:51:18.499Z",
+   "2 threads, request 1",
+   35.6,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:51:24.546Z",
+   "2 threads, request 2",
+   36.1,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:51:29.501Z",
+   "2 threads, request 3",
+   38.9,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:51:36.237Z",
+   "3 threads, request 0",
+   38.9,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:51:41.596Z",
+   "3 threads, request 1",
+   41.1,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:51:59.788Z",
+   "3 threads, request 2",
+   37.2,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:52:04.884Z",
+   "3 threads, request 3",
+   40.5,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:52:14.101Z",
+   "4 threads, request 0",
+   40.0,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:52:18.695Z",
+   "4 threads, request 1",
+   42.2,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:52:23.872Z",
+   "4 threads, request 2",
+   41.1,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2026-12-24T04:52:28.602Z",
+   "4 threads, request 3",
+   44.9,
+   "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz",
+   "0x0 (now: none; since boot: none)"
+  ]
+ ],
+ "windows": [],
+ "sha": "ae8957ea9",
+ "load_s": 47.3
+}
