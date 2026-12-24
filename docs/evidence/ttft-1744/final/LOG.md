@@ -181,3 +181,12 @@ likely to be needed in the SLM-OS session.
   If the counter goes up in one of them, no further Linux boot is run, the remaining
   ones included, and the lead decides which boots count, as in the first set. The
   figures are shown with and without the void boots in any case.
+- 14:30-15:04, Linux boot 6 of the second set (Ollama first): complete, counters 0,
+  clocks matched, windows covered.
+- 15:06-15:16, first start of Linux boot 7: the choice in the UEFI boot menu did not
+  take, and the board started its default, SLM-OS, instead of SD Linux. The script found
+  no ssh and ended before its first measurement; no result exists
+  (`linux-2/session/run-7-not-started.log`). Boot 7 is started again from power-off. This
+  start is not one of the three replacements, because it gave nothing to choose from.
+- 15:17-15:52, Linux boot 7 of the second set (llama.cpp first): complete, counters 0,
+  clocks matched, windows covered.
