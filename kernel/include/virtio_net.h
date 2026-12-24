@@ -263,6 +263,12 @@ uint32_t virtio_net_get_irq(void);
 uint32_t virtio_net_get_tx_stall_count(void);
 
 /**
+ * True when no TX pool slot is in flight. It does not reap: call net_poll()
+ * first. For tests that need an empty pool (#1163).
+ */
+bool virtio_net_tx_idle(void);
+
+/**
  * TEST-ONLY: run the stuck-descriptor watchdog check with synthetic
  * inputs (no-progress + in-flight pool + elapsed > threshold).
  *

@@ -1074,6 +1074,13 @@ uint32_t virtio_net_pci_get_tx_stall_count(void) {
     return tx_stall_warn_count;
 }
 
+bool virtio_net_pci_tx_idle(void) {
+    irq_flags_t flags = spin_lock_irqsave(&pci_net.tx_lock);
+    bool idle = !tx_has_inflight();
+    spin_unlock_irqrestore(&pci_net.tx_lock, flags);
+    return idle;
+}
+
 /*
  * TEST-ONLY: run the watchdog check with synthetic inputs. See the
  * matching comment on virtio_net_test_trigger_watchdog in
