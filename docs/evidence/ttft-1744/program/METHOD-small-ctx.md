@@ -22,8 +22,10 @@ then in a session of the small context until that is full:
 | 65 | 65 | the longest accepted: 64 + 1 rows, 1 token |
 | 100, 65 | 127, 100 | over the limit: refused, no token |
 
-At `--ctx 65` no step is longer than 64 rows, so the pf matmuls don't run there: it
-checks the arena and the step cutting, not the tiles.
+At `--ctx 65` the longest step has 64 rows, whole tiles of 8 that end inside the
+buffer of 65: it checks the arena and the step cutting, not a read past the end.
+(Corrected after the boot: the plan said that the pf matmuls don't run there. They do,
+from 2 rows up, except that N above 2048 takes `_b8` up to 8 rows: `kernel/gpu/slm_prog.c`.)
 
 Passes if, for every accepted prompt, the text, token count and number of steps equal
 those at `--ctx 4096`; the batch is 100 or 65; the longer prompts are refused; the serial

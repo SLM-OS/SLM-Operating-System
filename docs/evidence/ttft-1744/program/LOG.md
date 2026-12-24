@@ -167,7 +167,8 @@ checks, 0 failed.
 
 What this doesn't show: a prompt that fills the context leaves room for one or two tokens,
 so at 99 and 100 rows only those are compared, not the values the GPU computed. At
-`--ctx 65` the pf matmuls don't run, since no step is longer than 64 rows.
+`--ctx 65` the pf matmuls run too, but on 64 rows, whole tiles of 8 that end inside the
+buffer, so only `--ctx 100` with 99 or 100 rows covers the read past its end.
 
 From this boot on, the full console capture of every boot is kept, with MAC addresses
 replaced. The board was left as before.
