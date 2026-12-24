@@ -79,5 +79,7 @@ those changes was committed before them, at 00:32 UTC (`692d82786`).
     written by the new `arc_shipped.py`. A first draft of the correction used the host test's
     counts (`results/shipped-policies.csv`) directly; the critic showed that they hold only
     for that test's clock, which stands still. They now serve to check `arc_shipped.py`.
+    The critic's second round showed that four sample timings understate the spread, so the
+    tool now sweeps 33 timings and the statements use the swept range.
     `replay.py` calls its column `arc_published`. No recorded run and no other count changed.
     Old and new figures: README.md, "Correction".

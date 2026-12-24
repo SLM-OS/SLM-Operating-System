@@ -17,7 +17,7 @@ Results: [README.md](README.md). All runs 2026-12-23 and 2026-12-24 (UTC).
 | `<board>/final-image/` | check of the final image, not counted |
 | `results/` | output of the tools below |
 | `results/shipped-policies.csv` | weight faults of the shipped policy code on the ten traces, from the runtime host test (last command below), sorted. That test's clock stands still, so its `arc` counts are not a board's |
-| `results/arc-timed.csv` | faults of the shipped `arc`, modelled with time passing (`arc_shipped.py`; the Pi's 64 blocks also from the SD card) |
+| `results/arc-timed.csv` | faults of the shipped `arc`, modelled with time passing (`arc_shipped.py`; the Pi's 64 blocks also from the SD card): still clock, nominal timing, and the lowest and highest of 33 timings |
 | `SHA256SUMS` | every file here but itself |
 
 MAC addresses and home paths are scrubbed.

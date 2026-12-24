@@ -685,15 +685,16 @@ turns on the CPU path, sharing one pool:
   (Jetson) to 71 % (Pi 5) of the run against the best policy run on the
   boards.
 - **The shipped `arc` would get much of that.** No board ran it; modelled
-  offline it is the best shipped simple policy on eight of ten traces in this
-  pool. Against the best one an optimal policy would save 15 % (Pi 5) and 11
-  to 32 % (Jetson, by trace) of the run.
+  offline it is the best shipped simple policy on eight or nine of ten traces
+  in this pool, depending on timing. Against the best one an optimal policy
+  would save about 15 % (Pi 5) and 10 to 32 % (Jetson, by trace) of the run
+  (estimate).
 - **A simple rule gets most of the rest on the Pi 5 without learning:** evict
   the blocks of idle models first, then the running model's most recently used
-  ones. In offline replay it takes 88 % of that gain on the Pi 5, but on the
-  Jetson it is worse than a shipped policy on two of five traces. It is not
-  implemented in SLM-OS. A learned policy has to beat the shipped `arc` and
-  such rules.
+  ones. In offline replay it takes 88 % of that gain on the Pi 5. On the
+  Jetson it is worse than `first_candidate` on one of five traces and, by the
+  model, worse than `arc` on up to two more. It is not implemented in SLM-OS.
+  A learned policy has to beat the shipped `arc` and such rules.
 - **A fault costs** 1.23 ms (Jetson) or 1.73 ms (Pi 5) from RAM, 671 ms from
   the Pi 5's SD card. On the Jetson the pager itself costs 17 to 18 % of
   request speed without any eviction.

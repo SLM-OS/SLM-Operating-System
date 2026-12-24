@@ -3,7 +3,7 @@
 
 usage: seed_table.py <traces dir> <switch blocks>,<over blocks> <ms per fault> <arc-timed.csv>
 
-`arc` is the policy SLM-OS ships, modelled with time passing: the compute_time column of the
+`arc` is the policy SLM-OS ships, modelled with time passing: the nominal column of the
 csv, written by arc_shipped.py. (Until 2026-12-24 it was refsim.py's published ARC, which
 SLM-OS does not ship: README.md, "Correction".)
 
@@ -41,9 +41,9 @@ def main():
     d, caps, ms = sys.argv[1], [int(c) for c in sys.argv[2].split(',')], float(sys.argv[3])
     arc = {}
     for line in open(sys.argv[4]).read().splitlines()[1:]:
-        trace, blocks, cost, _, _, timed, _ = line.split(',')
+        trace, blocks, cost, _, nominal, _, _ = line.split(',')
         if float(cost) == ms:
-            arc[trace, int(blocks)] = int(timed)
+            arc[trace, int(blocks)] = int(nominal)
     runs = [json.loads(line) for line in open(f'{d}/traces.jsonl')]
     paths = [f'{d}/{x["board"]}-seed{x["seed"]}.sat.xz' for x in runs]
     with ProcessPoolExecutor(5) as ex:

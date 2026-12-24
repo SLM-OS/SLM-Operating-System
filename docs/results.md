@@ -1054,11 +1054,12 @@ it takes a slower fill: from the Pi 5's SD card an optimal policy would save
 
 In the smaller pool the shipped `arc`, which no board ran, would do much better than
 the policies in the table: modelled offline, it is the best shipped simple policy on
-eight of ten traces. Against the best one an optimal policy would save 15 % of the run
-on the Pi 5 and 11 to 32 % on the Jetson, by trace (estimate). A hand-written rule
-(idle models' blocks first, then the running model's most recently used) takes 88 % of
-that gain on the Pi 5, but on the Jetson it is worse than a shipped policy on two of
-five traces. A learned policy has to beat the shipped `arc` and such rules. The fill is
+eight or nine of ten traces, depending on timing. Against the best one an optimal
+policy would save about 15 % of the run on the Pi 5 and 10 to 32 % on the Jetson, by
+trace (estimate). A hand-written rule (idle models' blocks first, then the running
+model's most recently used) takes 88 % of that gain on the Pi 5. On the Jetson it is
+worse than `first_candidate` on one of five traces and, by the model, worse than `arc`
+on up to two more. A learned policy has to beat the shipped `arc` and such rules. The fill is
 a RAM copy, so no memory is saved, and the Jetson's GPU path can't page at all. Until
 2026-12-24 this section used wrong figures for `arc`
 ([results, traces, limits and the correction](evidence/eviction-pressure-1534/README.md)).

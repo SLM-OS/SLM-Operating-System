@@ -8,11 +8,13 @@ faulted back within 200 ms of its eviction (EVICTION_FEEDBACK_WINDOW_NS, tracker
 fault count therefore depends on real time, which the traces do not hold. The runtime host
 test's clock stands still, so there every evicted block counts as recent.
 
-Written from the runtime's sources, not from its code. First check: with a clock that stands
-still, every count must equal the csv from the host test, or the tool stops. Then time passes:
-the traced run's seconds without its faults are spread over the bytes read, and every fault
-takes the given time. As the compute time per byte is only a mean, it is also halved and
-doubled. No idle time between requests is counted. A model, not a board result."""
+A separate implementation, which shares no code with the runtime. First check: with a clock
+that stands still, every count must equal the csv from the host test, or the tool stops. Then
+time passes: the traced run's seconds without its faults are spread over the bytes read, and
+every fault takes the given time (column nominal). No idle time between requests is counted.
+The compute time per byte is only a mean, and the count jumps with the timing. So lowest and
+highest are over 33 timings: compute time x 0.5 to 2 in 11 steps, each with a fault's time
+x 0.8, 1 and 1.2. That is a sample, not a bound. A model, not a board result."""
 import json
 import os
 import sys
@@ -25,6 +27,7 @@ import replay as r  # noqa: E402
 BLOCK = 2 * 1024 * 1024
 GHOSTS = TRACKED = 256          # ARC_DEFAULT_GHOST_SIZE, EVICTION_TRACKER_CAPACITY
 WINDOW = 0.2                    # s
+SCALES = (0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2)
 
 
 def reads(path):
@@ -112,7 +115,8 @@ def one(job):
         still = arc(trace, cap, 0, 0)
         if still != want:
             return f'{os.path.basename(path)}, {cap} blocks: {still} faults, the host test has {want}'
-        out.append([still] + [arc(trace, cap, rate * k, fill) for k in (0.5, 1, 2)])
+        swept = [arc(trace, cap, rate * k, fill * f) for k in SCALES for f in (0.8, 1, 1.2)]
+        out.append((still, arc(trace, cap, rate, fill), min(swept), max(swept)))
     return out
 
 
@@ -135,7 +139,7 @@ def main():
     for x in res:
         if isinstance(x, str):
             sys.exit(x)
-    print('trace,blocks,ms_per_fault,clock_stands_still,compute_time_halved,compute_time,compute_time_doubled')
+    print('trace,blocks,ms_per_fault,clock_stands_still,nominal,lowest,highest')
     for name, out in zip(names, res):
         for cap, counts in zip(caps, out):
             print(name, cap, f'{fill:g}', *counts, sep=',')
