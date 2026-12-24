@@ -69,7 +69,30 @@ is in `docs/perf/context-switch.md`.
   pi-5-1 ran the same two images later, with six runs each.
   The one `Unknown command` line in `bc-jetson-nano-1-head.txt` is of the same
   kind.
+- **The two Pi 5 images are not laid out alike:** `base` embeds the 32-byte stub
+  of the operator library, `head` the full library of 411,008 bytes. So in `head`
+  `.data` starts 409,600 bytes and `.bss` 393,216 bytes higher. The code differs
+  only in `preempt_el0_irq_exit()` and its two calls, in `el0_irq` and `el0_fiq`.
+  The 1.5 ns by which `head` was faster on pi-5-1 (1.8 ns on pi-5-2) is therefore
+  not to be credited to this change. Both Jetson images have the full library and
+  the same section addresses.
 
-## Final head
+## Shared series (2026-12-24 UTC)
 
-Not run yet.
+This change was run on the boards together with other open branches, in one image
+of tree 5ee6eedaf: main d146e32f5 with #1809, #1693 part 1, #1695 and this branch
+at a01e2e45d. The captures are in `docs/evidence/series-1693-1812/`, which comes
+with PR #1828.
+
+**pi-5-1:**
+
+- 10 of 10 cold boots and the boot for the SSH test passed, as reported by the
+  session that ran the series.
+- Test image T2: the four tests of `test_el0_preempt.c` passed in 10 of 10 repeats
+  each, ignored=0. In each repeat the exit path made 327 calls of `schedule()`,
+  with 0 faults of the pending flag or the interrupt mask.
+- Test image T1: `test_cpu_that_is_off_gets_no_tasks` failed. This change is not
+  the cause: the test fails on plain main d146e32f5 on this board too, and the T1
+  image passes it on pi-5-2 (#1832).
+
+**jetson-nano-1:** still running.
