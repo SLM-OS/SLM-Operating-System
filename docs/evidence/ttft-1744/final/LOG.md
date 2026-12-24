@@ -160,3 +160,10 @@ likely to be needed in the SLM-OS session.
 - 11:35-12:10, Linux boot 2 of the second set (Ollama first): `oc3_event_cnt` went from
   0 to 1 in the Ollama/Llama energy run. Void by the rule, the first of at most three;
   boot 6 (the same order) replaces it, after boot 5. Clocks right, windows covered.
+- 12:11-12:25, SLM-OS boot 4: complete, as the boots before (17 clock checks ok, both
+  `outcheck` PASS, no `[ERROR]` line, windows covered, at most 0.026 s per request
+  outside the requests, text as published).
+- 12:26-13:01, Linux boot 3 of the second set (llama.cpp first): `oc3_event_cnt` went
+  from 0 to 1 between the last two state records, which enclose the Ollama/Llama energy
+  run. Void, the second; boot 7 (the same order) replaces it. Clocks right, windows
+  covered.
