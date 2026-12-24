@@ -23,7 +23,7 @@ each one links to the manifest and raw output of its run (board, build, clocks,
 command, date). All were measured on 2026-12-06/07 at commit `602a5e55`, on one
 Jetson Orin Nano Super developer kit and one Raspberry Pi 5, except the
 language-model GPU speeds, measured on a second Jetson of the same kind on
-2026-12-22 and 2026-12-23 (UTC; SLM-OS at commit `2f58a9ae`), the Pi 5 CPU-path
+2026-12-24 (UTC; SLM-OS at commit `429a2dac3`), the Pi 5 CPU-path
 and power figures dated below, and the
 Jetson power figures, measured on the first Jetson on 2026-12-23 (UTC; SLM-OS at
 commit `af7d7d1a`, with the clock governor of
@@ -42,13 +42,14 @@ commit `af7d7d1a`, with the clock governor of
    [GPU program design](docs/design/slm-gpu-program.md)
 2. **Faster decode than llama.cpp on the same Jetson.** SLM-OS generates
    Qwen2.5-1.5B (Q4_K_M) text at **62.6 tok/s** and Llama-3.2-1B at
-   **80.1 tok/s**. Under JetPack 6.2.1 on the same board, llama.cpp's CUDA server
+   **80.2 tok/s**. Under JetPack 6.2.1 on the same board, llama.cpp's CUDA server
    gives 45.1 and 67.4 tok/s and Ollama 45.3 and 67.3, so SLM-OS is **38-39 %**
    faster on Qwen and **19 %** on Llama. After a 2048-token prompt the lead is
-   34-35 % and 19 %. Same board, same GGUF files, same prompts, greedy decoding,
+   34-35 % and 19-20 %. The first token comes earlier than llama.cpp's too, by
+   11 to 32 %, on five of the six prompts measured. **Not faster:** the first token of
+   Llama's 66-token prompt ([Limits](#limits)).
+   Same board, same GGUF files, same prompts, greedy decoding,
    identical clocks, which are also Linux's fastest stock power mode.
-   **Not faster:** the first token comes later than llama.cpp's on both models
-   ([Limits](#limits)).
    [Source](docs/results.md#language-model-inference-against-linux-jetson)
 3. **Boots to a shell faster than the vendor Linux.** Jetson: **39.1 s** from
    power-on to the shell prompt, against 52.6 s to JetPack's login prompt
@@ -66,18 +67,13 @@ commit `af7d7d1a`, with the clock governor of
 
 ## Limits
 
-- **The first token is slower than llama.cpp's.** On the Jetson GPU
-  Qwen2.5-1.5B's first token takes 38-40 % longer at 512 and 2048 prompt tokens
-  and 5-6 % longer at 64; Llama-3.2-1B's takes 12-14 % longer at 512 and 2048 and
-  35-38 % longer at 66. Ollama is ahead too, except on Qwen's 64-token prompt,
-  where no difference is claimed. The Linux times include HTTP and SLM-OS's do not,
-  so the real gaps are wider. Decode is faster, so SLM-OS still finishes a
-  256-token reply first, but llama.cpp is done earlier with short replies: up to
-  about 17 tokens at 512 prompt tokens and 74 at 2048 on Qwen, and 6, 10 and 46 at
-  66, 512 and 2048 on Llama. SLM-OS's first token has become shorter since this
-  comparison, which has to be run again
-  ([newer figures](docs/results.md#language-model-inference-against-linux-jetson)).
-  Prompt processing is tracked in
+- **On a short Llama prompt the first token is slower than llama.cpp's.** On the
+  Jetson GPU Llama-3.2-1B's first token after 66 prompt tokens takes 44 ms against
+  41.4 ms, 6 % longer. Against Ollama's 47.6 ms no lead is claimed there, because it is
+  within the timing difference: the Linux times include HTTP and SLM-OS's do not, so
+  this gap is wider than shown and SLM-OS's leads on the other prompts are smaller.
+  llama.cpp and Ollama are stock builds with default settings. Prompt processing is
+  tracked in
   [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
   [Source](docs/results.md#language-model-inference-against-linux-jetson)
 - **Only two models run on the GPU.** Qwen2.5-1.5B and Llama-3.2-1B have GPU
@@ -124,20 +120,20 @@ commit `af7d7d1a`, with the clock governor of
   ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)).
 - **Scope of the comparison.** Each comparison is on one board. Most are from one
   campaign (D1, 2026-12-06/07); the language-model GPU speeds are from another
-  Jetson (2026-12-22/23, five cold boots per side), and power is from 2026-12-15
+  Jetson (2026-12-24, five cold boots per side), and power is from 2026-12-15
   and, on the Jetson, 2026-12-23. llama.cpp
   and Ollama ran stock builds with default settings; a tuned llama.cpp might
-  close part of the decode gap.
+  close part of the gaps.
 
 ## Headline results
 
 | Measure (board) | SLM-OS | Linux, same board | Details |
 |---|---|---|---|
-| Qwen2.5-1.5B decode, 64 / 2048-token prompt (Jetson) | **62.63 / 58.94 tok/s** | llama.cpp 45.10 / 43.70; Ollama 45.25 / 43.88 | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
-| Qwen2.5-1.5B time to first token, 64 / 512 / 2048-token prompt (Jetson) | 55 ms / 374 ms / 1546 ms | **llama.cpp 52.6 ms / 271.7 ms / 1107 ms** | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
+| Qwen2.5-1.5B decode, 64 / 2048-token prompt (Jetson) | **62.58 / 58.91 tok/s** | llama.cpp 45.11 / 43.72; Ollama 45.29 / 43.89 | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
+| Qwen2.5-1.5B time to first token, 64 / 512 / 2048-token prompt (Jetson) | **36 ms / 232 ms / 976 ms** | llama.cpp 52.6 ms / 272.1 ms / 1108 ms; Ollama 59.4 ms / 279.9 ms / 1124 ms | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
 | Qwen2.5-1.5B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 19, 49 and 82 tokens of three prompts, then diverges at low-margin steps; on one prompt earlier than llama.cpp's own CPU build | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
-| Llama-3.2-1B decode, 66 / 2048-token prompt (Jetson) | **80.08 / 76.25 tok/s** | llama.cpp 67.35 / 63.82; Ollama 67.29 / 64.15 | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
-| Llama-3.2-1B time to first token, 66 / 512 / 2048-token prompt (Jetson) | 56 ms / 226 ms / 935 ms | **llama.cpp 41.4 ms / 201.8 ms / 817 ms** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
+| Llama-3.2-1B decode, 66 / 2048-token prompt (Jetson) | **80.15 / 76.33 tok/s** | llama.cpp 67.35 / 63.80; Ollama 67.27 / 64.12 | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
+| Llama-3.2-1B time to first token, 66 / 512 / 2048-token prompt (Jetson) | 44 ms / **172 ms** / **725 ms** | llama.cpp **41.4 ms** / 201.8 ms / 817 ms; Ollama 47.6 ms / 209.8 ms / 837 ms | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
 | Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 25 and 244 tokens of three prompts, then diverges at low-margin steps (0.039-0.049); same prompt tokens as llama.cpp since #1486 | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
 | Wall-plug energy per token, Qwen2.5-1.5B decode (Jetson) | **0.480 J** (0.482 J with the clocks held high) | default 25W mode: llama.cpp 0.550 J, Ollama 0.546 J; matched clocks: 0.554 J, 0.551 J | [power](docs/results.md#power-and-energy) |
@@ -152,20 +148,20 @@ Kernel micro-benchmarks, with their Linux counterparts and why those favour
 SLM-OS, are in [`docs/results.md`](docs/results.md#kernel-micro-benchmarks).
 
 A generation on the Jetson, from the
-[raw capture](docs/evidence/ttft-1744/kernels/slmos-4/D/qwen-bench.txt) of one boot
-of a newer build than the table's (`3ec050bf3`, #1744), with the second run of the
-series (prompt and output shortened):
+[raw capture](docs/evidence/ttft-1744/final/slmos/raw/slmos-1.txt) of the first of the
+table's five boots (`429a2dac3`), with the second run of the series (prompt and output
+shortened):
 
 ```
 slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 [slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
 [slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
-[slm] zero-copy from boot memory, 355 ms
+[slm] zero-copy from boot memory, 222 ms
 slmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
 [slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
 slmos> slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant. ... Explain how virtual memory ..."
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. ...
-[slm] ttft=45 ms  decode=62.598 tok/s  total=4118 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=36 ms  decode=62.363 tok/s  total=4125 ms tokens=256 bytes=1376 stop=max
 ```
 
 ## Research: learned kernel policies
@@ -302,8 +298,8 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
 
 ## Roadmap (planned, not done)
 
-- Faster prompt processing on the GPU, so that the first token comes sooner
-  ([#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)).
+- Faster processing of short prompts on the GPU, where Llama's first token is still
+  behind llama.cpp's ([#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)).
 - Measure the CPU forward pass on several CPUs on the boards
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
 - Power telemetry from the boards' own sensors

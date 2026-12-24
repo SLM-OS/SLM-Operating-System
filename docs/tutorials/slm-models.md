@@ -37,14 +37,14 @@ three boots (boot 3's verdict line was cut off by the capture; its 16 picks
 match) (PR #1476, [`../evidence/1431/`](../evidence/1431/README.md)). Since
 [#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468) both paths
 use the GGUF's RMSNorm epsilon (1e-5 for Llama; `slm load` prints it). It
-decodes at 80.1 tok/s after a short prompt against llama.cpp's 67.4, and at 76.3
+decodes at 80.2 tok/s after a short prompt against llama.cpp's 67.4, and at 76.3
 against 63.8 after a 2048-token prompt ([`results.md`](../results.md#llama-32-1b-against-linux-jetson)). Since
 [#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486) SLM-OS
 tokenizes Llama 3 prompts with `llama-bpe`'s split, as llama.cpp does, and keeps
 llama.cpp's greedy tokens for the first 249, 25 and 244 tokens of the three short
-prompts ([`results.md`](../results.md#output-agreement-with-llamacpp)). Known
-gap: the first token comes later than llama.cpp's (56 ms against 41 ms after a
-short prompt, 0.94 s against 0.82 s after 2048 tokens,
+prompts ([`results.md`](../results.md#output-agreement-with-llamacpp)). The first
+token comes earlier than llama.cpp's after 2048 prompt tokens (0.73 s against 0.82 s).
+Known gap: after a 66-token prompt it comes later (44 ms against 41.4 ms,
 [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)). D1's Llama
 GPU captures predate the fix and show the old failure. Llama uses its own chat template, so prompts go in with `--raw`
 ([`slm-prompt.md`](slm-prompt.md#prompt-text-and-options)).
@@ -415,4 +415,4 @@ twice the file size free at once; a missing path prints
   [`../adr/0015-gguf-model-format.md`](../adr/0015-gguf-model-format.md)
 - [`../deploy/slm-put.md`](../deploy/slm-put.md) — uploading other files
 
-*Last updated: 8 December 2026*
+*Last updated: 24 December 2026*

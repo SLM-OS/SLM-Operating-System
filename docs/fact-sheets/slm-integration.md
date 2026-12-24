@@ -21,7 +21,7 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 | Whole forward pass as one GPU program (`slm launch --gpu auto\|on`, [ADR 0003](../adr/0003-slm-gpu-graph.md)) | ❌ | ❌ | ✅ Qwen2.5-1.5B: every op, embedding to LM head, on tensor-core kernels where the op is a matmul. ✅ Llama-3.2-1B (since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)). SmolLM2-135M: no program (hidden size 576 is not a multiple of 256), `--gpu auto` runs the CPU | ❌ ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)) |
 | GPU program checked against the CPU path on the board (`slm outcheck`) | — | — | ✅ Qwen2.5-1.5B and Llama-3.2-1B pass | — |
 | Per-op hybrid path (operator library: RMSNorm, GQA, Q4_K embedding, HMMA matmul) | ❌ | ❌ | ✅ on the cold channel; sessions reach it when opened on it explicitly (the golden tests do) — `--gpu auto` opens it only when the boot has no GPU-program backend, and then its ops run on the CPU. `slm gpu ops` counts which backend each op ran (#1349) | ❌ |
-| Decode against llama.cpp CUDA on the same board ([results](../results.md#language-model-inference-against-linux-jetson)) | — | — | Decode faster at identical clocks with Qwen2.5-1.5B and Llama-3.2-1B; time to first token slower | — |
+| Decode against llama.cpp CUDA on the same board ([results](../results.md#language-model-inference-against-linux-jetson)) | — | — | Decode faster at identical clocks with Qwen2.5-1.5B and Llama-3.2-1B; first token earlier on five of six prompts, later on Llama's 66-token prompt | — |
 | LRU model eviction (model registry) | ✅ | ✅ | ✅ | ✅ |
 | `slm-runner` bus service, in-kernel (`slm runner`, `slm ask`; tests in `make test`, ARM64 only) | ✅ | ☐ | ☐ | ⏸️ |
 
@@ -30,7 +30,8 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 - **Board measurements of the CPU forward pass on several CPUs** (speed, energy,
   heat): done on pi-5-1; the Jetson default and pi-5-2 on a 27 W supply are
   open — [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170).
-- **Faster prefill on the GPU program** —
+- **Faster prefill of short prompts on the GPU program**: Llama's first token after 66
+  prompt tokens is still behind llama.cpp's —
   [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
 - **Big.LITTLE-aware decode-thread placement** (Jetson 6× A78AE, two clusters)
   — uniform placement today.

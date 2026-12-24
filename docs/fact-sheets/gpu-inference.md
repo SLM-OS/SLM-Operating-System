@@ -7,7 +7,8 @@ driven: [`../gpu.md`](../gpu.md). Measured figures:
 **Headline.** On the Jetson Orin Nano, SLM-OS powers the GA10B GPU up itself
 on every boot and runs the whole language-model forward pass on it as one GPU
 program; with Qwen2.5-1.5B and Llama-3.2-1B it decodes faster than llama.cpp CUDA
-on the same board at identical clocks, and its time to first token is slower
+on the same board at identical clocks. Its first token comes earlier on five of the six
+prompts measured and later on Llama's 66-token prompt
 ([results](../results.md#language-model-inference-against-linux-jetson)).
 No other platform has GPU compute.
 
@@ -61,4 +62,4 @@ is chosen per session by `slm launch --gpu`.
 - [`../archive/plans/gpu-qmd-per-dispatch-plan.md`](../archive/plans/gpu-qmd-per-dispatch-plan.md)
   — per-dispatch QMD plan (archived)
 
-*Last updated: 7 December 2026*
+*Last updated: 24 December 2026*

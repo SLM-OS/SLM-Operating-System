@@ -25,6 +25,15 @@ longer than the 72 ms quoted: 120 ms at position 0, 128 ms on average over a
 ([measurements](../design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)).
 Decode, which stage 3's stop rule uses, has not changed.
 
+**Note, 2026-12-24.** The figures in `results.md` were measured again, at commit
+`429a2dac3`. Stage 3's base, given below for commit `2f58a9ae`, is therefore no longer
+the current one, as that stage's text provides for. Decode is within 0.1 % of it. The
+new energies per token, 0.440 J (Qwen) and 0.351 J (Llama), were measured after an
+unexplained rise of about 0.24 W in the board's power. The first token, listed below
+among the things where SLM-OS is behind, is now ahead of llama.cpp's on five of the six
+prompts measured
+([results](../results.md#language-model-inference-against-linux-jetson)).
+
 ## Context
 
 The README's largest limit is "No isolation yet": models, the shell and drivers

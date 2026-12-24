@@ -17,7 +17,7 @@ which still lists several items that have shipped since, is archived at
 ## Language models and GPU inference
 
 - ☐🎫 Measure the SLM CPU forward pass on several CPUs on the boards (speed, energy, heat, `slm threads wait spin` against `wfe`) and set the default `--threads` from it. pi-5-1 is measured with a 27 W supply and the Pi 5 default is 3 ([evidence](evidence/cpu-par-1170/pi-5-1-27w/README.md)); pi-5-2 with that supply and the Jetson default are open — #1170
-- ☐🎫 Faster prefill: in the published comparison the time to first token trails llama.cpp CUDA ([`results.md`](results.md), "Language-model inference against Linux"). Longer prompt steps have shortened it since ([measurements](design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)); the comparison has to be run again — #1166
+- ☐🎫 Faster prefill of short prompts: SLM-OS's first token is ahead of llama.cpp CUDA's on five of the six prompts measured, and behind on Llama's 66-token prompt, 44 against 41.4 ms ([`results.md`](results.md), "Language-model inference against Linux"). What is left: the prompt matmuls compute whole groups of 64 rows, so 66 rows cost nearly what 128 do; kernels that skip the unused rows were not tried ([breakdown](evidence/ttft-1744/program/LOG.md#where-llamas-48-ms-at-66-tokens-go)) — #1166
 - ☐🎫 Demand-paged weights during live inference — #980
 - ⏸️🎫 Multi-block model memory allocator, lifting the single-block weight size limit — #550
 - ☐🎫 Gemma 4 E2B Q4_0 on the Jetson — #183
@@ -81,4 +81,4 @@ which still lists several items that have shipped since, is archived at
 
 ---
 
-*Last updated: 8 December 2026*
+*Last updated: 24 December 2026*
