@@ -292,7 +292,10 @@ to one step: the same times.
 
 **Memory at a small context.** A step never has more rows than `--ctx`, so the arena
 has room for the smaller of 256 and that (host test
-`a_small_context_gets_a_small_batch`).
+`a_small_context_gets_a_small_batch`). On jetson-nano-2 the arena is 10 MB at `--ctx 100`
+for both models, against 132 MB (Qwen) and 147 MB (Llama) at 4096, and prompts that fill
+a context of 100 or 65 give the same first tokens as at 4096
+(`docs/evidence/ttft-1744/program/LOG.md`, boot 7).
 
 **Time to first token** on jetson-nano-2, 2026-12-23, `clocks fixed`, ms. Before:
 `4eb0b1e38`, one cold boot. After: `3f480a999`, two cold boots, which agreed to

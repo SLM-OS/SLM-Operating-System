@@ -47,6 +47,8 @@ that have the fields already. The descriptors stay as they are.
 | Llama | 512 | 188 | 177 | 177 | 177 | 79.24 | 79.30 | 79.30 |
 | Llama | 2048 | 781 | 733 | 734 | 734 | 76.25 | 76.33 | 76.34 |
 
+- The limits were met, but the predictions were missed by 1 to 4 ms at 2048 tokens
+  (Qwen 999 and 1002 against 998, Llama 734 against 733).
 - None of the 51 prompt lengths is slower on either model. One token is unchanged;
   from 2 tokens up the GPU time falls by 0.4 ms (Qwen, 8 tokens) to 47 ms (Llama, 2048).
 - The 6 benchmark texts and the 24 texts of odd lengths equal #1811's.
@@ -62,6 +64,8 @@ On boot 1 only:
 
 `boot1/serial.txt` leaves out the instance block dump of the hang. Its second and
 third captures keep only their last 20 and 60 lines; the verdicts are in `*-checks.txt`.
+The console captures of the boots themselves, up to the prompt, weren't kept for boots 1
+and 2, so "no `[ERROR]` line" can't be checked here.
 
 ## Boots 3 and 4: golden
 
@@ -106,8 +110,9 @@ llama.cpp takes 41.4 ms for this prompt. The buffers alone would bring SLM-OS to
 
 Plan: `METHOD-merged.md`. Image of `ae976d795` (sha256 `e7b734bb...`), with #1811 and the
 scheduler changes #1765, #1808 and #1821 from main. Two cold boots, 23:46 and 00:05,
-no `[ERROR]` line up to the prompt, clocks fixed with 0 changes.
-`tools/check_boot.py`: 0 failed on both.
+clocks fixed with 0 changes. `tools/check_boot.py`: 0 failed on both. No `[ERROR]` line
+was seen up to the prompt, but the full console captures weren't kept, so that can't be
+checked here.
 
 | Model | Tokens | First token, ms, boot 5 | Boot 6 | Decode, tok/s, boot 5 | Boot 6 |
 |---|---|---|---|---|---|
@@ -126,3 +131,43 @@ no `[ERROR]` line up to the prompt, clocks fixed with 0 changes.
   runs. `slm gpu profile 0` shows the last row's launches.
 
 The board was left as before: session slot cleared, 25W on SD Linux, off.
+
+## Boot 7: a small context
+
+Plan: `METHOD-small-ctx.md`. The image of boots 5 and 6, one cold boot on 2026-12-24 at
+01:12, clocks fixed with 0 changes. `tools/small_ctx.py report boot7/small.jsonl`: 14
+checks, 0 failed.
+
+| Model | `--ctx` | Prompt tokens | Steps | Tokens generated | Text as at `--ctx 4096` | GPU time of the prompt, ms, at 4096 / at `--ctx` |
+|---|---|---|---|---|---|---|
+| Qwen | 100 | 70 | 1 | 31 | yes | 55.53 / 55.72 |
+| Qwen | 100 | 99 | 1 | 2 | yes | 58.56 / 58.64 |
+| Qwen | 100 | 100 | 1 | 1 | yes | 58.66 / 58.68 |
+| Qwen | 65 | 64 | 1 | 2 | yes | 36.12 / 36.25 |
+| Qwen | 65 | 65 | 2 | 1 | yes | 49.08 / 49.05 |
+| Llama | 100 | 70 | 1 | 31 | yes | 44.13 / 44.30 |
+| Llama | 100 | 99 | 1 | 2 | yes | 46.14 / 46.20 |
+| Llama | 100 | 100 | 1 | 1 | yes | 46.20 / 46.25 |
+| Llama | 65 | 64 | 1 | 2 | yes | 25.62 / 25.77 |
+| Llama | 65 | 65 | 2 | 1 | yes | 34.82 / 34.84 |
+
+- The largest step is 100 or 65 rows, as `--ctx`. Prompts of 127 and 100 tokens are
+  refused there ("context full", no token).
+- Arena, as `slm launch` prints it:
+
+  | Model | `--ctx 4096` | `--ctx 100` | `--ctx 65` |
+  |---|---|---|---|
+  | Qwen | 132 MB | 10 MB | 6 MB |
+  | Llama | 147 MB | 10 MB | 7 MB |
+
+- The boot has no `[ERROR]` line up to the prompt (`boot7/boot.txt`, the full capture,
+  1407 lines; NUL bytes from power-on are replaced so that it stays a text file), and the console during the run shows no GPU fault, recovery or fallback to the CPU
+  (`boot7/serial.txt`, 150 s from the start of the run).
+- `slm outcheck 0`: PASS, identical, on both models, at its own context of 128.
+
+What this doesn't show: a prompt that fills the context leaves room for one or two tokens,
+so at 99 and 100 rows only those are compared, not the values the GPU computed. At
+`--ctx 65` the pf matmuls don't run, since no step is longer than 64 rows.
+
+From this boot on, the full console capture of every boot is kept, with MAC addresses
+replaced. The board was left as before.
