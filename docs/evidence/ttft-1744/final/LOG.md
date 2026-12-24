@@ -177,7 +177,7 @@ likely to be needed in the SLM-OS session.
   run. Void, the third; boot 9 (the same order) replaces it. Clocks right, windows
   covered. In this set the counter has gone up in 3 of 5 Ollama/Llama energy runs and in
   none of the 15 others.
-- Decided at 14:30, before boots 6, 7 and 9 ran: these three are the last replacements.
+- Decided at 14:28, before boots 6, 7 and 9 ran: these three are the last replacements.
   If the counter goes up in one of them, no further Linux boot is run, the remaining
   ones included, and the lead decides which boots count, as in the first set. The
   figures are shown with and without the void boots in any case.
@@ -190,3 +190,51 @@ likely to be needed in the SLM-OS session.
   start is not one of the three replacements, because it gave nothing to choose from.
 - 15:17-15:52, Linux boot 7 of the second set (llama.cpp first): complete, counters 0,
   clocks matched, windows covered.
+- 15:53-16:28, Linux boot 9 of the second set (llama.cpp first): complete, counters 0,
+  clocks matched, windows covered. The five counted boots of the second set are 1 (the
+  control boot), 4, 6, 7 and 9: three with llama.cpp first, two with Ollama first, as in
+  the first set. Session slot cleared, boot order unchanged, no BootNext, SD Linux at
+  25W, board off.
+
+## Results
+
+`result/linux-2.txt` has the primary comparison: five SLM-OS boots against the five
+counted Linux boots of the same session. The three others are the same comparison with
+the void boots counted too (`linux-2-with-void.txt`, eight boots), and with the earlier
+Linux set without and with its void boots (`linux.txt`, `linux-with-void.txt`). The "NOT
+FIVE BOOTS" lines in the two tables with void boots only state that count.
+
+**All four tables give the same verdict on each of the 28 comparisons, so each holds by
+the rule in `METHOD.md`:**
+
+- First token: SLM-OS leads in 10 of 12, by 11.2 to 39.4 % in the primary table. It is
+  behind llama.cpp on the 66-token Llama prompt (44.0 against 41.4 ms, +6.2 %). Against
+  Ollama on that prompt nothing is claimed: 44.0 against 47.6 ms, but SLM-OS + 1 ms is
+  4.0 % above the server's own prompt time.
+- Decode: SLM-OS leads in 12 of 12, by 34.2 to 38.7 % (Qwen) and 19.0 to 19.6 % (Llama).
+- Energy per token: SLM-OS leads in 4 of 4, by 15.6 and 16.1 % (Qwen), 8.4 and 9.1 %
+  (Llama).
+
+| SLM-OS, median of five boots | 64/66 tokens | 512 | 2048 | Energy, J/token |
+|---|---|---|---|---|
+| Qwen, first token, ms | 36.0 | 232.0 | 976.0 | |
+| Qwen, decode, tok/s | 62.58 | 61.93 | 58.91 | 0.4403 |
+| Llama, first token, ms | 44.0 | 172.0 | 725.0 | |
+| Llama, decode, tok/s | 80.15 | 79.31 | 76.33 | 0.3513 |
+
+What to keep in mind with these figures:
+
+- **Ollama's first token on the 512-token Llama prompt varies between boots**: 209.8 ms,
+  range 208.6 to 214.8, in the second set, and 214.9 ms, range 208.3 to 228.9, in the
+  first. It is quoted with its range. SLM-OS leads against the lowest value too.
+- **The counter differs between the sides.** On Linux, boots with an `oc3` event are void
+  and were replaced; SLM-OS cannot read the counter, so an event there would go unseen.
+  In the second set it rose in 3 of 8 Ollama/Llama energy runs and in none of the 24
+  others.
+- **Power.** The Linux energy medians of the second set are 0.8 to 1.1 % above the first
+  set's. The SLM-OS boots all ran after the rise in power, so the second set is the
+  like-for-like comparison; the first set makes the SLM-OS lead smaller. The cause of the
+  rise is unknown.
+- One llama.cpp/Llama energy value, 0.3909 J/token in boot 7, is 1.1 % above that set's
+  median. The boot counts, as nothing is void for its value.
+- SLM-OS prints the first token in whole milliseconds; the rule's extra 1 ms covers that.

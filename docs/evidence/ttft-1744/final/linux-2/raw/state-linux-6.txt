@@ -1,0 +1,231 @@
+##### 2026-12-24T14:31:15.242Z as booted
+NV Power Mode: 25W
+1
+inactive
+BootOrder: 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006
+NV Power Mode: 25W 1 
+gpu cur/min/max Hz: 306000000 306000000 918000000
+emc Hz: 2133000000
+cpu kHz: 1113600 1113600 1113600 1113600 729600 729600 
+GPU MinFreq=306000000 MaxFreq=918000000 CurrentFreq=306000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=2133000000 FreqOverride=0
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=61
+cpu-thermal=46531 gpu-thermal=47750 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=46843 soc1-thermal=47218 soc2-thermal=46500 tj-thermal=47718 
+ 06:31:15 up 0 min,  0 users,  load average: 0.44, 0.14, 0.05
+%CPU COMMAND; 5.8 systemd; 5.2 pr/ttyTCU0; 2.8 accounts-daemon;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         6664148 kB MemAvailable:    7059308 kB Cached:           546796 kB 
+
+##### 2026-12-24T14:31:20.687Z set maxn
+NV Power Mode: MAXN_SUPER
+2
+
+##### 2026-12-24T14:31:45.556Z linux-ollama-qwen start
+Mem:            7619         490        6852          28         276        6902
+{"model":"qwen2.5-1.5b-d1","created_at":"2026-12-24T14:31:45.534506879Z","response":".","done":true,"done_reason":"length","total_duration":15939604206,"load_duration":15832693803,"prompt_eval_count":1,"prompt_eval_cached_count":0,"prompt_eval_duration":104847000,"eval_count":1,"eval_duration":1000}NAME                      ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL   
+qwen2.5-1.5b-d1:latest    80d07dad1d40    1.2 GB    100% GPU     4096       llamacpp    Forever    
+
+##### 2026-12-24T14:31:46.329Z linux-ollama-qwen before
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=67
+cpu-thermal=48031 gpu-thermal=49656 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=47718 soc1-thermal=48250 soc2-thermal=47593 tj-thermal=49281 
+ 06:31:46 up 1 min,  0 users,  load average: 1.00, 0.30, 0.10
+%CPU COMMAND; 7.8 llama-server; 3.5 systemd; 3.0 pr/ttyTCU0;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         5015076 kB MemAvailable:    5411560 kB Cached:           578180 kB 
+
+##### 2026-12-24T14:38:20.782Z linux-ollama-qwen after series
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=101
+cpu-thermal=54906 gpu-thermal=56968 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=54312 soc1-thermal=54906 soc2-thermal=54312 tj-thermal=56687 
+ 06:38:20 up 7 min,  0 users,  load average: 1.16, 1.04, 0.53
+%CPU COMMAND; 8.2 llama-server; 2.0 sshd; 0.7 ollama;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         4649524 kB MemAvailable:    5068308 kB Cached:           596740 kB 
+
+##### 2026-12-24T14:42:15.838Z linux-ollama-qwen after energy
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=92
+cpu-thermal=52968 gpu-thermal=54437 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=52531 soc1-thermal=53375 soc2-thermal=52406 tj-thermal=54656 
+ 06:42:15 up 11 min,  0 users,  load average: 0.06, 0.49, 0.42
+%CPU COMMAND; 1.7 llama-server; 1.0 sshd; 0.5 ollama;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         4547792 kB MemAvailable:    4966996 kB Cached:           596832 kB 
+
+##### 2026-12-24T14:42:18.428Z linux-ollama-qwen stop
+{"model":"qwen2.5-1.5b-d1","created_at":"2026-12-24T14:42:16.412449647Z","response":"","done":true,"done_reason":"unload"}
+##### 2026-12-24T14:42:41.350Z linux-llama-qwen start
+Mem:            7619         497        6846          28         276        6895
+
+##### 2026-12-24T14:42:42.119Z linux-llama-qwen before
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=88
+cpu-thermal=52156 gpu-thermal=53656 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=51687 soc1-thermal=52593 soc2-thermal=51625 tj-thermal=53781 
+ 06:42:42 up 12 min,  0 users,  load average: 0.61, 0.58, 0.45
+%CPU COMMAND; 7.8 llama-server; 2.0 sshd; 0.3 systemd;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         4078528 kB MemAvailable:    5475696 kB Cached:          1578172 kB 
+
+##### 2026-12-24T14:44:35.308Z linux-llama-qwen after series
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=128
+cpu-thermal=61593 gpu-thermal=63093 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=60812 soc1-thermal=61312 soc2-thermal=60937 tj-thermal=63187 
+ 06:44:35 up 14 min,  0 users,  load average: 0.09, 0.39, 0.39
+%CPU COMMAND; 3.9 llama-server; 0.3 systemd; 0.2 pr/ttyTCU0;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         4023868 kB MemAvailable:    5445260 kB Cached:          1600348 kB 
+
+##### 2026-12-24T14:48:30.915Z linux-llama-qwen after energy
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=91
+cpu-thermal=52937 gpu-thermal=54562 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=52562 soc1-thermal=53625 soc2-thermal=52406 tj-thermal=54562 
+ 06:48:30 up 18 min,  0 users,  load average: 0.02, 0.18, 0.30
+%CPU COMMAND; 2.0 llama-server; 0.2 systemd; 0.2 pr/ttyTCU0;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         3910204 kB MemAvailable:    5333592 kB Cached:          1601016 kB 
+
+##### 2026-12-24T14:48:33.477Z linux-llama-qwen stop
+
+##### 2026-12-24T14:48:55.580Z linux-ollama-llama start
+Mem:            7619         495        6848          28         276        6897
+{"model":"llama32-1b-d1","created_at":"2026-12-24T14:48:55.552733524Z","response":",","done":true,"done_reason":"length","total_duration":14626592475,"load_duration":14606659454,"prompt_eval_count":2,"prompt_eval_cached_count":0,"prompt_eval_duration":17930000,"eval_count":1,"eval_duration":1000}NAME                    ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL   
+llama32-1b-d1:latest    bbccbd010ac6    1.0 GB    100% GPU     4096       llamacpp    Forever    
+
+##### 2026-12-24T14:48:56.254Z linux-ollama-llama before
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=91
+cpu-thermal=52281 gpu-thermal=53843 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=51718 soc1-thermal=52718 soc2-thermal=51656 tj-thermal=54125 
+ 06:48:56 up 18 min,  0 users,  load average: 0.64, 0.31, 0.34
+%CPU COMMAND; 9.7 llama-server; 1.1 ollama; 0.2 systemd;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         5091556 kB MemAvailable:    5484336 kB Cached:           574496 kB 
+
+##### 2026-12-24T14:54:45.884Z linux-ollama-llama after series
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=97
+cpu-thermal=54312 gpu-thermal=55718 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=53406 soc1-thermal=54093 soc2-thermal=53406 tj-thermal=55781 
+ 06:54:45 up 24 min,  0 users,  load average: 1.37, 1.05, 0.68
+%CPU COMMAND; 9.5 llama-server; 1.0 sshd; 0.9 ollama;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         4740348 kB MemAvailable:    5144504 kB Cached:           592092 kB 
+
+##### 2026-12-24T14:58:39.576Z linux-ollama-llama after energy
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=91
+cpu-thermal=53312 gpu-thermal=54937 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=52906 soc1-thermal=54000 soc2-thermal=52750 tj-thermal=55093 
+ 06:58:39 up 28 min,  0 users,  load average: 0.13, 0.57, 0.56
+%CPU COMMAND; 2.0 llama-server; 2.0 sshd; 0.6 ollama;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         4528568 kB MemAvailable:    5013320 kB Cached:           670576 kB 
+
+##### 2026-12-24T14:58:42.210Z linux-ollama-llama stop
+{"model":"llama32-1b-d1","created_at":"2026-12-24T14:58:40.184588556Z","response":"","done":true,"done_reason":"unload"}
+##### 2026-12-24T14:58:59.921Z linux-llama-llama start
+Mem:            7619         504        6831          36         284        6881
+
+##### 2026-12-24T14:59:00.782Z linux-llama-llama before
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=91
+cpu-thermal=52468 gpu-thermal=54156 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=52250 soc1-thermal=53281 soc2-thermal=52093 tj-thermal=54218 
+ 06:59:00 up 28 min,  0 users,  load average: 0.55, 0.64, 0.58
+%CPU COMMAND;10.5 llama-server; 2.0 sshd; 0.2 kworker/3:1H-kblockd;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         4416968 kB MemAvailable:    5518600 kB Cached:          1291152 kB 
+
+##### 2026-12-24T15:00:18.427Z linux-llama-llama after series
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=132
+cpu-thermal=61531 gpu-thermal=63406 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=60781 soc1-thermal=61312 soc2-thermal=61000 tj-thermal=63218 
+ 07:00:18 up 29 min,  0 users,  load average: 0.23, 0.51, 0.54
+%CPU COMMAND; 5.3 llama-server; 0.2 kworker/3:1H-kblockd; 0.2 nvmap-bz;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         4381640 kB MemAvailable:    5493924 kB Cached:          1299928 kB 
+
+##### 2026-12-24T15:04:08.894Z linux-llama-llama after energy
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=91
+cpu-thermal=53625 gpu-thermal=55375 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=53312 soc1-thermal=54281 soc2-thermal=53062 tj-thermal=55281 
+ 07:04:08 up 33 min,  0 users,  load average: 0.04, 0.25, 0.42
+%CPU COMMAND; 2.4 llama-server; 1.0 sshd; 0.2 kworker/3:1H-kblockd;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         4197152 kB MemAvailable:    5390136 kB Cached:          1378332 kB 
+
+##### 2026-12-24T15:04:11.531Z linux-llama-llama stop
+
+##### 2026-12-24T15:04:30.000Z 25W restored
+NV Power Mode: 25W
+1
+
