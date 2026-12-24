@@ -24,6 +24,8 @@ pub mod numerics_probe;
 #[cfg(test)]
 mod oom_tests;
 pub mod output_check;
+#[cfg(feature = "weight_pager")]
+pub mod pager;
 pub mod registry;
 pub mod sampler;
 #[cfg(test)]

@@ -223,6 +223,22 @@ ifeq ($(EVICTION_MODELS),ON)
     DISABLE_EVICTION := OFF
 endif
 
+# WEIGHT_PAGER=ON builds `slm pager` (#1534, docs/eviction.md): SLM weights on
+# the CPU path are paged through the 2 MB weight pool. For measuring eviction
+# policies; OFF in production images. The test kernels have it, unless
+# WEIGHT_PAGER=OFF or DISABLE_EVICTION=ON is given. Both halves, the
+# `weight_pager` cargo feature and CONFIG_WEIGHT_PAGER, follow the setting.
+KERNEL_TEST_WEIGHT_PAGER := $(if $(filter ON,$(DISABLE_EVICTION))$(filter OFF,$(WEIGHT_PAGER)),OFF,ON)
+WEIGHT_PAGER ?= OFF
+ifneq ($(filter-out ON OFF,$(WEIGHT_PAGER)),)
+    $(error WEIGHT_PAGER must be ON or OFF (got '$(WEIGHT_PAGER)'))
+endif
+ifeq ($(WEIGHT_PAGER)$(DISABLE_EVICTION),ONON)
+    $(error WEIGHT_PAGER=ON needs the eviction policies; drop DISABLE_EVICTION=ON)
+endif
+RUNTIME_WEIGHT_PAGER ?= $(WEIGHT_PAGER)
+KERNEL_PAGER_CMAKE_ARGS = $(if $(filter ON,$(WEIGHT_PAGER)),-DWEIGHT_PAGER=ON)
+
 # Optional escape hatch for kernel-oriented CMake cache entries that do
 # not yet have first-class Make variables. Intended for bring-up /
 # one-shot diagnostics such as `-DJETSON_EL1_SMOKE=ON`.
@@ -395,9 +411,9 @@ KERNEL_BLOB_CMAKE_ARGS = \
 	$(if $(OPLIB_BLOB),-DOPLIB_BLOB=$(OPLIB_BLOB)) \
 	$(if $(MNIST_DIGITS_DIR),-DMNIST_DIGITS_DIR=$(MNIST_DIGITS_DIR))
 
-KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 # Boot-test filter (docs/testing.md "Running selected tests"):
 #   make kernel-test TEST_FILTER=test_a,test_b TEST_REPEAT=50
 # bakes the filter into the test kernel, for boot paths that cannot pass a
@@ -408,7 +424,7 @@ KERNEL_TEST_FILTER_ARGS = \
 	$(if $(TEST_FILTER),-DTEST_FILTER=$(TEST_FILTER)) \
 	$(if $(TEST_REPEAT),-DTEST_REPEAT=$(TEST_REPEAT)) \
 	$(if $(filter ON,$(FAULT_DUMP_SELFTEST)),-DFAULT_DUMP_SELFTEST=ON)
-KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) -DPD_WITNESS=$(KERNEL_TEST_PD_WITNESS) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DWEIGHT_PAGER=$(KERNEL_TEST_WEIGHT_PAGER) -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) -DPD_WITNESS=$(KERNEL_TEST_PD_WITNESS) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 
 KERNEL_BUILD_SIGNATURE         = $(strip $(KERNEL_CMAKE_ARGS))
 KERNEL_KEXEC_BUILD_SIGNATURE   = $(strip $(KERNEL_KEXEC_CMAKE_ARGS))
@@ -1335,7 +1351,7 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
     test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-qemu-slot test-ga10b-cg \
-    test-clock-governor test-bpmp-mrq check-evidence-scrub
+    test-clock-governor test-bpmp-mrq check-evidence-scrub test-slm-trace-to-evt
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1351,6 +1367,11 @@ test-ci-apt:
 .PHONY: test-ci-cells
 test-ci-cells:
 	@python3 scripts/tests/test-ci-cells.py
+
+# `slm trace` recordings to EVT1 replay traces, versions 1 and 2 (#1534).
+.PHONY: test-slm-trace-to-evt
+test-slm-trace-to-evt:
+	@python3 scripts/tests/test-slm-trace-to-evt.py
 
 # make test's QEMU verdict (scripts/test-verdict.sh, #1616 review): the pass
 # exit code without the suite's all-passed line fails, as when QEMU cannot
@@ -1545,15 +1566,15 @@ endif
 
 .PHONY: runtime
 runtime:
-	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep)$(if $(filter ON,$(RUNTIME_TEST_HOOKS)), boot_test_hooks)$(if $(filter ON,$(RUNTIME_HEAP_STATS)), heap_stats))"
-	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep) $(if $(filter ON,$(RUNTIME_TEST_HOOKS)),--features boot_test_hooks) $(if $(filter ON,$(RUNTIME_HEAP_STATS)),--features heap_stats)
+	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep)$(if $(filter ON,$(RUNTIME_TEST_HOOKS)), boot_test_hooks)$(if $(filter ON,$(RUNTIME_HEAP_STATS)), heap_stats)$(if $(filter ON,$(RUNTIME_WEIGHT_PAGER)), weight_pager))"
+	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep) $(if $(filter ON,$(RUNTIME_TEST_HOOKS)),--features boot_test_hooks) $(if $(filter ON,$(RUNTIME_HEAP_STATS)),--features heap_stats) $(if $(filter ON,$(RUNTIME_WEIGHT_PAGER)),--features weight_pager)
 
 # The runtime the test kernel links: lockdep on unless LOCKDEP=OFF, and
 # the boot-test hooks (cargo feature boot_test_hooks, #1365 S5) and the
 # heap lock-section timing (heap_stats) always.
 .PHONY: runtime-kernel-test
 runtime-kernel-test:
-	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST) RUNTIME_TEST_HOOKS=ON RUNTIME_HEAP_STATS=ON
+	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST) RUNTIME_TEST_HOOKS=ON RUNTIME_HEAP_STATS=ON RUNTIME_WEIGHT_PAGER=$(KERNEL_TEST_WEIGHT_PAGER)
 
 .PHONY: runtime-clean
 runtime-clean:
@@ -1572,7 +1593,7 @@ runtime-rebuild: runtime-clean runtime
 # allocator setup is unchanged.
 #
 # Runs twice: default features, then with the eviction policies and
-# models compiled in, whose #[cfg(test)] modules the default build
+# models and the weight pager compiled in, whose #[cfg(test)] modules the default build
 # skips. Kernel C symbols the test binary reaches need a host stub in
 # `test_ffi_stubs` (runtime/src/lib.rs). Part of /ci since #1034.
 #
@@ -1599,8 +1620,8 @@ RUNTIME_TEST_CARGO := CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-
 runtime-test:
 	@echo "Running runtime cargo test (--features slm, --test-threads=1)..."
 	cd runtime && $(RUNTIME_TEST_CARGO) --features slm -- --test-threads=1
-	@echo "Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)..."
-	cd runtime && $(RUNTIME_TEST_CARGO) --features slm,ai_eviction_models -- --test-threads=1
+	@echo "Running runtime cargo test (--features slm,ai_eviction_models,weight_pager, --test-threads=1)..."
+	cd runtime && $(RUNTIME_TEST_CARGO) --features slm,ai_eviction_models,weight_pager -- --test-threads=1
 
 # The tokenizer corpus (#1486, runtime/src/slm/tokenizer_corpus.rs) including
 # the Llama 3 ids, which need the real GGUF: Meta's license keeps Llama 3.2's
@@ -1987,7 +2008,7 @@ TIDY_DB_NAME = $(PLATFORM)$(if $(filter-out kernel,$(TIDY_VARIANT)),-$(TIDY_VARI
 # its debug stub, and PI5_FIQ_TIMER would hide the Pi 5 cooperative idle path in
 # sched.c. A new default-off option goes here unless it hides such a branch.
 TIDY_WIDE_MAKE_ARGS = $(if $(filter X86_64,$(PLATFORM)),,NET_SSHD=ON NET_SSHD_AUTOSTART=ON) \
-	HAILO_WIRE_DEBUG=ON AI_SCHED=ON AI_WEIGHTS=real
+	HAILO_WIRE_DEBUG=ON AI_SCHED=ON AI_WEIGHTS=real WEIGHT_PAGER=ON
 TIDY_WIDE_CMAKE_ARGS = -DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON -DSECONDARY_PREEMPT=OFF \
 	-DJETSON_HW_TICK=OFF \
 	-DNET_TELEMETRYD_AUTOSTART=ON -DSLM_GPU_GOLDEN=ON \
@@ -1998,7 +2019,7 @@ TIDY_WIDE_CFLAGS = -DHAILO_HYP_A_RPC
 # one is missing.
 TIDY_WIDE_DEFINES = HAILO_WIRE_DEBUG SLMOS_AI_WEIGHTS_REAL CONFIG_AI_SCHEDULER \
 	NET_TELEMETRYD_AUTOSTART NET_IPERF3D_AUTOSTART SLM_GPU_GOLDEN \
-	SLM_REAL_GOLDEN HAILO_HYP_A_RPC CONFIG_RACE_INJECT
+	SLM_REAL_GOLDEN HAILO_HYP_A_RPC CONFIG_RACE_INJECT CONFIG_WEIGHT_PAGER
 TIDY_WIDE_SSH_DEFINES = NET_SSHD NET_SSHD_AUTOSTART
 TIDY_WIDE_DEFINES_QEMU_VIRT = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES)
 TIDY_WIDE_DEFINES_RASPI5 = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES) COOP_PREEMPT
@@ -2571,6 +2592,31 @@ check-lua-admin-usage: $(SELFTEST_STAMP_DIR)/check-lua-admin-usage.pass
 	@python3 scripts/check-lua-admin-usage.py
 	$(call selftest_note,check-lua-admin-usage)
 test: check-lua-admin-usage
+
+# #1559: wolfCrypt (the SSH daemon's crypto) is built with its timing and
+# side-channel hardening: no WC_NO_HARDEN, AES with WOLFSSL_AES_TOUCH_LINES
+# on 64-byte lines, the harden options defined, the DRBG seeded from
+# rng_get_bytes. Compiles kernel/lib/wolfcrypt/slmos_harden.h the way
+# libwolfcrypt does (a NET_SSHD=ON build compiles it too), so every
+# `make test` checks it without building a NET_SSHD image. A NET_SSHD=ON
+# link also runs the script's --elf table-alignment check (CMakeLists.txt).
+$(eval $(call checker_selftest,check-wolfcrypt-harden,scripts/tests/test-check-wolfcrypt-harden.sh,\
+    scripts/check-wolfcrypt-harden.sh kernel/lib/wolfcrypt/slmos_harden.h \
+    kernel/lib/wolfcrypt/src/slmos_harden_check.c kernel/lib/wolfcrypt/user_settings.h \
+    kernel/lib/wolfcrypt/include/wolfssl/wolfcrypt/settings.h,\
+    aarch64-none-elf-gcc aarch64-none-elf-nm))
+.PHONY: check-wolfcrypt-harden
+check-wolfcrypt-harden: $(SELFTEST_STAMP_DIR)/check-wolfcrypt-harden.pass
+	@bash scripts/check-wolfcrypt-harden.sh
+	$(call selftest_note,check-wolfcrypt-harden)
+test: check-wolfcrypt-harden
+
+# #1559: scripts/ssh-handshake-time.sh (SSH login timing on the boards)
+# against stub ssh and sshpass: phases, median, host-key checks, no prompt.
+.PHONY: test-ssh-handshake-time
+test-ssh-handshake-time:
+	@out="$$(bash scripts/tests/test-ssh-handshake-time.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-ssh-handshake-time
 
 .PHONY: help
 help:

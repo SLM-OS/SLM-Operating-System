@@ -600,6 +600,10 @@ fn step(
         run_on_cpu(session, tokens, scratch, out);
     }
     let no_room = session.gpu.is_none() && (scratch.is_none() || !session.kv.has_storage());
+    // A page that can't be read ends the prompt: the next token could work
+    // again, with this one missing before it.
+    #[cfg(feature = "weight_pager")]
+    let no_room = no_room || (crate::slm::pager::active() && !script::armed());
     !(out.is_empty() && (session.stop_requested() || no_room))
 }
 
@@ -829,10 +833,17 @@ fn forward_step_via_registry(
 ) {
     out.clear();
     let vocab = session.vocab_size as usize;
+    #[cfg(feature = "weight_pager")]
+    let pos = session.kv.len;
     let succeeded = registry::with_loaded_slm(session.model_handle as usize, |slm| {
         forward_one(session, slm, token_id, scratch).is_some()
     })
     .unwrap_or(false);
+    #[cfg(feature = "weight_pager")]
+    if !succeeded && crate::slm::pager::active() {
+        // The output norm or the head failed: the caller feeds the token again.
+        session.kv.len = pos;
+    }
     if !succeeded {
         return;
     }

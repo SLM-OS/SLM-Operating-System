@@ -557,6 +557,22 @@ macro_rules! cap16 {
     };
 }
 
+/// `paged!(pages, p => { A } else { B })` runs A with the weight pager's step
+/// if there is one ([`crate::slm::pager`]), else B, which reads the loaded
+/// model. Without the `weight_pager` feature only B is compiled.
+#[cfg(feature = "weight_pager")]
+macro_rules! paged {
+    ($pages:ident, $p:ident => $paged:block else $resident:block) => {
+        if let Some($p) = $pages.as_mut() $paged else $resident
+    };
+}
+#[cfg(not(feature = "weight_pager"))]
+macro_rules! paged {
+    ($pages:ident, $p:ident => $paged:block else $resident:block) => {
+        $resident
+    };
+}
+
 impl ForwardScratch {
     /// Allocate scratch for the given architecture and context window.
     /// `max_ctx` is the session's effective context length — used to
@@ -711,6 +727,15 @@ pub fn forward_one(
         return None;
     }
 
+    #[cfg(feature = "weight_pager")]
+    let mut pages = {
+        crate::slm::access_trace::set_model(slm);
+        crate::slm::pager::Step::begin(slm).ok()?
+    };
+    // The GPU would read the weights, or what was staged from them, elsewhere.
+    #[cfg(feature = "weight_pager")]
+    let gpu = gpu && pages.is_none();
+
     // `--threads`: the matmuls and the attention below split their work over
     // the CPUs this gets, until the function returns (#1170). The buffers they
     // use are in `scratch`, the KV cache and the model, none on this stack.
@@ -725,13 +750,17 @@ pub fn forward_one(
     // M5.3.x synthetic fixture as Q4_K. Dispatch on whatever the
     // GGUF descriptor says.
     // ---------------------------------------------------------------
-    embedding_lookup_hybrid(
-        gpu,
-        slm,
-        token_id,
-        &mut scratch.x_fp16,
-        &mut scratch.embed_f32,
-    )?;
+    paged!(pages, p => {
+        p.embedding(token_id, &mut scratch.x_fp16, &mut scratch.embed_f32)?;
+    } else {
+        embedding_lookup_hybrid(
+            gpu,
+            slm,
+            token_id,
+            &mut scratch.x_fp16,
+            &mut scratch.embed_f32,
+        )?;
+    });
     lap.lap(OpClass::Embed);
     if let Some(c) = scratch.capture.as_mut() {
         if c.pos == pos {
@@ -748,8 +777,13 @@ pub fn forward_one(
         scratch.residual.copy_from_slice(&scratch.x_fp16);
 
         // -- attention RMSNorm ---------------------------------------
-        let attn_norm_bytes = layer_tensor_bytes(slm, &mut scratch.name_buf, layer, "attn_norm.weight")?;
-        f32_bytes_into_fp16_slice(attn_norm_bytes, &mut scratch.norm_fp16)?;
+        paged!(pages, p => {
+            let name = layer_tensor_name(&mut scratch.name_buf, layer, "attn_norm.weight")?;
+            f32_bytes_into_fp16_slice(p.tensor(name)?, &mut scratch.norm_fp16)?;
+        } else {
+            let attn_norm_bytes = layer_tensor_bytes(slm, &mut scratch.name_buf, layer, "attn_norm.weight")?;
+            f32_bytes_into_fp16_slice(attn_norm_bytes, &mut scratch.norm_fp16)?;
+        });
         rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, arch.rms_norm_eps, &mut scratch.x_norm)?;
         lap.lap(OpClass::RmsNorm);
         cap16!(scratch.capture, layer, pos, 0, &scratch.x_norm);
@@ -761,53 +795,86 @@ pub fn forward_one(
         // Q4_K, SmolLM uses Q5_0 for Q/K/output and Q8_0 for V. Each
         // weight's `ggml_type` comes from the GGUF tensor descriptor;
         // `layer_tensor_q` returns both bytes + type in one lookup.
-        let (q_w, q_quant) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "attn_q.weight")?;
-        let q_b = layer_tensor_bytes_opt(slm, &mut scratch.name_buf, layer, "attn_q.bias");
-        project_with_bias(
-            q_quant,
-            q_w,
-            n_head_q.checked_mul(head_dim)?,
-            hidden,
-            &scratch.x_norm,
-            q_b,
-            &mut scratch.q8k_scratch,
-            &mut scratch.matmul_f32,
-            &mut scratch.dequant_f32,
-            &mut scratch.acts_f32,
-            &mut scratch.q_fp16,
-        )?;
+        paged!(pages, p => {
+            for (suffixes, out) in [
+                (["attn_q.weight", "attn_q.bias"], &mut scratch.q_fp16),
+                (["attn_k.weight", "attn_k.bias"], &mut scratch.k_fp16),
+                (["attn_v.weight", "attn_v.bias"], &mut scratch.v_fp16),
+            ] {
+                let rows = out.len();
+                let f32_out = &mut scratch.matmul_f32[..rows];
+                p.matmul(
+                    layer_tensor_name(&mut scratch.name_buf, layer, suffixes[0])?,
+                    rows,
+                    hidden,
+                    &scratch.x_norm,
+                    &mut scratch.q8k_scratch,
+                    &mut scratch.dequant_f32,
+                    &mut scratch.acts_f32,
+                    f32_out,
+                )?;
+                // As in `project_with_bias`.
+                let bias = layer_tensor_name(&mut scratch.name_buf, layer, suffixes[1])?;
+                if slm.tensor_info(bias).is_some() {
+                    let bytes = p.tensor(bias)?;
+                    if bytes.len() != rows.checked_mul(4)? {
+                        return None;
+                    }
+                    for (v, b) in f32_out.iter_mut().zip(bytes.chunks_exact(4)) {
+                        *v += f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+                    }
+                }
+                narrow(f32_out, out)?;
+            }
+        } else {
+            let (q_w, q_quant) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "attn_q.weight")?;
+            let q_b = layer_tensor_bytes_opt(slm, &mut scratch.name_buf, layer, "attn_q.bias");
+            project_with_bias(
+                q_quant,
+                q_w,
+                n_head_q.checked_mul(head_dim)?,
+                hidden,
+                &scratch.x_norm,
+                q_b,
+                &mut scratch.q8k_scratch,
+                &mut scratch.matmul_f32,
+                &mut scratch.dequant_f32,
+                &mut scratch.acts_f32,
+                &mut scratch.q_fp16,
+            )?;
 
-        let (k_w, k_quant) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "attn_k.weight")?;
-        let k_b = layer_tensor_bytes_opt(slm, &mut scratch.name_buf, layer, "attn_k.bias");
-        project_with_bias(
-            k_quant,
-            k_w,
-            n_head_kv.checked_mul(head_dim)?,
-            hidden,
-            &scratch.x_norm,
-            k_b,
-            &mut scratch.q8k_scratch,
-            &mut scratch.matmul_f32,
-            &mut scratch.dequant_f32,
-            &mut scratch.acts_f32,
-            &mut scratch.k_fp16,
-        )?;
+            let (k_w, k_quant) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "attn_k.weight")?;
+            let k_b = layer_tensor_bytes_opt(slm, &mut scratch.name_buf, layer, "attn_k.bias");
+            project_with_bias(
+                k_quant,
+                k_w,
+                n_head_kv.checked_mul(head_dim)?,
+                hidden,
+                &scratch.x_norm,
+                k_b,
+                &mut scratch.q8k_scratch,
+                &mut scratch.matmul_f32,
+                &mut scratch.dequant_f32,
+                &mut scratch.acts_f32,
+                &mut scratch.k_fp16,
+            )?;
 
-        let (v_w, v_quant) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "attn_v.weight")?;
-        let v_b = layer_tensor_bytes_opt(slm, &mut scratch.name_buf, layer, "attn_v.bias");
-        project_with_bias(
-            v_quant,
-            v_w,
-            n_head_kv.checked_mul(head_dim)?,
-            hidden,
-            &scratch.x_norm,
-            v_b,
-            &mut scratch.q8k_scratch,
-            &mut scratch.matmul_f32,
-            &mut scratch.dequant_f32,
-            &mut scratch.acts_f32,
-            &mut scratch.v_fp16,
-        )?;
+            let (v_w, v_quant) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "attn_v.weight")?;
+            let v_b = layer_tensor_bytes_opt(slm, &mut scratch.name_buf, layer, "attn_v.bias");
+            project_with_bias(
+                v_quant,
+                v_w,
+                n_head_kv.checked_mul(head_dim)?,
+                hidden,
+                &scratch.x_norm,
+                v_b,
+                &mut scratch.q8k_scratch,
+                &mut scratch.matmul_f32,
+                &mut scratch.dequant_f32,
+                &mut scratch.acts_f32,
+                &mut scratch.v_fp16,
+            )?;
+        });
 
         lap.lap(OpClass::MatmulAttn);
         cap16!(scratch.capture, layer, pos, 1, &scratch.q_fp16);
@@ -869,39 +936,52 @@ pub fn forward_one(
         cap16!(scratch.capture, layer, pos, 6, &scratch.attn_out);
 
         // -- Output projection ---------------------------------------
-        let (o_w, o_quant) =
-            layer_tensor_q(slm, &mut scratch.name_buf, layer, "attn_output.weight")?;
         let proj_out_len = hidden;
-        if scratch.matmul_f32.len() < proj_out_len {
-            scratch.matmul_f32.resize(proj_out_len, 0.0);
-        }
-        let proj_in_len = n_head_q.checked_mul(head_dim)?;
-        if scratch.dequant_f32.len() < proj_in_len {
-            scratch.dequant_f32.resize(proj_in_len, 0.0);
-        }
-        if scratch.acts_f32.len() < proj_in_len {
-            scratch.acts_f32.resize(proj_in_len, 0.0);
-        }
-        /* W5: hybrid path — try GPU Q4K_DOT for the output
-         * projection if the tensor was staged. Falls through to
-         * `matmul_quant_rows` on miss (no staging, wrong quant,
-         * tier table says CPU). */
-        let attn_output_name = layer_tensor_name(
-            &mut scratch.name_buf, layer, "attn_output.weight")?;
-        matmul_q4k_rows_hybrid(
-            gpu,
-            slm,
-            attn_output_name,
-            o_quant,
-            o_w,
-            proj_out_len,
-            proj_in_len,
-            &scratch.attn_out,
-            &mut scratch.q8k_scratch,
-            &mut scratch.dequant_f32,
-            &mut scratch.acts_f32,
-            &mut scratch.matmul_f32[..proj_out_len],
-        )?;
+        paged!(pages, p => {
+            p.matmul(
+                layer_tensor_name(&mut scratch.name_buf, layer, "attn_output.weight")?,
+                proj_out_len,
+                scratch.attn_out.len(),
+                &scratch.attn_out,
+                &mut scratch.q8k_scratch,
+                &mut scratch.dequant_f32,
+                &mut scratch.acts_f32,
+                &mut scratch.matmul_f32[..proj_out_len],
+            )?;
+        } else {
+            let (o_w, o_quant) =
+                layer_tensor_q(slm, &mut scratch.name_buf, layer, "attn_output.weight")?;
+            if scratch.matmul_f32.len() < proj_out_len {
+                scratch.matmul_f32.resize(proj_out_len, 0.0);
+            }
+            let proj_in_len = n_head_q.checked_mul(head_dim)?;
+            if scratch.dequant_f32.len() < proj_in_len {
+                scratch.dequant_f32.resize(proj_in_len, 0.0);
+            }
+            if scratch.acts_f32.len() < proj_in_len {
+                scratch.acts_f32.resize(proj_in_len, 0.0);
+            }
+            /* W5: hybrid path — try GPU Q4K_DOT for the output
+             * projection if the tensor was staged. Falls through to
+             * `matmul_quant_rows` on miss (no staging, wrong quant,
+             * tier table says CPU). */
+            let attn_output_name = layer_tensor_name(
+                &mut scratch.name_buf, layer, "attn_output.weight")?;
+            matmul_q4k_rows_hybrid(
+                gpu,
+                slm,
+                attn_output_name,
+                o_quant,
+                o_w,
+                proj_out_len,
+                proj_in_len,
+                &scratch.attn_out,
+                &mut scratch.q8k_scratch,
+                &mut scratch.dequant_f32,
+                &mut scratch.acts_f32,
+                &mut scratch.matmul_f32[..proj_out_len],
+            )?;
+        });
         lap.lap(OpClass::MatmulAttn);
         if let Some(c) = scratch.capture.as_mut() {
             if c.hit(layer, pos) {
@@ -918,8 +998,13 @@ pub fn forward_one(
         // -- MLP block: residual + RMSNorm + SwiGLU + residual -------
         scratch.residual.copy_from_slice(&scratch.x_fp16);
 
-        let ffn_norm_bytes = layer_tensor_bytes(slm, &mut scratch.name_buf, layer, "ffn_norm.weight")?;
-        f32_bytes_into_fp16_slice(ffn_norm_bytes, &mut scratch.norm_fp16)?;
+        paged!(pages, p => {
+            let name = layer_tensor_name(&mut scratch.name_buf, layer, "ffn_norm.weight")?;
+            f32_bytes_into_fp16_slice(p.tensor(name)?, &mut scratch.norm_fp16)?;
+        } else {
+            let ffn_norm_bytes = layer_tensor_bytes(slm, &mut scratch.name_buf, layer, "ffn_norm.weight")?;
+            f32_bytes_into_fp16_slice(ffn_norm_bytes, &mut scratch.norm_fp16)?;
+        });
         rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, arch.rms_norm_eps, &mut scratch.x_norm)?;
         lap.lap(OpClass::RmsNorm);
         cap16!(scratch.capture, layer, pos, 9, &scratch.x_norm);
@@ -927,27 +1012,62 @@ pub fn forward_one(
         // FFN weights mix quant types in K_M tiers — Qwen2.5-1.5B has
         // ffn_gate/ffn_up = Q4_K but ffn_down = Q6_K; SmolLM mixes
         // similarly. Look up each tensor's declared type.
-        let (gate_w, gate_q) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "ffn_gate.weight")?;
-        let (up_w, up_q) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "ffn_up.weight")?;
-        let (down_w, down_q) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "ffn_down.weight")?;
-        swiglu_mlp_q(
-            &scratch.x_norm,
-            gate_q,
-            gate_w,
-            up_q,
-            up_w,
-            down_q,
-            down_w,
-            hidden,
-            intermediate,
-            &mut scratch.mlp_gate,
-            &mut scratch.mlp_up,
-            &mut scratch.q8k_scratch,
-            &mut scratch.dequant_f32,
-            &mut scratch.acts_f32,
-            &mut scratch.matmul_f32,
-            &mut scratch.mlp_out,
-        )?;
+        paged!(pages, p => {
+            // The steps of `swiglu_mlp_q`.
+            for (suffix, out) in
+                [("ffn_gate.weight", &mut scratch.mlp_gate), ("ffn_up.weight", &mut scratch.mlp_up)]
+            {
+                p.matmul(
+                    layer_tensor_name(&mut scratch.name_buf, layer, suffix)?,
+                    intermediate,
+                    hidden,
+                    &scratch.x_norm,
+                    &mut scratch.q8k_scratch,
+                    &mut scratch.dequant_f32,
+                    &mut scratch.acts_f32,
+                    &mut scratch.matmul_f32[..intermediate],
+                )?;
+                narrow(&scratch.matmul_f32[..intermediate], out)?;
+            }
+            crate::inference::ops_transformer::swiglu_elementwise(
+                &mut scratch.mlp_gate,
+                &scratch.mlp_up,
+                intermediate,
+            );
+            p.matmul(
+                layer_tensor_name(&mut scratch.name_buf, layer, "ffn_down.weight")?,
+                hidden,
+                intermediate,
+                &scratch.mlp_gate,
+                &mut scratch.q8k_scratch,
+                &mut scratch.dequant_f32,
+                &mut scratch.acts_f32,
+                &mut scratch.matmul_f32[..hidden],
+            )?;
+            narrow(&scratch.matmul_f32[..hidden], &mut scratch.mlp_out)?;
+        } else {
+            let (gate_w, gate_q) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "ffn_gate.weight")?;
+            let (up_w, up_q) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "ffn_up.weight")?;
+            let (down_w, down_q) = layer_tensor_q(slm, &mut scratch.name_buf, layer, "ffn_down.weight")?;
+            swiglu_mlp_q(
+                &scratch.x_norm,
+                gate_q,
+                gate_w,
+                up_q,
+                up_w,
+                down_q,
+                down_w,
+                hidden,
+                intermediate,
+                &mut scratch.mlp_gate,
+                &mut scratch.mlp_up,
+                &mut scratch.q8k_scratch,
+                &mut scratch.dequant_f32,
+                &mut scratch.acts_f32,
+                &mut scratch.matmul_f32,
+                &mut scratch.mlp_out,
+            )?;
+        });
         // SwiGLU runs inside that call, so it counts as MLP matmul time here.
         lap.lap(OpClass::MatmulMlp);
         // swiglu_mlp_q leaves `up` as computed and `gate` as silu(gate)*up:
@@ -968,8 +1088,12 @@ pub fn forward_one(
     // ---------------------------------------------------------------
     session.kv.commit_position()?;
 
-    let out_norm_bytes = slm.tensor_bytes("output_norm.weight")?;
-    f32_bytes_into_fp16_slice(out_norm_bytes, &mut scratch.norm_fp16)?;
+    paged!(pages, p => {
+        f32_bytes_into_fp16_slice(p.tensor("output_norm.weight")?, &mut scratch.norm_fp16)?;
+    } else {
+        let out_norm_bytes = slm.tensor_bytes("output_norm.weight")?;
+        f32_bytes_into_fp16_slice(out_norm_bytes, &mut scratch.norm_fp16)?;
+    });
     rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, arch.rms_norm_eps, &mut scratch.x_norm)?;
     lap.lap(OpClass::RmsNorm);
 
@@ -979,23 +1103,37 @@ pub fn forward_one(
     // quant type (Qwen2.5 ships output.weight as Q6_K and reuses
     // token_embd.weight as the embedding table) — pick up whichever
     // is present and dispatch on its declared type.
-    let (lm_w, lm_quant) = tensor_q(slm, "output.weight")
-        .or_else(|| tensor_q(slm, "token_embd.weight"))?;
+    paged!(pages, p => {
+        let own_head = slm.tensor_info("output.weight").is_some();
+        p.matmul(
+            if own_head { "output.weight" } else { "token_embd.weight" },
+            vocab_size,
+            hidden,
+            &scratch.x_norm,
+            &mut scratch.q8k_scratch,
+            &mut scratch.dequant_f32,
+            &mut scratch.acts_f32,
+            scratch.logits.get_mut(..vocab_size)?,
+        )?;
+    } else {
+        let (lm_w, lm_quant) = tensor_q(slm, "output.weight")
+            .or_else(|| tensor_q(slm, "token_embd.weight"))?;
 
-    if scratch.logits.len() < vocab_size {
-        scratch.logits.resize(vocab_size, 0.0);
-    }
-    lm_head_q(
-        &scratch.x_norm,
-        lm_quant,
-        lm_w,
-        hidden,
-        vocab_size,
-        &mut scratch.q8k_scratch,
-        &mut scratch.dequant_f32,
-        &mut scratch.acts_f32,
-        &mut scratch.logits[..vocab_size],
-    )?;
+        if scratch.logits.len() < vocab_size {
+            scratch.logits.resize(vocab_size, 0.0);
+        }
+        lm_head_q(
+            &scratch.x_norm,
+            lm_quant,
+            lm_w,
+            hidden,
+            vocab_size,
+            &mut scratch.q8k_scratch,
+            &mut scratch.dequant_f32,
+            &mut scratch.acts_f32,
+            &mut scratch.logits[..vocab_size],
+        )?;
+    });
     lap.lap(OpClass::LmHead);
     if let Some(ns) = lap.finish() {
         session.telemetry.classes(ns);
