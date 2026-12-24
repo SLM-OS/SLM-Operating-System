@@ -4,9 +4,11 @@
 usage: replay.py <trace.sat[.xz]> <blocks>[,<blocks>...] [--board <arms.jsonl> [--fault-ms <ms>]]
 
 Reads the weight accesses with scripts/slm-trace-to-evt.py and counts the faults of an
-empty pool of <blocks> 2 MB blocks: lru, lfu, arc and opt (Belady) with
+empty pool of <blocks> 2 MB blocks: lru, lfu, arc_published and opt (Belady) with
 eviction-review-1's refsim.py, which shares no code with SLM-OS, and first_candidate
 (evict the lowest-numbered pool slot; a new block takes the lowest free one) here.
+arc_published is ARC as published, not the `arc` SLM-OS ships (#1528); the shipped one's
+counts are in results/shipped-policies.csv.
 With --board, compares lru, lfu and first_candidate with every arm of the same pool size:
 its first pass runs the traced requests on an empty pool, so the counts must be equal.
 Exits 1 if one is not. lru and lfu are checked by independent code; first_candidate by the
@@ -93,7 +95,7 @@ def main():
     print(f'{os.path.basename(path)}: {len(t)} accesses, {len(ids)} blocks')
     got = {}
     for cap in sizes:
-        r = {p: refsim.sim(t, cap, p) for p in ('lru', 'lfu', 'arc', 'opt')}
+        r = {'arc_published' if p == 'arc' else p: refsim.sim(t, cap, p) for p in ('lru', 'lfu', 'arc', 'opt')}
         r['first_candidate'] = first_candidate(t, cap)
         r['model_aware'] = model_aware(named, cap)
         got[cap] = r

@@ -1036,28 +1036,30 @@ models take turns on the CPU path and share one weight pool (`slm pager`,
 measurement builds only). n=5 cold boots per board, Jetson with `clocks fixed`.
 Whole-request speed is generated tokens over the full request time; J/token is
 wall energy with prompt processing included, so it does not compare with the
-decode-only figures elsewhere on this page. Each row is the best simple policy
-of that pool size.
+decode-only figures elsewhere on this page. Each row is the best of the policies
+run at that pool size (`lru`, `lfu`, `first_candidate`). The last column compares
+with the shipped `arc`, which was replayed offline but not run on a board.
 
-| Board, pool | Policy | Evictions/s | Request speed against no pager | J/token (no pager) | Optimal policy would save |
-|---|---|---|---|---|---|
-| Pi 5, any one model fits | lru | 21.0 | −4.6 % | 0.316 (0.302) | 0.4 % of the run |
-| Jetson, any one model fits | lru | 17.2 | −20.3 %, of which 17-18 % is the pager itself | 3.145 (2.636) | 0.3 % |
-| Pi 5, just under the largest model | lru | 437 | −79 % | 1.230 (0.302) | 70.7 % |
-| Jetson, just under the largest model | first_candidate | 526 | −71.5 % | 7.319 (2.636) | 54.1 % |
+| Board, pool | Policy | Evictions/s | Request speed against no pager | J/token (no pager) | Optimal policy would save | The same against `arc` (estimate) |
+|---|---|---|---|---|---|---|
+| Pi 5, any one model fits | lru | 21.0 | −4.6 % | 0.316 (0.302) | 0.4 % of the run | 0.2 % |
+| Jetson, any one model fits | lru | 17.2 | −20.3 %, of which 17-18 % is the pager itself | 3.145 (2.636) | 0.3 % | 0.3 % |
+| Pi 5, just under the largest model | lru | 437 | −79 % | 1.230 (0.302) | 70.7 % | 18.7 % |
+| Jetson, just under the largest model | first_candidate | 526 | −71.5 % | 7.319 (2.636) | 54.1 % | 15.5 % |
 
 With a RAM copy as the fill (1.2 to 1.7 ms per fault), eviction policy matters
 here only when the pool is smaller than the largest model. If any one model fits,
-it takes a slower fill: from the Pi 5's SD card an optimal policy would save
-9.8 % of the run, and the worst Jetson trace reaches 5 % at 1.7 ms per fault
-(NVMe is estimated at 1.4 ms).
+even a slow fill leaves little room for a new policy: from the Pi 5's SD card an
+optimal one would save 9.8 % of the run against `lru`, but about 5 % against the
+best shipped policy.
 
 In the smaller pool a hand-written rule (idle models' blocks first, then the running
-model's most recently used) takes 99 % of the possible gain on the Pi 5 and 71 to
-97 % on four of five Jetson traces in offline replay; on the fifth it is worse than
-`first_candidate`. A learned policy has to beat that rule. The fill is a RAM copy,
-so no memory is saved, and the Jetson's GPU path can't page at all.
-[Results, traces and limits](evidence/eviction-pressure-1534/README.md).
+model's most recently used) takes 88 to 90 % of the gain beyond `arc` on the Pi 5 in
+offline replay. On the Jetson it takes 7 to 29 % on four of five traces; on the fifth
+it is worse than `arc` and `first_candidate`. A learned policy has to beat the shipped
+`arc` and such rules. The fill is a RAM copy, so no memory is saved, and the Jetson's
+GPU path can't page at all. Until 2026-12-24 this section used wrong figures for `arc`
+([results, traces, limits and the correction](evidence/eviction-pressure-1534/README.md)).
 
 What the second attempt would settle: whether retrained models with every input populated
 beat the per-point best simple policy away from their training data. What it
