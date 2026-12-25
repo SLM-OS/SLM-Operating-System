@@ -66,3 +66,22 @@ Times in UTC.
 - Every console text is searched for `[ERROR]` lines other than the known one (#1622).
 - **The fast level of every boot and thread count is reported** (`fast-levels.txt`), because the step on Pi OS (0.6 %) is below the 1.0 % mark of
   `summarize.py`. No boot is discarded for it.
+
+### Boots
+
+- **k1** 06:43:15 power on after about 5 min 10 s off, uptime 8 s at the first login, start 31.2 °C without help. Word 0x0 throughout, at most 59.8 °C, lowest
+  reading in the 1-thread window 43.8 °C. The driver ran to the end without a void window. Fan 8748 to 8764 rpm after the driver.
+  - Two captures: the first ended at 06:59:06, the second began at about 06:59:10, a gap of about 4 s in the idle window before 3 threads. No
+    `[ERROR]` line but the known one (#1622).
+  - **By the rule not confirmed: 196 late replies by the times, 186 lines with tag `0x00030046`.** So `summarize.py` judges the boot on the times as measured,
+    and its windows with 2 and 3 threads don't count (slowdown at requests 1 and 2). The driver had passed them, because it takes late replies off
+    from the times alone. Output: `slmos/summary-k1-by-the-rule.txt`.
+  - **What is missing is known:** ten further lines have tag `0x00030004`. That is the question for the highest allowed clock, which the kernel asks when a
+    prompt raises the clock (`raise_clock()` in `kernel/sched/cpu_boost.c`), so inside a prompt. 186 + 10 = 196. METHOD.md had named this case
+    as one that the rule can't handle. The one line left, `0x00030006`, fits the only `thermal` reading over 90 ms (145 ms, 2 threads, after the window).
+  - Calculated only, no tool changed: with that tag counted too, k1 is confirmed and all four windows count. k1 to k6 of `../pi5-cpu-final/` keep their numbers,
+    because none of them has such a line.
+- **c1** 07:17:07 power on after about 5 min 13 s off, uptime 14 s at the first login, start 31.2 °C without help. Word 0x0 throughout, at most 59.3 °C, lowest
+  reading in the 1-thread window 42.8 °C. No void window. PWM 255 at all 161 readings that hold it, 8648 to 8751 rpm. All four windows count.
+- **Stopped here for the check, before the third boot:** two windows of k1 don't count under the rule, and changing the rule needs a decision. 07:45:57 board off. `autoboot.txt`
+  is in place, because the next boot of the plan (c2) is Pi OS; a power-on boots Pi OS.

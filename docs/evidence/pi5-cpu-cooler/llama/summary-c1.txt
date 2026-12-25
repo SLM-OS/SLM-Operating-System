@@ -1,0 +1,65 @@
+| Boot | Threads | requests | tok/s | own ttft ms | client ttft ms | all-in tok/s | pause per prompt ms | J/tok | J/tok above idle | W | idle W | tok/s without delays | own ttft ms without delays | start °C | heat phase °C | highest °C | words | slow requests |
+| c1 | 1 | 12 | 46.31 | 849.84 | 851.12 | 40.25 | 4.16 | 0.1626 | 0.0727 | 6.54 | 3.62 | - | - | 31.2 | 43.9-44.4 | 46.1 | 0x0 | 1 |
+| c1 | 2 | 18 | 71.02 | 436.57 | 437.80 | 63.50 | 4.20 | 0.1280 | 0.0709 | 8.13 | 3.62 | - | - | 32.9 | 43.9-50.5 | 51.6 | 0x0 | 0 |
+| c1 | 3 | 22 | 86.15 | 300.60 | 301.89 | 78.42 | 3.75 | 0.1204 | 0.0741 | 9.44 | 3.63 | - | - | 32.9 | 45.5-55.4 | 56.0 | 0x0 | 0 |
+| c1 | 4 | 22 | 82.80 | 236.55 | 237.89 | 77.10 | 3.77 | 0.1301 | 0.0830 | 10.03 | 3.63 | - | - | 33.4 | 45.5-56.5 | 59.3 | 0x0 | 0 |
+
+1 thread(s), n = 1
+  tok/s: 46.3112 ± nan  (46.3112 to 46.3112)
+  own ttft ms: 849.8429 ± nan  (849.8429 to 849.8429)
+  client ttft ms: 851.1169 ± nan  (851.1169 to 851.1169)
+  all-in tok/s: 40.2495 ± nan  (40.2495 to 40.2495)
+  pause per prompt ms: 4.1622 ± nan  (4.1622 to 4.1622)
+  J/tok: 0.1626 ± nan  (0.1626 to 0.1626)
+  J/tok above idle: 0.0727 ± nan  (0.0727 to 0.0727)
+  W: 6.5450 ± nan  (6.5450 to 6.5450)
+  idle W: 3.6200 ± nan  (3.6200 to 3.6200)
+  tok/s without delays: not measured
+  own ttft ms without delays: not measured
+
+2 thread(s), n = 1
+  tok/s: 71.0183 ± nan  (71.0183 to 71.0183)
+  own ttft ms: 436.5671 ± nan  (436.5671 to 436.5671)
+  client ttft ms: 437.7998 ± nan  (437.7998 to 437.7998)
+  all-in tok/s: 63.5017 ± nan  (63.5017 to 63.5017)
+  pause per prompt ms: 4.1958 ± nan  (4.1958 to 4.1958)
+  J/tok: 0.1280 ± nan  (0.1280 to 0.1280)
+  J/tok above idle: 0.0709 ± nan  (0.0709 to 0.0709)
+  W: 8.1290 ± nan  (8.1290 to 8.1290)
+  idle W: 3.6240 ± nan  (3.6240 to 3.6240)
+  tok/s without delays: not measured
+  own ttft ms without delays: not measured
+
+3 thread(s), n = 1
+  tok/s: 86.1495 ± nan  (86.1495 to 86.1495)
+  own ttft ms: 300.6035 ± nan  (300.6035 to 300.6035)
+  client ttft ms: 301.8939 ± nan  (301.8939 to 301.8939)
+  all-in tok/s: 78.4233 ± nan  (78.4233 to 78.4233)
+  pause per prompt ms: 3.7498 ± nan  (3.7498 to 3.7498)
+  J/tok: 0.1204 ± nan  (0.1204 to 0.1204)
+  J/tok above idle: 0.0741 ± nan  (0.0741 to 0.0741)
+  W: 9.4400 ± nan  (9.4400 to 9.4400)
+  idle W: 3.6260 ± nan  (3.6260 to 3.6260)
+  tok/s without delays: not measured
+  own ttft ms without delays: not measured
+
+4 thread(s), n = 1
+  tok/s: 82.7975 ± nan  (82.7975 to 82.7975)
+  own ttft ms: 236.5543 ± nan  (236.5543 to 236.5543)
+  client ttft ms: 237.8925 ± nan  (237.8925 to 237.8925)
+  all-in tok/s: 77.1047 ± nan  (77.1047 to 77.1047)
+  pause per prompt ms: 3.7735 ± nan  (3.7735 to 3.7735)
+  J/tok: 0.1301 ± nan  (0.1301 to 0.1301)
+  J/tok above idle: 0.0830 ± nan  (0.0830 to 0.0830)
+  W: 10.0310 ± nan  (10.0310 to 10.0310)
+  idle W: 3.6310 ± nan  (3.6310 to 3.6310)
+  tok/s without delays: not measured
+  own ttft ms without delays: not measured
+
+fast level of each window against the lowest of its thread count (1.0 % or more: conspicuous, METHOD.md)
+  1 thread(s): c1 t1 +0.00 %
+  2 thread(s): c1 t2 +0.00 %
+  3 thread(s): c1 t3 +0.00 %
+  4 thread(s): c1 t4 +0.00 %
+
+power windows without a value: 0
