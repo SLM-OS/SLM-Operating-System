@@ -25,3 +25,30 @@ Times in UTC.
 - **`p1` for the probes:** image 0ae3e0df and test store aa0af476 copied, both originals renamed aside, `autoboot.txt.disabled` in place. All
   hashes checked. **The everyday store reads 377e68f3, not ae91ec8f as at 04:25.** In between, the everyday kernel had booted with it and saved it
   at its shutdown. That this changed it is likely, not proven.
+
+## Probe boots, not counted
+
+- **`ps` (SLM-OS), 04:41:27 power on: no probe. Operator error:** the wait before the power-on ran into the shell's time limit, so the board
+  came on after 4 min 22 s off and before the driver was started. The driver refused the boot as older than itself, as it should, and was
+  stopped. The boot was used for one reading of the fan registers on the measurement image (`probe/ps-fan.txt`: pin and PWM as on the everyday
+  kernel, 8194 to 8225 rpm one minute after the boot) and for the console text (`probe/ps-console.txt`: only the known `[ERROR]` line, #1622).
+- **`ps2` (SLM-OS), 04:47:59 power on after 5 min 11 s off,** uptime 7 s at the first login. All steps ran, word 0x0 throughout, at most 62.0 °C.
+  - **Its console text is lost.** The capture was cut off after 30 minutes by the limit of the MCP client. It went on inside labctl for 13 more
+    minutes and held up every call that needs the hardware lock; `power_read` was not affected. So the late replies of this boot are not checked against
+    the console, and it is not known whether it printed a new `[ERROR]` line. All texts matched the reference.
+  - Fan after the driver had ended (`probe/ps2-fan.txt`): 8640 to 8655 rpm, pin and PWM as before.
+- **`pl` (Pi OS), 05:37:02 power on after 5 min 16 s off,** uptime 13 s at the first login. `fan.py full` was done 37 s after the boot, the
+  driver's first reading came at 90 s. All steps ran, word 0x0 throughout, at most 62.6 °C. `check_fan.py`: PWM 255 at all 286
+  readings that hold it, 8486 to 8761 rpm.
+- **Same boot, after the driver:** 06:20 to 06:30 the power of each fan level at idle, 06:30 to 06:37 the stock governor
+  (`tools/fan_probe.py`). Word 0x0 throughout.
+- Results and the values chosen from them: METHOD.md. Wall power for orientation (whole stretches with the readings and pauses in them, one boot each, no result):
+
+| | SLM-OS | llama.cpp |
+|---|---:|---:|
+| idle, model loaded, last 3 of 15 min | 3.76 W | 3.61 W |
+| 1 thread, 200 s | 6.52 W | 6.54 W |
+| 4 threads, 480 s | 9.85 W | 10.06 W |
+
+- 06:38 clean poweroff, 0.0 W. `autoboot.txt.disabled` in place again. **The test files stay on the card;** the image still reads 0ae3e0df. The test
+  store now reads a3f7d5d9 instead of aa0af476, so SLM-OS boots do change the store file. The everyday store is unchanged since the first check (377e68f3).

@@ -1,0 +1,56 @@
+{"boot": "pl", "at": "2026-12-25T05:37:09.028Z", "kind": "cooling", "text": "active cooler, fan held at full speed (PWM 255, tools/fan.py full), 27 W supply", "config": {"settled": false, "start_low": null, "start_high": null, "preheat_s": null, "cool": null, "heat_s": 60, "window_s": 70, "probe": [["idle", 900], [1, 300], [4, 600], [1, 300], ["idle", 300], [1, 30]]}}
+{"boot": "pl", "at": "2026-12-25T05:37:30.494Z", "kind": "up", "uptime_s": 13.09, "booted_at": "2026-12-25T05:37:17.404Z"}
+{"boot": "pl", "at": "2026-12-25T05:38:48.136Z", "kind": "state", "tag": "boot", "temp": 32.9, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:38:50.488Z", "kind": "check", "build": "version: 1.1.1-dev (build 12977, commit 1579b0254)\nbuilt with GNU 14.2.0 for Linux aarch64", "model_sha256": "8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684", "other_llama": ""}
+{"boot": "pl", "at": "2026-12-25T05:38:52.387Z", "kind": "step", "label": "p0", "what": "idle", "seconds": 900}
+{"boot": "pl", "at": "2026-12-25T05:39:22.922Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:39:53.472Z", "kind": "state", "tag": "p0 idle", "temp": 32.3, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:40:23.989Z", "kind": "state", "tag": "p0 idle", "temp": 30.7, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:40:54.561Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:41:25.097Z", "kind": "state", "tag": "p0 idle", "temp": 31.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:41:55.649Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:42:26.213Z", "kind": "state", "tag": "p0 idle", "temp": 30.7, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:42:56.780Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:43:27.475Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:43:58.112Z", "kind": "state", "tag": "p0 idle", "temp": 31.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:44:28.704Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:44:59.256Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:45:29.792Z", "kind": "state", "tag": "p0 idle", "temp": 31.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:46:00.313Z", "kind": "state", "tag": "p0 idle", "temp": 31.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:46:30.820Z", "kind": "state", "tag": "p0 idle", "temp": 31.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:47:01.332Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:47:31.848Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:48:02.371Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:48:32.871Z", "kind": "state", "tag": "p0 idle", "temp": 31.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:49:03.377Z", "kind": "state", "tag": "p0 idle", "temp": 31.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:49:33.970Z", "kind": "state", "tag": "p0 idle", "temp": 30.7, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:50:04.490Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:50:35.031Z", "kind": "state", "tag": "p0 idle", "temp": 32.3, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:51:05.592Z", "kind": "state", "tag": "p0 idle", "temp": 30.7, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:51:36.143Z", "kind": "state", "tag": "p0 idle", "temp": 30.7, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:52:06.686Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:52:37.237Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:53:07.787Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:53:38.340Z", "kind": "state", "tag": "p0 idle", "temp": 31.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:54:08.871Z", "kind": "state", "tag": "p0 idle", "temp": 31.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:54:08.872Z", "kind": "step", "label": "p1", "what": 1, "seconds": 300}
+{"boot": "pl", "at": "2026-12-25T05:59:14.622Z", "kind": "state", "tag": "p1 end", "temp": 42.2, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T05:59:14.622Z", "kind": "step", "label": "p2", "what": 4, "seconds": 600}
+{"boot": "pl", "at": "2026-12-25T06:09:21.162Z", "kind": "state", "tag": "p2 end", "temp": 57.1, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:09:21.162Z", "kind": "step", "label": "p3", "what": 1, "seconds": 300}
+{"boot": "pl", "at": "2026-12-25T06:14:29.669Z", "kind": "state", "tag": "p3 end", "temp": 43.9, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:14:29.669Z", "kind": "step", "label": "p4", "what": "idle", "seconds": 300}
+{"boot": "pl", "at": "2026-12-25T06:15:00.244Z", "kind": "state", "tag": "p4 idle", "temp": 37.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:15:30.814Z", "kind": "state", "tag": "p4 idle", "temp": 36.7, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:16:01.341Z", "kind": "state", "tag": "p4 idle", "temp": 35.1, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:16:31.860Z", "kind": "state", "tag": "p4 idle", "temp": 33.4, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:17:02.384Z", "kind": "state", "tag": "p4 idle", "temp": 32.3, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:17:32.917Z", "kind": "state", "tag": "p4 idle", "temp": 33.4, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:18:03.445Z", "kind": "state", "tag": "p4 idle", "temp": 33.4, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:18:33.952Z", "kind": "state", "tag": "p4 idle", "temp": 32.9, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:19:04.469Z", "kind": "state", "tag": "p4 idle", "temp": 32.3, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:19:35.011Z", "kind": "state", "tag": "p4 idle", "temp": 31.8, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:19:35.011Z", "kind": "step", "label": "p5", "what": 1, "seconds": 30}
+{"boot": "pl", "at": "2026-12-25T06:20:07.880Z", "kind": "state", "tag": "p5 end", "temp": 38.4, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:20:09.707Z", "kind": "state", "tag": "end", "temp": 37.3, "word": "0x0"}
+{"boot": "pl", "at": "2026-12-25T06:20:09.707Z", "kind": "done"}

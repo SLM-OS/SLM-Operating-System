@@ -1,0 +1,40 @@
+##### 2026-12-25T04:42:28.445Z idle, about 1 min after the boot, no driver: uptime
+uptime
+Uptime: 0:00:50
+slmos> 
+##### 2026-12-25T04:42:28.463Z idle, about 1 min after the boot, no driver: thermal
+thermal
+SoC temperature: 32.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-25T04:42:30.543Z idle, about 1 min after the boot, no driver: peek 0x1F0009C03C
+peek 0x1F0009C03C
+[0x1f0009c03c] = 0x00002002
+slmos> 
+##### 2026-12-25T04:42:30.565Z idle, about 1 min after the boot, no driver: peek 0x1F000D8058 2
+peek 0x1F000D8058 2
+[0x1f000d8058] 04400000 00000085
+slmos> 
+##### 2026-12-25T04:42:30.583Z idle, about 1 min after the boot, no driver: peek 0x1F0009C000
+peek 0x1F0009C000
+[0x1f0009c000] = 0x00000000
+slmos> 
+##### 2026-12-25T04:42:30.595Z idle, about 1 min after the boot, no driver: peek 0x1F00018084
+peek 0x1F00018084
+[0x1f00018084] = 0x01000000
+slmos> 
+##### 2026-12-25T04:42:32.605Z idle, about 1 min after the boot, no driver: peek 0x1F0009C03C
+peek 0x1F0009C03C
+[0x1f0009c03c] = 0x00002012
+slmos> 
+##### 2026-12-25T04:42:34.623Z idle, about 1 min after the boot, no driver: peek 0x1F0009C03C
+peek 0x1F0009C03C
+[0x1f0009c03c] = 0x0000200f
+slmos> 
+##### 2026-12-25T04:42:36.645Z idle, about 1 min after the boot, no driver: peek 0x1F0009C03C
+peek 0x1F0009C03C
+[0x1f0009c03c] = 0x00002021
+slmos> 

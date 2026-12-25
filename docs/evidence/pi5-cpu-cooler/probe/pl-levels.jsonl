@@ -1,0 +1,8 @@
+{"at": "2026-12-25T06:21:44Z", "kind": "window", "level": 255, "since": "2026-12-25T06:20:40Z", "until": "2026-12-25T06:21:44Z", "pwm": "255", "rpm": "8650", "state": "4", "temp": "32.9", "throttled": "0x0"}
+{"at": "2026-12-25T06:23:08Z", "kind": "window", "level": 250, "since": "2026-12-25T06:22:04Z", "until": "2026-12-25T06:23:08Z", "pwm": "250", "rpm": "8650", "state": "4", "temp": "32.3", "throttled": "0x0"}
+{"at": "2026-12-25T06:24:32Z", "kind": "window", "level": 175, "since": "2026-12-25T06:23:29Z", "until": "2026-12-25T06:24:32Z", "pwm": "175", "rpm": "7087", "state": "3", "temp": "33.4", "throttled": "0x0"}
+{"at": "2026-12-25T06:25:57Z", "kind": "window", "level": 125, "since": "2026-12-25T06:24:53Z", "until": "2026-12-25T06:25:57Z", "pwm": "125", "rpm": "4992", "state": "2", "temp": "33.4", "throttled": "0x0"}
+{"at": "2026-12-25T06:27:22Z", "kind": "window", "level": 75, "since": "2026-12-25T06:26:18Z", "until": "2026-12-25T06:27:22Z", "pwm": "75", "rpm": "2392", "state": "1", "temp": "35.6", "throttled": "0x0"}
+{"at": "2026-12-25T06:28:47Z", "kind": "window", "level": 0, "since": "2026-12-25T06:27:43Z", "until": "2026-12-25T06:28:47Z", "pwm": "0", "rpm": "0", "state": "0", "temp": "37.3", "throttled": "0x0"}
+{"at": "2026-12-25T06:30:11Z", "kind": "window", "level": 255, "since": "2026-12-25T06:29:08Z", "until": "2026-12-25T06:30:11Z", "pwm": "255", "rpm": "8660", "state": "4", "temp": "34.0", "throttled": "0x0"}
+{"at": "2026-12-25T06:30:11Z", "kind": "done"}

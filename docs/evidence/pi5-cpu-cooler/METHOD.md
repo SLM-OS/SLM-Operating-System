@@ -1,7 +1,7 @@
 # Pi 5 CPU with an active cooler, SLM-OS against llama.cpp, 1 to 4 threads: method (#1170)
 
-**Written 2026-12-24 off the board, fan decision added 2026-12-25, before the probe boots.** Values marked *open* are set from the two probe boots, written into
-`tools/config.json` and committed before the first counted boot. The drivers refuse a counted boot until then.
+**Written 2026-12-24 off the board, fan decision added 2026-12-25, before the probe boots. The values from the probe boots were added the same
+day, before any counted boot,** and are in `tools/config.json`. The drivers refuse a counted boot without them. No counted boot has run yet.
 
 This follows `../pi5-cpu-final/METHOD.md`. **Unchanged from there:** model, prompt, 256 greedy tokens, context, the reference text on
 SLM-OS, what each figure covers, how power is read, the differences between the two drivers, the readings (before every heating prompt,
@@ -13,8 +13,8 @@ about every 20 s in the window, around every idle window), and the rule for a di
 | Threads | 1 | 1, 2, 3, 4 in one boot, rising; 1 is repeated so that all rows share the cooling |
 | Order of the sides | one after the other | alternating boots |
 | Off time | 50 to 62 s on one side, over 5 min on the other | 5 to 6 min on both |
-| Start band | 40 to 44 °C | *open*, same rule for both sides |
-| Heating | own threads to 55 °C | fixed length, preheating with 4 threads if the probe shows that it is needed (*open*) |
+| Start band | 40 to 44 °C | 31 to 35 °C, both sides |
+| Heating | own threads to 55 °C | 60 s with 4 threads, then 60 s with the setting's own threads |
 | Slowdown | against the first half of the window | against a fast level that an early slowdown can't raise |
 | Late replies on the console | all lines | only tag `0x00030046` |
 
@@ -36,7 +36,25 @@ energy, because its power is in the reading at the wall. The Pi OS probe therefo
     request no longer changes. The firmware's temperature limit doesn't depend on this.
 - **A Pi OS boot whose fan is not at full speed at every reading from the first idle window on is void** (`tools/check_fan.py`). The readings of
   `board_loop.py` hold the PWM value and the speed. The readings around the idle windows hold the speed only, so there the speed is checked.
-- **The speeds of the two sides are compared.** A difference of more than 5 % is settled before the series goes on.
+- **The speeds of the two sides are compared.** A difference of more than 5 % is settled before the series goes on. In the probe boots:
+  8640 to 8655 rpm on SLM-OS (4 readings after the driver) and 8486 to 8761 rpm on Pi OS (332 readings), so they agree within 2 %.
+
+**What the fan costs,** at the wall, Pi OS idle without a server, 60 s windows, one pass (`probe/pl-levels.jsonl`, `probe/power/`):
+
+| PWM | rpm at the end | Power | More than fan off |
+|---:|---:|---:|---:|
+| 0 | 0 | 2.84 W | |
+| 75 | 2392 | 3.17 W | 0.33 W |
+| 125 | 4992 | 3.38 W | 0.54 W |
+| 175 | 7087 | 3.61 W | 0.77 W |
+| 250 | 8650 | 3.81 W | 0.97 W |
+| 255 (first and last window) | 8650, 8660 | 3.82 and 3.86 W | 0.97 and 1.02 W |
+
+- **Full speed adds about 1.0 W to every figure of both sides.** A reader who wants energy without it has to take that off; the energy above
+  idle doesn't contain it. The readings over ssh every 15 s raise all rows alike.
+- **The stock governor would run the fan slower** (one look, `probe/pl-stock.jsonl`): off for 4 minutes of idle (still rising at
+  38.9 °C), level 1 (PWM 75) from 52.7 °C and level 2 (PWM 125) from 59.8 °C with 4 threads for 2 minutes, 64.2 °C at the end and still
+  rising, word 0x0. Off again within a minute after the load. The energy figures here are therefore higher than with Pi OS as it comes.
 
 ## One boot
 
@@ -50,7 +68,7 @@ energy, because its power is in the reading at the wall. The Pi OS probe therefo
 | start with K threads, settle | 20 s | |
 | idle window before | 75 s | idle power |
 | start band (first setting only) | up to 300 s | |
-| preheating with 4 threads, then back to K (*open*: 0 or about 60 s) | 0 or 70 s | no |
+| preheating with 4 threads for 60 s, then back to K | about 70 s | no |
 | heating with K threads | 60 s, at least 5 prompts | no; the last 5 prompts help to find the fast level |
 | **window with K threads** | **at least 70 s** | **speed, first token, energy** |
 | settle, idle window after | 95 s | idle power |
@@ -69,6 +87,8 @@ Owner's rule: the same idle start temperature on both sides before every boot.
 - **Band, 4 °C wide:** upper edge = the higher of the two sides' settled idle temperatures under the cooler, rounded up, plus 2 °C. The probe
   gives them (mean of the last 3 of 15 idle minutes). The room above the settled value is there because boot k2 stayed 2 °C above the
   probe's value and never came down into its band.
+- **By this rule: 31.0 to 35.0 °C** (32.6 °C on SLM-OS, rounded up to 33, plus 2). Pi OS settles at 31.2 °C, at the lower edge, so it will often
+  need a short prompt.
 - **Both sides come from below.** After 5 minutes off the board is colder than its idle state. It is brought up with one short prompt at a
   time. A board above the band waits. After 300 s outside the band the boot is void.
 
@@ -95,6 +115,27 @@ with 1, 5 min idle, 30 s with 1. It must show:
 | no step on a side | nothing to be behind of on that side; preheating as the other side needs it |
 | a step, and 1 thread stays slow after 4 threads | **preheating with 4 threads for 60 s before every window, on both sides;** `cool` = 2 °C above the highest temperature at which decode was fast again |
 | a step, but 1 thread falls back to fast | the slow state can't be held: the series does not start, and the owner decides |
+
+**What the probe boots showed (2026-12-25, `probe/`, one boot per side):**
+
+| | SLM-OS | llama.cpp |
+|---|---|---|
+| settled idle temperature (mean of the last 3 of 15 min) | 32.6 °C | 31.2 °C |
+| 4 threads for 10 min: highest temperature, throttle word | 62.0 °C, 0x0 | 62.6 °C, 0x0 |
+| 1 thread, first prompts (readings before them) | 5581 ms (32.3 to 38.3 °C) | 5450 to 5457 ms (31.2 to 37.8 °C) |
+| 1 thread from then on (readings before them) | 5640 ms without late replies: **1.1 % slower** (from 38.9 °C) | 5476 to 5484 ms: **0.6 % slower** (from 38.9 °C) |
+| 1 thread for 5 min after 4 threads | slow to the end, readings 44.9 to 56.5 °C | slow to the end, readings 44.4 to 53.2 °C |
+| 1 thread after 5 min idle | fast for 1 prompt (reading before it 33.9 °C), then slow | fast for 3 prompts (31.2 to 38.9 °C), then slow |
+
+- **Both sides have the step, and the slow state holds with 1 thread.** By the table above: 60 s of preheating with 4 threads before every
+  window, on both sides. With 4 threads no step shows, because they started at 42 to 44 °C.
+- **`cool` = 40.9 °C:** fast decode was seen up to a reading of 38.9 °C, plus 2 °C. Where a cooling chip turns fast again was not seen: between
+  44.4 °C (still slow) and the idle level nothing ran.
+- **A 1-thread window may come close to `cool`.** One to two and a half minutes after a start from idle, 1 thread was at 40.0 °C or more; after 10 minutes
+  with 4 threads it stayed at 45.0 °C or more. 60 s of preheating will end up between the two; that was not tried. A reading under `cool`
+  makes the window void, and it is repeated once.
+- **Rule (f) and the comparison of the fast levels over the boots are weaker against the step on Pi OS:** it is 0.6 % there, under the 1.0 % mark of
+  `summarize.py`. The preheating has to do the work.
 
 - **`cool`:** a reading under it between the start of the window and the one after it makes the window void.
 - **Checked on the data as well:** a step in the last five heating prompts or in the window makes the window void (next section). A window that lies
@@ -161,6 +202,11 @@ Calculated from the recorded boots (one setting took 328 s, the rest of a boot a
 | **total, with about 15 min for the card** | **6.9 h** | **7.7 h** |
 
 A replacement boot adds 30 to 35 minutes, a void window about 6.
+
+**The console needs two captures per SLM-OS boot.** One labctl call is cut off after 30 minutes without an answer, and its text is lost; that
+happened in the probe boot. A counted boot takes 24 to 29 minutes, and a void window would pass the limit. The change from the first to the
+second capture belongs in the idle time between the 2-thread and the 3-thread window (about 190 s). A late-reply line lost in the gap would
+leave the boot "not confirmed". Not tried yet.
 
 **Changing sides costs no time.** SLM-OS's image and test store stay on `p1` for the whole series; Pi OS boots from `p2`. One rename per
 change, `autoboot.txt.disabled` to `autoboot.txt` or back, took about 10 s in the last series and fits into the off time. The order above
