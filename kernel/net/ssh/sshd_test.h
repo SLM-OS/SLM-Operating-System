@@ -48,18 +48,20 @@ void     sshd_test_peer_gone(void *handle, bool reset);
  * With `connected` the slot has a pcb whose send buffer is full, else none.
  * The last wolfSSH error is WS_WANT_READ, as after a read that found nothing.
  * NULL when out of memory; close with sshd_test_session_close(). The other
- * calls: start or end a key exchange, push a client's WINDOW_ADJUST into the
+ * calls: start or end a key exchange, let the client take every packet from
+ * now on (the window still limits it), push a client's WINDOW_ADJUST into the
  * RX ring, and read what is left of the window (#1695, #1814). */
 struct shell_io *sshd_test_session_open(void *handle, uint32_t window,
                                         bool connected);
 void     sshd_test_session_close(void *handle, struct shell_io *io);
 void     sshd_test_session_keying(void *handle, bool on);
+void     sshd_test_session_reads(void *handle);
 void     sshd_test_session_adjust(void *handle, uint32_t add);
 uint32_t sshd_test_session_window(void *handle);
 
 /* How long a write waits for a client that takes nothing while another command
- * waits for the lock of its own; 0 restores the default (shell_io_ssh.c,
- * #1814). */
+ * waits for the lock of its own, or while its own runs an SLM prompt; 0
+ * restores the default (shell_io_ssh.c, #1814). */
 void     shell_io_ssh_test_set_locked_write_limit_ms(uint32_t ms);
 
 /* Wire an accepted pcb to a slot with the daemon's own callbacks, as

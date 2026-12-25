@@ -21,8 +21,8 @@
  * room in the send buffer or the channel window, and for the end of a
  * key exchange, for as long as the client is there; it returns when the
  * peer is gone. If another task waits for the shell command lock that this
- * one holds, it gives up on a client that took nothing for
- * SSH_LOCKED_WRITE_LIMIT_MS.
+ * one holds, or if this one runs the only SLM prompt there can be, it gives up
+ * on a client that took nothing for SSH_LOCKED_WRITE_LIMIT_MS.
  */
 
 #include "shell_io.h"
@@ -31,6 +31,7 @@
 #include "rng.h"
 #include "shell.h"
 #include "shell_session.h"
+#include "slm_ffi.h"
 #include "sshd_test.h"
 #include "string.h"
 #include "task.h"
@@ -173,10 +174,11 @@ static bool write_can_continue(WOLFSSH *ssh, int rc)
     return true;
 }
 
-/* How long a client that takes no output may hold up other sessions: its
- * command holds the shell command lock, and another command, perhaps `kill` or
- * `sshd`, waits for that. While nobody waits, a paused client keeps its session
- * for as long as it is there (#1814). */
+/* How long a client that takes no output may hold up other sessions (#1814).
+ * Either its command holds the shell command lock, and another command, perhaps
+ * `kill` or `sshd`, waits for that; or it runs an SLM prompt, and every other
+ * prompt is refused until that one ends. Otherwise a paused client keeps its
+ * session for as long as it is there. */
 #define SSH_LOCKED_WRITE_LIMIT_MS 60000u
 static uint32_t g_locked_write_limit_ms = SSH_LOCKED_WRITE_LIMIT_MS;
 
@@ -185,13 +187,23 @@ void shell_io_ssh_test_set_locked_write_limit_ms(uint32_t ms)
     g_locked_write_limit_ms = ms ? ms : SSH_LOCKED_WRITE_LIMIT_MS;
 }
 
-/* `since`: when the client last took output, or when the write began. A command
- * that starts to wait only after the limit ends the session at once. */
-static bool locked_write_expired(uint64_t since)
+/* Why the session has to end, or NULL while the write may wait on. `since`: when
+ * the client last took output, or when the write began, so time without output
+ * to send never counts. A command that starts to wait for the lock only after
+ * the limit ends the session at once. A prompt needs no waiter: the others are
+ * refused, not queued. */
+static const char *locked_write_expired(uint64_t since)
 {
-    return timer_get_count() - since >=
-               timer_get_frequency() * g_locked_write_limit_ms / 1000u &&
-           shell_mutation_lock_wanted();
+    if (timer_get_count() - since <
+        timer_get_frequency() * g_locked_write_limit_ms / 1000u) {
+        return NULL;
+    }
+    if (rust_slm_prompt_is_mine() != 0) {
+        return "its slm prompt blocks all others; stopping the prompt and "
+               "closing the session";
+    }
+    return shell_mutation_lock_wanted() ?
+           "blocks another command; closing the session" : NULL;
 }
 
 static void io_write(struct shell_io *io, const char *buf, size_t len)
@@ -225,11 +237,16 @@ static void io_write(struct shell_io *io, const char *buf, size_t len)
             taken_at = timer_get_count();
         } else if (!write_can_continue(c->ssh, rc)) {
             c->closed = true;
-        } else if (locked_write_expired(taken_at)) {
-            uart_printf("[WARN] sshd: client took no output for over %u s and "
-                        "blocks another command; closing the session\n",
-                        (unsigned)(g_locked_write_limit_ms / 1000u));
-            c->closed = true;
+        } else {
+            const char *why = locked_write_expired(taken_at);
+            if (why != NULL) {
+                uart_printf("[WARN] sshd: client took no output for over %u s "
+                            "and %s\n",
+                            (unsigned)(g_locked_write_limit_ms / 1000u), why);
+                /* Every later write returns at once, and a prompt's next poll
+                 * finds the session closed and stops it as `slm stop` does. */
+                c->closed = true;
+            }
         }
     }
 }

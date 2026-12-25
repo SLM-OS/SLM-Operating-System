@@ -1044,6 +1044,21 @@ void sshd_test_session_keying(void *handle, bool on)
     ((struct sshd_conn *)handle)->ssh->isKeying = on ? 1 : 0;
 }
 
+/* A client that reads: takes every packet, however fast. */
+static int test_io_send_taken(WOLFSSH *ssh, void *buf, uint32_t sz, void *ctx)
+{
+    (void)ssh;
+    (void)buf;
+    (void)ctx;
+    return (int)sz;
+}
+
+void sshd_test_session_reads(void *handle)
+{
+    wolfSSH_SetIOSend(((struct sshd_conn *)handle)->ssh->ctx,
+                      test_io_send_taken);
+}
+
 void sshd_test_session_adjust(void *handle, uint32_t add)
 {
     /* RFC 4254 5.2 in a plain RFC 4253 packet: length 20, 10 bytes padding,

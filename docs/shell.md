@@ -773,7 +773,9 @@ The lock is released while a command waits for input (`slm stream`, `slm xload`,
 during that wait. A command that waits for its client to accept output keeps the
 lock. If a client accepts nothing for 60 s over SSH while another command waits
 for the lock, its session is closed ([`ssh.md`](ssh.md)). Over telnet the limit
-is 2 s, whether or not a command holds the lock.
+is 2 s, whether or not a command holds the lock. `slm prompt` does not hold the
+lock while it generates, but it blocks every other prompt: over SSH it is
+stopped, and its session closed, when its client accepts nothing for 60 s.
 
 ### Console output from several CPUs
 

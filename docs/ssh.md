@@ -214,16 +214,23 @@ says otherwise (#1520).
   after about 12 minutes, as above. A paused session for whose lock nobody waits
   stays open, and so does a paused command without the lock, such as `lua`, an
   idle session at the prompt, and a client that is slow but goes on accepting
-  output.
-- **A paused `slm prompt` holds up the prompts of other sessions.** Only one
-  prompt runs at a time. When its client stops reading, the prompt goes on until
-  the buffers on the way are full, and then waits for the client without a time
-  limit. Meanwhile `slm prompt` in another session is refused with `a prompt is
-  already running`, and `slm stop` takes effect only when the client reads
-  again. `kill <task>` first gives it a grace period to stop and then ends it by
-  force. After that the prompt's memory is lost until a reboot, its model
-  session may need a reload (`slm status` names it), and its place in the SSH
-  server stays taken (#1802).
+  output. A paused `slm prompt` is the exception, as follows.
+- **A paused `slm prompt` is stopped after 60 s, and its session closed.** Only
+  one prompt runs at a time, on all sessions together: meanwhile `slm prompt`
+  in another session is refused with `a prompt is already running`. When the
+  client stops reading, the prompt goes on until the buffers on the way are
+  full, and then waits for the client. After 60 s in which output waits and the
+  client accepts none, the server stops the prompt as `slm stop` does and closes
+  the session, whether or not another prompt was refused. The console prints
+  `[WARN] sshd: client took no output for over 60 s and its slm prompt blocks
+  all others; stopping the prompt and closing the session`. The model session
+  stays usable, and the next prompt on it continues the conversation
+  (`slm reset` for a fresh one). Time without output to send, such as a long
+  prefill, does not count, and every byte that the client accepts starts the
+  60 s again, so a client that reads, however slowly, keeps its prompt. The
+  same applies to an answer in `slm stream`. During the 60 s, `slm stop` from
+  another session takes effect only when the client reads again or the time is
+  up.
 
 ### Turning SSH off, and boot configuration
 
@@ -435,13 +442,13 @@ host-key fingerprint.
 | Test | Suite size | Scope |
 |---|---|---|
 | `kernel/tests/test_rng.c` | 19 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test; boot entropy class (all-zero and short seeds jitter-only, the 32 B threshold, TRNG failure demotion), the refusal lines and the forced jitter-only class (#1648) |
-| `kernel/tests/test_sshd.c` | 20 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
+| `kernel/tests/test_sshd.c` | 25 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 
-86 cases. They are built only with `NET_SSHD=ON`: run them with
+91 cases. They are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
 CMake; the suite takes longer than the default one, since real scrypt is slow under
 TCG, and has the same 600 s limit). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and

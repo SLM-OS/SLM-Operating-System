@@ -26,6 +26,7 @@
 #include "shell_internal.h"
 #include "shell_io.h"
 #include "shell_session.h"
+#include "slm_ffi.h"
 #include "task.h"
 #include "timer.h"
 #include "unity.h"
@@ -114,10 +115,26 @@ static struct {
     volatile bool    done;
     bool             lock;      /* write with the shell command lock held */
     bool             read;      /* wait for input, as at the prompt */
+    const char      *command;   /* run this in a shell session instead */
+    volatile bool    stay;      /* the task lives on after `done` */
     volatile bool    writing;
     volatile bool    other_done;
     uint64_t         other_at;
 } sw;
+
+static void sw_run_command(void)
+{
+    struct shell_session *s = shell_session_alloc();
+    if (s == NULL) {
+        return;
+    }
+    s->io = sw.io;
+    shell_session_bind(task_current(), s);
+    (void)shell_execute(sw.command);
+    shell_session_unbind(task_current());
+    s->io = NULL;
+    shell_session_free(s);
+}
 
 static void sw_task(void *arg)
 {
@@ -125,13 +142,18 @@ static void sw_task(void *arg)
     static const char text[SW_LEN];
     const bool locked = sw.lock && shell_mutation_lock();
     sw.writing = true;
-    if (sw.read) {
+    if (sw.command != NULL) {
+        sw_run_command();
+    } else if (sw.read) {
         (void)sw.io->read_char(sw.io);
     } else {
         sw.io->write(sw.io, text, sizeof(text));
     }
     shell_mutation_unlock(locked);
     sw.done = true;
+    while (sw.stay) {
+        sleep_ms(10);
+    }
     task_exit();
 }
 
@@ -434,6 +456,326 @@ static void test_session_write_limit_counts_from_progress(void)
     TEST_ASSERT_TRUE(sw.other_at - took >= sw_ticks(limit));
 }
 
+/* ---- The limit for a client whose command is an SLM prompt (#1814) ---- */
+
+#if defined(ENABLE_BOOT_TESTS)  /* the runtime's test hooks */
+
+/* Defined in runtime/src/slm/golden.rs and runtime/src/lib.rs (tests only). */
+extern int32_t rust_slm_golden_open_greedy(uint32_t model, uint32_t max_ctx);
+extern uint32_t rust_slm_test_abandon_prompt(uint32_t session_id);
+extern void rust_slm_test_hold_at(uint32_t point);
+extern uint32_t rust_slm_test_held_at(void);
+#define SP_HOLD_PROMPT 1u       /* gate and session taken, before the decode */
+#define SP_SESSIONS    4u
+
+static struct {
+    uint32_t          tokens;
+    size_t            heap;     /* in use after a prompt that ended normally */
+    volatile int32_t  rc;
+    volatile bool     done;
+} sp;
+
+static int32_t sp_token_cb(void *user, uint32_t id, const uint8_t *bytes, size_t len)
+{
+    (void)user;
+    (void)id;
+    (void)bytes;
+    (void)len;
+    sp.tokens++;
+    return 1;
+}
+
+/* Another session's prompt: three tokens on session 0. */
+static int32_t sp_prompt(void)
+{
+    sp.tokens = 0;
+    return rust_slm_prompt_ex(0u, (const uint8_t *)"hi", 2u, SLM_PROMPT_RAW, 3u,
+                              sp_token_cb, NULL, NULL);
+}
+
+static void sp_teardown(void)
+{
+    rust_slm_test_hold_at(0u);
+    shell_io_ssh_test_set_locked_write_limit_ms(0u);
+    sw.command = NULL;
+    (void)rust_slm_test_script(NULL, 0u, 0);
+    for (uint32_t i = 0; i < SP_SESSIONS; i++) {
+        (void)rust_slm_test_abandon_prompt(i);
+        (void)rust_slm_session_close(i);
+    }
+    rust_slm_test_reset();
+}
+
+/* The fixture model in session 0; a prompt produces one token over and over
+ * until something ends it. */
+static bool sp_setup(void)
+{
+    static uint8_t fixture[16384];
+    static const uint32_t script[] = { 'a' };
+    size_t size = 0;
+
+    sp_teardown();
+    if (rust_slm_test_build_cli_fixture(fixture, sizeof(fixture), &size) != 0 ||
+        rust_slm_load((const uint8_t *)"cli", fixture, size) != 0 ||
+        rust_slm_golden_open_greedy(0u, 64u) != 0 ||
+        rust_slm_session_configure(0u, SLM_GPU_CPU, 1u) != 0 ||
+        rust_slm_test_script(script, 1u, 1) != 0 ||
+        sp_prompt() != 0 || rust_slm_session_reset(0u) != 0) {
+        return false;
+    }
+    sp.heap = rust_heap_used_bytes();
+    return true;
+}
+
+/* `slm prompt` without a token limit, as an SSH session runs it. */
+static bool sp_start(uint32_t window, bool keying)
+{
+    sw.command = "slm prompt 0 --raw --max 0 hi";
+    return sw_start(window, true, keying);
+}
+
+static bool sp_wait_busy(void)
+{
+    for (uint32_t t = 0; t < 5000u && rust_slm_session_busy(0u) != 1; t += 10u) {
+        sleep_ms(10);
+    }
+    return rust_slm_session_busy(0u) == 1;
+}
+
+/* What the ended prompt still holds, or NULL: the next prompt has to run, in
+ * the same model session and without a reload. */
+static const char *sp_still_held(void)
+{
+    if (rust_slm_session_needs_reload(0u) != 0) {
+        return "the model session needs a reload";
+    }
+    if (rust_slm_session_busy(0u) != 0) {
+        return "the model session is still taken";
+    }
+    const int32_t rc = sp_prompt();
+    if (rc == SLM_ERR_BUSY) {
+        return "the prompt gate is still closed";
+    }
+    if (rc != 0 || sp.tokens != 3u) {
+        return "the next prompt did not run";
+    }
+    if (rust_slm_session_reset(0u) != 0 || rust_heap_used_bytes() != sp.heap) {
+        return "memory lost";
+    }
+    return NULL;
+}
+
+/* A prompt refuses every other one, so a client that stops reading in it is
+ * given up without anyone waiting for a lock. The prompt ends as `slm stop`
+ * ends it: everything released, and the next one runs. */
+static void test_session_prompt_ends_when_client_stalls(void)
+{
+    for (size_t i = 0; i < SW_WAITS; i++) {
+        const char *name = sw_waits[i].name;
+        const bool ready = sp_setup();
+        /* What a task that ended still held is taken back by the next prompt
+         * (rust_slm_recover_killed), which would hide a missing release. */
+        sw.stay = true;
+        const bool started = ready && sp_start(sw_waits[i].window, sw_waits[i].keying);
+        const bool busy = started && sp_wait_busy();
+        const bool early = busy && sw_done_within(300u);
+        const int32_t refused = busy ? sp_prompt() : 0;
+        const bool open_before = busy && sw.io->is_open(sw.io);
+        shell_io_ssh_test_set_locked_write_limit_ms(100u);
+        const bool ended = busy && sw_done_within(5000u);
+        const bool open = started && sw.io->is_open(sw.io);
+        SlmStatsC st = { 0 };
+        const int32_t stats = rust_slm_stats(0u, &st);
+        const char *held = ended ? sp_still_held() : NULL;
+        sw.stay = false;
+        if (started) {
+            sw_finish();
+        }
+        sp_teardown();
+        TEST_ASSERT_TRUE_MESSAGE(busy, name);
+        TEST_ASSERT_FALSE_MESSAGE(early, name);
+        TEST_ASSERT_TRUE_MESSAGE(open_before, name);
+        TEST_ASSERT_TRUE_MESSAGE(refused == SLM_ERR_BUSY, name);
+        TEST_ASSERT_TRUE_MESSAGE(ended, name);
+        TEST_ASSERT_FALSE_MESSAGE(open, name);
+        TEST_ASSERT_TRUE_MESSAGE(held == NULL, held);
+        TEST_ASSERT_TRUE_MESSAGE(stats == 0 && st.last_stop_reason == SLM_STOP_USER,
+                                 name);
+    }
+}
+
+/* The client reads from now on and has room for `window` bytes; true once
+ * output has come. */
+static bool sp_client_reads(uint32_t window)
+{
+    sshd_test_session_reads(sw.slot);
+    sshd_test_session_adjust(sw.slot, window);
+    for (uint32_t t = 0; t < 5000u; t += 10u) {
+        const uint32_t left = sshd_test_session_window(sw.slot);
+        if (left > 0u && left < window) {
+            return true;
+        }
+        sleep_ms(10);
+    }
+    return false;
+}
+
+/* Lets a prompt that is still running end as `slm stop` does. */
+static bool sp_stop(void)
+{
+    (void)rust_slm_stop(0u);
+    return sw_done_within(5000u);
+}
+
+/* However long the prompt runs, a client that keeps reading keeps it. */
+static void test_session_prompt_goes_on_while_client_reads(void)
+{
+    const uint32_t limit = 300u;
+    const bool started = sp_setup() && sp_start(0u, false);
+    const bool output = started && sp_client_reads(1u << 30);
+    shell_io_ssh_test_set_locked_write_limit_ms(limit);
+    const bool early = started && sw_done_within(5u * limit);
+    const uint32_t at = started ? sshd_test_session_window(sw.slot) : 0u;
+    const bool more = started && !sw_done_within(limit) &&
+                      sshd_test_session_window(sw.slot) < at;
+    const bool ended = started && sp_stop();
+    const bool open = started && sw.io->is_open(sw.io);
+    const char *held = ended ? sp_still_held() : NULL;
+    if (started) {
+        sw_finish();
+    }
+    sp_teardown();
+    TEST_ASSERT_TRUE(output);
+    TEST_ASSERT_FALSE_MESSAGE(early, "ended while the client read");
+    TEST_ASSERT_TRUE_MESSAGE(more, "no output");
+    TEST_ASSERT_TRUE(ended);
+    TEST_ASSERT_TRUE(open);
+    TEST_ASSERT_TRUE_MESSAGE(held == NULL, held);
+}
+
+/* A client that takes one byte now and then is slow, not stalled: each byte
+ * starts the limit again. */
+static void test_session_prompt_goes_on_for_slow_client(void)
+{
+    const uint32_t limit = 2000u;
+    const bool ready = sp_setup();
+    shell_io_ssh_test_set_locked_write_limit_ms(limit);
+    const bool started = ready && sp_start(0u, false);
+    const uint64_t start = timer_get_count();
+    uint32_t given = 0;
+    uint32_t taken = 0;
+    if (started) {
+        sshd_test_session_reads(sw.slot);
+    }
+    while (started && !sw.done && timer_get_count() - start < 3u * sw_ticks(limit)) {
+        sshd_test_session_adjust(sw.slot, 1u);
+        given++;
+        sleep_ms(limit / 8u);
+        taken += sshd_test_session_window(sw.slot) == 0u ? 1u : 0u;
+    }
+    const bool early = started && sw.done;
+    const bool open = started && sw.io->is_open(sw.io);
+    if (started) {
+        (void)rust_slm_stop(0u);
+        sshd_test_session_adjust(sw.slot, 1u << 20);
+    }
+    const bool ended = started && sw_done_within(5000u);
+    if (started) {
+        sw_finish();
+    }
+    sp_teardown();
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_FALSE_MESSAGE(early, "a slow client's prompt ended");
+    TEST_ASSERT_TRUE(open);
+    TEST_ASSERT_TRUE_MESSAGE(given > 1u && taken > 1u, "no output taken");
+    TEST_ASSERT_TRUE(ended);
+}
+
+/* Time in which the prompt has nothing to print, as in a long prefill, does
+ * not count, also when the first output then has to wait for the client. */
+static void test_session_prompt_silence_does_not_count(void)
+{
+    const uint32_t limit = 2000u;
+    const bool ready = sp_setup();
+    shell_io_ssh_test_set_locked_write_limit_ms(limit);
+    rust_slm_test_hold_at(SP_HOLD_PROMPT);
+    const bool started = ready && sp_start(0u, false);
+    for (uint32_t t = 0; started && t < 5000u &&
+         rust_slm_test_held_at() != SP_HOLD_PROMPT; t += 10u) {
+        sleep_ms(10);
+    }
+    const bool held = started && rust_slm_test_held_at() == SP_HOLD_PROMPT;
+    /* Single sleeps: the many short ones of sw_done_within() add up to more
+     * than the limit on a busy host. */
+    if (held) {
+        sleep_ms(limit + limit / 4u);
+    }
+    const bool early = sw.done;
+    rust_slm_test_hold_at(0u);
+    if (held) {
+        sleep_ms(limit / 8u);
+    }
+    const bool at_output = sw.done;
+    const bool output = started && sp_client_reads(1u << 20);
+    const bool open = started && sw.io->is_open(sw.io);
+    const bool ended = started && sp_stop();
+    if (started) {
+        sw_finish();
+    }
+    sp_teardown();
+    TEST_ASSERT_TRUE(held);
+    TEST_ASSERT_FALSE_MESSAGE(early, "ended without output to send");
+    TEST_ASSERT_FALSE_MESSAGE(at_output, "the silence counted");
+    TEST_ASSERT_TRUE(output);
+    TEST_ASSERT_TRUE(open);
+    TEST_ASSERT_TRUE(ended);
+}
+
+static void sp_other_task(void *arg)
+{
+    (void)arg;
+    sp.rc = sp_prompt();
+    sp.done = true;
+    task_exit();
+}
+
+/* Only the session whose own prompt runs is in the way. One whose prompt was
+ * refused, because another task's runs, may wait with its message. */
+static void test_session_prompt_refused_outlives_limit(void)
+{
+    const bool ready = sp_setup();
+    sp.done = false;
+    sp.rc = -99;
+    rust_slm_test_hold_at(SP_HOLD_PROMPT);
+    struct task *t = !ready ? NULL :
+        task_create_with_priority("slm_other", sp_other_task, NULL,
+                                  TASK_PRIORITY_IDLE);
+    if (t != NULL) {
+        task_set_affinity(t, 0);
+        scheduler_add_task(t);
+    }
+    const bool busy = t != NULL && sp_wait_busy();
+    shell_io_ssh_test_set_locked_write_limit_ms(100u);
+    const bool started = busy && sp_start(0u, false);
+    const bool ended = started && sw_done_within(600u);
+    const bool open = started && sw.io->is_open(sw.io);
+    const bool still = rust_slm_session_busy(0u) == 1;
+    if (started) {
+        sw_finish();
+    }
+    rust_slm_test_hold_at(0u);
+    const bool ran = t != NULL && sw_wait_flag(&sp.done, 5000u);
+    sp_teardown();
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_TRUE(still);
+    TEST_ASSERT_FALSE(ended);
+    TEST_ASSERT_TRUE(open);
+    TEST_ASSERT_TRUE(ran);
+    TEST_ASSERT_EQUAL_INT(0, sp.rc);
+}
+
+#endif /* ENABLE_BOOT_TESTS */
+
 static void test_ring_push_to_full_caps_at_capacity(void)
 {
     sshd_test_release_all_slots();
@@ -708,6 +1050,13 @@ int test_suite_sshd(void)
     RUN_TEST(test_session_without_lock_outlives_limit);
     RUN_TEST(test_session_outlives_wait_for_other_holder);
     RUN_TEST(test_session_write_limit_counts_from_progress);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_TEST(test_session_prompt_ends_when_client_stalls);
+    RUN_TEST(test_session_prompt_goes_on_while_client_reads);
+    RUN_TEST(test_session_prompt_goes_on_for_slow_client);
+    RUN_TEST(test_session_prompt_silence_does_not_count);
+    RUN_TEST(test_session_prompt_refused_outlives_limit);
+#endif
     RUN_TEST(test_ring_push_pop_roundtrip);
     RUN_TEST(test_ring_push_to_full_caps_at_capacity);
     RUN_TEST(test_ring_partial_push_returns_pushed_count);
