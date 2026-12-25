@@ -7,9 +7,9 @@ the older issue this design answers.
 Figures marked **(measured)** come from [`../results.md`](../results.md) or
 [`../perf/context-switch.md`](../perf/context-switch.md). Figures marked
 **(estimate)** are derived in [Cost basis](#cost-basis). The cost of a system call
-from EL0 and of a round trip between two EL0 tasks was measured on 2026-12-23
-(commit `417febf3a`), after the first version, and is given there too; nothing else was measured for this
-ADR.
+from EL0 and of a round trip between two EL0 tasks was measured after the first
+version, on 2026-12-23 and again on 2026-12-25 (commit `ed0d32524`, the figures given
+there); nothing else was measured for this ADR.
 
 **Changed on acceptance, 2026-12-23.** Stage 1 now includes making sshd the default
 remote shell, and says when the lab's kernel-shell option goes. Stage 3's stop rule
@@ -425,15 +425,17 @@ nothing a user sees; (d) is the visible step.
   ([which lines decide](../benchmarks.md#user-mode-system-call-and-round-trip-ubench)).
 - *Stop rule.* If a system call costs over 0.6 µs or a same-CPU round trip between
   processes over 4 µs, the tables in this ADR are redone before stage 2. Measured on
-  2026-12-23 with the Jetson at `clocks fixed` (CPU 1728 MHz, EMC 3199 MHz), the slowest
-  figures are 0.374 µs and 3.57 µs, both on the Pi 5; the Jetson's slowest same-CPU
-  round trip is 2.12 µs. On these figures, those of `417febf3a`, the rule counts as **not hit** (owner's decision, 2026-12-23;
-  [Cost basis](#cost-basis)). Two limits of that:
+  2026-12-25 with the Jetson at `clocks fixed` (CPU 1728 MHz, EMC 3199 MHz), the slowest
+  figures are 0.375 µs and 3.53 µs, both on the Pi 5; the Jetson's slowest same-CPU
+  round trip is 2.14 µs. The rule counts as **not hit**: the owner decided that on
+  2026-12-23 on the first measurement (0.374, 3.57 and 2.12 µs), and the second is
+  within the limits too ([Cost basis](#cost-basis)). Two limits of that:
   - It is decided on a model of stage 1's calls, because the calls do not exist yet. The
     real ones are measured against the same limits before stage 2.
   - **It does not hold at the Jetson's idle clocks** (CPU 729 MHz, EMC 204 MHz). There the
     same-CPU round trip with 256 bytes takes 5.06 µs, over the limit; 8 and 64 bytes
-    (3.33 and 3.70 µs) and the system call (0.42 µs) are within it (one run on one boot).
+    (3.33 and 3.70 µs) and the system call (0.42 µs) are within it (one run on one boot
+    at commit `417febf3a`, not repeated since).
     The clock governor raises the CPU clock when a CPU is busy, which means at least 90 %
     loaded for 500 ms, so 0.5 to 1 s after the work starts. It did not raise it during this
     run, which took under a second. A short burst, or work that leaves the CPU partly
@@ -592,33 +594,32 @@ Until stage 1 has shipped, the README's limit stands as written.
 | Blocking IPC round trip, kernel tasks, same CPU | 682.7 ns | 919.0 ns | measured |
 | The same across CPUs | 2.0-2.2 µs | 2.9 µs (n=3, below method) | measured |
 | Enter and leave the kernel | 0.15-0.35 µs | 0.15-0.35 µs | estimate, superseded by the next row: the exception path saves and restores an 800-byte frame, all 32 vector registers included (0.1-0.25 µs), plus the branch-history loop of 24-32 rounds (0.05-0.1 µs) |
-| - without / with the loop | 0.092 / 0.145 µs | 0.244 / 0.335 µs | **measured** (`ubench`) |
-| System call with a handle check and a copy, 16 / 256 bytes | **0.165 / 0.173 µs** | **0.365 / 0.374 µs** | **measured** (`ubench`) |
+| - without / with the loop | 0.092 / 0.141 µs | 0.244 / 0.335 µs | **measured** (`ubench`) |
+| System call with a handle check and a copy, 16 / 256 bytes | **0.160 / 0.168 µs** | **0.359 / 0.375 µs** | **measured** (`ubench`) |
 | Switch the user table | 20-50 ns | 20-50 ns | estimate: one register write and barriers; ASIDs avoid a flush |
 | Round trip between processes, same CPU | 1.0-1.5 µs | 1.3-1.7 µs | estimate, superseded by the next row: the measured round trip plus two crossings and two table switches |
-| - 8 / 64 / 256 bytes | **1.39 / 1.55 / 2.12 µs** | **2.32 / 2.62 / 3.57 µs** | **measured** (`ubench`), with three calls (`call`, `receive`, `reply`), handle checks and copies |
-| - the same across CPUs | 2.85 / 3.11 / 3.75 µs | 4.03 / 4.36 / 5.51 µs | **measured** (`ubench`) |
-| **Planning value**, same CPU / across CPUs, up to 64 bytes | **2.7 µs / 4.4 µs** | **2.7 µs / 4.4 µs** | the Pi 5's measured figures rounded up |
+| - 8 / 64 / 256 bytes | **1.40 / 1.58 / 2.14 µs** | **2.25 / 2.56 / 3.53 µs** | **measured** (`ubench`), with three calls (`call`, `receive`, `reply`), handle checks and copies |
+| - the same across CPUs | 2.83 / 3.10 / 3.75 µs | 4.03 / 4.35 / 5.50 µs | **measured** (`ubench`) |
+| **Planning value**, same CPU / across CPUs, up to 64 bytes | **2.7 µs / 4.4 µs** | **2.7 µs / 4.4 µs** | the Pi 5's first measured figures rounded up |
 
 The planning value for one system call is 0.4 µs, and for a round trip of 256 bytes
-3.6 µs on one CPU and 5.6 µs across CPUs, by the same rule. The first version planned
-with estimates of 0.35, 2 and 4 µs, all of which the Pi 5 exceeds; every figure derived
-from them has been recalculated. At `clocks fixed` the Jetson is faster than the planning
-values. At its idle clocks (one run) a system call takes about the planning value, 0.40 to
-0.42 µs, but round trips take longer: 3.70 µs on one CPU and 6.74 µs across CPUs for 64
-bytes, 5.06 and 8.22 µs for 256 bytes. Costs derived from round trips do not hold there.
+3.6 µs on one CPU and 5.6 µs across CPUs, by the same rule. They were set from the
+measurement of 2026-12-23; none of the figures of 2026-12-25 exceeds its planning value,
+so they stay. The first version planned with estimates of 0.35, 2 and 4 µs, all of which
+the Pi 5 exceeds; every figure derived from them has been recalculated. At `clocks fixed`
+the Jetson is faster than the planning values. At its idle clocks (one run, at
+`417febf3a`) a system call takes about the planning value, 0.40 to 0.42 µs, but round
+trips take longer: 3.70 µs on one CPU and 6.74 µs across CPUs for 64 bytes, 5.06 and
+8.22 µs for 256 bytes. Costs derived from round trips do not hold there.
 
 The measured figures are means of 5 cold boots on jetson-nano-1 at fixed clocks and on
 pi-5-2 at its idle clock ([method and results](../benchmarks.md#user-mode-system-call-and-round-trip-ubench),
-[captures](../evidence/user-bench-1673/README.md)). They are the figures of commit
-`417febf3a`; a newer kernel's can differ. `main` has since changed how the message
-queues wake a waiting task (#1765), mapped part of the kernel's code in 4 KB pages
-instead of 2 MB blocks (#1693), and let a timer interrupt preempt an EL0 program on the
-boards (#1673); [`benchmarks.md`](../benchmarks.md#user-mode-system-call-and-round-trip-ubench)
-says which rows each affects. The figures leave out PAN, the fault fixup,
-object references, quotas, the check for a pending kill and matching a reply to its
-client, so stage 1's calls will cost somewhat more. The figure closest to stage 1's stop
-rule, 256 bytes on the Pi 5, has 0.43 µs left, about 0.14 µs for each of its three calls.
+[captures](../evidence/user-bench-1673/README.md)), taken on 2026-12-25 at commit
+`ed0d32524`. The first measurement, of 2026-12-23 at `417febf3a`, differs from them by
+about 3 % at most in these rows; it is given in `benchmarks.md`. The figures leave out
+PAN, the fault fixup, object references, quotas, the check for a pending kill and
+matching a reply to its client, so stage 1's calls will cost somewhat more. The figure closest to stage 1's stop
+rule, 256 bytes on the Pi 5, has 0.47 µs left, about 0.16 µs for each of its three calls.
 
 Other inputs:
 

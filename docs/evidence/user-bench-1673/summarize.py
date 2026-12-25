@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Check the captures in this directory and print README.md's two tables.
+"""Check the captures in this directory and print README.md's tables.
 
-First table: for every line of `ubench` with a mean, the mean and the standard
-deviation (n - 1) of the five boots' means. Exits with an error if a boot has
-another image, a failed line, a line over its limit, an unexpected [ERROR]
-line, another clock or a missing figure.
+1. The series of five boots per board at SERIES[0], the main figures: for every
+   line of `ubench` with a mean, the mean and the standard deviation (n - 1) of
+   the five boots' means.
+2. The same for the earlier series, SERIES[1].
+3. The change from the earlier series to the main one, and whether the two
+   ranges of boot means overlap.
+4. The one run at the Jetson's idle clocks, beside the earlier series, which
+   ran the same image.
+5. The rows of the tables in docs/benchmarks.md and ADR 0019, in microseconds.
 
-Second table: the one run at the Jetson's idle clocks, beside the five boots at
-`clocks fixed`. Exits with an error if its clocks were not the idle ones, or
+Exits with an error if a boot has another image, a failed line, a line over its
+limit, an unexpected [ERROR] line, another clock, speculative store bypass on,
+or a missing figure, or if the idle run's clocks were not the idle ones or
 changed.
 
 Usage: python3 summarize.py
@@ -22,7 +28,7 @@ JETSON, PI = 'jetson-nano-1', 'pi-5-2'
 BOARDS = {JETSON: (1728, 0), PI: (1500, 1)}     # MHz, [ERROR] lines
 IDLE = 'jetson-nano-1-idle'
 IDLE_MHZ = 729
-SHA = '417febf3a'
+SERIES = (('ed0d32524', 'ed0d32524/'), ('417febf3a', ''))   # commit, directory
 BOOTS = 5
 LINES = 5 + 2 * 9       # system calls; three sizes in three modes, one and two CPUs
 
@@ -63,21 +69,26 @@ def figures(text, where, mhz):
     return out
 
 
-def read_boot(board, n):
+def read_boot(sha, folder, board, n):
     """The figures of one boot, after checking it."""
     mhz, errors = BOARDS[board]
-    where = f'{board}/boot{n}.txt'
+    where = f'{folder}{board}/boot{n}.txt'
     text = read(where)
-    check(f'sha {SHA})' in text, f'{where}: not image {SHA}')
+    check(f'sha {sha})' in text, f'{where}: not image {sha}')
     check('slmos>' in text, f'{where}: no prompt')
     check('OVER' not in text, f'{where}: a line is over its limit')
     found = [x for x in text.splitlines() if '[ERROR]' in x]
     check(len(found) == errors and all('pcie1: link training timeout' in x for x in found),
           f'{where}: [ERROR] lines: {found}')
+    bypass = [x for x in text.splitlines() if 'speculative store bypass' in x]
+    check(len(bypass) == 4 and all(x.count('off (SSBS=0)') == 2 for x in bypass),
+          f'{where}: speculative store bypass: {bypass}')
     if board == JETSON:
+        check('Boot-mode : Coldboot' in text, f'{where}: not a cold boot')
         after = text[text.index('Round trip between'):]
         check('mode       fixed, 0 clock changes since it was set' in after,
               f'{where}: clocks not fixed after the run')
+        check('emc        3199 MHz' in after, f'{where}: EMC clock after the run')
     return {k: mean for k, (mean, _) in figures(text, where, mhz).items()}
 
 
@@ -94,22 +105,71 @@ def read_idle():
     return figures(read(f'{IDLE}/ubench-idle.txt'), 'ubench-idle.txt', IDLE_MHZ)
 
 
-def main():
-    boots = {b: [read_boot(b, n) for n in range(1, BOOTS + 1)] for b in BOARDS}
+def print_series(series):
     print('| | Line | ' + ' | '.join(f'{b}: mean | sd' for b in BOARDS) + ' |')
     print('|---|---|' + '---:|---:|' * len(BOARDS))
-    for key in boots[PI][0]:
+    for key in series[PI]:
         cells = []
         for b in BOARDS:
-            v = [boot[key] for boot in boots[b]]
+            v = series[b][key]
             cells += [f'{statistics.mean(v):.1f}', f'{statistics.stdev(v):.1f}']
         print(f'| {key[0]} | `{key[1]}` | ' + ' | '.join(cells) + ' |')
 
-    print('\n| | Line | idle clocks, one run | `clocks fixed`, n=5 | Idle, against the limit |')
+
+def print_change(new, old):
+    print('| | Line | ' + ' | '.join(f'{b}: change | ranges of the boots' for b in BOARDS) + ' |')
+    print('|---|---|' + '---:|---|' * len(BOARDS))
+    for key in new[PI]:
+        cells = []
+        for b in BOARDS:
+            n, o = new[b][key], old[b][key]
+            change = 100 * (statistics.mean(n) / statistics.mean(o) - 1)
+            apart = min(n) > max(o) or max(n) < min(o)
+            cells += [f'{change:+.1f} %', 'apart' if apart else 'overlap']
+        print(f'| {key[0]} | `{key[1]}` | ' + ' | '.join(cells) + ' |')
+
+
+def print_short(series):
+    """The rows the other documents quote; values in one cell are separated by ' / '."""
+    trip = [f'{size} bytes, receive + reply' for size in (8, 64, 256)]
+    rows = (('System call, null / + branch history cleared', 3, 'System call',
+             ('null (today\'s path)', '+ branch history cleared')),
+            ('System call, 16 / 256 bytes', 3, 'System call',
+             ('+ handle, 16 bytes in', '+ handle, 256 bytes in')),
+            ('Round trip, one CPU, 8 / 64 / 256 bytes', 2, 'Round trip, both on CPU 1', trip),
+            ('Round trip, two CPUs, 8 / 64 / 256 bytes', 2, 'Round trip, CPU 1 and CPU 2', trip))
+    print('| Figure | Jetson | Pi 5 |')
+    print('|---|---|---|')
+    for name, digits, section, lines in rows:
+        cells = [' / '.join(f'{statistics.mean(series[b][(section, x)]) / 1000:.{digits}f}'
+                            for x in lines) + ' µs' for b in (JETSON, PI)]
+        print(f'| {name} | ' + ' | '.join(cells) + ' |')
+
+
+def main():
+    series = []
+    for sha, folder in SERIES:
+        boots = {b: [read_boot(sha, folder, b, n) for n in range(1, BOOTS + 1)] for b in BOARDS}
+        series.append({b: {key: [boot[key] for boot in boots[b]] for key in boots[b][0]}
+                       for b in BOARDS})
+    new, old = series
+    for (sha, _), s in zip(SERIES, series):
+        print(f'{sha}:\n')
+        print_series(s)
+        print()
+    print(f'From {SERIES[1][0]} to {SERIES[0][0]}:\n')
+    print_change(new, old)
+
+    print(f'\nAt the idle clocks, {SERIES[1][0]}:\n')
+    print('| | Line | idle clocks, one run | `clocks fixed`, n=5 | Idle, against the limit |')
     print('|---|---|---:|---:|---|')
     for key, (mean, verdict) in read_idle().items():
-        fixed = statistics.mean(boot[key] for boot in boots[JETSON])
+        fixed = statistics.mean(old[JETSON][key])
         print(f'| {key[0]} | `{key[1]}` | {mean:.1f} | {fixed:.1f} | {verdict} |')
+
+    for (sha, _), s in zip(SERIES, series):
+        print(f'\nIn short, {sha}:\n')
+        print_short(s)
 
 
 if __name__ == '__main__':

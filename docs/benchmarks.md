@@ -278,41 +278,44 @@ it, using numbers written out in the test:
 The counters exist in test kernels only. The clock speed in the `runs at` line is not
 compared.
 
-**Results**, 2026-12-23: means of 5 cold boots, commit `417febf3a`, jetson-nano-1
+**Results**, 2026-12-25: means of 5 cold boots, commit `ed0d32524`, jetson-nano-1
 with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
-([all lines, spread and captures](evidence/user-bench-1673/README.md)).
-All `ubench` figures below are those of that commit; a newer kernel's can differ, and
-have not been measured. `main` has since changed:
-
-- how the message queues wake a waiting task, which every round trip does (#1765:
-  `scheduler_wake_task()` instead of `scheduler_add_task()`);
-- how kernel code is mapped (#1693). A 2 MB block in which the code, the constants or
-  the data start is now mapped as 4 KB pages, which need more TLB entries. On the Pi 5
-  that covers all kernel code, on the Jetson the handlers of the bench calls. It
-  affects the system-call lines as well;
-- what a timer interrupt does when it arrives in an EL0 program: on both boards it can
-  now switch tasks (#1673).
-
-The instructions of the system-call lines are the same, except for `SYS_YIELD`, which
-runs the scheduler.
+([all lines, spread and captures](evidence/user-bench-1673/README.md)):
 
 | Figure | Jetson | Pi 5 | Limit |
 |---|---|---|---|
-| System call, 16 / 256 bytes | 0.165 / 0.173 µs | 0.365 / 0.374 µs | 0.6 µs |
-| Round trip, one CPU, 8 / 64 / 256 bytes | 1.39 / 1.55 / 2.12 µs | 2.32 / 2.62 / 3.57 µs | 4 µs |
-| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.85 / 3.11 / 3.75 µs | 4.03 / 4.36 / 5.51 µs | none |
+| System call, 16 / 256 bytes | 0.160 / 0.168 µs | 0.359 / 0.375 µs | 0.6 µs |
+| Round trip, one CPU, 8 / 64 / 256 bytes | 1.40 / 1.58 / 2.14 µs | 2.25 / 2.56 / 3.53 µs | 4 µs |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.83 / 3.10 / 3.75 µs | 4.03 / 4.35 / 5.50 µs | none |
 
-**Verdict, on the figures of `417febf3a`: stage 1's stop rule is not hit, with the
-Jetson at `clocks fixed`.** Every deciding figure is then within its limit on both boards. At the Jetson's idle clocks
+**Verdict: stage 1's stop rule is not hit, with the Jetson at `clocks fixed`.** Every
+deciding figure is then within its limit on both boards. At the Jetson's idle clocks
 one is not (below). The tightest of the figures that count is the Pi 5's round trip
-with 256 bytes. It has 0.43 µs left, about 0.14 µs for each of its three system calls,
+with 256 bytes. It has 0.47 µs left, about 0.16 µs for each of its three system calls,
 and the steps listed next still have to fit into that.
 
 The verdict is decided on a model of stage 1's calls, which do not exist yet. The real
 calls are measured against the same limits before stage 2.
 
+**The earlier measurement**, 2026-12-23, commit `417febf3a`, also 5 cold boots per
+board. The verdict was the same:
+
+| Figure | Jetson | Pi 5 |
+|---|---|---|
+| System call, 16 / 256 bytes | 0.165 / 0.173 µs | 0.365 / 0.374 µs |
+| Round trip, one CPU, 8 / 64 / 256 bytes | 1.39 / 1.55 / 2.12 µs | 2.32 / 2.62 / 3.57 µs |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.85 / 3.11 / 3.75 µs | 4.03 / 4.36 / 5.51 µs |
+
+From it to the results above, `receive + reply` on one CPU takes 0.7 to 1.6 % longer on
+the Jetson and 1.1 to 3.0 % less on the Pi 5. The Jetson's hardened system calls take
+about 3 % less; the Pi 5's take 1.6 % less with 16 bytes and 0.1 % more with 256. The
+round trips across two CPUs are within 0.7 % on both boards. No cause is claimed: the
+two are builds of different code, code layout alone moves such figures, and pi-5-2 had
+an active cooler in the later series only. `SYS_YIELD` varies widely between boots on
+the Jetson in both series (236 to 367 ns, then 178 to 368 ns).
+
 **At the Jetson's idle clocks the limit does not hold for 256 bytes.** One run on one
-boot of the same image, in `auto` mode at CPU 729 MHz and EMC 204 MHz ([captures](evidence/user-bench-1673/README.md#one-run-at-the-jetsons-idle-clocks)):
+boot at `417febf3a`, not repeated since, in `auto` mode at CPU 729 MHz and EMC 204 MHz ([captures](evidence/user-bench-1673/README.md#one-run-at-the-jetsons-idle-clocks)):
 
 | Figure | Idle clocks | Limit | |
 |---|---|---|---|
@@ -333,7 +336,7 @@ figures are a lower bound:
 
 - PAN, and a fixup for a fault on an unmapped user address;
 - speculative store bypass, if the output shows it `ALLOWED` in the kernel: ADR
-  0019 keeps it off there. It was off in all ten runs above. The output gives
+  0019 keeps it off there. It was off in all twenty boots of the two series. The output gives
   `PSTATE.SSBS` for the kernel and for EL0. Neither board core can read the bit
   directly, so the kernel's value is `SCTLR_ELx.DSSBS`, which each exception entry
   copies into it;
@@ -770,4 +773,4 @@ would help, not a default:
 
 ---
 
-*Last updated: 24 December 2026*
+*Last updated: 25 December 2026*
