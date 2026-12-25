@@ -1,0 +1,83 @@
+>>> 2026-12-24T17:19:16.334Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224151058, sha 483afc296)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T17:19:16.334Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x2e87e
+    0    190590   5826625  5814677       265965
+    1    190729    437413   67319       246703
+    2    190729    406722   26963       246215
+    3    190729    386832    5892       236852
+    4    190725    387215    6694       236840
+    5    190721    394576   17056       239039
+  timer_handler_count: 859082
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=57/729  cpu1=57/729  cpu2=57/729  cpu3=57/729  cpu4=57/729  cpu5=57/729
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   5343577       295      1268  26562691         0
+    1    399168      1260      1701   1660842         0
+    2    403414       988      1093   1713149         0
+    3    384872      1113      2076   1620102         0
+    4    385436      1955      3139   1854653         0
+    5    387788      1462      2072   1821479         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T17:19:16.378Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+>>> 2026-12-24T17:19:16.442Z tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  183320
+   2  idle_2           RUNNING       4    2  13454
+   3  idle_1           RUNNING       4    1  13604
+   4  idle_3           RUNNING       4    3  2944
+   5  idle_4           RUNNING       4    4  3343
+   6  idle_5           RUNNING       4    5  8487
+  10  net_pump         READY         0    0  127665
+   8  fan_ctl          BLOCKED       4    5  953
+   9  cpu_boost        BLOCKED       6    5  3844
+  11  shell            BLOCKED       0    0  190597
+  13  rtl_watch        BLOCKED       4    0  18411
+  201  shell-tcp1       RUNNING       0    0  36
+
+slmos> 
+<<< 0.0 s
+all steps done

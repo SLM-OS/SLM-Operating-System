@@ -1,0 +1,3 @@
+[Captured 2 lines in 60.0s, timeout]
+[INFO] Task 'shell-tcp1' (id=11) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1

@@ -39,6 +39,8 @@ preempting the holder. `irq_save()` masks IRQ, and FIQ as well on a `PI5_FIQ_TIM
    `task_lock` (the task table) comes before `sleep_queue_lock`
    (`task_destroy_impl()`), so call `task_destroy*()` with no lock held. `pi_floor.lock` in
    `pi_mutex.c` is taken inside a mutex guard and nothing is taken inside it.
+   `lua_state_slots_lock` in `lua_slm.c` comes before `rq_lock[cpu]`
+   (`sched_call_while_stopped()`).
    In `ipc.c`, `ipc_state.lock` comes before a shared buffer's
    lock (`shared_buffer_destroy()`). Memory code has its own order, in
    [`mmu.md`](mmu.md#changing-kernel-mappings).

@@ -1,0 +1,5 @@
+[Captured 4 lines in 200.0s, timeout]
+[INFO] Task 'sshd-1' (id=15) exiting
+[INFO] Task 'sshd-2' (id=16) exiting
+[INFO] Task 'sshd-3' (id=17) exiting
+[INFO] Task 'sshd-4' (id=18) exiting

@@ -1,0 +1,5 @@
+286 functions reachable by direct calls
+C data addresses on the path that O does not have: 182 
+CT data addresses on the path that O does not have: 182 
+CD data addresses on the path that O does not have: 15 {'0x832fb000': 3, '0x832fb00c': 23, '0x832fb014': 1, '0x832fb018': 1, '0x832fb038': 1, '0x832fb058': 1, '0x832fb2c0': 1, '0x832fb2c4': 1}
+CB data addresses on the path that O does not have: 1 {'0x80b99000': 1}

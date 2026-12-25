@@ -1,0 +1,1 @@
+uptime 33 s, power-on command 45 s ago

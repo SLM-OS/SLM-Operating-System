@@ -10,8 +10,9 @@
 #
 # The other jobs run tests, and a failure fails them: qemu-test runs `make
 # test` on QEMU ARM64, default, NET_SSHD=ON (#1375), STEAL_RACES=ON and with
-# the boards' scheduler options (qemu-test-board-config, #1702), and on QEMU
-# x86-64 (qemu-test-X86_64, #1616), test-sched-wake (#1396) the forced wake
+# the boards' scheduler options (qemu-test-board-config, #1702), the EL0
+# preemption tests on the boards' path (qemu-test-el0-preempt, #1673), and on
+# QEMU x86-64 (qemu-test-X86_64, #1616), test-sched-wake (#1396) the forced wake
 # tests, its X86_64 job also `make test-x86-memmap` (#1553), and host-test
 # `make host-unit-tests` (#1470).
 #
@@ -166,6 +167,15 @@ jobs:
           (cd runtime && rustc --version && cargo --version)
       - name: Build ${{ matrix.id }}
         run: bash scripts/ci/build_cell.sh
+      # The tick must preempt EL0 code on the boards (#1673). The
+      # qemu-test-el0-preempt job runs that path on QEMU; this checks that the
+      # board kernels have it. The default and the test kernels must; other
+      # cells are checked if they are built with SECONDARY_PREEMPT.
+      - name: EL0 preemption hook (Pi 5, Jetson)
+        if: matrix.platform == 'RASPI5' || matrix.platform == 'JETSON_ORIN_NANO'
+        run: |
+          python3 scripts/check-el0-preempt-hook.py ${{ (endsWith(matrix.id, '-default') || matrix.target == 'kernel-test') && '--require' || '' }} \
+            build/${{ matrix.target == 'kernel-test' && 'kernel-test' || 'kernel' }}/slmos.elf
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -216,6 +226,14 @@ jobs:
           # test_work_stealing_distributes_load.
           - id: qemu-test-board-config
             make_args: "AI_SCHED=ON WORK_STEALING=ON RUNTIME_TEST=OFF"
+            qemu: qemu-system-aarch64
+            packages: qemu-system-arm mtools
+          # The boards' preemption path (#1673): SECONDARY_PREEMPT=ON is an
+          # opt-in on QEMU, where the default tick calls schedule() inside the
+          # ISR. Only the tests that need the path; the step after `make test`
+          # checks that the kernel really had it.
+          - id: qemu-test-el0-preempt
+            make_args: "SECONDARY_PREEMPT=ON RUNTIME_TEST=OFF TEST_FILTER=test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,test_el0_loop_killed_while_queued,test_el0_registers_kept_when_preempted"
             qemu: qemu-system-aarch64
             packages: qemu-system-arm mtools
           # The x86-64 suite (#1616): the test kernel booted from a GRUB ISO
@@ -274,6 +292,12 @@ jobs:
           # on the run summary; any other failure fails the job
           # (scripts/ci/make_test_quarantine.sh).
           bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=600
+      # The tests also pass on a QEMU kernel without SECONDARY_PREEMPT.
+      - name: EL0 preemption hook in the test kernel
+        if: matrix.id == 'qemu-test-el0-preempt'
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          python3 scripts/check-el0-preempt-hook.py --require build/kernel-test/slmos.elf
       # Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
       # boots"): a NET_SSHD=ON NET_SSHD_AUTOSTART=ON kernel booted without
       # seeds must refuse sshd and host-key generation, and booted with

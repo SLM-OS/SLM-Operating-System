@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Room for a better policy on every recorded trace (#1534 step 0).
 
-usage: seed_table.py <traces dir> <switch blocks>,<over blocks> <ms per fault>
+usage: seed_table.py <traces dir> <switch blocks>,<over blocks> <ms per fault> <arc-timed.csv>
+
+`arc` is the policy SLM-OS ships, modelled with time passing: the nominal column of the
+csv, written by arc_shipped.py. (Until 2026-12-24 it was refsim.py's published ARC, which
+SLM-OS does not ship: README.md, "Correction".)
 
 For each <board>-seed<n>.sat.xz: the best simple policy (lru, lfu, arc, first_candidate) of
 each trace, Belady, the offline rule `model_aware` of replay.py, and what Belady would save as
@@ -28,13 +32,18 @@ def one(job):
     trace = r.accesses(path)
     ids = {b: i for i, b in enumerate(dict.fromkeys(trace))}  # refsim.opt needs integer keys
     t = [ids[b] for b in trace]
-    return [({**{n: r.refsim.sim(t, c, n) for n in SIMPLE[:3]},
+    return [({'lru': r.refsim.sim(t, c, 'lru'), 'lfu': r.refsim.sim(t, c, 'lfu'),
               'first_candidate': r.first_candidate(t, c)},
              r.refsim.sim(t, c, 'opt'), r.model_aware(trace, c)) for c in caps]
 
 
 def main():
     d, caps, ms = sys.argv[1], [int(c) for c in sys.argv[2].split(',')], float(sys.argv[3])
+    arc = {}
+    for line in open(sys.argv[4]).read().splitlines()[1:]:
+        trace, blocks, cost, _, nominal, _, _ = line.split(',')
+        if float(cost) == ms:
+            arc[trace, int(blocks)] = int(nominal)
     runs = [json.loads(line) for line in open(f'{d}/traces.jsonl')]
     paths = [f'{d}/{x["board"]}-seed{x["seed"]}.sat.xz' for x in runs]
     with ProcessPoolExecutor(5) as ex:
@@ -45,7 +54,8 @@ def main():
         print('|---|---|---|---|---|---|---|---|---|---|---|')
         for x, out in zip(runs, res):
             simple, opt, aware = out[i]
-            best = min(simple, key=simple.get)
+            simple['arc'] = arc[f'{x["board"]}-seed{x["seed"]}', c]
+            best = min(SIMPLE, key=simple.get)
             base = x['seconds'] - x['pager']['faults'] * ms / 1e3
             gap = simple[best] - opt
             need = gap - 0.05 * simple[best]

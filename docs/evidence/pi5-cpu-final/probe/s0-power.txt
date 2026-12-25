@@ -1,0 +1,2 @@
+labctl power_samples, pi-5-2, 2026-12-24T12:07:31Z to 12:10:31Z (last 3 minutes of the idle probe)
+sample_count 311, coverage 1.0, energy_joules 537.052, mean_watts 2.984, min_watts 2.88, max_watts 3.074, gap_count 0

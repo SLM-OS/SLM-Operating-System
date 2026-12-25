@@ -1,0 +1,47 @@
+##### 2026-12-24T05:45:14.538Z as booted
+NV Power Mode: 25W
+1
+inactive
+BootOrder: 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006
+NV Power Mode: 25W 1 
+gpu cur/min/max Hz: 306000000 306000000 918000000
+emc Hz: 2133000000
+cpu kHz: 1344000 1344000 1344000 1344000 729600 729600 
+GPU MinFreq=306000000 MaxFreq=918000000 CurrentFreq=306000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=2133000000 FreqOverride=0
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=50
+cpu-thermal=44687 gpu-thermal=45656 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=44750 soc1-thermal=45218 soc2-thermal=44531 tj-thermal=45875 
+ 21:45:14 up 1 min,  0 users,  load average: 0.44, 0.22, 0.09
+%CPU COMMAND; 4.0 sshd; 2.8 systemd; 2.3 pr/ttyTCU0;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         6672400 kB MemAvailable:    7066912 kB Cached:           546308 kB 
+
+##### 2026-12-24T05:45:19.996Z set maxn
+NV Power Mode: MAXN_SUPER
+2
+
+##### 2026-12-24T05:45:45.716Z linux-ollama-qwen start
+Mem:            7619         475        6867          28         276        6916
+{"model":"qwen2.5-1.5b-d1","created_at":"2026-12-24T05:45:45.682388447Z","response":".","done":true,"done_reason":"length","total_duration":16697163136,"load_duration":16589355264,"prompt_eval_count":1,"prompt_eval_cached_count":0,"prompt_eval_duration":105748000,"eval_count":1,"eval_duration":1000}NAME                      ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL   
+qwen2.5-1.5b-d1:latest    80d07dad1d40    1.2 GB    100% GPU     4096       llamacpp    Forever    
+
+##### 2026-12-24T05:45:46.471Z linux-ollama-qwen before
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000
+emc Hz: 3199000000
+cpu kHz: 1728000 1728000 1728000 1728000 1728000 1728000 
+GPU MinFreq=1020000000 MaxFreq=1020000000 CurrentFreq=1020000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=3199000000 FreqOverride=1
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=59
+cpu-thermal=46656 gpu-thermal=47968 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=46500 soc1-thermal=46812 soc2-thermal=46312 tj-thermal=48156 
+ 21:45:46 up 2 min,  0 users,  load average: 1.00, 0.37, 0.14
+%CPU COMMAND; 7.4 llama-server; 2.2 systemd; 2.0 sshd;
+counters: oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+MemFree:         5007880 kB MemAvailable:    5405468 kB Cached:           579868 kB 
+
+##### 2026-12-24T06:01:10.000Z 25W restored
+NV Power Mode: 25W
+1
+

@@ -1,0 +1,17 @@
+{"boot": "k6", "at": "2026-12-24T21:06:42.639Z", "kind": "cooling", "text": "pi-5-2, bare chip: no heatsink, no fan; 27 W supply"}
+{"boot": "k6", "at": "2026-12-24T21:07:03.174Z", "kind": "up", "uptime_s": 9, "booted_at": "2026-12-24T21:06:54.174Z"}
+{"boot": "k6", "at": "2026-12-24T21:08:24.202Z", "kind": "state", "tag": "boot", "temp": 37.8, "word": "0x0", "clock": "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz", "boost": "raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0", "took_ms": 28.1}
+{"boot": "k6", "at": "2026-12-24T21:08:24.274Z", "kind": "check", "commit": "4e526d56c"}
+{"boot": "k6", "at": "2026-12-24T21:09:07.568Z", "kind": "launch", "label": "t1", "banner": "[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1"}
+{"boot": "k6", "at": "2026-12-24T21:09:22.594Z", "kind": "state", "tag": "t1/idle-pre start", "temp": 40.5, "word": "0x0", "clock": "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz", "boost": "raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0", "took_ms": 25.3}
+{"boot": "k6", "at": "2026-12-24T21:10:42.594Z", "kind": "window", "label": "t1/idle-pre", "since": "2026-12-24T21:09:27.594Z", "until": "2026-12-24T21:10:42.594Z"}
+{"boot": "k6", "at": "2026-12-24T21:10:42.627Z", "kind": "state", "tag": "t1/idle-pre end", "temp": 41.1, "word": "0x0", "clock": "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz", "boost": "raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0", "took_ms": 32.6}
+{"boot": "k6", "at": "2026-12-24T21:10:42.627Z", "kind": "start-temperature", "temp": 41.1, "waited_s": 0.0}
+{"boot": "k6", "at": "2026-12-24T21:13:01.036Z", "kind": "window", "label": "t1/decode", "since": "2026-12-24T21:11:48.609Z", "until": "2026-12-24T21:13:00.966Z", "requests": 10}
+{"boot": "k6", "at": "2026-12-24T21:13:16.060Z", "kind": "state", "tag": "t1/idle-post start", "temp": 55.9, "word": "0x0", "clock": "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz", "boost": "raises=19 restores=19 killed prompts=0 failed raises=0 failed restores=0", "took_ms": 23.7}
+{"boot": "k6", "at": "2026-12-24T21:14:36.060Z", "kind": "window", "label": "t1/idle-post", "since": "2026-12-24T21:13:21.060Z", "until": "2026-12-24T21:14:36.060Z"}
+{"boot": "k6", "at": "2026-12-24T21:14:36.095Z", "kind": "state", "tag": "t1/idle-post end", "temp": 50.4, "word": "0x0", "clock": "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz", "boost": "raises=19 restores=19 killed prompts=0 failed raises=0 failed restores=0", "took_ms": 34.1}
+{"boot": "k6", "at": "2026-12-24T21:14:36.095Z", "kind": "late", "label": "t1", "decode": [0, 0, 4, 2, 0, 2, 2, 2, 0, 0]}
+{"boot": "k6", "at": "2026-12-24T21:14:36.110Z", "kind": "verdict", "label": "t1", "void": null}
+{"boot": "k6", "at": "2026-12-24T21:14:36.170Z", "kind": "state", "tag": "end", "temp": 51.0, "word": "0x0", "clock": "1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz", "boost": "raises=19 restores=19 killed prompts=0 failed raises=0 failed restores=0", "took_ms": 60.4}
+{"boot": "k6", "at": "2026-12-24T21:14:36.170Z", "kind": "done"}

@@ -1,0 +1,19 @@
+== slm
+ok   qwen: text after reset and after unload and load equals the first, 'Virtual memory is a memory management technique th'
+ok   llama: text after reset and after unload and load equals the first, "I'd be happy to explain how virtual memory works a"
+== camera
+FAIL imx219: chip id 0x0219
+FAIL csidiag: status=1
+metrics sweep i=6 A=232 D=0x0400 E=1600 ok=yes green_mean=135.34 first_green_mean=135.29 green_min=0 green_max=1023 green_p01=0 green_p99=896 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=7 A=232 D=0x0200 E=400 ok=yes green_mean=73.52 first_green_mean=102.44 green_min=0 green_max=1023 green_p01=0 green_p99=128 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=8 A=232 D=0x0200 E=800 ok=yes green_mean=83.13 first_green_mean=73.55 green_min=0 green_max=1023 green_p01=0 green_p99=256 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=9 A=232 D=0x0200 E=1600 ok=yes green_mean=102.35 first_green_mean=83.08 green_min=0 green_max=1023 green_p01=0 green_p99=448 set_gain_rc=0 set_exp_rc=0
+metrics sweep_restore A=232 D=0x0200 E=1600
+metrics mnist ok=yes argmax=3 logits=-0.5414,-1.5617,-0.4087,1.5806,-2.1617,0.3537,0.5522,-1.2089,1.3239,-0.8150
+metrics end ok=yes captures=51 success=51
+FAIL imx219 again after the capture
+== cut
+ok   after a session that was cut off: 6 CPUs online
+ok   after a session that was cut off: canaries intact
+FAILED: 3
+16:44:08

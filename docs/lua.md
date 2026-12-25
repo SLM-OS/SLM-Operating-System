@@ -49,7 +49,10 @@ that is not on the current surface is `nil`, so calling it fails with
 runs it or another mutating shell command. The lock is released while a script
 waits in `slm.read_line()` or at the REPL prompt. Another session can change
 global state during that wait, so a script must look up models, tasks and
-other global state again after a prompt.
+other global state again after a prompt. An SSH client that accepts no output
+for 60 s while `lua-admin` prints loses its session if another command waits for
+the lock, and always if the output is that of an `slm prompt` which the script
+started with `slm.shell_exec()` ([`ssh.md`](ssh.md)).
 
 The split is not an authentication boundary: any shell session, including an
 unauthenticated telnet session, can run `lua-admin`
@@ -57,6 +60,60 @@ unauthenticated telnet session, can run `lua-admin`
 
 A Lua state lives for one command. The exception is the plain `lua` REPL in a
 remote session, which keeps its globals until the session closes.
+
+A script started from a telnet or SSH session ends when the client disconnects
+(or `telnetd kick` ends its session). For one second it can still clean up:
+`slm.try_getc()` and `slm.sleep()` raise `session closed`, and
+`slm.read_line()` returns `nil`. After that second every Lua instruction raises
+`session closed`, so a script that catches the error, or never reads input,
+ends too. That holds for `__close` functions as well.
+
+An `xpcall` message handler gets the error that `slm.try_getc()` or
+`slm.sleep()` raises in the first second. It is not called for the later one,
+which stops the script for good.
+
+`__gc` functions (finalizers) that run when the script has ended may go on
+until two seconds after the disconnect. Then the running one is stopped, and
+those that have not started are dropped: Lua never calls them. SLM-OS frees
+what the script and its session hold in any case: its memory, its
+subscriptions, the file of an unfinished `xput`. What belongs to the whole
+system stays as the script left it, as after any other script: loaded and
+pinned models, model sessions, Hailo slots, tasks, servers and settings. A
+script that must undo such a change should do it in the first second, not in a
+finalizer.
+
+Four limits remain:
+
+- A call that is running in C code is not interrupted; the script ends when the
+  call returns. `slm.sleep()`, the shell's `sleep` and `top`, and a model
+  prompt return soon after the disconnect. Any other command that
+  `slm.shell_exec()` started runs to its own end first, for example up to
+  60 s for `bench idle-wakes 60000`, and `slm.model_preload_wait()` waits for
+  the model or its timeout.
+- A session's task that was pinned to a CPU other than 0 with `slm.task_pin()`
+  goes on for as long as it runs a loop that calls no function.
+- Over SSH, a script that reads no input ends about 1 to 3 minutes late if the
+  client left more input unread than the server's 8 KB buffer and the data
+  waiting behind it can take. The server does not see the disconnect then,
+  until a keepalive probe is answered with a reset. A `kill` of the
+  session's task ends the script sooner, but the session keeps one of the four
+  SSH places until `sshd stop` (#1802), which ends all other SSH sessions too.
+- A client whose network disappears sends no disconnect. Over SSH, a script
+  that prints nothing then goes on for about 12 minutes, until keepalive gives
+  up ([`ssh.md`](ssh.md)). Over telnet it goes on for ever (#1801). An idle
+  session, or one whose script prints nothing for hours, stays open as long as
+  its client answers.
+
+Work that should outlive the session has to run in a Lua task, started with
+`slm.task_create()` from `lua-admin`. It belongs to no session, so it goes on
+after the client disconnects, and `slm.sleep()` does not raise in it:
+
+```
+slmos> lua-admin -e "print(slm.task_create('uptime_pub', function() while true do slm.msg_publish('/lua/uptime', tostring(slm.uptime())) slm.sleep(10000) end end))"
+```
+
+This prints the task's id and publishes the uptime every 10 s until
+`kill <id>` ends the task.
 
 ## Language environment
 
@@ -107,7 +164,7 @@ are in both `lua` and `lua-admin`, "admin" ones only in `lua-admin`.
 | `slm.cpu_id()` | safe | CPU the script is running on |
 | `slm.cpu_info()` | safe | `{online_count, total_count, current_cpu, cpus = {{id, isolated, ticks, schedules}, ...}}` |
 | `slm.ipc_stats()` | safe | `{queue_count, buffer_count, msgs_sent, msgs_recv}` |
-| `slm.sleep(ms)` | safe | Sleep; dispatches pending message callbacks before and after |
+| `slm.sleep(ms)` | safe | Sleep; dispatches pending message callbacks before and after. Raises `session closed` when the client is gone |
 | `slm.yield()` | safe | Yield the CPU; dispatches pending message callbacks |
 | `slm.shell_exec(cmd)` | admin | Run a shell command line; returns its status (-1 on failure, such as an `slm launch` whose KV cache doesn't fit) |
 
@@ -124,7 +181,7 @@ Constants, generated from `version.txt` and git at build time:
 | Function | Surface | Description |
 |----------|---------|-------------|
 | `slm.read_line()` | safe | Read one line from the session; `nil` when the session closed |
-| `slm.try_getc()` | safe | One character without waiting, or `nil`; for live dashboards |
+| `slm.try_getc()` | safe | One character without waiting, or `nil`; for live dashboards. Raises `session closed` when the client is gone and its input is read |
 | `slm.term_size()` | safe | `{cols, rows, term}`; 80x24 when the client sent no window size |
 
 ### Tasks
@@ -190,7 +247,7 @@ stayed between two run queues for 100 ms and was not moved
 |----------|---------|-------------|
 | `slm.msg_publish(topic, data)` | safe | Publish; returns the number of subscribers that took the message |
 | `slm.msg_publish_priority(topic, data, prio)` | safe | The same with a priority, 0 (normal) to 255 |
-| `slm.msg_subscribe(topic, fn)` | safe | Call `fn(topic, data)` for each message; returns a handle (≥ 1) or `nil` |
+| `slm.msg_subscribe(topic, fn)` | safe | Call `fn(topic, data)` for each message; returns a handle (≥ 1), or `nil` if none is free or in a finalizer that runs when the script has ended |
 | `slm.msg_unsubscribe(handle)` | safe | `true`, or `false` for an unknown handle |
 | `slm.msg_drain()` | safe | Dispatch pending callbacks now |
 | `slm.telemetry_publish(topic, data)` | safe | Alias of `msg_publish` |
@@ -421,7 +478,7 @@ return `nil`, and `unload` returns `false`.
 | `slm.hailo.status()` | admin | `{available}`, plus `{name, slots_in_use, slots_max}` when present |
 | `slm.hailo.load(path)` | admin | Load a HEF file (at most 64 MB); handle (≥ 0) or `nil` |
 | `slm.hailo.infer(handle, bytes)` | admin | Run on an input tensor of the model's exact size; output bytes or `nil` |
-| `slm.hailo.unload(handle)` | admin | Release the slot; returns a boolean |
+| `slm.hailo.unload(handle)` | admin | Release the slot; returns a boolean. A slot stays taken until this call or a restart, also when the script has ended (#1786) |
 
 ### Camera capture
 

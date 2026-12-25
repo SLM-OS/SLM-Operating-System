@@ -1,0 +1,1417 @@
+>>> 2026-12-24T06:52:23.317Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224013140, sha d146e32f5)
+staged image:   none
+active kernel:  kernel_2712.img (8698720 bytes)
+slmos> 
+>>> 2026-12-24T06:52:23.393Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+slmos> 
+>>> 2026-12-24T06:52:23.480Z thermal
+thermal
+SoC temperature: 38.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T06:52:26.356Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         37
+  lru                    148       167       154       148        167
+  lfu                    204       259       205       185        260
+  arc                   2704      2723      2706      2703       2759
+  slm                   3630      3778      3648      3574       3797
+  xgboost              34260     34704     34231     33722      34722
+  mlp                1110167   1113852   1110483   1109574    1114370
+  cacheus            1150241   1154315   1150513   1149093    1158241
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800926 ns   min  2796222   max  2812648  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:52:29.226Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         18        37        20        18         37
+  lru                    148       167       155       148        185
+  lfu                    204       222       198       185        241
+  arc                   2704      2723      2710      2703       2741
+  slm                   3611      3759      3625      3556       3760
+  xgboost              34278     34741     34252     33741      34760
+  mlp                1109704   1113408   1110090   1109167    1114759
+  cacheus            1150204   1154167   1150509   1149093    1158518
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796240 ns   p99  2800815 ns   min  2796222   max  2812203  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:52:32.101Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        20        18         37
+  lru                    148       167       152       148        167
+  lfu                    203       222       197       185        223
+  arc                   2704      2740      2709      2703       2760
+  slm                   3611      3778      3636      3556       3796
+  xgboost              34278     34686     34232     33740      34686
+  mlp                1109703   1113259   1110059   1109092    1113889
+  cacheus            1150222   1154444   1150474   1149111    1155389
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2804575 ns   min  2796222   max  2812444  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:52:34.971Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        38        21        18         38
+  lru                    148       167       154       148        167
+  lfu                    203       222       198       185        223
+  arc                   2741      2741      2738      2722       2741
+  slm                   3611      3778      3625      3555       3778
+  xgboost              34278     34722     34256     33759      36444
+  mlp                1109703   1113463   1110048   1109130    1114889
+  cacheus            1150222   1153778   1150472   1149019    1154204
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801611 ns   min  2796222   max  2812093  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:52:37.837Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         37
+  lru                    148       167       153       148        167
+  lfu                    204       222       198       185        223
+  arc                   2704      2723      2709      2703       2759
+  slm                   3611      3759      3628      3574       3777
+  xgboost              34278     34704     34255     33759      36444
+  mlp                1109722   1113389   1110051   1109093    1113648
+  cacheus            1150185   1154203   1150483   1149093    1155315
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801074 ns   min  2796222   max  2811926  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:52:37.911Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7304 MiB/s (81920000 bytes in 10695333 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996556 ns)
+slmos> 
+>>> 2026-12-24T06:52:37.991Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7305 MiB/s (81920000 bytes in 10694315 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996407 ns)
+slmos> 
+>>> 2026-12-24T06:52:38.071Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7297 MiB/s (81920000 bytes in 10706425 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996408 ns)
+slmos> 
+>>> 2026-12-24T06:52:38.151Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7301 MiB/s (81920000 bytes in 10700130 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996333 ns)
+slmos> 
+>>> 2026-12-24T06:52:38.231Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7305 MiB/s (81920000 bytes in 10694000 ns)
+    Read:  7103 MiB/s (81920000 bytes in 10997500 ns)
+slmos> 
+>>> 2026-12-24T06:52:38.321Z thermal
+thermal
+SoC temperature: 38.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+BENCH cold t=20 before=38.9 after=38.3
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800926 ns   min  2796222   max  2812648  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796240 ns   p99  2800815 ns   min  2796222   max  2812203  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2804575 ns   min  2796222   max  2812444  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801611 ns   min  2796222   max  2812093  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801074 ns   min  2796222   max  2811926  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   Write: 7304 MiB/s (81920000 bytes in 10695333 ns) Read:  7104 MiB/s (81920000 bytes in 10996556 ns)
+   Write: 7305 MiB/s (81920000 bytes in 10694315 ns) Read:  7104 MiB/s (81920000 bytes in 10996407 ns)
+   Write: 7297 MiB/s (81920000 bytes in 10706425 ns) Read:  7104 MiB/s (81920000 bytes in 10996408 ns)
+   Write: 7301 MiB/s (81920000 bytes in 10700130 ns) Read:  7104 MiB/s (81920000 bytes in 10996333 ns)
+   Write: 7305 MiB/s (81920000 bytes in 10694000 ns) Read:  7103 MiB/s (81920000 bytes in 10997500 ns)
+>>> 2026-12-24T06:52:59.643Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       413 (create failures 0)
+    Completed:    413 / 413
+    Supply:       19993380 us (dispatch start to last issue)
+    Wall-clock:   21272794 us (dispatch start to last completion)
+    Polls:        12783213, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 12 tasks (2.9%)
+      CPU 1: 18 tasks (4.3%)
+      CPU 2: 190 tasks (46.0%)
+      CPU 3: 193 tasks (46.7%)
+
+  c2t-format v2 mode=sustained run=1 cntfrq=54000000 cpus=4 tasks=413 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=12 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=12 dq_drains=12 dq_drain_us=21101281 dq_last_push_us=21071356 first_att_us=- first_ok_us=- last_att_us=- ticks=2127 idle=0 sched=25568564 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2127 tick_first_us=9982 tick_last_us=21271365 win_n=1584,0,0,25566965,0 win_sum_us=334,0,0,2308199,0 win_max_us=0,0,0,2,0 wph=26263,25593,76453,128185,256304,768264,1280088,2557561,7665069,12784470,256 wlog=-
+  c2t cpu=1 exec=18 att=16 diag_att=16 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=15 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=47 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=413 dq_drains=1 dq_drain_us=21171292 dq_last_push_us=19993380 first_att_us=21181123 first_ok_us=- last_att_us=21271127 ticks=2128 idle=6 sched=2152 lk_hw=1 log=0E,10000P,20001E,30001E,40001E,50001E,56403E,56404E,60002E,60002E,70003E,70003E,80002E,80003E,90003E,90003E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=14,0,0,0,0,0,0,0,0,2,0 tick_n=2128 tick_first_us=353 tick_last_us=21271126 win_n=2128,0,5,14,0 win_sum_us=850,0,1,1,0 win_max_us=1,0,0,0,0 wph=2128,0,0,0,0,0,0,0,1,18,0 wlog=3:314:P,353:1166:T,10354:555:T,20354:555:T,30355:425:T,40355:481:T,50356:462:T,60356:555:T,70357:481:T,80357:444:T,90358:444:T,100359:481:T,110359:462:T,120360:388:T,130360:425:T,140360:444:T,150361:444:T,160361:462:T,170362:388:T,180362:425:T,190363:407:T,200364:407:T,210364:481:T,220365:388:T,230365:574:T,240366:425:T,250368:407:T,260369:462:T,270369:407:T,280370:370:T,290371:370:T,300371:296:T,310371:574:T,320371:462:T,330372:648:T,340372:481:T,350372:296:T,360373:333:T,370374:388:T,380374:296:T,390374:444:T,400374:351:T,410375:296:T,420375:333:T,430375:388:T,440376:333:T,450377:296:T,460376:296:T,470377:407:T,480377:333:T,490378:333:T,500378:370:T,510378:296:T,520378:351:T,530379:296:T,540379:370:T,550380:314:T,560380:388:T,570381:388:T,580381:444:T,590381:703:T,600382:481:T,610383:574:T,620383:407:T,630383:351:T,640383:370:T,650384:296:T,660384:333:T,670384:296:T,680385:314:T,690385:333:T,700385:314:T,710386:314:T,720386:314:T,730387:333:T,740387:351:T,750387:333:T,760388:314:T,770388:314:T,780388:333:T,790389:333:T,800389:444:T,810390:444:T,820390:425:T,830390:481:T,840391:388:T,850391:370:T,860391:444:T,870392:648:T,880392:592:T,890393:388:T,900393:351:T,910393:388:T,920393:333:T,930394:351:T,940394:333:T,950394:333:T,960395:296:T,970395:425:T,980395:370:T,990396:333:T,1000396:351:T,1010397:388:T,1020397:314:T,1030397:370:T,1040397:370:T,1050398:444:T,1060398:370:T,1070399:444:T,1080399:314:T,1090399:407:T,1100400:407:T,1110400:333:T,1120400:462:T,1130401:537:T,1140401:425:T,1150402:333:T,1160402:351:T,1170402:296:T,1180403:296:T,1190403:296:T,1200403:277:T,1210404:296:T,1220404:722:T,1230404:314:T,1240405:296:T,1250405:296:T,1260405:333:T
+  c2t cpu=2 exec=190 att=184 diag_att=184 ok=180 diag_ok=180 iso=0 f_stale=0 f_pd=0 f_empty=4 f_other=0 chk=0 v_pd=41 v_pd_work=2 v_busy=3 v_empty=325 v_gen=1 v_state=20 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=10 dq_drains=1 dq_drain_us=21181123 dq_last_push_us=11070719 first_att_us=517 first_ok_us=517 last_att_us=21272784 ticks=2128 idle=1 sched=2319 lk_hw=1 log=0S,10000S,310011S,330012S,590023S,610023S,879213S,880034S,1130043S,1150044S,1370053S,1390053S,1588426S,1590061S,1780068S,1800069S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,179,0,0,2,0,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=179,0,0,0,0,0,0,2,0,3,0 tick_n=2128 tick_first_us=516 tick_last_us=21271287 win_n=2128,0,0,190,0 win_sum_us=798,0,0,23,0 win_max_us=2,0,0,0,0 wph=2128,0,1,0,3,6,7,19,56,98,0 wlog=-
+  c2t cpu=3 exec=193 att=209 diag_att=209 ok=193 diag_ok=193 iso=0 f_stale=0 f_pd=4 f_empty=12 f_other=0 chk=0 v_pd=28 v_pd_work=3 v_busy=5 v_empty=208 v_gen=0 v_state=14 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=517 first_ok_us=517 last_att_us=21271297 ticks=2128 idle=6 sched=2327 lk_hw=1 log=0S,10000S,310012S,330012S,590023S,610024S,868893S,870033S,1120043S,1140044S,1360053S,1380053S,1560060S,1600062S,1760068S,1800069S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,204,0,0,0,0,5,0 ph_w_pd=0,0,0,0,3,0,0,0,0,1,0 ph_own=204,0,0,0,0,0,0,0,0,5,0 tick_n=2128 tick_first_us=516 tick_last_us=21271296 win_n=2128,0,0,193,0 win_sum_us=797,0,0,22,0 win_max_us=3,0,0,0,0 wph=2128,0,1,0,3,5,10,19,58,97,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21272794 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2127 us=21272794 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=1 idle=6 ticks=2128 us=21272794 idle_per_s=0.2 ticks_per_s=100.0
+  iw mode=sustained cpu=2 idle=1 ticks=2128 us=21272794 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=6 ticks=2128 us=21272794 idle_per_s=0.2 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:52:59.712Z thermal
+thermal
+SoC temperature: 40.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 1 t=41 40.0 | bench stealing --sustain 20000 --depth 32 --work 64 Work-Stealing Sustained-Supply Benchmark (#1203) ================================================ Supply: 20000 ms, 32 tasks outstanding on CPU 1, w
+>>> 2026-12-24T06:53:21.065Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       417 (create failures 0)
+    Completed:    417 / 417
+    Supply:       19924767 us (dispatch start to last issue)
+    Wall-clock:   21313561 us (dispatch start to last completion)
+    Polls:        12415952, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 17 tasks (4.0%)
+      CPU 1: 19 tasks (4.5%)
+      CPU 2: 191 tasks (45.8%)
+      CPU 3: 190 tasks (45.5%)
+
+  c2t-format v2 mode=sustained run=2 cntfrq=54000000 cpus=4 tasks=417 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=17 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=17 dq_drains=17 dq_drain_us=16780748 dq_last_push_us=16681299 first_att_us=- first_ok_us=- last_att_us=- ticks=2132 idle=0 sched=24834132 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2132 tick_first_us=224 tick_last_us=21311605 win_n=1645,0,0,24832481,0 win_sum_us=341,0,0,2241497,0 win_max_us=0,0,0,1,0 wph=25836,24877,74348,124649,249103,746315,1242863,2483686,7441266,12420898,240 wlog=-
+  c2t cpu=1 exec=19 att=3 diag_att=3 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=2 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=8 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=417 dq_drains=1 dq_drain_us=21150914 dq_last_push_us=19924767 first_att_us=21310754 first_ok_us=- last_att_us=21313552 ticks=2131 idle=2 sched=2152 lk_hw=1 log=0P,2796E,2797E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,0,2,0,0 tick_n=2131 tick_first_us=9982 tick_last_us=21310754 win_n=2131,0,3,17,0 win_sum_us=836,0,0,2,0 win_max_us=1,0,0,0,0 wph=2131,0,1,0,0,0,0,0,3,16,0 wlog=2:222:P,9982:1166:T,19982:555:T,29983:555:T,39983:425:T,49983:425:T,59984:537:T,69984:462:T,79984:388:T,89985:425:T,99985:388:T,109986:407:T,119986:388:T,129986:388:T,139987:407:T,149987:407:T,159989:407:T,169988:444:T,179989:388:T,189989:481:T,199990:370:T,209991:388:T,219991:462:T,229992:425:T,239992:388:T,249993:444:T,259994:444:T,269994:388:T,279995:388:T,289995:351:T,299996:296:T,309996:555:T,319996:500:T,329997:555:T,339997:462:T,349997:351:T,359998:314:T,369998:296:T,379998:388:T,389999:333:T,399999:296:T,410000:296:T,420000:333:T,430000:370:T,440000:314:T,450001:333:T,460002:351:T,470001:296:T,480002:333:T,490002:314:T,500002:314:T,510003:314:T,520003:296:T,530004:314:T,540004:296:T,550004:388:T,560005:444:T,570005:425:T,580006:370:T,590006:537:T,600006:592:T,610007:555:T,620007:351:T,630007:574:T,640008:481:T,650008:370:T,660009:333:T,670009:333:T,680009:296:T,690010:370:T,700010:314:T,710010:296:T,720011:314:T,730011:296:T,740011:296:T,750012:296:T,760012:296:T,770012:296:T,780013:314:T,790013:351:T,800013:351:T,810014:333:T,820014:518:T,830015:425:T,840015:425:T,850015:425:T,860016:500:T,870016:592:T,880017:555:T,890017:500:T,900017:351:T,910017:351:T,920018:388:T,930019:351:T,940019:333:T,950019:351:T,960019:333:T,970020:351:T,980020:370:T,990020:351:T,1000021:388:T,1010021:388:T,1020021:351:T,1030022:388:T,1040022:333:T,1050022:370:T,1060023:296:T,1070023:314:T,1080024:314:T,1090024:388:T,1100024:425:T,1110025:388:T,1120025:555:T,1130026:574:T,1140026:611:T,1150026:537:T,1160027:462:T,1170027:277:T,1180028:296:T,1190028:296:T,1200028:314:T,1210028:296:T,1220029:296:T,1230029:333:T,1240029:314:T,1250030:333:T,1260030:351:T,1270030:333:T
+  c2t cpu=2 exec=191 att=207 diag_att=207 ok=188 diag_ok=188 iso=0 f_stale=0 f_pd=2 f_empty=17 f_other=0 chk=0 v_pd=34 v_pd_work=0 v_busy=0 v_empty=386 v_gen=3 v_state=22 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=3 dq_drains=1 dq_drain_us=21170915 dq_last_push_us=19681496 first_att_us=142 first_ok_us=142 last_att_us=21310913 ticks=2132 idle=9 sched=2332 lk_hw=1 log=0S,10000S,310010S,330011S,590020S,610021S,869216S,870031S,1120040S,1140041S,1360048S,1380049S,1578433S,1580056S,1770063S,1790064S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,203,0,0,0,0,4,0 ph_w_pd=0,0,0,0,2,0,0,0,0,0,0 ph_own=203,0,0,0,0,0,0,0,0,4,0 tick_n=2132 tick_first_us=142 tick_last_us=21310912 win_n=2132,0,0,191,0 win_sum_us=774,0,0,23,0 win_max_us=2,0,0,0,0 wph=2133,0,0,1,1,7,9,19,57,96,0 wlog=-
+  c2t cpu=3 exec=190 att=217 diag_att=217 ok=190 diag_ok=190 iso=0 f_stale=0 f_pd=3 f_empty=24 f_other=0 chk=0 v_pd=33 v_pd_work=0 v_busy=0 v_empty=233 v_gen=0 v_state=17 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=20770892 dq_last_push_us=20681566 first_att_us=151 first_ok_us=151 last_att_us=21310920 ticks=2132 idle=11 sched=2333 lk_hw=1 log=0S,10000S,310011S,330012S,610021S,630023S,879204S,880031S,1130040S,1150041S,1370049S,1390050S,1588422S,1590057S,1790064S,1810065S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,212,0,0,0,0,5,0 ph_w_pd=0,0,0,0,3,0,0,0,0,0,0 ph_own=211,0,0,0,0,0,0,0,0,6,0 tick_n=2132 tick_first_us=151 tick_last_us=21310919 win_n=2132,0,0,190,0 win_sum_us=778,0,0,22,0 win_max_us=2,0,0,0,0 wph=2132,0,1,0,3,4,9,19,57,97,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21313561 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2132 us=21313561 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=2 ticks=2131 us=21313561 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=9 ticks=2132 us=21313561 idle_per_s=0.4 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=11 ticks=2132 us=21313561 idle_per_s=0.5 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:53:21.133Z thermal
+thermal
+SoC temperature: 38.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 2 t=63 38.9
+>>> 2026-12-24T06:53:42.445Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       413 (create failures 0)
+    Completed:    413 / 413
+    Supply:       19923031 us (dispatch start to last issue)
+    Wall-clock:   21267150 us (dispatch start to last completion)
+    Polls:        12808137, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 13 tasks (3.1%)
+      CPU 1: 11 tasks (2.6%)
+      CPU 2: 194 tasks (46.9%)
+      CPU 3: 195 tasks (47.2%)
+
+  c2t-format v2 mode=sustained run=3 cntfrq=54000000 cpus=4 tasks=413 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=13 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=13 dq_drains=13 dq_drain_us=19310841 dq_last_push_us=19262096 first_att_us=- first_ok_us=- last_att_us=- ticks=2127 idle=0 sched=25618504 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2127 tick_first_us=836 tick_last_us=21262225 win_n=1615,0,0,25616882,0 win_sum_us=333,0,0,2312672,0 win_max_us=0,0,0,1,0 wph=26516,25714,76673,128525,257119,770027,1282277,2562755,7681666,12806929,257 wlog=-
+  c2t cpu=1 exec=11 att=4 diag_att=4 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=4 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=12 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=413 dq_drains=1 dq_drain_us=21170908 dq_last_push_us=19923031 first_att_us=21250747 first_ok_us=- last_att_us=21267141 ticks=2126 idle=2 sched=2139 lk_hw=1 log=0E,10000E,16392E,16393E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,0,2,0 tick_n=2126 tick_first_us=9981 tick_last_us=21260748 win_n=2126,0,2,10,0 win_sum_us=831,0,0,1,0 win_max_us=1,0,0,0,0 wph=2126,0,1,0,0,0,0,0,0,11,0 wlog=2:277:P,9982:1092:T,19982:574:T,29982:574:T,39982:462:T,49983:425:T,59984:518:T,69984:444:T,79984:407:T,89984:425:T,99985:407:T,109986:462:T,119986:388:T,129986:407:T,139986:388:T,149987:444:T,159987:388:T,169987:444:T,179988:444:T,189988:407:T,199989:407:T,209989:407:T,219989:425:T,229990:462:T,239991:407:T,249991:407:T,259992:500:T,269992:444:T,279992:351:T,289992:296:T,299993:314:T,309993:277:T,319993:388:T,329994:277:T,339994:388:T,349994:277:T,359995:296:T,369995:277:T,379995:277:T,389996:259:T,399996:277:T,409996:259:T,419997:685:T,429998:370:T,439998:333:T,449998:370:T,459998:370:T,469999:351:T,479999:388:T,489999:388:T,500000:370:T,510000:407:T,520000:314:T,530001:296:T,540001:370:T,550001:351:T,560002:370:T,570002:370:T,580003:333:T,590003:592:T,600003:407:T,610003:574:T,620004:444:T,630004:333:T,640004:370:T,650005:481:T,660005:388:T,670006:444:T,680006:444:T,690006:370:T,700007:314:T,710007:277:T,720007:333:T,730008:333:T,740009:333:T,750008:333:T,760009:314:T,770009:296:T,780010:296:T,790010:314:T,800010:370:T,810011:314:T,820011:314:T,830012:388:T,840012:407:T,850012:666:T,860012:462:T,870013:444:T,880014:370:T,890014:333:T,900014:370:T,910014:296:T,920015:296:T,930015:314:T,940015:370:T,950016:370:T,960016:333:T,970016:296:T,980017:314:T,990017:314:T,1000017:314:T,1010018:333:T,1020018:277:T,1030019:314:T,1040019:314:T,1050019:277:T,1060019:314:T,1070020:388:T,1080021:351:T,1090021:444:T,1100021:537:T,1110021:574:T,1120022:611:T,1130023:425:T,1140022:388:T,1150023:333:T,1160023:333:T,1170023:370:T,1180024:351:T,1190024:351:T,1200025:314:T,1210025:314:T,1220025:333:T,1230026:351:T,1240026:314:T,1250026:277:T,1260027:314:T,1270027:370:T
+  c2t cpu=2 exec=194 att=191 diag_att=191 ok=186 diag_ok=186 iso=0 f_stale=0 f_pd=1 f_empty=4 f_other=0 chk=0 v_pd=30 v_pd_work=0 v_busy=0 v_empty=351 v_gen=1 v_state=19 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=8 dq_drains=1 dq_drain_us=21210909 dq_last_push_us=20262157 first_att_us=138 first_ok_us=138 last_att_us=21260907 ticks=2127 idle=2 sched=2323 lk_hw=1 log=0S,10000S,310011S,330011S,590021S,610021S,849230S,850030S,1100039S,1120040S,1380049S,1560056S,1580056S,1760063S,1780064S,1980071S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,185,0,0,0,0,6,0 ph_w_pd=0,0,0,0,0,0,0,0,0,1,0 ph_own=185,0,0,0,0,0,0,0,0,6,0 tick_n=2127 tick_first_us=138 tick_last_us=21260906 win_n=2127,0,1,193,0 win_sum_us=763,0,0,23,0 win_max_us=2,0,0,0,0 wph=2128,0,0,0,3,5,10,19,56,100,0 wlog=-
+  c2t cpu=3 exec=195 att=205 diag_att=205 ok=195 diag_ok=195 iso=0 f_stale=0 f_pd=2 f_empty=8 f_other=0 chk=0 v_pd=24 v_pd_work=0 v_busy=0 v_empty=194 v_gen=0 v_state=13 v_cpu=1 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=146 first_ok_us=146 last_att_us=21260912 ticks=2127 idle=3 sched=2325 lk_hw=1 log=0S,10000S,310011S,330012S,590021S,610022S,849206S,850031S,1100040S,1120040S,1340048S,1360049S,1558426S,1560056S,1750063S,1770063S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,200,0,0,0,0,5,0 ph_w_pd=0,0,0,0,2,0,0,0,0,0,0 ph_own=200,0,0,0,0,0,0,0,0,5,0 tick_n=2127 tick_first_us=146 tick_last_us=21260911 win_n=2127,0,0,195,0 win_sum_us=782,0,0,22,0 win_max_us=2,0,0,0,0 wph=2127,0,0,1,3,6,10,18,58,99,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21267150 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2127 us=21267150 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=2 ticks=2126 us=21267150 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=2 ticks=2127 us=21267150 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=3 ticks=2127 us=21267150 idle_per_s=0.1 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:53:42.525Z thermal
+thermal
+SoC temperature: 39.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 3 t=84 39.4
+>>> 2026-12-24T06:54:03.688Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       412 (create failures 0)
+    Completed:    412 / 412
+    Supply:       19851104 us (dispatch start to last issue)
+    Wall-clock:   21125946 us (dispatch start to last completion)
+    Polls:        12539766, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 15 tasks (3.6%)
+      CPU 1: 16 tasks (3.8%)
+      CPU 2: 190 tasks (46.1%)
+      CPU 3: 191 tasks (46.3%)
+
+  c2t-format v2 mode=sustained run=4 cntfrq=54000000 cpus=4 tasks=412 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=15 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=15 dq_drains=15 dq_drain_us=20950893 dq_last_push_us=20872817 first_att_us=- first_ok_us=- last_att_us=- ticks=2113 idle=0 sched=25081733 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2113 tick_first_us=1455 tick_last_us=21122832 win_n=1614,0,0,25080111,0 win_sum_us=334,0,0,2264152,0 win_max_us=0,0,0,1,0 wph=25967,25133,75087,125948,251564,753949,1255270,2508835,7517685,12542003,246 wlog=-
+  c2t cpu=1 exec=16 att=13 diag_att=13 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=12 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=38 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=412 dq_drains=1 dq_drain_us=21020896 dq_last_push_us=19851104 first_att_us=21050736 first_ok_us=- last_att_us=21120740 ticks=2112 idle=5 sched=2133 lk_hw=1 log=0E,10000E,20000E,30001E,40001E,46396E,46397E,50001E,50002P,60002E,60002E,70003E,70003E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=11,0,0,0,0,0,0,0,0,2,0 tick_n=2112 tick_first_us=9974 tick_last_us=21120738 win_n=2112,0,2,15,0 win_sum_us=834,0,0,2,0 win_max_us=1,0,0,0,0 wph=2112,0,1,0,0,0,0,0,0,16,0 wlog=2:203:P,9974:1222:T,19975:574:T,29975:629:T,39975:444:T,49976:425:T,59976:481:T,69977:407:T,79977:388:T,89977:407:T,99978:425:T,109978:444:T,119978:425:T,129979:407:T,139979:407:T,149980:388:T,159980:388:T,169981:444:T,179981:444:T,189981:370:T,199983:407:T,209982:462:T,219983:425:T,229983:425:T,239984:370:T,249985:407:T,259985:388:T,269985:462:T,279986:388:T,289986:333:T,299987:314:T,309987:500:T,319987:425:T,329987:518:T,339988:444:T,349989:333:T,359988:333:T,369989:388:T,379989:333:T,389989:370:T,399990:351:T,409990:296:T,419990:314:T,429991:351:T,439991:333:T,449992:333:T,459992:296:T,469992:333:T,479993:314:T,489993:333:T,499994:314:T,509994:296:T,519994:351:T,529994:314:T,539995:351:T,549995:407:T,559995:407:T,569996:407:T,579997:370:T,589997:518:T,599998:537:T,609998:629:T,619998:370:T,629998:555:T,639999:444:T,650000:351:T,660000:370:T,670000:314:T,680000:314:T,690001:277:T,700001:333:T,710001:296:T,720002:296:T,730002:333:T,740002:296:T,750003:314:T,760003:314:T,770003:296:T,780004:314:T,790004:333:T,800005:351:T,810005:370:T,820005:314:T,830005:351:T,840006:351:T,850007:388:T,860007:407:T,870007:685:T,880007:425:T,890008:444:T,900008:351:T,910008:333:T,920009:333:T,930009:351:T,940010:277:T,950010:296:T,960010:277:T,970010:296:T,980011:277:T,990011:296:T,1000012:296:T,1010012:277:T,1020012:296:T,1030013:648:T,1040013:314:T,1050014:407:T,1060014:351:T,1070014:296:T,1080014:351:T,1090015:444:T,1100015:444:T,1110015:333:T,1120016:592:T,1130016:537:T,1140017:537:T,1150017:537:T,1160017:425:T,1170018:370:T,1180018:370:T,1190018:370:T,1200019:314:T,1210019:333:T,1220019:333:T,1230020:462:T,1240020:425:T,1250021:388:T,1260021:370:T,1270021:370:T
+  c2t cpu=2 exec=190 att=187 diag_att=187 ok=184 diag_ok=184 iso=0 f_stale=0 f_pd=1 f_empty=2 f_other=0 chk=0 v_pd=37 v_pd_work=0 v_busy=0 v_empty=332 v_gen=1 v_state=22 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=6 dq_drains=1 dq_drain_us=21050736 dq_last_push_us=16872558 first_att_us=133 first_ok_us=133 last_att_us=21124257 ticks=2113 idle=1 sched=2304 lk_hw=1 log=0S,10000S,310011S,330011S,590021S,610022S,869207S,870031S,1120040S,1140041S,1360049S,1380049S,1578423S,1580056S,1770063S,1790064S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,183,0,0,0,2,2,0 ph_w_pd=0,0,0,0,1,0,0,0,0,0,0 ph_own=182,0,0,0,0,0,0,0,2,3,0 tick_n=2113 tick_first_us=132 tick_last_us=21120899 win_n=2113,0,1,189,0 win_sum_us=768,0,0,23,0 win_max_us=2,0,0,0,0 wph=2113,0,1,0,3,5,9,19,60,93,0 wlog=-
+  c2t cpu=3 exec=191 att=194 diag_att=194 ok=191 diag_ok=191 iso=0 f_stale=0 f_pd=1 f_empty=2 f_other=0 chk=0 v_pd=19 v_pd_work=0 v_busy=0 v_empty=175 v_gen=0 v_state=13 v_cpu=1 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=137 first_ok_us=137 last_att_us=21125936 ticks=2113 idle=1 sched=2305 lk_hw=1 log=0S,10000S,310011S,330011S,610021S,630022S,879203S,880031S,1130040S,1150041S,1370049S,1390050S,1588406S,1590057S,1790064S,1810065S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,190,0,0,0,0,4,0 ph_w_pd=0,0,0,0,1,0,0,0,0,0,0 ph_own=190,0,0,0,0,0,0,0,0,4,0 tick_n=2113 tick_first_us=137 tick_last_us=21120899 win_n=2113,0,0,191,0 win_sum_us=786,0,0,23,0 win_max_us=2,0,0,0,0 wph=2113,0,0,1,3,6,9,19,58,95,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21125946 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2113 us=21125946 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=5 ticks=2112 us=21125946 idle_per_s=0.2 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=1 ticks=2113 us=21125946 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=1 ticks=2113 us=21125946 idle_per_s=0.0 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:54:03.756Z thermal
+thermal
+SoC temperature: 39.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 4 t=105 39.4
+>>> 2026-12-24T06:54:25.159Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       408 (create failures 0)
+    Completed:    408 / 408
+    Supply:       19949464 us (dispatch start to last issue)
+    Wall-clock:   21368174 us (dispatch start to last completion)
+    Polls:        13429995, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 5 tasks (1.2%)
+      CPU 1: 23 tasks (5.6%)
+      CPU 2: 187 tasks (45.8%)
+      CPU 3: 193 tasks (47.3%)
+
+  c2t-format v2 mode=sustained run=5 cntfrq=54000000 cpus=4 tasks=408 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=5 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=5 dq_drains=5 dq_drain_us=4720311 dq_last_push_us=4642379 first_att_us=- first_ok_us=- last_att_us=- ticks=2137 idle=0 sched=26862210 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2137 tick_first_us=2071 tick_last_us=21363506 win_n=1618,0,0,26860586,0 win_sum_us=336,0,0,2424960,0 win_max_us=0,0,0,1,0 wph=27358,26911,80576,134769,269629,807848,1345194,2688497,8058389,13422738,249 wlog=-
+  c2t cpu=1 exec=23 att=3 diag_att=3 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=2 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=8 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=408 dq_drains=1 dq_drain_us=21160896 dq_last_push_us=19949464 first_att_us=21360747 first_ok_us=- last_att_us=21368165 ticks=2136 idle=2 sched=2161 lk_hw=1 log=0P,7417E,7418E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,0,0,2,0 tick_n=2136 tick_first_us=9975 tick_last_us=21360746 win_n=2136,0,7,17,0 win_sum_us=887,0,1,2,0 win_max_us=1,0,0,0,0 wph=2136,0,1,0,0,0,0,0,0,23,0 wlog=2:203:P,9975:1222:T,19975:592:T,29975:685:T,39976:537:T,49976:444:T,59977:388:T,69977:425:T,79978:425:T,89978:407:T,99978:481:T,109978:407:T,119980:407:T,129979:407:T,139980:388:T,149980:444:T,159981:407:T,169981:444:T,179981:500:T,189982:518:T,199983:481:T,209982:407:T,219983:407:T,229983:388:T,239984:370:T,249984:388:T,259985:518:T,269986:407:T,279987:370:T,289986:351:T,299987:351:T,309987:555:T,319988:462:T,329988:555:T,339989:462:T,349989:333:T,359990:277:T,369990:407:T,379990:333:T,389990:351:T,399991:314:T,409991:296:T,419991:333:T,429992:277:T,439993:333:T,449992:444:T,459993:351:T,469993:333:T,479994:296:T,489994:314:T,499994:314:T,509994:296:T,519995:314:T,529995:296:T,539996:296:T,549996:388:T,559997:388:T,569997:388:T,579997:370:T,589998:555:T,599998:592:T,609998:500:T,620000:518:T,629999:537:T,640000:425:T,650000:370:T,660000:296:T,670000:314:T,680001:296:T,690001:277:T,700002:296:T,710002:277:T,720002:296:T,730003:277:T,740003:296:T,750003:296:T,760004:296:T,770004:296:T,780004:351:T,790005:555:T,800005:333:T,810006:351:T,820006:444:T,830006:481:T,840007:388:T,850007:388:T,860007:407:T,870008:555:T,880008:574:T,890009:537:T,900009:444:T,910009:351:T,920009:407:T,930010:351:T,940010:314:T,950010:296:T,960011:314:T,970011:296:T,980011:314:T,990012:333:T,1000012:333:T,1010013:444:T,1020013:370:T,1030013:444:T,1040014:333:T,1050014:296:T,1060014:351:T,1070015:277:T,1080015:314:T,1090016:351:T,1100016:407:T,1110016:351:T,1120017:425:T,1130017:574:T,1140017:407:T,1150018:555:T,1160018:444:T,1170019:388:T,1180019:351:T,1190019:314:T,1200019:351:T,1210020:333:T,1220020:370:T,1230020:296:T,1240021:333:T,1250022:351:T,1260021:351:T,1270022:444:T
+  c2t cpu=2 exec=187 att=211 diag_att=211 ok=171 diag_ok=171 iso=0 f_stale=1 f_pd=9 f_empty=30 f_other=0 chk=0 v_pd=51 v_pd_work=0 v_busy=2 v_empty=407 v_gen=0 v_state=15 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=21270907 dq_last_push_us=20643457 first_att_us=136 first_ok_us=136 last_att_us=21360904 ticks=2137 idle=18 sched=2342 lk_hw=1 log=0S,10000S,310011S,330012S,590022S,630024S,870033S,890034S,1130043S,1150044S,1370052S,1390053S,1588442S,1590061S,1790068S,1810069S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,204,0,0,0,0,7,0 ph_w_pd=0,0,0,0,9,0,0,0,0,0,0 ph_own=204,0,0,0,0,0,0,0,0,7,0 tick_n=2137 tick_first_us=135 tick_last_us=21360903 win_n=2137,0,2,185,0 win_sum_us=791,0,0,23,0 win_max_us=2,0,0,0,0 wph=2137,0,0,1,2,5,8,17,55,99,0 wlog=-
+  c2t cpu=3 exec=193 att=214 diag_att=214 ok=193 diag_ok=193 iso=0 f_stale=0 f_pd=3 f_empty=18 f_other=0 chk=0 v_pd=25 v_pd_work=0 v_busy=2 v_empty=230 v_gen=3 v_state=15 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=135 first_ok_us=135 last_att_us=21360911 ticks=2137 idle=10 sched=2340 lk_hw=1 log=0S,10000S,310012S,330013S,600023S,620024S,879221S,880034S,1130043S,1150044S,1370052S,1390053S,1588449S,1590061S,1800069S,1820070S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,209,0,0,2,0,3,0 ph_w_pd=0,0,0,0,3,0,0,0,0,0,0 ph_own=209,0,0,0,0,0,0,2,0,3,0 tick_n=2137 tick_first_us=135 tick_last_us=21360910 win_n=2137,0,0,193,0 win_sum_us=824,0,0,23,0 win_max_us=2,0,0,0,0 wph=2137,0,0,2,1,6,9,20,58,97,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21368174 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2137 us=21368174 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=2 ticks=2136 us=21368174 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=18 ticks=2137 us=21368174 idle_per_s=0.8 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=10 ticks=2137 us=21368174 idle_per_s=0.4 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:54:25.225Z thermal
+thermal
+SoC temperature: 39.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 5 t=127 39.4
+>>> 2026-12-24T06:54:46.570Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       409 (create failures 0)
+    Completed:    409 / 409
+    Supply:       19995845 us (dispatch start to last issue)
+    Wall-clock:   21305355 us (dispatch start to last completion)
+    Polls:        13244239, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 8 tasks (1.9%)
+      CPU 1: 17 tasks (4.1%)
+      CPU 2: 191 tasks (46.6%)
+      CPU 3: 193 tasks (47.1%)
+
+  c2t-format v2 mode=sustained run=6 cntfrq=54000000 cpus=4 tasks=409 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=8 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=8 dq_drains=8 dq_drain_us=21190904 dq_last_push_us=21174133 first_att_us=- first_ok_us=- last_att_us=- ticks=2131 idle=0 sched=26490729 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2131 tick_first_us=2745 tick_last_us=21304140 win_n=1588,0,0,26489133,0 win_sum_us=329,0,0,2391447,0 win_max_us=0,0,0,1,0 wph=26898,26528,79408,133001,265817,796641,1326563,2650086,7942741,13242750,234 wlog=-
+  c2t cpu=1 exec=17 att=4 diag_att=4 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=2 f_empty=2 f_other=0 chk=0 v_pd=2 v_pd_work=0 v_busy=0 v_empty=10 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=409 dq_drains=1 dq_drain_us=21190904 dq_last_push_us=19995845 first_att_us=21290751 first_ok_us=- last_att_us=21305347 ticks=2130 idle=2 sched=2149 lk_hw=1 log=0P,10000P,14594E,14595E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,2,0,0 tick_n=2130 tick_first_us=9982 tick_last_us=21300751 win_n=2130,0,6,12,0 win_sum_us=883,0,1,1,0 win_max_us=1,0,0,0,0 wph=2130,0,1,0,0,0,0,0,2,15,0 wlog=2:222:P,9983:1203:T,19982:611:T,29983:518:T,39983:500:T,49984:425:T,59984:500:T,69984:462:T,79985:370:T,89985:500:T,99985:444:T,109986:425:T,119986:425:T,129987:388:T,139987:481:T,149988:481:T,159988:481:T,169988:370:T,179989:462:T,189989:592:T,199989:425:T,209990:425:T,219990:425:T,229991:388:T,239991:462:T,249992:388:T,259992:407:T,269993:370:T,279993:333:T,289993:407:T,299994:296:T,309994:333:T,319995:462:T,329995:351:T,339996:685:T,349996:314:T,359997:333:T,369997:351:T,379997:333:T,389997:370:T,399998:314:T,409998:314:T,419998:333:T,429999:296:T,439999:370:T,449999:314:T,460000:333:T,470000:296:T,480000:296:T,490001:370:T,500001:296:T,510002:296:T,520002:296:T,530002:388:T,540002:388:T,550003:370:T,560004:444:T,570004:500:T,580004:388:T,590004:703:T,600005:500:T,610006:574:T,620005:425:T,630006:370:T,640006:500:T,650007:314:T,660007:351:T,670007:296:T,680008:351:T,690008:388:T,700008:333:T,710009:296:T,720009:296:T,730009:370:T,740010:407:T,750010:351:T,760011:370:T,770011:370:T,780011:314:T,790011:407:T,800012:370:T,810012:370:T,820012:481:T,830013:425:T,840013:444:T,850014:333:T,860014:370:T,870014:814:T,880015:444:T,890015:351:T,900015:351:T,910016:370:T,920016:333:T,930016:277:T,940017:407:T,950017:296:T,960018:333:T,970018:296:T,980018:333:T,990018:407:T,1000019:333:T,1010020:351:T,1020020:333:T,1030020:351:T,1040020:407:T,1050021:370:T,1060021:351:T,1070021:370:T,1080022:314:T,1090022:388:T,1100022:370:T,1110023:388:T,1120023:648:T,1130024:481:T,1140024:574:T,1150025:388:T,1160025:314:T,1170025:296:T,1180025:425:T,1190026:388:T,1200026:351:T,1210026:314:T,1220027:277:T,1230027:296:T,1240027:351:T,1250028:296:T,1260028:370:T,1270028:351:T
+  c2t cpu=2 exec=191 att=185 diag_att=185 ok=177 diag_ok=177 iso=0 f_stale=0 f_pd=1 f_empty=7 f_other=0 chk=0 v_pd=28 v_pd_work=0 v_busy=0 v_empty=347 v_gen=1 v_state=19 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=14 dq_drains=1 dq_drain_us=21190909 dq_last_push_us=16173827 first_att_us=139 first_ok_us=139 last_att_us=21300909 ticks=2131 idle=3 sched=2325 lk_hw=1 log=0S,10000S,310010S,330011S,590021S,610021S,869219S,870031S,1120040S,1140040S,1360048S,1380050S,1578438S,1580057S,1770063S,1790064S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,1,0,178,0,0,2,0,4,0 ph_w_pd=0,0,0,0,1,0,0,0,0,0,0 ph_own=178,0,0,0,0,0,0,2,0,5,0 tick_n=2131 tick_first_us=139 tick_last_us=21300908 win_n=2131,0,1,190,0 win_sum_us=790,0,0,23,0 win_max_us=2,0,0,0,0 wph=2131,0,0,1,3,4,10,18,58,97,0 wlog=-
+  c2t cpu=3 exec=193 att=218 diag_att=218 ok=193 diag_ok=193 iso=0 f_stale=0 f_pd=1 f_empty=24 f_other=0 chk=0 v_pd=26 v_pd_work=0 v_busy=0 v_empty=239 v_gen=0 v_state=8 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=146 first_ok_us=146 last_att_us=21300914 ticks=2131 idle=12 sched=2336 lk_hw=1 log=0S,10000S,310011S,330012S,590021S,610022S,869210S,870031S,1120040S,1140041S,1360049S,1420051S,1630059S,1670060S,1830066S,1870067S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,214,0,0,2,0,2,0 ph_w_pd=0,0,0,0,1,0,0,0,0,0,0 ph_own=214,0,0,0,0,0,0,2,0,2,0 tick_n=2131 tick_first_us=145 tick_last_us=21300913 win_n=2131,0,0,193,0 win_sum_us=817,0,0,23,0 win_max_us=2,0,0,0,0 wph=2131,1,0,1,1,6,9,21,58,96,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21305355 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2131 us=21305355 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=2 ticks=2130 us=21305355 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=3 ticks=2131 us=21305355 idle_per_s=0.1 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=12 ticks=2131 us=21305355 idle_per_s=0.5 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:54:46.649Z thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 6 t=148 40.5
+>>> 2026-12-24T06:55:08.017Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       411 (create failures 0)
+    Completed:    411 / 411
+    Supply:       19959046 us (dispatch start to last issue)
+    Wall-clock:   21335332 us (dispatch start to last completion)
+    Polls:        13068728, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 11 tasks (2.6%)
+      CPU 1: 20 tasks (4.8%)
+      CPU 2: 190 tasks (46.2%)
+      CPU 3: 190 tasks (46.2%)
+
+  c2t-format v2 mode=sustained run=7 cntfrq=54000000 cpus=4 tasks=411 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=11 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=11 dq_drains=11 dq_drain_us=20760873 dq_last_push_us=20754730 first_att_us=- first_ok_us=- last_att_us=- ticks=2134 idle=0 sched=26139703 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2134 tick_first_us=3358 tick_last_us=21334761 win_n=1601,0,0,26138092,0 win_sum_us=330,0,0,2352454,0 win_max_us=0,0,0,1,0 wph=26582,26182,78291,131108,262453,785283,1307473,2613903,7835030,13073088,263 wlog=-
+  c2t cpu=1 exec=20 att=4 diag_att=4 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=4 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=12 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=411 dq_drains=1 dq_drain_us=21160885 dq_last_push_us=19959046 first_att_us=21320733 first_ok_us=- last_att_us=21335323 ticks=2133 idle=1 sched=2155 lk_hw=1 log=0E,10000E,14589E,14590E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,2,0,0 tick_n=2133 tick_first_us=9963 tick_last_us=21330733 win_n=2133,0,5,16,0 win_sum_us=883,0,1,2,0 win_max_us=1,0,0,0,0 wph=2133,0,1,0,0,0,0,0,1,19,0 wlog=2:222:P,9964:1240:T,19964:574:T,29964:518:T,39965:500:T,49966:425:T,59966:462:T,69966:481:T,79966:407:T,89967:425:T,99967:407:T,109967:407:T,119968:500:T,129968:388:T,139969:407:T,149969:407:T,159969:407:T,169970:500:T,179970:444:T,189971:425:T,199971:407:T,209971:425:T,219972:481:T,229973:407:T,239973:370:T,249974:407:T,259974:388:T,269975:518:T,279975:370:T,289975:333:T,299976:351:T,309976:500:T,319976:481:T,329977:537:T,339977:462:T,349978:296:T,359978:314:T,369978:370:T,379978:314:T,389979:351:T,399980:370:T,409979:296:T,419980:388:T,429980:351:T,439981:296:T,449981:351:T,459981:370:T,469982:425:T,479982:314:T,489982:314:T,499983:314:T,509983:351:T,519983:388:T,529984:333:T,539984:351:T,549985:351:T,559985:425:T,569985:537:T,579986:351:T,589986:500:T,599987:574:T,609987:592:T,619987:462:T,629987:555:T,639988:481:T,649989:407:T,659988:333:T,669989:370:T,679989:296:T,689990:314:T,699990:407:T,709990:333:T,719991:388:T,729992:314:T,739991:314:T,749992:388:T,759992:425:T,769992:388:T,779993:351:T,789993:351:T,799994:370:T,809994:370:T,819994:462:T,829995:388:T,839995:370:T,849995:462:T,859996:407:T,869996:425:T,879996:407:T,889997:444:T,899997:722:T,909998:370:T,919999:481:T,929998:351:T,939999:314:T,949999:333:T,959999:314:T,970000:388:T,980000:314:T,990000:296:T,1000001:370:T,1010001:351:T,1020002:444:T,1030002:370:T,1040002:333:T,1050002:351:T,1060003:296:T,1070004:444:T,1080003:333:T,1090004:314:T,1100004:296:T,1110005:333:T,1120005:537:T,1130005:592:T,1140006:555:T,1150006:592:T,1160007:481:T,1170008:444:T,1180008:333:T,1190008:296:T,1200008:333:T,1210009:296:T,1220009:425:T,1230010:314:T,1240010:314:T,1250010:370:T,1260010:370:T,1270011:444:T
+  c2t cpu=2 exec=190 att=213 diag_att=213 ok=180 diag_ok=180 iso=0 f_stale=1 f_pd=4 f_empty=28 f_other=0 chk=0 v_pd=36 v_pd_work=1 v_busy=0 v_empty=417 v_gen=3 v_state=21 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=10 dq_drains=1 dq_drain_us=21200889 dq_last_push_us=19754663 first_att_us=121 first_ok_us=121 last_att_us=21330892 ticks=2134 idle=14 sched=2338 lk_hw=1 log=0S,10000S,310011S,330011S,590021S,610022S,869224S,870031S,1120040S,1140041S,1360049S,1380050S,1578440S,1580057S,1780064S,1990071S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,207,0,0,0,2,4,0 ph_w_pd=0,0,0,0,4,0,0,0,0,0,0 ph_own=207,0,0,0,0,0,0,0,2,4,0 tick_n=2134 tick_first_us=120 tick_last_us=21330891 win_n=2134,0,0,190,0 win_sum_us=798,0,0,22,0 win_max_us=2,0,0,0,0 wph=2134,0,1,1,2,4,9,19,50,104,0 wlog=-
+  c2t cpu=3 exec=190 att=216 diag_att=216 ok=190 diag_ok=190 iso=0 f_stale=0 f_pd=3 f_empty=23 f_other=0 chk=0 v_pd=22 v_pd_work=0 v_busy=0 v_empty=242 v_gen=0 v_state=15 v_cpu=2 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=125 first_ok_us=125 last_att_us=21330894 ticks=2134 idle=11 sched=2335 lk_hw=1 log=0S,10000S,310011S,330011S,610021S,630022S,879212S,880031S,1130040S,1150041S,1370049S,1390050S,1588421S,1590057S,1790064S,1810065S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,207,0,0,2,0,7,0 ph_w_pd=0,0,0,0,2,0,0,1,0,0,0 ph_own=206,0,0,0,0,0,0,2,0,8,0 tick_n=2134 tick_first_us=125 tick_last_us=21330893 win_n=2134,0,0,190,0 win_sum_us=782,0,0,21,0 win_max_us=2,0,0,0,0 wph=2134,0,1,0,3,6,8,18,59,95,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21335332 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2134 us=21335332 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=1 ticks=2133 us=21335332 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=14 ticks=2134 us=21335332 idle_per_s=0.6 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=11 ticks=2134 us=21335332 idle_per_s=0.5 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:55:08.090Z thermal
+thermal
+SoC temperature: 41.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 7 t=170 41.6
+>>> 2026-12-24T06:55:29.533Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       408 (create failures 0)
+    Completed:    408 / 408
+    Supply:       19982142 us (dispatch start to last issue)
+    Wall-clock:   21401746 us (dispatch start to last completion)
+    Polls:        13462044, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 5 tasks (1.2%)
+      CPU 1: 21 tasks (5.1%)
+      CPU 2: 189 tasks (46.3%)
+      CPU 3: 193 tasks (47.3%)
+
+  c2t-format v2 mode=sustained run=8 cntfrq=54000000 cpus=4 tasks=408 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=5 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=5 dq_drains=5 dq_drain_us=20330875 dq_last_push_us=20315360 first_att_us=- first_ok_us=- last_att_us=- ticks=2140 idle=0 sched=26926293 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2140 tick_first_us=4006 tick_last_us=21395424 win_n=1625,0,0,26924664,0 win_sum_us=338,0,0,2422985,0 win_max_us=0,0,0,2,0 wph=27636,26937,80679,135096,270362,808946,1347423,2693795,8075686,13459428,263 wlog=-
+  c2t cpu=1 exec=21 att=4 diag_att=4 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=3 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=11 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=408 dq_drains=1 dq_drain_us=21060895 dq_last_push_us=19982142 first_att_us=21390746 first_ok_us=- last_att_us=21401737 ticks=2140 idle=2 sched=2163 lk_hw=1 log=0E,10000E,10990P,10991E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,2,0,0,0,0 tick_n=2140 tick_first_us=9974 tick_last_us=21400745 win_n=2140,0,2,20,0 win_sum_us=856,0,0,2,0 win_max_us=1,0,0,0,0 wph=2140,0,1,0,0,0,1,0,0,20,0 wlog=2:222:P,9974:1185:T,19975:574:T,29975:574:T,39976:462:T,49976:407:T,59976:500:T,69976:500:T,79977:481:T,89977:425:T,99978:481:T,109978:481:T,119979:388:T,129979:481:T,139979:407:T,149980:407:T,159980:407:T,169981:388:T,179981:592:T,189981:425:T,199982:407:T,209982:425:T,219983:388:T,229983:462:T,239983:425:T,249984:407:T,259984:407:T,269985:425:T,279985:462:T,289986:333:T,299986:351:T,309986:518:T,319987:444:T,329987:370:T,339987:462:T,349988:333:T,359988:296:T,369988:296:T,379989:388:T,389989:277:T,399989:277:T,409990:296:T,419990:277:T,429990:351:T,439991:296:T,449991:314:T,459992:277:T,469992:611:T,479992:407:T,489993:370:T,499993:351:T,509993:370:T,519994:296:T,529994:370:T,539994:351:T,549995:462:T,559995:425:T,569996:370:T,579996:388:T,589996:462:T,599997:370:T,609997:611:T,619998:462:T,629998:555:T,639998:462:T,649998:351:T,659999:370:T,669999:333:T,679999:351:T,690000:370:T,700000:407:T,710000:388:T,720001:370:T,730001:370:T,740001:314:T,750002:296:T,760002:333:T,770003:314:T,780003:388:T,790004:314:T,800004:351:T,810004:370:T,820005:333:T,830005:444:T,840005:425:T,850005:351:T,860006:555:T,870007:481:T,880006:685:T,890007:444:T,900007:444:T,910008:388:T,920008:351:T,930008:462:T,940009:351:T,950009:351:T,960010:370:T,970010:333:T,980010:351:T,990011:333:T,1000011:351:T,1010011:333:T,1020011:370:T,1030012:370:T,1040012:351:T,1050012:388:T,1060013:425:T,1070013:333:T,1080014:444:T,1090014:388:T,1100014:407:T,1110015:555:T,1120015:425:T,1130015:518:T,1140016:481:T,1150016:537:T,1160016:462:T,1170017:296:T,1180017:462:T,1190017:333:T,1200018:388:T,1210018:351:T,1220018:296:T,1230019:407:T,1240019:370:T,1250019:370:T,1260020:388:T,1270020:370:T
+  c2t cpu=2 exec=189 att=220 diag_att=220 ok=172 diag_ok=172 iso=0 f_stale=0 f_pd=7 f_empty=41 f_other=0 chk=0 v_pd=63 v_pd_work=0 v_busy=2 v_empty=422 v_gen=0 v_state=18 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=17 dq_drains=2 dq_drain_us=21320911 dq_last_push_us=21315419 first_att_us=131 first_ok_us=131 last_att_us=21400909 ticks=2141 idle=20 sched=2350 lk_hw=1 log=0S,10000S,310010S,330011S,590021S,610021S,859209S,860030S,1110039S,1130040S,1370049S,1580056S,1620058S,1780064S,1840066S,2000072S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,215,0,0,0,1,4,0 ph_w_pd=0,0,0,0,6,0,0,0,1,0,0 ph_own=215,0,0,0,0,0,0,0,1,4,0 tick_n=2141 tick_first_us=131 tick_last_us=21400907 win_n=2141,0,1,189,0 win_sum_us=802,0,0,23,0 win_max_us=2,0,0,0,0 wph=2142,0,0,0,2,6,8,16,57,100,0 wlog=-
+  c2t cpu=3 exec=193 att=239 diag_att=239 ok=193 diag_ok=193 iso=0 f_stale=1 f_pd=10 f_empty=35 f_other=0 chk=0 v_pd=27 v_pd_work=0 v_busy=1 v_empty=301 v_gen=2 v_state=15 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=134 first_ok_us=134 last_att_us=21400915 ticks=2141 idle=21 sched=2355 lk_hw=1 log=0S,10000S,310011S,330011S,610021S,630022S,879216S,880031S,1130040S,1150041S,1370049S,1390050S,1588424S,1590057S,1790064S,1810064S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,233,0,0,0,0,6,0 ph_w_pd=0,0,0,0,10,0,0,0,0,0,0 ph_own=233,0,0,0,0,0,0,0,0,6,0 tick_n=2141 tick_first_us=133 tick_last_us=21400914 win_n=2141,0,0,193,0 win_sum_us=796,0,0,20,0 win_max_us=2,0,0,0,0 wph=2141,0,1,1,2,6,7,20,59,97,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21401746 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2140 us=21401746 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=1 idle=2 ticks=2140 us=21401746 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=20 ticks=2141 us=21401746 idle_per_s=0.9 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=21 ticks=2141 us=21401746 idle_per_s=0.9 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:55:29.597Z thermal
+thermal
+SoC temperature: 40.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 8 t=191 40.0
+>>> 2026-12-24T06:55:50.985Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       414 (create failures 0)
+    Completed:    414 / 414
+    Supply:       19962133 us (dispatch start to last issue)
+    Wall-clock:   21350657 us (dispatch start to last completion)
+    Polls:        12811708, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 11 tasks (2.6%)
+      CPU 1: 20 tasks (4.8%)
+      CPU 2: 191 tasks (46.1%)
+      CPU 3: 192 tasks (46.3%)
+
+  c2t-format v2 mode=sustained run=9 cntfrq=54000000 cpus=4 tasks=414 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=11 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=11 dq_drains=11 dq_drain_us=19836166 dq_last_push_us=19811278 first_att_us=- first_ok_us=- last_att_us=- ticks=2134 idle=0 sched=25625653 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2134 tick_first_us=9964 tick_last_us=21341373 win_n=1658,0,0,25623988,0 win_sum_us=342,0,0,2313338,0 win_max_us=0,0,0,1,0 wph=26637,25633,76734,128504,257104,770294,1282540,2563316,7683145,12811498,214 wlog=-
+  c2t cpu=1 exec=20 att=5 diag_att=5 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=5 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=15 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=414 dq_drains=1 dq_drain_us=21226208 dq_last_push_us=19962133 first_att_us=21326054 first_ok_us=- last_att_us=21350648 ticks=2135 idle=2 sched=2157 lk_hw=1 log=0E,10000E,20000E,24593E,24594E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=3,0,0,0,0,0,0,0,2,0,0 tick_n=2135 tick_first_us=5282 tick_last_us=21346054 win_n=2135,0,3,18,0 win_sum_us=834,0,0,2,0 win_max_us=1,0,0,0,0 wph=2135,0,0,0,0,0,0,0,2,19,0 wlog=2:240:P,5283:1518:T,15284:592:T,25283:629:T,35284:444:T,45284:444:T,55285:518:T,65285:388:T,75285:462:T,85286:388:T,95286:407:T,105286:407:T,115287:444:T,125287:425:T,135288:407:T,145288:425:T,155288:425:T,165289:462:T,175289:462:T,185290:407:T,195290:407:T,205290:388:T,215291:444:T,225291:481:T,235292:407:T,245292:407:T,255292:388:T,265293:425:T,275293:388:T,285294:370:T,295294:333:T,305295:296:T,315296:518:T,325295:462:T,335296:592:T,345296:407:T,355296:333:T,365297:296:T,375297:351:T,385298:351:T,395298:388:T,405298:333:T,415299:296:T,425299:296:T,435299:314:T,445300:296:T,455300:314:T,465301:333:T,475301:314:T,485301:314:T,495302:277:T,505302:314:T,515303:333:T,525303:296:T,535303:314:T,545303:296:T,555304:351:T,565305:462:T,575305:592:T,585305:425:T,595305:314:T,605306:462:T,615306:592:T,625306:444:T,635307:555:T,645307:481:T,655307:407:T,665308:333:T,675308:277:T,685308:314:T,695309:333:T,705309:314:T,715310:314:T,725310:314:T,735310:314:T,745311:296:T,755311:333:T,765312:296:T,775312:296:T,785313:296:T,795312:314:T,805313:425:T,815313:425:T,825313:333:T,835314:314:T,845314:370:T,855314:444:T,865315:537:T,875315:370:T,885316:407:T,895316:444:T,905316:388:T,915317:333:T,925317:333:T,935317:296:T,945318:277:T,955318:277:T,965318:259:T,975319:703:T,985319:370:T,995320:388:T,1005320:388:T,1015320:370:T,1025321:370:T,1035321:351:T,1045322:425:T,1055322:314:T,1065322:370:T,1075322:370:T,1085323:333:T,1095323:333:T,1105323:351:T,1115324:518:T,1125324:425:T,1135325:518:T,1145325:425:T,1155325:592:T,1165326:500:T,1175326:444:T,1185327:481:T,1195327:425:T,1205327:388:T,1215328:351:T,1225328:277:T,1235329:296:T,1245329:314:T,1255329:314:T,1265330:296:T
+  c2t cpu=2 exec=191 att=205 diag_att=205 ok=181 diag_ok=181 iso=0 f_stale=1 f_pd=3 f_empty=20 f_other=0 chk=0 v_pd=36 v_pd_work=0 v_busy=0 v_empty=393 v_gen=0 v_state=13 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=10 dq_drains=1 dq_drain_us=21256217 dq_last_push_us=20811340 first_att_us=5445 first_ok_us=5445 last_att_us=21346213 ticks=2135 idle=10 sched=2336 lk_hw=1 log=0S,10000S,310010S,330011S,570020S,610021S,850029S,890031S,1110039S,1150040S,1330046S,1370048S,1550055S,1590056S,1750061S,1790063S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,201,0,0,0,0,4,0 ph_w_pd=0,0,0,0,3,0,0,0,0,0,0 ph_own=201,0,0,0,0,0,0,0,0,4,0 tick_n=2135 tick_first_us=5444 tick_last_us=21346212 win_n=2135,0,0,191,0 win_sum_us=767,0,0,22,0 win_max_us=2,0,0,0,0 wph=2135,1,0,1,2,5,10,18,54,100,0 wlog=-
+  c2t cpu=3 exec=192 att=212 diag_att=212 ok=192 diag_ok=192 iso=0 f_stale=0 f_pd=2 f_empty=18 f_other=0 chk=0 v_pd=27 v_pd_work=0 v_busy=0 v_empty=218 v_gen=0 v_state=20 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=5451 first_ok_us=5451 last_att_us=21346221 ticks=2135 idle=9 sched=2336 lk_hw=1 log=0S,10000S,310011S,330012S,610021S,630023S,879210S,880031S,1130040S,1150041S,1370049S,1390050S,1588419S,1590057S,1790064S,1810065S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,207,0,0,0,0,5,0 ph_w_pd=0,0,0,0,2,0,0,0,0,0,0 ph_own=207,0,0,0,0,0,0,0,0,5,0 tick_n=2135 tick_first_us=5451 tick_last_us=21346220 win_n=2135,0,0,192,0 win_sum_us=762,0,0,20,0 win_max_us=2,0,0,0,0 wph=2135,0,1,1,2,6,9,18,55,100,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21350657 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2134 us=21350657 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=1 idle=2 ticks=2135 us=21350657 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=10 ticks=2135 us=21350657 idle_per_s=0.4 ticks_per_s=99.9
+  iw mode=sustained cpu=3 idle=9 ticks=2135 us=21350657 idle_per_s=0.4 ticks_per_s=99.9
+slmos> 
+>>> 2026-12-24T06:55:51.058Z thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 9 t=213 40.5
+>>> 2026-12-24T06:56:12.396Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       409 (create failures 0)
+    Completed:    409 / 409
+    Supply:       19994297 us (dispatch start to last issue)
+    Wall-clock:   21297308 us (dispatch start to last completion)
+    Polls:        13273128, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 6 tasks (1.4%)
+      CPU 1: 16 tasks (3.9%)
+      CPU 2: 194 tasks (47.4%)
+      CPU 3: 193 tasks (47.1%)
+
+  c2t-format v2 mode=sustained run=10 cntfrq=54000000 cpus=4 tasks=409 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=6 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=6 dq_drains=6 dq_drain_us=20380880 dq_last_push_us=20346663 first_att_us=- first_ok_us=- last_att_us=- ticks=2130 idle=0 sched=26548524 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2130 tick_first_us=5304 tick_last_us=21296723 win_n=1614,0,0,26546902,0 win_sum_us=335,0,0,2396569,0 win_max_us=0,0,0,1,0 wph=27447,26528,79601,133340,266401,798388,1328828,2655531,7959220,13272928,255 wlog=-
+  c2t cpu=1 exec=16 att=14 diag_att=14 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=13 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=41 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=409 dq_drains=1 dq_drain_us=21260907 dq_last_push_us=19994297 first_att_us=21210748 first_ok_us=- last_att_us=21290752 ticks=2129 idle=5 sched=2150 lk_hw=1 log=0E,10000P,20001E,30001E,40001E,50001E,56405E,56406E,60002E,60002E,70003E,70003E,80003E,80003E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=12,0,0,0,0,0,0,0,0,2,0 tick_n=2129 tick_first_us=9981 tick_last_us=21290751 win_n=2129,0,5,12,0 win_sum_us=830,0,0,1,0 win_max_us=1,0,0,0,0 wph=2129,0,1,0,0,0,0,0,1,15,0 wlog=2:259:P,9982:1222:T,19982:574:T,29982:574:T,39983:444:T,49983:425:T,59984:555:T,69984:425:T,79985:444:T,89985:425:T,99985:388:T,109986:425:T,119986:407:T,129986:388:T,139987:388:T,149987:425:T,159988:370:T,169988:407:T,179988:388:T,189989:407:T,199989:407:T,209990:425:T,219990:407:T,229991:444:T,239991:388:T,249991:370:T,259993:388:T,269993:370:T,279993:370:T,289993:370:T,299994:296:T,309995:518:T,319995:462:T,329995:555:T,339995:462:T,349995:370:T,359996:333:T,369996:370:T,379996:351:T,389997:314:T,399997:296:T,409998:351:T,419998:296:T,429998:277:T,439998:314:T,449999:296:T,460000:314:T,470000:296:T,480000:277:T,490000:333:T,500001:314:T,510001:333:T,520001:277:T,530002:314:T,540002:370:T,550002:462:T,560003:444:T,570003:388:T,580004:388:T,590004:500:T,600005:407:T,610005:500:T,620005:425:T,630006:555:T,640006:481:T,650006:370:T,660007:388:T,670007:333:T,680007:351:T,690008:314:T,700008:370:T,710009:537:T,720009:314:T,730009:518:T,740010:500:T,750010:407:T,760011:370:T,770011:444:T,780011:425:T,790011:370:T,800012:388:T,810012:351:T,820013:314:T,830013:314:T,840013:388:T,850013:370:T,860014:425:T,870014:388:T,880015:555:T,890015:481:T,900015:333:T,910016:351:T,920016:333:T,930016:425:T,940017:370:T,950017:296:T,960018:370:T,970018:537:T,980018:370:T,990018:296:T,1000019:296:T,1010020:388:T,1020020:333:T,1030020:481:T,1040020:407:T,1050021:314:T,1060021:351:T,1070021:333:T,1080022:333:T,1090022:314:T,1100022:296:T,1110023:351:T,1120023:333:T,1130023:518:T,1140024:481:T,1150024:500:T,1160025:370:T,1170025:277:T,1180025:333:T,1190026:277:T,1200026:425:T,1210027:574:T,1220027:481:T,1230027:388:T,1240027:370:T,1250028:296:T,1260028:314:T,1270028:537:T
+  c2t cpu=2 exec=194 att=186 diag_att=186 ok=180 diag_ok=180 iso=0 f_stale=1 f_pd=0 f_empty=5 f_other=0 chk=0 v_pd=29 v_pd_work=0 v_busy=0 v_empty=345 v_gen=0 v_state=9 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=14 dq_drains=1 dq_drain_us=21210748 dq_last_push_us=13346195 first_att_us=139 first_ok_us=139 last_att_us=21297299 ticks=2130 idle=1 sched=2325 lk_hw=1 log=0S,10000S,310010S,330011S,730026S,770028S,970035S,1030037S,1210043S,1270046S,1530055S,1590057S,1730062S,1790064S,1950070S,2010072S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,183,0,0,0,0,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=183,0,0,0,0,0,0,0,0,3,0 tick_n=2130 tick_first_us=139 tick_last_us=21290908 win_n=2130,0,1,193,0 win_sum_us=770,0,0,23,0 win_max_us=2,0,0,0,0 wph=2130,0,1,1,2,7,9,18,58,98,0 wlog=-
+  c2t cpu=3 exec=193 att=198 diag_att=198 ok=193 diag_ok=193 iso=0 f_stale=0 f_pd=1 f_empty=4 f_other=0 chk=0 v_pd=21 v_pd_work=0 v_busy=0 v_empty=182 v_gen=1 v_state=18 v_cpu=1 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=14480662 dq_last_push_us=14346262 first_att_us=147 first_ok_us=147 last_att_us=21290914 ticks=2130 idle=2 sched=2325 lk_hw=1 log=0S,10000S,310011S,330012S,610021S,630022S,879196S,880031S,1130040S,1150041S,1370049S,1390049S,1588414S,1590056S,1780064S,1800064S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,193,0,0,2,0,3,0 ph_w_pd=0,0,0,0,0,0,0,1,0,0,0 ph_own=193,0,0,0,0,0,0,2,0,3,0 tick_n=2130 tick_first_us=147 tick_last_us=21290913 win_n=2130,0,0,193,0 win_sum_us=759,0,0,21,0 win_max_us=2,0,0,0,0 wph=2130,0,1,1,3,4,8,20,58,98,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21297308 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2130 us=21297308 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=5 ticks=2129 us=21297308 idle_per_s=0.2 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=1 ticks=2130 us=21297308 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=2 ticks=2130 us=21297308 idle_per_s=0.0 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:56:12.469Z thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 10 t=234 40.5
+>>> 2026-12-24T06:56:33.651Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       411 (create failures 0)
+    Completed:    411 / 411
+    Supply:       19904811 us (dispatch start to last issue)
+    Wall-clock:   21149296 us (dispatch start to last completion)
+    Polls:        12681944, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 12 tasks (2.9%)
+      CPU 1: 18 tasks (4.3%)
+      CPU 2: 190 tasks (46.2%)
+      CPU 3: 191 tasks (46.4%)
+
+  c2t-format v2 mode=sustained run=11 cntfrq=54000000 cpus=4 tasks=411 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=12 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=12 dq_drains=12 dq_drain_us=19950860 dq_last_push_us=19937274 first_att_us=- first_ok_us=- last_att_us=- ticks=2115 idle=0 sched=25366107 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2115 tick_first_us=5958 tick_last_us=21147346 win_n=1621,0,0,25364482,0 win_sum_us=335,0,0,2289724,0 win_max_us=0,0,0,1,0 wph=26320,25376,76022,127245,254427,762523,1269530,2537215,7601366,12685799,245 wlog=-
+  c2t cpu=1 exec=18 att=9 diag_att=9 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=8 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=26 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=411 dq_drains=1 dq_drain_us=21090904 dq_last_push_us=19904811 first_att_us=21100744 first_ok_us=- last_att_us=21140746 ticks=2114 idle=4 sched=2136 lk_hw=1 log=0P,9999E,20000E,26396E,26397E,30000E,30001E,40001E,40001E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=7,0,0,0,0,0,0,0,0,2,0 tick_n=2114 tick_first_us=9982 tick_last_us=21140745 win_n=2114,0,5,14,0 win_sum_us=827,0,0,1,0 win_max_us=1,0,0,0,0 wph=2114,0,1,0,0,0,0,0,0,18,0 wlog=2:222:P,9983:1148:T,19983:592:T,29983:574:T,39983:537:T,49984:518:T,59984:537:T,69984:407:T,79985:407:T,89985:370:T,99985:407:T,109986:462:T,119986:388:T,129987:407:T,139987:388:T,149987:425:T,159988:500:T,169988:370:T,179988:444:T,189989:370:T,199989:388:T,209990:425:T,219990:444:T,229991:388:T,239991:407:T,249991:425:T,259992:444:T,269993:388:T,279993:370:T,289993:333:T,299994:296:T,309995:481:T,319994:444:T,329995:592:T,339995:462:T,349995:296:T,359996:333:T,369996:277:T,379997:314:T,389997:370:T,399997:333:T,409998:351:T,419998:314:T,429998:314:T,439999:296:T,449999:333:T,460000:333:T,470000:277:T,480000:333:T,490000:296:T,500001:333:T,510001:296:T,520001:314:T,530002:314:T,540002:333:T,550002:351:T,560003:462:T,570003:462:T,580004:370:T,590004:500:T,600005:500:T,610005:629:T,620005:370:T,630006:555:T,640006:462:T,650006:370:T,660007:351:T,670007:296:T,680007:351:T,690008:296:T,700008:314:T,710009:296:T,720009:314:T,730009:314:T,740009:296:T,750010:333:T,760010:333:T,770010:333:T,780011:333:T,790011:333:T,800011:351:T,810012:370:T,820012:351:T,830013:370:T,840013:388:T,850013:370:T,860014:407:T,870014:629:T,880014:518:T,890015:388:T,900015:314:T,910017:351:T,920016:333:T,930016:351:T,940016:407:T,950017:296:T,960017:296:T,970018:296:T,980018:277:T,990018:277:T,1000019:296:T,1010019:296:T,1020019:296:T,1030020:333:T,1040020:333:T,1050020:314:T,1060021:277:T,1070021:481:T,1080021:407:T,1090022:462:T,1100022:518:T,1110023:370:T,1120023:555:T,1130023:611:T,1140024:518:T,1150024:518:T,1160024:425:T,1170025:333:T,1180025:370:T,1190026:333:T,1200026:333:T,1210026:333:T,1220026:370:T,1230027:407:T,1240027:351:T,1250027:351:T,1260028:388:T,1270028:351:T
+  c2t cpu=2 exec=190 att=194 diag_att=194 ok=184 diag_ok=184 iso=0 f_stale=0 f_pd=1 f_empty=9 f_other=0 chk=0 v_pd=31 v_pd_work=1 v_busy=0 v_empty=360 v_gen=1 v_state=17 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=7 dq_drains=1 dq_drain_us=21090904 dq_last_push_us=20937333 first_att_us=139 first_ok_us=139 last_att_us=21140903 ticks=2115 idle=4 sched=2309 lk_hw=1 log=0S,10000S,310011S,330011S,590021S,610021S,869207S,870031S,1120040S,1140041S,1360049S,1380049S,1578411S,1580056S,1770063S,1790064S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,187,0,0,0,0,7,0 ph_w_pd=0,0,0,0,1,0,0,0,0,0,0 ph_own=187,0,0,0,0,0,0,0,0,7,0 tick_n=2115 tick_first_us=139 tick_last_us=21140903 win_n=2115,0,0,190,0 win_sum_us=756,0,0,22,0 win_max_us=2,0,0,0,0 wph=2116,0,0,2,2,6,10,17,53,99,0 wlog=-
+  c2t cpu=3 exec=191 att=191 diag_att=191 ok=189 diag_ok=189 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=15 v_pd_work=0 v_busy=0 v_empty=175 v_gen=2 v_state=17 v_cpu=1 v_aff=0 v_rm=0 pushfull=0 dq_push=2 dq_drains=2 dq_drain_us=15110685 dq_last_push_us=14936945 first_att_us=144 first_ok_us=144 last_att_us=21149288 ticks=2115 idle=1 sched=2307 lk_hw=1 log=0S,10000S,310011S,330012S,610021S,630023S,879218S,880032S,1130040S,1150041S,1370049S,1390050S,1588431S,1590057S,1790064S,1810065S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,184,0,0,0,0,7,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=184,0,0,0,0,0,0,0,0,7,0 tick_n=2115 tick_first_us=144 tick_last_us=21140905 win_n=2115,0,0,191,0 win_sum_us=748,0,0,22,0 win_max_us=2,0,0,0,0 wph=2115,0,0,1,3,4,10,19,56,98,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21149296 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2115 us=21149296 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=4 ticks=2114 us=21149296 idle_per_s=0.1 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=4 ticks=2115 us=21149296 idle_per_s=0.1 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=1 ticks=2115 us=21149296 idle_per_s=0.0 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:56:33.684Z thermal
+thermal
+SoC temperature: 40.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 11 t=255 40.0
+>>> 2026-12-24T06:56:55.001Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       414 (create failures 0)
+    Completed:    414 / 414
+    Supply:       19982124 us (dispatch start to last issue)
+    Wall-clock:   21280545 us (dispatch start to last completion)
+    Polls:        12729537, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 12 tasks (2.8%)
+      CPU 1: 19 tasks (4.5%)
+      CPU 2: 191 tasks (46.1%)
+      CPU 3: 192 tasks (46.3%)
+
+  c2t-format v2 mode=sustained run=12 cntfrq=54000000 cpus=4 tasks=414 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=12 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=12 dq_drains=12 dq_drain_us=19744247 dq_last_push_us=19731289 first_att_us=- first_ok_us=- last_att_us=- ticks=2127 idle=0 sched=25461270 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2127 tick_first_us=9976 tick_last_us=21271393 win_n=1637,0,0,25459630,0 win_sum_us=339,0,0,2298189,0 win_max_us=0,0,0,1,0 wph=26416,25447,76273,127645,255424,765223,1274248,2546533,7632608,12731168,242 wlog=-
+  c2t cpu=1 exec=19 att=7 diag_att=7 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=6 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=20 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=414 dq_drains=1 dq_drain_us=21244303 dq_last_push_us=19982124 first_att_us=21234143 first_ok_us=- last_att_us=21280536 ticks=2128 idle=2 sched=2149 lk_hw=1 log=0P,10000E,20000E,30001E,40001E,46392E,46393E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=5,0,0,0,0,0,0,0,0,2,0 tick_n=2128 tick_first_us=3375 tick_last_us=21274144 win_n=2128,0,4,16,0 win_sum_us=829,0,0,2,0 win_max_us=1,0,0,0,0 wph=2128,0,0,0,0,0,0,0,0,20,0 wlog=2:240:P,3375:1296:T,13376:592:T,23376:537:T,33377:537:T,43377:481:T,53377:425:T,63378:500:T,73378:370:T,83378:388:T,93379:425:T,103379:481:T,113380:425:T,123380:425:T,133380:388:T,143381:425:T,153381:388:T,163382:388:T,173382:425:T,183382:462:T,193383:407:T,203383:425:T,213384:388:T,223384:407:T,233384:388:T,243385:444:T,253385:500:T,263386:407:T,273386:388:T,283387:351:T,293387:370:T,303388:314:T,313388:500:T,323388:481:T,333389:592:T,343389:462:T,353389:314:T,363390:333:T,373390:351:T,383390:296:T,393391:314:T,403391:351:T,413392:296:T,423392:370:T,433392:314:T,443392:370:T,453393:314:T,463393:333:T,473393:314:T,483394:314:T,493394:296:T,503394:277:T,513395:314:T,523395:296:T,533395:314:T,543396:314:T,553396:351:T,563397:407:T,573397:444:T,583398:370:T,593398:537:T,603399:518:T,613400:537:T,623400:351:T,633400:537:T,643400:481:T,653401:407:T,663401:370:T,673401:277:T,683402:314:T,693402:296:T,703403:296:T,713403:333:T,723403:351:T,733403:388:T,743404:314:T,753404:333:T,763404:296:T,773405:296:T,783405:388:T,793405:388:T,803406:351:T,813406:314:T,823407:370:T,833407:444:T,843407:370:T,853408:351:T,863408:462:T,873408:592:T,883409:629:T,893409:481:T,903409:351:T,913410:370:T,923410:370:T,933411:351:T,943411:370:T,953411:296:T,963412:314:T,973412:351:T,983412:351:T,993413:296:T,1003413:333:T,1013413:370:T,1023414:370:T,1033414:388:T,1043415:314:T,1053415:333:T,1063415:407:T,1073415:277:T,1083416:351:T,1093417:407:T,1103416:444:T,1113417:370:T,1123417:518:T,1133418:611:T,1143418:611:T,1153418:592:T,1163419:407:T,1173419:333:T,1183419:296:T,1193420:388:T,1203420:296:T,1213420:277:T,1223421:333:T,1233421:296:T,1243422:277:T,1253422:333:T,1263422:370:T
+  c2t cpu=2 exec=191 att=190 diag_att=190 ok=183 diag_ok=183 iso=0 f_stale=1 f_pd=2 f_empty=4 f_other=0 chk=0 v_pd=38 v_pd_work=0 v_busy=1 v_empty=341 v_gen=0 v_state=15 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=8 dq_drains=1 dq_drain_us=21234143 dq_last_push_us=20731356 first_att_us=3533 first_ok_us=3533 last_att_us=21274305 ticks=2128 idle=2 sched=2321 lk_hw=1 log=0S,10000S,310011S,330011S,589439S,590021S,860031S,880031S,1120040S,1140041S,1358643S,1360049S,1570056S,1590057S,1810065S,1910068S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,182,0,0,0,2,6,0 ph_w_pd=0,0,0,0,2,0,0,0,0,0,0 ph_own=182,0,0,0,0,0,0,0,2,6,0 tick_n=2128 tick_first_us=3532 tick_last_us=21274304 win_n=2128,0,1,190,0 win_sum_us=764,0,0,23,0 win_max_us=2,0,0,0,0 wph=2128,0,1,0,3,6,6,18,57,100,0 wlog=-
+  c2t cpu=3 exec=192 att=196 diag_att=196 ok=192 diag_ok=192 iso=0 f_stale=0 f_pd=0 f_empty=4 f_other=0 chk=0 v_pd=22 v_pd_work=0 v_busy=0 v_empty=175 v_gen=0 v_state=21 v_cpu=1 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=18884215 dq_last_push_us=18731225 first_att_us=3536 first_ok_us=3536 last_att_us=21277473 ticks=2128 idle=1 sched=2321 lk_hw=1 log=0S,10000S,310011S,330012S,610022S,630023S,879210S,880031S,1130040S,1150041S,1370049S,1390050S,1600057S,1660060S,1800064S,1860067S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,192,0,0,0,2,2,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=192,0,0,0,0,0,0,0,2,2,0 tick_n=2128 tick_first_us=3535 tick_last_us=21274304 win_n=2128,0,0,192,0 win_sum_us=765,0,0,21,0 win_max_us=2,0,0,0,0 wph=2128,2,0,0,3,5,10,18,59,95,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21280545 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2127 us=21280545 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=1 idle=2 ticks=2128 us=21280545 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=2 ticks=2128 us=21280545 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=3 idle=1 ticks=2128 us=21280545 idle_per_s=0.0 ticks_per_s=99.9
+slmos> 
+>>> 2026-12-24T06:56:55.070Z thermal
+thermal
+SoC temperature: 39.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 12 t=277 39.4
+>>> 2026-12-24T06:57:16.482Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       404 (create failures 0)
+    Completed:    404 / 404
+    Supply:       19996024 us (dispatch start to last issue)
+    Wall-clock:   21367838 us (dispatch start to last completion)
+    Polls:        13788928, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 1 tasks (0.2%)
+      CPU 1: 18 tasks (4.4%)
+      CPU 2: 191 tasks (47.2%)
+      CPU 3: 194 tasks (48.0%)
+
+  c2t-format v2 mode=sustained run=13 cntfrq=54000000 cpus=4 tasks=404 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=1 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=592905 dq_last_push_us=339998 first_att_us=- first_ok_us=- last_att_us=- ticks=2136 idle=0 sched=27580025 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2136 tick_first_us=9976 tick_last_us=21361428 win_n=1615,0,0,27578400,0 win_sum_us=337,0,0,2489654,0 win_max_us=0,0,0,2,0 wph=28163,27655,82594,138467,276893,829661,1381430,2760909,8274858,13779085,246 wlog=-
+  c2t cpu=1 exec=18 att=4 diag_att=4 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=3 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=11 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=404 dq_drains=1 dq_drain_us=21063672 dq_last_push_us=19996024 first_att_us=21353494 first_ok_us=- last_att_us=21366285 ticks=2137 idle=2 sched=2157 lk_hw=1 log=0P,10000E,12789E,12790E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,2,0,0 tick_n=2137 tick_first_us=2722 tick_last_us=21363494 win_n=2137,0,3,16,0 win_sum_us=865,0,0,2,0 win_max_us=1,0,0,0,0 wph=2137,0,0,0,0,0,0,0,1,18,0 wlog=2:277:P,2722:1333:T,12723:592:T,22723:629:T,32723:481:T,42724:425:T,52724:462:T,62725:444:T,72725:407:T,82725:444:T,92726:425:T,102726:537:T,112726:388:T,122727:388:T,132728:481:T,142728:388:T,152728:407:T,162728:407:T,172729:462:T,182729:462:T,192730:407:T,202730:425:T,212731:425:T,222731:518:T,232731:444:T,242732:388:T,252733:444:T,262733:425:T,272734:407:T,282734:462:T,292735:370:T,302735:296:T,312736:500:T,322735:462:T,332736:555:T,342736:462:T,352736:370:T,362737:333:T,372737:296:T,382737:425:T,392738:333:T,402738:333:T,412738:333:T,422739:296:T,432739:388:T,442740:314:T,452740:277:T,462740:314:T,472741:277:T,482741:388:T,492741:500:T,502742:388:T,512742:425:T,522742:388:T,532743:444:T,542743:333:T,552744:481:T,562744:444:T,572744:370:T,582745:462:T,592745:629:T,602745:555:T,612746:370:T,622746:500:T,632747:592:T,642747:462:T,652747:370:T,662747:351:T,672748:296:T,682748:388:T,692748:314:T,702749:277:T,712750:314:T,722749:333:T,732750:425:T,742750:351:T,752751:314:T,762751:370:T,772751:370:T,782752:351:T,792752:333:T,802752:370:T,812753:370:T,822753:351:T,832754:388:T,842754:425:T,852754:574:T,862754:481:T,872755:481:T,882755:388:T,892756:518:T,902756:462:T,912757:388:T,922757:370:T,932757:370:T,942757:314:T,952758:296:T,962758:296:T,972758:296:T,982759:351:T,992759:296:T,1002759:296:T,1012760:296:T,1022760:296:T,1032761:351:T,1042761:351:T,1052761:388:T,1062761:388:T,1072762:296:T,1082762:425:T,1092763:388:T,1102763:296:T,1112764:574:T,1122764:611:T,1132764:462:T,1142764:444:T,1152765:574:T,1162765:481:T,1172766:277:T,1182766:388:T,1192767:314:T,1202767:370:T,1212767:425:T,1222767:370:T,1232768:314:T,1242768:296:T,1252768:351:T,1262769:444:T
+  c2t cpu=2 exec=191 att=212 diag_att=212 ok=171 diag_ok=171 iso=0 f_stale=0 f_pd=20 f_empty=21 f_other=0 chk=0 v_pd=134 v_pd_work=0 v_busy=6 v_empty=329 v_gen=0 v_state=14 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=20 dq_drains=2 dq_drain_us=21343684 dq_last_push_us=21341428 first_att_us=2883 first_ok_us=2883 last_att_us=21367828 ticks=2137 idle=18 sched=2346 lk_hw=1 log=0S,10000S,310011S,330012S,600022S,620023S,869214S,870032S,1120042S,1140042S,1390052S,1600060S,1660062S,1800067S,1860070S,2020076S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,207,0,0,0,3,2,0 ph_w_pd=0,0,0,0,20,0,0,0,0,0,0 ph_own=207,0,0,0,0,0,0,0,3,2,0 tick_n=2137 tick_first_us=2882 tick_last_us=21363684 win_n=2137,0,2,190,0 win_sum_us=835,0,0,22,0 win_max_us=2,0,0,0,0 wph=2137,0,0,2,1,6,8,17,52,106,0 wlog=-
+  c2t cpu=3 exec=194 att=232 diag_att=232 ok=194 diag_ok=194 iso=0 f_stale=1 f_pd=20 f_empty=17 f_other=0 chk=0 v_pd=36 v_pd_work=1 v_busy=1 v_empty=271 v_gen=1 v_state=10 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=16373496 dq_last_push_us=16341079 first_att_us=2883 first_ok_us=2883 last_att_us=21363685 ticks=2137 idle=18 sched=2349 lk_hw=1 log=0S,10000S,310011S,330012S,590022S,630023S,850032S,890033S,1110041S,1150043S,1350050S,1370051S,1570058S,1590059S,1770066S,1790067S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,226,0,0,0,0,6,0 ph_w_pd=0,0,0,0,19,0,0,0,0,1,0 ph_own=226,0,0,0,0,0,0,0,0,6,0 tick_n=2137 tick_first_us=2882 tick_last_us=21363684 win_n=2137,0,0,194,0 win_sum_us=832,0,0,23,0 win_max_us=2,0,0,0,0 wph=2137,0,1,2,0,8,8,19,60,96,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21367838 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2136 us=21367838 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=1 idle=2 ticks=2137 us=21367838 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=2 idle=18 ticks=2137 us=21367838 idle_per_s=0.8 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=18 ticks=2137 us=21367838 idle_per_s=0.8 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:57:16.551Z thermal
+thermal
+SoC temperature: 39.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 13 t=298 39.4
+>>> 2026-12-24T06:57:37.893Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       408 (create failures 0)
+    Completed:    408 / 408
+    Supply:       19974906 us (dispatch start to last issue)
+    Wall-clock:   21305596 us (dispatch start to last completion)
+    Polls:        13342875, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 6 tasks (1.4%)
+      CPU 1: 23 tasks (5.6%)
+      CPU 2: 189 tasks (46.3%)
+      CPU 3: 190 tasks (46.5%)
+
+  c2t-format v2 mode=sustained run=14 cntfrq=54000000 cpus=4 tasks=408 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=6 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=6 dq_drains=6 dq_drain_us=12902696 dq_last_push_us=12860804 first_att_us=- first_ok_us=- last_att_us=- ticks=2130 idle=0 sched=26687926 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2130 tick_first_us=9962 tick_last_us=21301375 win_n=1578,0,0,26686332,0 win_sum_us=329,0,0,2409179,0 win_max_us=0,0,0,2,0 wph=27230,26590,80098,133858,267846,802616,1336607,2670279,8005677,13336780,284 wlog=-
+  c2t cpu=1 exec=23 att=3 diag_att=3 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=2 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=8 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=408 dq_drains=1 dq_drain_us=21192996 dq_last_push_us=19974906 first_att_us=21302792 first_ok_us=- last_att_us=21305587 ticks=2131 idle=2 sched=2156 lk_hw=1 log=0E,2794P,2795E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,0,2,0,0 tick_n=2131 tick_first_us=2022 tick_last_us=21302791 win_n=2131,0,6,18,0 win_sum_us=863,0,0,2,0 win_max_us=1,0,0,0,0 wph=2131,0,0,0,0,0,0,0,1,23,0 wlog=2:240:P,2022:1240:T,12023:629:T,22023:592:T,32024:481:T,42024:500:T,52025:462:T,62025:500:T,72025:370:T,82026:407:T,92026:462:T,102026:407:T,112027:462:T,122027:407:T,132028:388:T,142028:425:T,152028:388:T,162029:444:T,172029:388:T,182029:388:T,192030:425:T,202030:444:T,212031:518:T,222031:444:T,232032:425:T,242032:481:T,252033:425:T,262033:481:T,272034:407:T,282034:370:T,292035:370:T,302035:333:T,312035:518:T,322036:425:T,332037:518:T,342036:444:T,352037:333:T,362037:314:T,372038:296:T,382038:314:T,392038:333:T,402039:333:T,412039:370:T,422039:333:T,432040:314:T,442040:333:T,452041:314:T,462041:370:T,472041:296:T,482041:333:T,492042:388:T,502042:314:T,512042:351:T,522043:351:T,532044:351:T,542044:407:T,552044:370:T,562044:444:T,572045:518:T,582045:388:T,592046:537:T,602046:629:T,612047:481:T,622047:500:T,632047:592:T,642047:444:T,652048:296:T,662048:296:T,672048:333:T,682049:277:T,692049:314:T,702049:277:T,712050:277:T,722050:370:T,732051:277:T,742051:333:T,752051:296:T,762051:296:T,772052:370:T,782052:314:T,792052:388:T,802053:333:T,812054:314:T,822053:388:T,832055:388:T,842054:407:T,852055:537:T,862055:592:T,872055:333:T,882056:388:T,892056:407:T,902056:351:T,912057:314:T,922057:407:T,932057:351:T,942058:296:T,952058:314:T,962059:277:T,972059:277:T,982059:259:T,992060:277:T,1002060:296:T,1012060:666:T,1022061:314:T,1032061:388:T,1042061:314:T,1052062:277:T,1062062:314:T,1072063:370:T,1082063:333:T,1092063:296:T,1102064:351:T,1112064:481:T,1122064:388:T,1132065:500:T,1142065:518:T,1152066:574:T,1162066:407:T,1172066:481:T,1182066:444:T,1192067:388:T,1202067:370:T,1212067:425:T,1222068:500:T,1232069:407:T,1242069:388:T,1252069:425:T,1262069:351:T
+  c2t cpu=2 exec=189 att=188 diag_att=188 ok=176 diag_ok=176 iso=0 f_stale=0 f_pd=4 f_empty=8 f_other=0 chk=0 v_pd=102 v_pd_work=0 v_busy=6 v_empty=282 v_gen=1 v_state=15 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=13 dq_drains=1 dq_drain_us=21192996 dq_last_push_us=20861346 first_att_us=2213 first_ok_us=2213 last_att_us=21303000 ticks=2131 idle=5 sched=2325 lk_hw=1 log=0S,10000S,310011S,330012S,590022S,630023S,850032S,910034S,1110042S,1170044S,1350051S,1370051S,1570059S,1590060S,1770066S,1810068S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,58,126,0,0,2,2,0 ph_w_pd=0,0,0,0,0,4,0,0,0,0,0 ph_own=184,0,0,0,0,0,0,0,2,2,0 tick_n=2131 tick_first_us=2212 tick_last_us=21302999 win_n=2131,0,0,189,0 win_sum_us=827,0,0,23,0 win_max_us=2,0,0,0,0 wph=2131,0,0,1,2,4,9,18,57,98,0 wlog=-
+  c2t cpu=3 exec=190 att=212 diag_att=212 ok=189 diag_ok=189 iso=0 f_stale=1 f_pd=7 f_empty=15 f_other=0 chk=0 v_pd=32 v_pd_work=0 v_busy=5 v_empty=220 v_gen=1 v_state=22 v_cpu=2 v_aff=0 v_rm=0 pushfull=0 dq_push=2 dq_drains=2 dq_drain_us=18912913 dq_last_push_us=18861212 first_att_us=2213 first_ok_us=2213 last_att_us=21303000 ticks=2131 idle=10 sched=2331 lk_hw=1 log=0S,10000S,310011S,330012S,600022S,620023S,879232S,880033S,1130042S,1150043S,1370051S,1390052S,1588459S,1590060S,1810068S,1870070S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,64,144,0,0,0,4,0 ph_w_pd=0,0,0,0,0,6,0,0,0,1,0 ph_own=208,0,0,0,0,0,0,0,0,4,0 tick_n=2131 tick_first_us=2212 tick_last_us=21303000 win_n=2131,0,0,190,0 win_sum_us=822,0,0,23,0 win_max_us=2,0,0,0,0 wph=2131,1,0,0,3,7,9,18,58,94,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21305596 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2130 us=21305596 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=1 idle=2 ticks=2131 us=21305596 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=2 idle=5 ticks=2131 us=21305596 idle_per_s=0.2 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=10 ticks=2131 us=21305596 idle_per_s=0.4 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:57:37.962Z thermal
+thermal
+SoC temperature: 40.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 14 t=320 40.0
+>>> 2026-12-24T06:57:59.323Z bench stealing --sustain 20000 --depth 32 --work 64
+bench stealing --sustain 20000 --depth 32 --work 64
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 20000 ms, 32 tasks outstanding on CPU 1, work x64
+  Online CPUs:       4
+
+  Results:
+    Issued:       407 (create failures 0)
+    Completed:    407 / 407
+    Supply:       19968990 us (dispatch start to last issue)
+    Wall-clock:   21328448 us (dispatch start to last completion)
+    Polls:        13574648, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 4 tasks (0.9%)
+      CPU 1: 17 tasks (4.1%)
+      CPU 2: 192 tasks (47.1%)
+      CPU 3: 194 tasks (47.6%)
+
+  c2t-format v2 mode=sustained run=15 cntfrq=54000000 cpus=4 tasks=407 depth=32 work=64 sustain_ms=20000
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=4 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=4 dq_drains=4 dq_drain_us=18472265 dq_last_push_us=18451245 first_att_us=- first_ok_us=- last_att_us=- ticks=2132 idle=0 sched=27151405 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2132 tick_first_us=9975 tick_last_us=21321435 win_n=1591,0,0,27149805,0 win_sum_us=331,0,0,2450921,0 win_max_us=0,0,0,2,0 wph=27726,27176,81369,136263,272488,816620,1359461,2716571,8145579,13567841,245 wlog=-
+  c2t cpu=1 exec=17 att=9 diag_att=9 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=8 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=26 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=407 dq_drains=1 dq_drain_us=21272366 dq_last_push_us=19968990 first_att_us=21282158 first_ok_us=- last_att_us=21322160 ticks=2133 idle=4 sched=2154 lk_hw=1 log=0E,10000E,20001P,28194E,28195E,30001E,30001E,40001E,40001E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=7,0,0,0,0,0,0,0,0,2,0 tick_n=2133 tick_first_us=1389 tick_last_us=21322159 win_n=2133,0,3,15,0 win_sum_us=862,0,0,2,0 win_max_us=1,0,0,0,0 wph=2133,0,0,0,0,0,0,0,0,18,0 wlog=2:222:P,1389:1388:T,11389:611:T,21389:611:T,31390:629:T,41390:481:T,51391:388:T,61391:481:T,71392:388:T,81392:425:T,91393:462:T,101393:370:T,111393:444:T,121394:407:T,131395:444:T,141394:425:T,151395:500:T,161395:407:T,171396:407:T,181396:481:T,191397:481:T,201397:407:T,211398:388:T,221398:407:T,231398:388:T,241399:444:T,251400:407:T,261400:444:T,271400:407:T,281400:370:T,291401:351:T,301401:277:T,311401:518:T,321402:462:T,331402:592:T,341402:444:T,351403:296:T,361403:351:T,371404:370:T,381404:333:T,391404:333:T,401405:333:T,411405:370:T,421406:296:T,431406:333:T,441406:277:T,451407:407:T,461407:314:T,471407:314:T,481407:314:T,491408:277:T,501408:296:T,511408:277:T,521409:314:T,531409:370:T,541409:370:T,551410:370:T,561410:388:T,571411:351:T,581411:370:T,591411:388:T,601412:555:T,611412:592:T,621413:481:T,631413:555:T,641413:462:T,651413:388:T,661414:370:T,671414:370:T,681414:351:T,691415:388:T,701416:388:T,711416:351:T,721416:351:T,731416:370:T,741417:314:T,751417:314:T,761417:370:T,771418:407:T,781419:425:T,791419:407:T,801419:351:T,811419:314:T,821420:370:T,831420:444:T,841420:481:T,851421:555:T,861421:537:T,871421:388:T,881422:555:T,891422:500:T,901423:481:T,911423:333:T,921424:370:T,931424:333:T,941424:370:T,951424:333:T,961425:314:T,971425:314:T,981426:296:T,991426:333:T,1001426:296:T,1011426:388:T,1021427:370:T,1031427:370:T,1041427:370:T,1051428:351:T,1061429:388:T,1071428:351:T,1081429:407:T,1091429:370:T,1101430:314:T,1111430:555:T,1121430:444:T,1131431:592:T,1141431:425:T,1151431:629:T,1161432:444:T,1171432:314:T,1181433:277:T,1191433:277:T,1201433:351:T,1211434:333:T,1221434:333:T,1231434:314:T,1241435:370:T,1251435:351:T,1261436:388:T
+  c2t cpu=2 exec=192 att=181 diag_att=181 ok=177 diag_ok=177 iso=0 f_stale=0 f_pd=1 f_empty=3 f_other=0 chk=0 v_pd=83 v_pd_work=2 v_busy=3 v_empty=278 v_gen=0 v_state=15 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=15 dq_drains=1 dq_drain_us=21282158 dq_last_push_us=19451308 first_att_us=1597 first_ok_us=1597 last_att_us=21328439 ticks=2133 idle=1 sched=2326 lk_hw=1 log=0S,10000S,310010S,330011S,590021S,610021S,850030S,890032S,1110040S,1150041S,1350049S,1390050S,1660059S,1720062S,1860067S,1940069S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,175,0,0,0,6,0 ph_w_pd=0,0,0,0,0,1,0,0,0,0,0 ph_own=175,0,0,0,0,0,0,0,0,6,0 tick_n=2133 tick_first_us=1597 tick_last_us=21322367 win_n=2133,0,0,192,0 win_sum_us=803,0,0,23,0 win_max_us=2,0,0,0,0 wph=2133,0,0,1,1,5,9,20,52,104,0 wlog=-
+  c2t cpu=3 exec=194 att=201 diag_att=201 ok=193 diag_ok=193 iso=0 f_stale=0 f_pd=2 f_empty=6 f_other=0 chk=0 v_pd=28 v_pd_work=0 v_busy=1 v_empty=188 v_gen=1 v_state=15 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=2 dq_drains=2 dq_drain_us=20612341 dq_last_push_us=20451375 first_att_us=1597 first_ok_us=1597 last_att_us=21322368 ticks=2133 idle=3 sched=2330 lk_hw=1 log=0S,10000S,310010S,330011S,610021S,630022S,879208S,880031S,1130040S,1150041S,1370049S,1430051S,1590057S,1630058S,1790064S,1830065S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,197,0,0,0,4,0 ph_w_pd=0,0,0,0,0,2,0,0,0,0,0 ph_own=197,0,0,0,0,0,0,0,0,4,0 tick_n=2133 tick_first_us=1597 tick_last_us=21322367 win_n=2133,0,0,194,0 win_sum_us=796,0,0,23,0 win_max_us=2,0,0,0,0 wph=2133,0,1,0,3,5,9,19,58,99,0 wlog=-
+
+  Idle wakes per CPU (sustained, 21328448 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=2132 us=21328448 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=1 idle=4 ticks=2133 us=21328448 idle_per_s=0.1 ticks_per_s=100.0
+  iw mode=sustained cpu=2 idle=1 ticks=2133 us=21328448 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=3 ticks=2133 us=21328448 idle_per_s=0.1 ticks_per_s=100.0
+slmos> 
+>>> 2026-12-24T06:57:59.412Z thermal
+thermal
+SoC temperature: 40.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WARM 15 t=341 40.0
+warm ends: readings from 47 C on in a row 0
+>>> 2026-12-24T06:57:59.502Z thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T06:57:59.523Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T06:58:04.103Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=869 ms  decode=69.172 tok/s  total=4556 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T06:58:04.113Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T06:58:04.183Z thermal
+thermal
+SoC temperature: 46.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=1 restores=1 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 1 warmed t=346 before=40.5 after=46.0 decode=3687 raw=3687 over=+0
+>>> 2026-12-24T06:58:04.263Z thermal
+thermal
+SoC temperature: 44.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=1 restores=1 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T06:58:04.282Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T06:58:08.853Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=869 ms  decode=69.178 tok/s  total=4555 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T06:58:08.863Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T06:58:08.933Z thermal
+thermal
+SoC temperature: 46.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=2 restores=2 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 2 warmed t=351 before=44.4 after=46.6 decode=3686 raw=3686 over=-1
+>>> 2026-12-24T06:58:09.003Z thermal
+thermal
+SoC temperature: 44.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=2 restores=2 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T06:58:09.022Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T06:58:13.703Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=972 ms  decode=69.172 tok/s  total=4658 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T06:58:13.723Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T06:58:13.793Z thermal
+thermal
+SoC temperature: 45.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=3 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 3 warmed t=355 before=44.9 after=45.5 decode=3686 raw=3686 over=-1
+>>> 2026-12-24T06:58:13.863Z thermal
+thermal
+SoC temperature: 46.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=3 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T06:58:16.743Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        22        18         38
+  lru                    148       167       155       148        185
+  lfu                    204       278       213       185        296
+  arc                   2741      2759      2739      2722       2760
+  slm                   3612      3778      3631      3555       3778
+  xgboost              34241     34723     34278     33703      34741
+  mlp                1110648   1114463   1110936   1109963    1114963
+  cacheus            1151093   1155445   1151448   1149926    1169629
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801889 ns   min  2796222   max  2813889  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:58:19.613Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         38
+  lru                    148       167       154       148        185
+  lfu                    204       222       201       185        241
+  arc                   2704      2723      2712      2703       2740
+  slm                   3611      3796      3623      3555       3796
+  xgboost              34259     34722     34275     33722      36686
+  mlp                1109666   1113444   1110006   1109129    1117148
+  cacheus            1150130   1154185   1150423   1149056    1154685
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801074 ns   min  2796222   max  2812612  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:58:22.483Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         37
+  lru                    148       167       153       148        167
+  lfu                    204       223       200       185        259
+  arc                   2741      2760      2740      2722       2760
+  slm                   3611      3778      3625      3555       3778
+  xgboost              34277     34685     34231     33685      36722
+  mlp                1109778   1113556   1110094   1109074    1117963
+  cacheus            1150222   1154037   1150480   1149092    1154352
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801648 ns   min  2796222   max  2811889  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:58:25.354Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         38
+  lru                    148       167       154       148        167
+  lfu                    204       223       200       185        241
+  arc                   2704      2723      2711      2574       2740
+  slm                   3611      3778      3631      3555       3778
+  xgboost              34277     34686     34242     33740      36648
+  mlp                1109703   1113370   1110036   1109074    1113760
+  cacheus            1150166   1154056   1150459   1149074    1154851
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2802500 ns   min  2796222   max  2812296  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:58:28.224Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         38
+  lru                    148       167       154       148        167
+  lfu                    204       222       200       185        241
+  arc                   2704      2723      2713      2703       2760
+  slm                   3611      3778      3636      3555       3796
+  xgboost              34278     34686     34260     33777      37426
+  mlp                1109667   1113259   1110054   1109019    1129167
+  cacheus            1150111   1154019   1150446   1148981    1156889
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800963 ns   min  2796222   max  2812278  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T06:58:28.293Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7304 MiB/s (81920000 bytes in 10695481 ns)
+    Read:  7101 MiB/s (81920000 bytes in 11001186 ns)
+slmos> 
+>>> 2026-12-24T06:58:28.373Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7296 MiB/s (81920000 bytes in 10706500 ns)
+    Read:  7105 MiB/s (81920000 bytes in 10995333 ns)
+slmos> 
+>>> 2026-12-24T06:58:28.453Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7305 MiB/s (81920000 bytes in 10694018 ns)
+    Read:  7103 MiB/s (81920000 bytes in 10997333 ns)
+slmos> 
+>>> 2026-12-24T06:58:28.533Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7304 MiB/s (81920000 bytes in 10695019 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996407 ns)
+slmos> 
+>>> 2026-12-24T06:58:28.613Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7305 MiB/s (81920000 bytes in 10693944 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996537 ns)
+slmos> 
+>>> 2026-12-24T06:58:28.703Z thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=3 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+BENCH hot t=370 before=46.0 after=40.5
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801889 ns   min  2796222   max  2813889  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801074 ns   min  2796222   max  2812612  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801648 ns   min  2796222   max  2811889  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2802500 ns   min  2796222   max  2812296  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800963 ns   min  2796222   max  2812278  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   Write: 7304 MiB/s (81920000 bytes in 10695481 ns) Read:  7101 MiB/s (81920000 bytes in 11001186 ns)
+   Write: 7296 MiB/s (81920000 bytes in 10706500 ns) Read:  7105 MiB/s (81920000 bytes in 10995333 ns)
+   Write: 7305 MiB/s (81920000 bytes in 10694018 ns) Read:  7103 MiB/s (81920000 bytes in 10997333 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10695019 ns) Read:  7104 MiB/s (81920000 bytes in 10996407 ns)
+   Write: 7305 MiB/s (81920000 bytes in 10693944 ns) Read:  7104 MiB/s (81920000 bytes in 10996537 ns)
+>>> 2026-12-24T06:58:28.793Z thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=3 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T06:58:28.814Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T06:58:33.394Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=870 ms  decode=69.178 tok/s  total=4556 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T06:58:33.404Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T06:58:33.493Z thermal
+thermal
+SoC temperature: 46.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 4 hot t=375 before=40.5 after=46.0 decode=3686 raw=3686 over=-1
+>>> 2026-12-24T07:00:33.523Z thermal
+thermal
+SoC temperature: 37.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:00:36.408Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         56
+  lru                    148       167       155       148        185
+  lfu                    204       260       208       185        278
+  arc                   2741      2741      2738      2722       2741
+  slm                   3593      3648      3600      3574       3852
+  xgboost              34277     34685     34251     33740      36686
+  mlp                1110482   1114481   1110654   1109241    1114777
+  cacheus            1150185   1153592   1150489   1149019    1154574
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2803204 ns   min  2796222   max  2814518  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T07:00:39.278Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        20        18         38
+  lru                    148       167       155       148        167
+  lfu                    204       223       200       185        240
+  arc                   2741      2759      2741      2740       2760
+  slm                   3611      3777      3619      3574       3778
+  xgboost              34278     34667     34227     33704      34667
+  mlp                1109704   1113334   1110030   1109111    1114667
+  cacheus            1150148   1153574   1150406   1148944    1154260
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801334 ns   min  2796222   max  2812389  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T07:00:42.158Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         38
+  lru                    148       167       153       148        167
+  lfu                    204       222       199       185        223
+  arc                   2704      2740      2711      2703       2741
+  slm                   3629      3778      3643      3556       3852
+  xgboost              34278     34722     34242     33703      36722
+  mlp                1109723   1113481   1110043   1109166    1117037
+  cacheus            1150222   1154092   1150426   1148926    1154759
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800982 ns   min  2796222   max  2812037  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T07:00:45.039Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         38
+  lru                    148       167       154       148        167
+  lfu                    203       204       198       185        222
+  arc                   2741      2759      2739      2722       2760
+  slm                   3593      3722      3605      3555       3963
+  xgboost              34278     34759     34242     33740      34759
+  mlp                1109666   1113704   1109999   1109037    1116740
+  cacheus            1150111   1153778   1150343   1148963    1155278
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801204 ns   min  2796222   max  2812111  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T07:00:47.919Z bench eviction-decide --iters 200
+bench eviction-decide --iters 200
+
+Eviction decision cost vs fault cost — 64 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        37        21        18         38
+  lru                    148       167       154       148        167
+  lfu                    203       222       199       185        223
+  arc                   2704      2740      2712      2703       2760
+  slm                   3611      3778      3620      3555       3778
+  xgboost              34278     34722     34263     33667      36407
+  mlp                1109740   1113333   1110032   1109148    1114000
+  cacheus            1150166   1153907   1150429   1148926    1156167
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800889 ns   min  2796222   max  2801444  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+>>> 2026-12-24T07:00:47.983Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7304 MiB/s (81920000 bytes in 10695760 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996592 ns)
+slmos> 
+>>> 2026-12-24T07:00:48.063Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7304 MiB/s (81920000 bytes in 10694741 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996981 ns)
+slmos> 
+>>> 2026-12-24T07:00:48.133Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7304 MiB/s (81920000 bytes in 10694833 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10995796 ns)
+slmos> 
+>>> 2026-12-24T07:00:48.213Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7304 MiB/s (81920000 bytes in 10695314 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996389 ns)
+slmos> 
+>>> 2026-12-24T07:00:48.283Z bench shared 4096 20000
+bench shared 4096 20000
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 20000 passes, every byte touched (64-bit accesses):
+    Write: 7304 MiB/s (81920000 bytes in 10695019 ns)
+    Read:  7104 MiB/s (81920000 bytes in 10996462 ns)
+slmos> 
+>>> 2026-12-24T07:00:48.369Z thermal
+thermal
+SoC temperature: 37.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+BENCH cooled t=510 before=37.8 after=37.8
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2803204 ns   min  2796222   max  2814518  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801334 ns   min  2796222   max  2812389  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800982 ns   min  2796222   max  2812037  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801204 ns   min  2796222   max  2812111  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800889 ns   min  2796222   max  2801444  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   Write: 7304 MiB/s (81920000 bytes in 10695760 ns) Read:  7104 MiB/s (81920000 bytes in 10996592 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10694741 ns) Read:  7104 MiB/s (81920000 bytes in 10996981 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10694833 ns) Read:  7104 MiB/s (81920000 bytes in 10995796 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10695314 ns) Read:  7104 MiB/s (81920000 bytes in 10996389 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10695019 ns) Read:  7104 MiB/s (81920000 bytes in 10996462 ns)
+>>> 2026-12-24T07:00:48.443Z thermal
+thermal
+SoC temperature: 38.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:00:48.469Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:00:53.044Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=869 ms  decode=69.176 tok/s  total=4556 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:00:53.059Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:00:53.123Z thermal
+thermal
+SoC temperature: 43.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=5 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 5 cooled t=515 before=38.3 after=43.8 decode=3687 raw=3687 over=+0
+>>> 2026-12-24T07:00:53.209Z thermal
+thermal
+SoC temperature: 42.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=5 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:00:53.233Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:00:57.914Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=971 ms  decode=69.135 tok/s  total=4659 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:00:57.939Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:00:58.019Z thermal
+thermal
+SoC temperature: 44.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=6 restores=6 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 6 cooled t=520 before=42.7 after=44.9 decode=3688 raw=3688 over=+1
+>>> 2026-12-24T07:00:58.094Z thermal
+thermal
+SoC temperature: 43.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=6 restores=6 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:00:58.119Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:01:03.107Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=972 ms  decode=63.808 tok/s  total=4968 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:01:03.119Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:01:03.184Z thermal
+thermal
+SoC temperature: 44.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=7 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 7 cooled t=525 before=43.3 after=44.9 decode=3693 raw=3996 over=+6
+texts 1
+done

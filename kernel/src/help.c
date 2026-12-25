@@ -599,8 +599,9 @@ static const struct help_entry help_entries[] = {
         "\"[ELFTEST] hello from EL0 ELF\" via SYS_LOG and exits via\n"
         "SYS_EXIT.\n"
         "\n"
-        "Distinct from `elftest`, which exercises the kernel-mode ELF\n"
-        "loader (elf_create_task) used by the component framework.\n"
+        "Same program as `run hello`, but waits for it to exit and\n"
+        "prints \"userelf: ok\". `elftest` checks only the ELF header\n"
+        "rules and runs nothing.\n"
     ),
 
     HELP_TEXT("cpu",
@@ -656,16 +657,20 @@ static const struct help_entry help_entries[] = {
     ),
 
     HELP_TEXT("run",
-        "run - Run a program\n"
+        "run - Run a program in user mode\n"
         "\n"
         "Usage:\n"
-        "  run <name>\n"
+        "  run           List the built-in programs\n"
+        "  run <name>    Start one\n"
         "\n"
-        "Loads and executes an ELF program from the built-in\n"
-        "program table. Use 'elftest' to see available programs.\n"
+        "Starts an ELF program built into the kernel image as a user-mode\n"
+        "(EL0) task with its own address space, and returns to the prompt\n"
+        "without waiting for it. What the program logs goes to the serial\n"
+        "console. Programs take no arguments. ARM64 only: x86-64 has no\n"
+        "user mode yet.\n"
         "\n"
         "Example:\n"
-        "  run hello     Run the hello program\n"
+        "  run hello     Prints \"[ELFTEST] hello from EL0 ELF\" and exits\n"
     ),
 
     HELP_TEXT("component",
@@ -854,13 +859,13 @@ static const struct help_entry help_entries[] = {
     ),
 
     HELP_TEXT("elftest",
-        "elftest - Test ELF loader\n"
+        "elftest - Test the ELF header check\n"
         "\n"
         "Usage:\n"
         "  elftest\n"
         "\n"
-        "Runs ELF loader validation tests including header parsing\n"
-        "and architecture verification.\n"
+        "Feeds the ELF header check a bad, a truncated, a wrong-architecture\n"
+        "and a valid header. Loads and runs nothing: `run hello` does.\n"
     ),
 
     HELP_TEXT("net",
@@ -1517,6 +1522,8 @@ static const struct help_entry help_entries[] = {
         "address is identity-mapped, so a wrong address can crash the\n"
         "kernel or mutate hardware state. Mutating: serialised against\n"
         "other shell sessions.\n"
+        "\n"
+        "Refuses the kernel's code and constants: they are read-only.\n"
         "\n"
         "Example:\n"
         "  poke 0x10000000 deadbeef\n"

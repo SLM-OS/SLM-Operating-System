@@ -1,0 +1,12 @@
+diff --git a/kernel/include/coherency_litmus.h b/kernel/include/coherency_litmus.h
+index 688aa1e94..660c08858 100644
+--- a/kernel/include/coherency_litmus.h
++++ b/kernel/include/coherency_litmus.h
+@@ -491,7 +491,6 @@ static inline void coh_mp_writer(enum coh_mp_kind kind, volatile uint64_t *data,
+         for (uint64_t i = 1; i <= last; i++) {
+             uint64_t v = coh_tagged(tag, i);
+             coh_st(data, v);
+-            coh_dmb_ishst();
+             coh_st(flag, v);
+             if ((i & COH_WRITER_ABORT_MASK) == 0 && coh_ld(env->abort) != 0) {
+                 return;

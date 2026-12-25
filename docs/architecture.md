@@ -22,15 +22,18 @@ that SLM-OS brings up itself.
 
 **Measured results** (`docs/results.md`, campaign of 2026-12-06/07 at
 `602a5e55`, jetson-nano-1 and pi-5-2; the GPU speeds are from jetson-nano-2,
-2026-12-22/23, at `2f58a9ae`). On the Jetson, the GPU program decodes
-Qwen2.5-1.5B Q4_K_M at 62.63 tok/s and Llama-3.2-1B at 80.08 after a short
+2026-12-24, at `429a2dac3`). On the Jetson, the GPU program decodes
+Qwen2.5-1.5B Q4_K_M at 62.58 tok/s and Llama-3.2-1B at 80.15 after a short
 prompt, 39 % and 19 % faster than llama.cpp CUDA under JetPack 6.2.1 on the same
-board at identical clocks, and it keeps 34-35 % and 19 % over llama.cpp and
-Ollama after 2048 tokens. Its first token is slower than llama.cpp's: by 38-40 %
-on Qwen and 12-14 % on Llama at 512 and 2048 prompt tokens. Its energy per token,
-from the same boots at the wall plug, is 14.5 % (Qwen) and 7.4 % (Llama) below
-llama.cpp's. The CPU forward pass is
-slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and two were 1.49 times as fast as one on `main` on [a Pi 5, five boots each](evidence/cpu-par-1170/speed-pi-5-2/README.md). SLM-OS reaches its
+board at identical clocks, and it keeps 34-35 % and 19-20 % over llama.cpp and
+Ollama after 2048 tokens. Its first token comes 7 to 32 % earlier than llama.cpp's at
+all 22 prompt lengths measured on Qwen and at 19 of 22 on Llama (two boots per side); at 66 and 80 tokens
+Llama's comes 6 and 5 % later, because a prompt just past a multiple of 64 tokens is
+computed as if it filled the next 64. Its energy per token,
+from the same boots at the wall plug, is 16.1 % (Qwen) and 9.1 % (Llama) below
+llama.cpp's, or 15.5 % and 8.2 % against an earlier set of Linux boots of that day, most of
+them before an unexplained rise in power that was seen under Linux only. The CPU forward pass is
+slower than llama.cpp's (on one Pi 5 thread at the same clock 3.4 % in decode and 1.67 times to the first token); it can use several CPUs since #1170, and three, the Pi 5 default, decode SmolLM2-135M 1.97 times as fast as one on [pi-5-1, five boots](evidence/cpu-par-1170/pi-5-1-27w/README.md). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
 an SD card) and 13.65 s on the Pi 5. With the clock governor (#39) lowering its clocks, it idles at 6.6 W at the wall
 plug, 1.2 W below Linux in the board's default 25W mode, and on Qwen uses 12-13 %
@@ -449,7 +452,8 @@ through it never completes and the work is shelved: [`hailo.md`](hailo.md).
   are embedded when `EMBED_DEMO_SCRIPTS=ON`. ADR 0013; `docs/lua.md`.
 - **User space.** Static ARM64 ELF tasks at EL0 (`kernel/src/elf_user.c`,
   `kernel/src/syscall.c`, `kernel/arch/arm64/user_entry.S`; sample program
-  `user/hello/`). Kernel-mode ELF loading in `kernel/src/elf.c`.
+  `user/hello/`, started with `run hello`). `kernel/src/elf.c` checks ELF
+  headers; no ELF program runs in kernel mode (#1693).
 - **Components.** C helpers in `kernel/src/component.c` and
   `component_runtime.c`, registry in `runtime/src/component/`. Detail:
   `docs/tutorials/component.md`, `docs/component-isolation.md`.
@@ -572,8 +576,9 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   `exceptions.c`, `user_entry.S`). What is planned is the split itself:
   the kernel moved out of the user tables to a high-VA TTBR1_EL2 mapping,
   PAN on with checked user copies (#29), and the shell verbs moved to
-  user-space ELF programs (ADR 0012). Today the only EL0 ELF consumer is
-  the `userelf` verb (`cmd_userelf` in `kernel/src/shell_sys.c`).
+  user-space ELF programs (ADR 0012). Today the only EL0 ELF consumers
+  are the verbs `run` (`cmd_run` in `kernel/src/shell_exec.c`) and `userelf`
+  (`cmd_userelf` in `kernel/src/shell_sys.c`), both with one small program.
   [ADR 0019](adr/0019-user-mode-isolation.md) (accepted, no stage shipped yet) gives the
   staged design; it does not need the TTBR1 move first.
 - **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path

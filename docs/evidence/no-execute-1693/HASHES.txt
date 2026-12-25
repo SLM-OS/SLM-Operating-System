@@ -1,0 +1,4 @@
+Pi 5 images of both decode sessions of 2026-12-23: o = 52b18b80 (old, the base), f = 10d1845f (new).
+NOT the O and F images of ../IMAGES.txt, which are 5019728a and dce0d39e.
+e50647b5c81efe53a396a7c5fc4ebdb51bb6a8c4c7e16577a9aa32db943aed07  o/build/kernel/slmos.bin
+a98d364c24b2dafda4b67a4fd30829f4e271903129470a072e5733a049ca8012  f/build/kernel/slmos.bin

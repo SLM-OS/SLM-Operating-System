@@ -1,0 +1,186 @@
+##### 2026-12-24T12:16:30.921Z boot
+6.12.75+rpt-rpi-2712
+temp=40.0'C
+throttled=0x0
+frequency(0)=2400020480
+ondemand
+2400000
+90.61
+0.21 0.10 0.04 1/180 910
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.70 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:16:50.814Z t1/idle-pre start
+6.12.75+rpt-rpi-2712
+temp=40.0'C
+throttled=0x0
+frequency(0)=1600020224
+ondemand
+1600000
+110.53
+0.15 0.09 0.03 1/193 1020
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.72 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:18:11.376Z t1/idle-pre end
+6.12.75+rpt-rpi-2712
+temp=41.1'C
+throttled=0x0
+frequency(0)=1600017024
+ondemand
+1600000
+191.07
+0.04 0.07 0.03 1/193 1046
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.73 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:20:48.063Z t1/idle-post start
+6.12.75+rpt-rpi-2712
+temp=54.9'C
+throttled=0x0
+frequency(0)=1600023552
+ondemand
+1600000
+347.73
+0.71 0.40 0.17 1/179 1175
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.75 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:22:08.613Z t1/idle-post end
+6.12.75+rpt-rpi-2712
+temp=47.2'C
+throttled=0x0
+frequency(0)=1600017024
+ondemand
+1600000
+428.26
+0.18 0.30 0.15 1/179 1197
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.76 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+0.00.392.106 I cmn          init: llama threadpool init, n_threads = 1
+
+##### 2026-12-24T12:22:26.675Z t2/idle-pre start
+6.12.75+rpt-rpi-2712
+temp=47.2'C
+throttled=0x0
+frequency(0)=1600020224
+ondemand
+1600000
+446.32
+0.19 0.30 0.15 1/180 1276
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.78 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:23:47.248Z t2/idle-pre end
+6.12.75+rpt-rpi-2712
+temp=46.1'C
+throttled=0x0
+frequency(0)=1600026880
+ondemand
+1600000
+526.89
+0.05 0.23 0.14 1/181 1299
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.79 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:26:18.029Z t2/idle-post start
+6.12.75+rpt-rpi-2712
+temp=61.5'C
+throttled=0x0
+frequency(0)=1600017024
+ondemand
+1600000
+677.72
+1.40 0.83 0.39 1/178 1443
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.81 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:27:38.592Z t2/idle-post end
+6.12.75+rpt-rpi-2712
+temp=49.9'C
+throttled=0x0
+frequency(0)=1600017024
+ondemand
+1600000
+758.33
+0.37 0.63 0.35 1/178 1466
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.82 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+0.00.377.747 I cmn          init: llama threadpool init, n_threads = 2
+
+##### kernel messages
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.813888] raspberrypi-firmware soc@107c000000:firmware: Attached to firmware from 2024-09-23T13:02:56, variant start_cd
+[    0.828907] raspberrypi-firmware soc@107c000000:firmware: Firmware hash is 2682625900000000000000000000000000000000
+[    4.450697] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info was skipped because of an unmet condition check (ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67).
+[    5.600169] brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4345/6 wl0: Aug 29 2023 01:47:08 version 7.45.265 (28bca26 CY) FWID 01-b677b91b
+[    6.039296] rp1-pio 1f00178000.pio: failed to contact RP1 firmware
+##### 2026-12-24T12:27:40.494Z end
+6.12.75+rpt-rpi-2712
+temp=49.4'C
+throttled=0x0
+frequency(0)=1600017024
+ondemand
+1600000
+760.23
+0.37 0.63 0.35 1/164 1529
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25328  14832  10160 S   0.0   0.2   0:02.84 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:27:40Z before the poweroff
+throttled=0x0
+temp=49.9'C
+0
+761.26

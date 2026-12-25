@@ -1,0 +1,4 @@
+['tcpkeepalive yes', 'serveralivecountmax 3', 'serveraliveinterval 0', '']
+prompt; idle from now
+1206 s idle: client running True, command ok b'lua -e "print(6*7)"\r\n42\nslmos> '
+rc=0

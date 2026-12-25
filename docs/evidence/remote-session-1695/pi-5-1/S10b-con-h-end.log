@@ -1,0 +1,5 @@
+[Captured 4 lines in 240.0s, timeout]
+[WARN] sshd: client took no output for over 60 s and its slm prompt blocks all others; stopping the prompt and closing the session
+[INFO] Task 'sshd-2' (id=14) exiting
+[INFO] Task 'sshd-3' (id=17) exiting
+[INFO] Task 'sshd-1' (id=13) exiting

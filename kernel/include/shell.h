@@ -131,6 +131,10 @@ int shell_execute(const char *cmdline);
 bool shell_mutation_lock(void);
 void shell_mutation_unlock(bool locked);
 
+/* True while the calling task holds the shell mutation lock and another task
+ * waits for it. A waiter that is killed no longer counts. */
+bool shell_mutation_lock_wanted(void);
+
 /* Temporarily release the shell mutation lock if the current task holds it.
  * Intended for long-running mutating handlers that need to block on input,
  * then reacquire before touching unlocked global state again. Returns true
@@ -168,6 +172,16 @@ int shell_read_line(char *buf, int max_len);
  * away. Other bytes typed meanwhile stay queued for the next command.
  */
 bool shell_session_poll_interrupt(void);
+
+/* True once the current session's client is gone. Bytes it sent before that
+ * can still be unread. A command that loops until a key is pressed must end
+ * on this too (#1695). */
+bool shell_session_closed(void);
+
+/* Sleep for `ms`. False if the current session's client was gone at the start
+ * or went away meanwhile; the sleep then ends within SHELL_SLEEP_SLICE_MS. */
+#define SHELL_SLEEP_SLICE_MS  100u
+bool shell_session_sleep_ms(uint32_t ms);
 
 /* Flush the current session's output, for output that must appear now. */
 void shell_flush(void);

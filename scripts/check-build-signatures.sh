@@ -126,6 +126,30 @@ pdw_default kernel-test yes
 pdw_default kernel-test no PD_WITNESS=OFF
 pdw_default kernel yes PD_WITNESS=ON
 
+# USER_BENCH (#1673): off in production images, on in the ARM64 test kernels,
+# never passed for x86-64, which has no user mode.
+check USER_BENCH=ON kernel
+check USER_BENCH=OFF kernel-test
+ub_default() {  # ub_default <variant> <want yes|no> <make args...>
+    local v="$1" want="$2"; shift 2
+    local got=no out
+    out="$(sigs "$@")"
+    if grep -q -- "^$v=.*-DUSER_BENCH=ON" <<<"$out"; then
+        got=yes
+    fi
+    if [ "$got" != "$want" ]; then
+        echo "FAIL USER_BENCH in the $v build for '$*' is $got, expected $want"
+        fail=1
+    fi
+}
+for p in QEMU_VIRT RASPI5 JETSON_ORIN_NANO; do
+    ub_default kernel no PLATFORM="$p"
+    ub_default kernel-test yes PLATFORM="$p"
+done
+ub_default kernel yes USER_BENCH=ON
+ub_default kernel-test no USER_BENCH=OFF
+ub_default kernel-test no PLATFORM=X86_64
+
 ai_default ON  PLATFORM=RASPI5
 ai_default ON  PLATFORM=JETSON_ORIN_NANO
 ai_default OFF PLATFORM=JETSON_ORIN_NANO AI_SCHED=OFF
@@ -133,6 +157,6 @@ ai_default OFF PLATFORM=QEMU_VIRT
 ai_default OFF PLATFORM=X86_64
 
 if [ "$fail" -eq 0 ]; then
-    echo "All $(( ${#common[@]} + ${#main_only[@]} + 4 )) build-signature options change their variants' signatures; AI scheduler, LOCKDEP and PD_WITNESS defaults match"
+    echo "All $(( ${#common[@]} + ${#main_only[@]} + 6 )) build-signature options change their variants' signatures; AI scheduler, LOCKDEP, PD_WITNESS and USER_BENCH defaults match"
 fi
 exit "$fail"

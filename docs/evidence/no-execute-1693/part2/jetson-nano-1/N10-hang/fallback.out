@@ -1,0 +1,37 @@
+'slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf': 300 B, 0.2 s, prompt
+'slm gpu inject hang': 61 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 236 B, 0.2 s, prompt
+'slm gpu inject hang': 61 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 32 @<scratch>': 663 B, 40.2 s, prompt
+'slm stats 0 --gpu': 1365 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm gpu inject off': 68 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu': 149 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 32 @<scratch>': 666 B, 28.2 s, prompt
+'slm stats 0': 442 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm unload 0': 44 B, 0.0 s, prompt
+'slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf': 299 B, 0.3 s, prompt
+'slm gpu inject hang': 61 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 236 B, 0.2 s, prompt
+'slm gpu inject hang': 61 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 32 @<scratch>': 748 B, 35.6 s, prompt
+'slm stats 0 --gpu': 1364 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm gpu inject off': 68 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu': 149 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 32 @<scratch>': 752 B, 25.1 s, prompt
+'slm stats 0': 441 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm unload 0': 44 B, 0.0 s, prompt
+'slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf': 299 B, 0.4 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu': 149 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 31 @<scratch>': 751 B, 25.1 s, prompt
+'slm stats 0': 441 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm unload 0': 44 B, 0.0 s, prompt
+qwen: ok   180 characters, 'Virtual memory is a memory management te'
+llama: ok   170 characters, "I'd be happy to explain how virtual memo"
+'clocks': 667 B, 0.0 s, prompt
+rc=0
+16:53:20

@@ -1,0 +1,15 @@
+{"boot": "c5", "at": "2026-12-24T13:02:28.977Z", "kind": "cooling", "text": "pi-5-2, bare chip: no heatsink, no fan; 27 W supply"}
+{"boot": "c5", "at": "2026-12-24T13:02:30.007Z", "kind": "up", "uptime_s": 13.59, "booted_at": "2026-12-24T13:02:16.417Z"}
+{"boot": "c5", "at": "2026-12-24T13:03:47.205Z", "kind": "state", "tag": "boot", "temp": 42.8, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-24T13:03:49.611Z", "kind": "check", "build": "version: 1.1.1-dev (build 12977, commit 1579b0254)\nbuilt with GNU 14.2.0 for Linux aarch64", "model_sha256": "8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684", "other_llama": ""}
+{"boot": "c5", "at": "2026-12-24T13:04:07.173Z", "kind": "state", "tag": "t1/idle-pre start", "temp": 43.3, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-24T13:05:27.173Z", "kind": "window", "label": "t1/idle-pre", "since": "2026-12-24T13:04:12.173Z", "until": "2026-12-24T13:05:27.173Z"}
+{"boot": "c5", "at": "2026-12-24T13:05:27.720Z", "kind": "state", "tag": "t1/idle-pre end", "temp": 43.3, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-24T13:05:27.721Z", "kind": "start-temperature", "temp": 43.3, "waited_s": 0.0}
+{"boot": "c5", "at": "2026-12-24T13:07:48.312Z", "kind": "window", "label": "t1/decode", "since": "2026-12-24T13:06:31.793Z", "until": "2026-12-24T13:07:47.655Z", "requests": 12, "board_minus_host_s": [[-0.012337923049926758, 0.0006853342056274414], [-0.011089801788330078, 0.000565648078918457]]}
+{"boot": "c5", "at": "2026-12-24T13:08:03.861Z", "kind": "state", "tag": "t1/idle-post start", "temp": 56.0, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-24T13:09:23.862Z", "kind": "window", "label": "t1/idle-post", "since": "2026-12-24T13:08:08.862Z", "until": "2026-12-24T13:09:23.862Z"}
+{"boot": "c5", "at": "2026-12-24T13:09:24.421Z", "kind": "state", "tag": "t1/idle-post end", "temp": 48.3, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-24T13:09:25.536Z", "kind": "verdict", "label": "t1", "void": null}
+{"boot": "c5", "at": "2026-12-24T13:09:26.429Z", "kind": "state", "tag": "end", "temp": 47.7, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-24T13:09:26.429Z", "kind": "done"}

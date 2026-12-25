@@ -120,7 +120,9 @@ There is no `exit` or `logout` command: a session ends when the client
 disconnects (telnet: `Ctrl-]` then `quit`; OpenSSH: `~.` at the start of a
 line, or closing the client; `nc`: `Ctrl-C`). `telnetd kick <id>` ends a
 telnet session from the board (an SSH session: `sshd stop`, which ends
-them all).
+them all). `lua`, `top`, `admin` and any Lua script that a session was running
+end once its client is gone, a script after a second for clean-up
+([`lua.md`](lua.md)).
 
 **Stopping the telnet shell.** At run time, run `telnetd sessions` first
 and `telnetd kick <id>` each open session, then `telnetd stop`: `stop`

@@ -1,0 +1,302 @@
+>>> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  26923
+   2  idle_4           RUNNING       4    4  253
+   3  idle_3           RUNNING       4    3  288
+   4  idle_2           RUNNING       4    2  314
+   5  idle_5           RUNNING       4    5  570
+   6  idle_1           RUNNING       4    1  315
+  10  net_pump         READY         0    0  12193
+   8  fan_ctl          BLOCKED       4    5  77
+   9  cpu_boost        BLOCKED       6    5  309
+  11  shell            BLOCKED       0    0  15343
+  13  rtl_watch        BLOCKED       4    2  1492
+  16  sshd-1           BLOCKED       0    0  10026
+  31  shell-tcp2       RUNNING       0    0  10
+  20  sshd-4           BLOCKED       0    0  11981
+
+slmos> 
+>>> sshd status
+sshd status
+sshd: running port=2222 accepted=14 kex_ok=14 kex_fail=0 active=2
+slmos> 
+>>> net status
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: <board>
+    Link: connected
+    DHCP bound at: 35.965441 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=1 dhcp_restarts=0 last_ms=35924
+    RX 902 pkts 111615 bytes (dropped 0)  TX 479 pkts 208581 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 
+>>> help net
+help net
+net - Network control
+
+Usage:
+  net init      Initialize network subsystem
+  net status    Show network status
+  net linklog [n] [eth0|usb0]
+                Last n carrier changes, oldest first, as
+                "[  123.456789] eth0: link down" (boot clock)
+  net sessdiag  One line of shell session resource counters:
+                session pool, task slots, TCP shell contexts,
+                sshd slots, lwIP PCBs/segments/pbufs, heap (#1392)
+
+The network must be initialized before using ping, ifconfig,
+or netstat commands.
+
+Example:
+  net init
+  Initializing network...
+  Network initialized successfully
+slmos> 
+>>> help sshd
+help sshd
+sshd - SSH daemon (port 22 / 2222)
+
+Usage:
+  sshd                          Show status (alias of `sshd status`)
+  sshd status                   Running state, port, KEX counters
+  sshd start [port]             Bring up the listener (default 2222)
+  sshd stop                     Tear down the listener + active sessions
+  sshd fingerprint              SHA-256 fingerprint of the host public key
+  sshd regenerate-host-key      Remove + recreate the host keypair (rare)
+
+Wired against the vendored wolfSSH (v1.4.18-stable) + wolfCrypt
+(v5.7.4-stable) on top of the kernel's lwIP raw TCP API. KEX:
+curve25519-sha256. Cipher: AES-256-GCM. Host key: Ed25519,
+persisted to /mnt/files/etc/ssh/host_ed25519_key. The .pub file
+is OpenSSH-compatible — `cat .pub >> ~/.ssh/known_hosts` works.
+
+#199c lands the shell-channel binding (today the daemon refuses
+shell channels after KEX); #199d adds real password auth; #199e
+flips the autostart default to ON behind the bootstrap gate.
+slmos> 
+>>> netstat
+netstat
+Network Statistics:
+  RX packets: 915  bytes: 113367
+  TX packets: 488  bytes: 211315
+  RX errors:  0  dropped: 0  no_buffers: 0
+  TX errors:  0
+RX-stall watchdog:
+  state:      armed  threshold: 60000 ms  idle: 0 ms
+  events:     stalls=0  recoveries=0
+  pbuf pool:  0/1024  (peak 1, alloc-err 0)   tcp pcbs: 2/32
+  lwip heap:  72/4194304  (peak 11168)
+Shell-tcp sessions:
+  opened:     5  closed: 4  active: 1  peak: 2
+  heap delta: last=-1568 max=0
+  leaks:      warnings=0  total=0 bytes
+slmos> 
+>>> net sessdiag
+net sessdiag
+sessdiag: sess=3/16 tasks=14/64 ready=2 blocked=6 running=6 terminated=0 shell_tasks=3 max_task_id=32 bind_refused=0 tcpio=1 telnet_acc=5 sshd=2 sshd_acc=14 tcp_pcb=2 tcp_seg=0 pbuf_pool=0 lwip_heap=72 rust_heap=4096 free_pages=705478
+slmos> 
+>>> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  28186
+   2  idle_4           RUNNING       4    4  261
+   3  idle_3           RUNNING       4    3  296
+   4  idle_2           RUNNING       4    2  325
+   5  idle_5           RUNNING       4    5  591
+   6  idle_1           RUNNING       4    1  324
+  10  net_pump         READY         0    0  12616
+   8  fan_ctl          BLOCKED       4    5  80
+   9  cpu_boost        BLOCKED       6    5  319
+  11  shell            BLOCKED       0    0  15849
+  13  rtl_watch        BLOCKED       4    1  1541
+  16  sshd-1           BLOCKED       0    0  10406
+  32  shell-tcp2       RUNNING       0    0  18
+  20  sshd-4           BLOCKED       0    0  12740
+
+slmos> 
+>>> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  30665
+   2  idle_4           RUNNING       4    4  279
+   3  idle_3           RUNNING       4    3  305
+   4  idle_2           RUNNING       4    2  347
+   5  idle_5           RUNNING       4    5  636
+   6  idle_1           RUNNING       4    1  349
+  10  net_pump         BLOCKED       0    0  13472
+   8  fan_ctl          BLOCKED       4    5  85
+   9  cpu_boost        BLOCKED       6    5  341
+  11  shell            BLOCKED       0    0  16953
+  13  rtl_watch        BLOCKED       4    0  1648
+  16  sshd-1           BLOCKED       0    0  11233
+  33  shell-tcp2       RUNNING       0    0  18
+  20  sshd-4           BLOCKED       0    0  14394
+
+slmos> 
+>>> net sessdiag
+net sessdiag
+sessdiag: sess=3/16 tasks=14/64 ready=2 blocked=6 running=6 terminated=0 shell_tasks=3 max_task_id=33 bind_refused=0 tcpio=1 telnet_acc=6 sshd=2 sshd_acc=14 tcp_pcb=2 tcp_seg=0 pbuf_pool=0 lwip_heap=72 rust_heap=4096 free_pages=705478
+slmos> 
+>>> help tasks
+help tasks
+tasks - List all tasks
+
+Usage:
+  tasks
+
+Displays all tasks with:
+  - Task ID
+  - State (ready, running, blocked, terminated)
+  - CPU affinity
+  - Priority
+  - Task name
+slmos> 
+>>> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  144416
+   2  idle_4           RUNNING       4    4  785
+   3  idle_3           RUNNING       4    3  1315
+   4  idle_2           RUNNING       4    2  1460
+   5  idle_5           RUNNING       4    5  3232
+   6  idle_1           RUNNING       4    1  1507
+  10  net_pump         BLOCKED       0    0  56734
+   8  fan_ctl          BLOCKED       4    5  367
+   9  cpu_boost        BLOCKED       6    5  1466
+  11  shell            READY         0    0  73201
+  13  rtl_watch        BLOCKED       4    0  7092
+  16  sshd-1           BLOCKED       0    0  53450
+  34  shell-tcp2       RUNNING       0    0  10
+  20  sshd-4           READY         0    0  75211
+
+slmos> 
+>>> net sessdiag
+net sessdiag
+sessdiag: sess=3/16 tasks=14/64 ready=2 blocked=6 running=6 terminated=0 shell_tasks=3 max_task_id=34 bind_refused=0 tcpio=1 telnet_acc=7 sshd=2 sshd_acc=14 tcp_pcb=2 tcp_seg=0 pbuf_pool=0 lwip_heap=72 rust_heap=4096 free_pages=705478
+slmos> 
+>>> sshd status
+sshd status
+sshd: running port=2222 accepted=14 kex_ok=14 kex_fail=0 active=2
+slmos> 
+>>> canary
+canary
+All task stack canaries intact.
+slmos> 
+>>> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  238929
+   2  idle_4           RUNNING       4    4  1568
+   3  idle_3           RUNNING       4    3  1934
+   4  idle_2           RUNNING       4    2  2358
+   5  idle_5           RUNNING       4    5  5424
+   6  idle_1           RUNNING       4    1  2664
+  10  net_pump         BLOCKED       0    0  92350
+   8  fan_ctl          BLOCKED       4    5  618
+   9  cpu_boost        BLOCKED       6    5  2473
+  11  shell            READY         0    0  123589
+  13  rtl_watch        BLOCKED       4    1  11906
+  35  shell-tcp1       RUNNING       0    0  38
+  20  sshd-4           READY         0    0  129169
+
+slmos> 
+04:50:14
+>>> netstat
+netstat
+Network Statistics:
+  RX packets: 3263  bytes: 365053
+  TX packets: 755  bytes: 238034
+  RX errors:  0  dropped: 0  no_buffers: 0
+  TX errors:  0
+RX-stall watchdog:
+  state:      armed  threshold: 60000 ms  idle: 0 ms
+  events:     stalls=0  recoveries=0
+  pbuf pool:  0/1024  (peak 1, alloc-err 0)   tcp pcbs: 1/32
+  lwip heap:  72/4194304  (peak 11168)
+Shell-tcp sessions:
+  opened:     9  closed: 8  active: 1  peak: 2
+  heap delta: last=-1568 max=0
+  leaks:      warnings=0  total=0 bytes
+slmos> 
+>>> net sessdiag
+net sessdiag
+sessdiag: sess=2/16 tasks=13/64 ready=2 blocked=5 running=6 terminated=0 shell_tasks=2 max_task_id=36 bind_refused=0 tcpio=1 telnet_acc=9 sshd=1 sshd_acc=14 tcp_pcb=1 tcp_seg=0 pbuf_pool=0 lwip_heap=72 rust_heap=4096 free_pages=706054
+slmos> 
+>>> sshd status
+sshd status
+sshd: running port=2222 accepted=14 kex_ok=14 kex_fail=0 active=1
+slmos> 
+>>> help kill
+help kill
+kill - Terminate a task
+
+Usage:
+  kill <pid> [wait-ms]
+
+Terminates the task with the given process ID.
+Use 'tasks' to see task IDs.
+
+A task in an SLM prompt stops at its next token and gives
+back what it holds. One that has not stopped after wait-ms
+(default 5000; at least 20000 during a model load or unless
+the session is on the CPU path) is killed by force; its
+session then needs a reload (slm close, slm launch).
+
+Example:
+  kill 5        Terminate task with ID 5
+slmos> 
+>>> kill 20
+kill 20
+Killing task 'sshd-4' (pid=20)...
+Task terminated.
+slmos> 
+04:50:19
+>>> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  242884
+   2  idle_4           RUNNING       4    4  1614
+   3  idle_3           RUNNING       4    3  1957
+   4  idle_2           RUNNING       4    2  2414
+   5  idle_5           RUNNING       4    5  5579
+   6  idle_1           RUNNING       4    1  2698
+  10  net_pump         BLOCKED       0    0  94398
+   8  fan_ctl          BLOCKED       4    5  633
+   9  cpu_boost        BLOCKED       6    5  2532
+  11  shell            READY         0    0  126519
+  13  rtl_watch        BLOCKED       4    1  12186
+  37  shell-tcp1       RUNNING       0    0  13
+
+slmos> 
+>>> net sessdiag
+net sessdiag
+sessdiag: sess=2/16 tasks=12/64 ready=2 blocked=4 running=6 terminated=0 shell_tasks=1 max_task_id=37 bind_refused=0 tcpio=1 telnet_acc=10 sshd=1 sshd_acc=14 tcp_pcb=1 tcp_seg=0 pbuf_pool=0 lwip_heap=72 rust_heap=4096 free_pages=706118
+slmos> 
+>>> sshd status
+sshd status
+sshd: running port=2222 accepted=14 kex_ok=14 kex_fail=0 active=1
+slmos> 
+>>> canary
+canary
+All task stack canaries intact.
+slmos> 

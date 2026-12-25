@@ -1,0 +1,10 @@
+[Captured 9 lines in 292.4s, pattern 'usage: poke' matched]
+[INFO] Task 'cpu_mhz' (id=171) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=177) exiting
+[INFO] Task 'cpu_mhz' (id=183) exiting
+[INFO] Task 'cpu_mhz' (id=199) exiting
+[INFO] Task 'cpu_mhz' (id=205) exiting
+[INFO] Task 'cpu_mhz' (id=216) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+usage: poke <phys-h

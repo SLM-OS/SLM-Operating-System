@@ -1,0 +1,53 @@
+== telnet
+ok   two sessions at once: 10 of 10 commands answered
+ok   the other session goes on after one is closed
+== files
+ok   upload of 200000 bytes
+ok   read back, sha256 499c1a94ae1c1904, sent 499c1a94ae1c1904
+ok   write, append, cp, mv: contents as written
+ok   the directory lists the two files
+ok   rm: files and directory gone
+== lua
+ok   two scripts uploaded
+ok   lua: every line of the script
+ok   lua-admin: every line of the script
+ok   the script that fails says so and the shell goes on
+ok   lua -e
+== policies
+ok   sched policy ai_mlp
+ok   bench smp under ai_mlp
+ok   sched policy heuristic
+ok   bench smp under heuristic
+ok   eviction policy cacheus
+ok   eviction policy lru
+== programs
+ok   after the user programs: 6 CPUs online
+ok   after the user programs: canaries intact
+== errors
+ok   nosuchcommand: Unknown command: nosuchcommand Type 'help' for available commands. slmos>
+ok   cat /mnt/files/none.txt: cat: /mnt/files/none.txt: Read error or is a directory Command returned error: -1 slmos>
+ok   slm load /mnt/files/none.gguf: slm load: /mnt/files/none.gguf: file not found Command returned error: -1 slmos>
+ok   model load /mnt/files/none.onnx: model load: /mnt/files/none.onnx: file not found Command returned error: -1 slmos>
+ok   run test: Unknown program: test Use 'run' to list available programs. Command returned error: -1 slm
+== onnx
+ok   ONNX file uploaded
+ok   model list shows it
+ok   it infers
+ok   gone after unload
+== slm
+ok   qwen: text after reset and after unload and load equals the first, 'Virtual memory is a memory management technique th'
+ok   llama: text after reset and after unload and load equals the first, "I'd be happy to explain how virtual memory works a"
+== jetson
+ok   clocks fixed
+ok   clocks auto
+ok   thermal fan 120
+ok   thermal fan auto
+== camera
+ok   Lua captures: metrics end ok=yes captures=51 success=51
+== after
+ok   after W: 6 CPUs online
+ok   after W: canaries intact
+ok   after 2 minutes idle: 6 CPUs online
+ok   after 2 minutes idle: canaries intact
+FAILED: 0
+16:50:25

@@ -219,7 +219,8 @@ empty again after one
 | `sleep <ms>` | All | Wait |
 | `slm ...` | All | GGUF language models (see [below](#slm)) |
 | `tasks` | All | List tasks: ID, name, state, priority, CPU, context switches |
-| `userelf` | ARM64 | Run the embedded EL0 hello program |
+| `ubench [syscall\|ipc]` | ARM64, `make kernel` with `USER_BENCH=ON`. Test kernels have the option on by default, but not the command | Cost of a system call from EL0 and of a round trip between two EL0 tasks ([`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubench)) |
+| `userelf` | ARM64 | Run the embedded EL0 hello program (that of `run hello`), wait for it and print `userelf: ok` |
 | `usertest` | ARM64 | Run the EL0 smoke task |
 | `ktest <tests> [repeat]` † | Test kernels | Rerun named boot tests ([`testing.md`](testing.md#running-selected-tests-filter-and-repeat)) |
 
@@ -235,10 +236,10 @@ empty again after one
 | Command | Available | Purpose |
 |---|---|---|
 | `admin` | All | Admin and telemetry screen: runs `/mnt/files/admin.lua` ([`demo-admin.md`](demo-admin.md)) |
-| `elftest` † | All | Check the ELF loader |
+| `elftest` † | All | Check the ELF header rules (loads and runs nothing) |
 | `lua [-e "code" \| <file>]` | All | Lua prompt, one line of code, or a script ([`lua.md`](lua.md)) |
 | `lua-admin ...` † | All | Same, with the bindings that change global state |
-| `run <name>` † | All | Run a built-in program |
+| `run [<name>]` † | ARM64 | List the built-in programs, or start one in user mode (EL0), for example `run hello`. Programs take no arguments; their log lines go to the serial console. On x86-64, which has no user mode yet, `run` prints an error |
 
 ### Network
 
@@ -271,7 +272,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `dtb-dump` | All | Firmware device tree as hex |
 | `kernel ...` † | All; useful on Pi 5 | [Kernel replacement](#kernel-replacement-pi-5) |
 | `peek <phys-hex> [count]` | All | Read 1 to 256 words of physical memory |
-| `poke <phys-hex> <value-hex>` † | All | Write one 32-bit word |
+| `poke <phys-hex> <value-hex>` † | All | Write one 32-bit word. Refuses the kernel's code and constants, which are read-only |
 | `coherency regs\|litmus\|neg` † | ARM64 | [Cache-coherency litmus](#coherency) |
 | `gpu ...` | ARM64 | [GPU state and switches](#gpu-arm64) |
 | `hailo ...` † | ARM64 | Hailo NPU control; `help hailo` lists the verbs. [Shelved](hailo.md): inference on the NPU does not complete |
@@ -770,7 +771,12 @@ same time. Other commands do not wait for it: two sessions can run `write`,
 
 The lock is released while a command waits for input (`slm stream`, `slm xload`,
 `slm.read_line()` under `lua-admin`), so another session's command can run
-during that wait.
+during that wait. A command that waits for its client to accept output keeps the
+lock. If a client accepts nothing for 60 s over SSH while another command waits
+for the lock, its session is closed ([`ssh.md`](ssh.md)). Over telnet the limit
+is 2 s, whether or not a command holds the lock. `slm prompt` does not hold the
+lock while it generates, but it blocks every other prompt: over SSH it is
+stopped, and its session closed, when its client accepts nothing for 60 s.
 
 ### Console output from several CPUs
 

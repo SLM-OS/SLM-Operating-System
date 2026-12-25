@@ -431,7 +431,7 @@ static void test_vmm_stats_bytes_mapped_no_overflow(void)
 /*
  * Test: L1 block mapping detection
  *
- * Pi 5 maps RAM with 1GB L1 block descriptors (no L2 tables for RAM).
+ * Pi 5 maps the second and third GB of RAM with 1GB L1 block descriptors.
  * QEMU virt uses L2 tables with 2MB entries. This test verifies that
  * vmm_test_get_l2_entry correctly returns 0 for L1 block mappings
  * and non-zero for L2 table mappings.
@@ -441,12 +441,12 @@ static void test_l1_block_mapping_detection(void)
     uint64_t pte = vmm_test_get_l2_entry(TEST_VA);
 
 #if defined(PLATFORM_RASPI5)
-    /*
-     * Pi 5 uses 1GB L1 block descriptors for the entire 4GB RAM region.
-     * vmm_test_get_l2_entry should return 0 because there is no L2 table
-     * for this address — the L1 entry is a block descriptor, not a table.
-     */
-    TEST_ASSERT_EQUAL_HEX64(0, pte);
+    /* The first GB, which holds the image and TEST_VA, has an L2 table
+     * (#1693). The second GB has none: its L1 entry is a block. */
+    TEST_ASSERT_EQUAL_HEX64(PTE_TYPE_BLOCK, pte & PTE_TYPE_MASK);
+    TEST_ASSERT_EQUAL_HEX64(0, vmm_test_get_l2_entry(RAM_BASE + L1_BLOCK_SIZE));
+    TEST_ASSERT_EQUAL_HEX64(RAM_BASE + L1_BLOCK_SIZE + 0x345678,
+                            vmm_virt_to_phys(RAM_BASE + L1_BLOCK_SIZE + 0x345678));
 #else
     /*
      * QEMU virt uses L2 tables with 2MB block entries for RAM.
@@ -896,6 +896,61 @@ static void test_user_pte_has_ng_bit(void)
     TEST_ASSERT_MESSAGE(pte & PTE_NG, "user PTE missing nG bit");
 
     vmm_destroy_user_l1(l1_pa);
+}
+
+/* #1693: EL0 code pages are memory outside the image, so the kernel must not
+ * be able to execute them. EL0 must; data pages are for neither. */
+static void test_user_pages_not_executable_by_kernel(void)
+{
+    static const struct {
+        uint32_t flags;
+        uint64_t xn;            /* expected PXN | UXN */
+    } want[] = {
+        { VMM_FLAGS_USER_CODE, PTE_PXN },
+        { VMM_FLAGS_USER_DATA, PTE_PXN | PTE_UXN },
+    };
+    uint64_t l1_pa = 0;
+    TEST_ASSERT_EQUAL_INT(0, vmm_create_user_l1(&l1_pa));
+
+    for (uint32_t i = 0; i < 2; i++) {
+        const uint64_t va = USER_VA_BASE + i * PAGE_SIZE;
+        void *page = pmm_alloc_pages(1);
+        TEST_ASSERT_NOT_NULL(page);
+        TEST_ASSERT_EQUAL_INT(0, vmm_user_map_page(l1_pa, va, (uint64_t)(uintptr_t)page,
+                                                   want[i].flags | VMM_FLAG_PMM_OWNED));
+        const uint64_t *l1 = (const uint64_t *)(uintptr_t)l1_pa;
+        const uint64_t *l2 = (const uint64_t *)(uintptr_t)(l1[L1_INDEX(va)] & PTE_ADDR_MASK);
+        const uint64_t *l3 = (const uint64_t *)(uintptr_t)(l2[L2_INDEX(va)] & PTE_ADDR_MASK);
+        TEST_ASSERT_EQUAL_HEX64(want[i].xn, l3[L3_INDEX(va)] & (PTE_PXN | PTE_UXN));
+    }
+    vmm_destroy_user_l1(l1_pa);
+}
+
+/* #1693: the 2 MB blocks in which the kernel's code, constants or writable
+ * data start are split into pages. Translation has to see through that, page
+ * by page. */
+static void test_image_edge_pages_translate(void)
+{
+    extern char _start[], __rodata_start[], __data_start[];
+    const uint64_t edges[] = { (uint64_t)(uintptr_t)_start,
+                               (uint64_t)(uintptr_t)__rodata_start,
+                               (uint64_t)(uintptr_t)__data_start };
+
+    for (uint32_t i = 0; i < sizeof(edges) / sizeof(edges[0]); i++) {
+        const uint64_t block = edges[i] & ~(uint64_t)(BLOCK_SIZE - 1);
+        for (uint64_t va = block; va < block + BLOCK_SIZE; va += PAGE_SIZE) {
+            TEST_ASSERT_TRUE(vmm_is_mapped(va));
+            TEST_ASSERT_EQUAL_HEX64(va + 0x123, vmm_virt_to_phys(va + 0x123));
+            TEST_ASSERT_EQUAL_HEX64(va, vmm_virt_to_phys(PA_TO_KVA(va)));
+        }
+        /* A split block is not a block: it can't be unmapped as one. An edge
+         * on a 2 MB boundary splits nothing. */
+        if (edges[i] != block) {
+            TEST_ASSERT_EQUAL_HEX64(PTE_TYPE_TABLE,
+                                    vmm_test_get_l2_entry(block) & PTE_TYPE_MASK);
+            TEST_ASSERT_EQUAL_INT(-1, vmm_unmap_block(block));
+        }
+    }
 }
 
 static void test_kernel_pte_global(void)
@@ -1398,6 +1453,10 @@ int test_suite_vmm(void)
     RUN_TEST(test_free_asid_zero_noop);
     RUN_TEST(test_user_pte_has_ng_bit);
     RUN_TEST(test_kernel_pte_global);
+
+    /* #1693: execute permissions and the split image blocks */
+    RUN_TEST(test_user_pages_not_executable_by_kernel);
+    RUN_TEST(test_image_edge_pages_translate);
 
     /* #1193: Non-shareable alias flag for the coherency controls */
     RUN_TEST(test_nonshare_block_desc_attributes);

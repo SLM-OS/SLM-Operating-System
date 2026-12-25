@@ -11,6 +11,11 @@
 #include "../include/vmm.h"
 #include "../include/pmm.h"
 #include "../include/task.h"
+#include "../include/shell.h"
+#include "../include/shell_io.h"
+#include "../include/shell_session.h"
+#include "test_wait.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Build a minimally valid ELF64 header for the current target machine.
@@ -83,87 +88,18 @@ static void test_elf_validate_rejects_overflow_phoff(void)
     TEST_ASSERT_EQUAL_INT(ELF_ERR_TRUNCATED, elf_validate(&ehdr, 4096));
 }
 
-/* CORE-C1: copy several argv strings into a buffer with just enough room. */
-static void test_elf_argv_copy_fits(void)
-{
-    char buf[64];
-    char *arg_locations[ELF_MAX_ARGV];
-    char *argv[] = { (char *)"hello", (char *)"world", (char *)"!" };
-    int argc = 3;
-
-    int rc = elf_copy_argv_strings(buf, sizeof(buf), argc, argv, arg_locations);
-    TEST_ASSERT_EQUAL_INT(ELF_OK, rc);
-
-    /* arg_locations should point into buf in order, each followed by the
-     * written string + NUL terminator. */
-    TEST_ASSERT_EQUAL_PTR(buf, arg_locations[0]);
-    TEST_ASSERT_EQUAL_STRING("hello", arg_locations[0]);
-    TEST_ASSERT_EQUAL_STRING("world", arg_locations[1]);
-    TEST_ASSERT_EQUAL_STRING("!", arg_locations[2]);
-}
-
-/* CORE-C1: buffer must be rejected when an argv string would overflow it. */
-static void test_elf_argv_copy_rejects_overflow(void)
-{
-    char buf[8];  /* room for "hello\0" but not "hello\0world\0" */
-    char *arg_locations[ELF_MAX_ARGV];
-    char *argv[] = { (char *)"hello", (char *)"world" };
-
-    int rc = elf_copy_argv_strings(buf, sizeof(buf), 2, argv, arg_locations);
-    TEST_ASSERT_EQUAL_INT(ELF_ERR_ARGV_TOO_LARGE, rc);
-}
-
-/* CORE-C1: single oversized arg must be rejected cleanly. */
-static void test_elf_argv_copy_rejects_single_oversize(void)
-{
-    char buf[4];
-    char *arg_locations[ELF_MAX_ARGV];
-    char *argv[] = { (char *)"too-long-to-fit" };
-
-    int rc = elf_copy_argv_strings(buf, sizeof(buf), 1, argv, arg_locations);
-    TEST_ASSERT_EQUAL_INT(ELF_ERR_ARGV_TOO_LARGE, rc);
-}
-
-/* CORE-C1: argc beyond ELF_MAX_ARGV must be rejected to protect the caller's
- * arg_locations[] array. */
-static void test_elf_argv_copy_rejects_argc_over_limit(void)
-{
-    char buf[256];
-    char *arg_locations[ELF_MAX_ARGV];
-    char *argv[ELF_MAX_ARGV + 1];
-    for (int i = 0; i <= ELF_MAX_ARGV; i++) {
-        argv[i] = (char *)"a";
-    }
-
-    int rc = elf_copy_argv_strings(buf, sizeof(buf), ELF_MAX_ARGV + 1,
-                                   argv, arg_locations);
-    TEST_ASSERT_EQUAL_INT(ELF_ERR_INVALID, rc);
-}
-
-/* CORE-C1: argc == 0 is a valid no-op. */
-static void test_elf_argv_copy_zero_argc(void)
-{
-    char buf[8];
-    char *arg_locations[ELF_MAX_ARGV];
-    char *argv[] = { NULL };
-
-    int rc = elf_copy_argv_strings(buf, sizeof(buf), 0, argv, arg_locations);
-    TEST_ASSERT_EQUAL_INT(ELF_OK, rc);
-}
-
+#if !defined(PLATFORM_X86_64)
 /* ===========================================================================
- * elf_load segment-bounds overflow regressions
+ * Segment-bounds overflow regressions (PR #465), on elf_load_user since the
+ * kernel-mode loader is gone (#1693)
  *
- * The PR-465 review fix replaces unguarded `p_offset + p_filesz` and
- * `p_vaddr + p_memsz` additions in elf_load with subtraction-form
- * bounds checks. A crafted phdr with values near UINT64_MAX could
- * previously wrap to a small sum and pass the naive bounds check,
- * letting elf_load proceed with out-of-bounds reads or a truncated
- * `load_size`. Tests below construct minimal in-memory ELF buffers
- * exercising both overflow scenarios.
+ * A crafted phdr with values near UINT64_MAX could wrap `p_offset +
+ * p_filesz` or `p_vaddr + p_memsz` to a small sum and pass a naive bounds
+ * check. Tests below construct minimal in-memory ELF buffers exercising
+ * both overflow scenarios.
  * =========================================================================== */
 
-/* Build a minimal ELF that elf_load will accept (header + N phdrs). The
+/* Build a minimal ELF with a valid header and N phdrs. The
  * phdr table is placed immediately after the ehdr; trailing space for
  * segment data is left out — these tests should fail in segment
  * validation before any memory is allocated. */
@@ -182,32 +118,42 @@ static void build_phdr_elf(uint8_t *buf, size_t cap, size_t *out_size,
     *out_size = total;
 }
 
-/* p_offset near UINT64_MAX with non-zero p_filesz must be rejected
- * even though the unsigned addition would wrap to a small sum. */
-static void test_elf_load_rejects_p_offset_overflow(void)
+/* Load a one-phdr ELF into a fresh user L1; returns the loader's result. */
+static int load_one_phdr(const Elf64_Phdr *phdr)
 {
     uint8_t buf[sizeof(Elf64_Ehdr) + sizeof(Elf64_Phdr)];
+    size_t size = 0;
+    uint64_t l1_pa = 0;
+    uint64_t entry = 0;
+
+    build_phdr_elf(buf, sizeof(buf), &size, phdr, 1);
+    if (size == 0 || vmm_create_user_l1(&l1_pa) != 0) {
+        return ELF_ERR_NOMEM;
+    }
+    int rc = elf_load_user(buf, size, l1_pa, &entry);
+    vmm_destroy_user_l1(l1_pa);
+    return rc;
+}
+
+/* p_offset near UINT64_MAX with non-zero p_filesz must be rejected
+ * even though the unsigned addition would wrap to a small sum. */
+static void test_elf_load_user_rejects_p_offset_overflow(void)
+{
     Elf64_Phdr phdr;
     for (size_t i = 0; i < sizeof(phdr); i++) ((uint8_t *)&phdr)[i] = 0;
     phdr.p_type = PT_LOAD;
     phdr.p_offset = (uint64_t)-32;   /* Near UINT64_MAX. */
     phdr.p_filesz = 64;              /* Wraps to ~32 if added naively. */
-    phdr.p_vaddr = 0x40000000;
+    phdr.p_vaddr = USER_TEXT_VA;
     phdr.p_memsz = 64;
 
-    size_t size;
-    build_phdr_elf(buf, sizeof(buf), &size, &phdr, 1);
-    struct elf_info info;
-    int rc = elf_load(buf, size, &info);
-    TEST_ASSERT_EQUAL_INT(ELF_ERR_TRUNCATED, rc);
+    TEST_ASSERT_EQUAL_INT(ELF_ERR_TRUNCATED, load_one_phdr(&phdr));
 }
 
 /* p_vaddr near UINT64_MAX with non-zero p_memsz must be rejected
- * even though the unsigned addition would wrap to a small `end`,
- * which would otherwise produce a small `load_size`. */
-static void test_elf_load_rejects_p_vaddr_overflow(void)
+ * even though the unsigned addition would wrap to a small end. */
+static void test_elf_load_user_rejects_p_vaddr_overflow(void)
 {
-    uint8_t buf[sizeof(Elf64_Ehdr) + sizeof(Elf64_Phdr)];
     Elf64_Phdr phdr;
     for (size_t i = 0; i < sizeof(phdr); i++) ((uint8_t *)&phdr)[i] = 0;
     phdr.p_type = PT_LOAD;
@@ -216,17 +162,12 @@ static void test_elf_load_rejects_p_vaddr_overflow(void)
     phdr.p_vaddr = (uint64_t)-32;    /* Near UINT64_MAX. */
     phdr.p_memsz = 64;               /* Wraps to ~32 if added naively. */
 
-    size_t size;
-    build_phdr_elf(buf, sizeof(buf), &size, &phdr, 1);
-    struct elf_info info;
-    int rc = elf_load(buf, size, &info);
-    TEST_ASSERT_EQUAL_INT(ELF_ERR_TRUNCATED, rc);
+    TEST_ASSERT_EQUAL_INT(ELF_ERR_TRUNCATED, load_one_phdr(&phdr));
 }
 
-#if !defined(PLATFORM_X86_64)
 /* Embedded EL0 hello ELF (kernel/src/user_hello_embed.S). The build
  * system always supplies this on ARM64 platforms — used both as a
- * runtime artefact (the `userelf` shell command) and as a ready-made
+ * runtime artefact (`run hello`, `userelf`) and as a ready-made
  * fixture for the elf_load_user / task_create_user_elf tests. */
 extern const uint8_t user_hello_elf_start[];
 extern const uint8_t user_hello_elf_end[];
@@ -326,6 +267,130 @@ static void test_task_create_user_elf_populates_task(void)
 }
 #endif /* !PLATFORM_X86_64 */
 
+/* Console output of one shell command, kept for the `run` tests. */
+static char run_out[1024];
+static size_t run_out_len;
+
+static void run_out_write(struct shell_io *io, const char *buf, size_t len)
+{
+    (void)io;
+    for (size_t i = 0; i < len && run_out_len + 1 < sizeof(run_out); i++) {
+        run_out[run_out_len++] = buf[i];
+    }
+    run_out[run_out_len] = '\0';
+}
+
+static void run_out_flush(struct shell_io *io)
+{
+    (void)io;
+}
+
+static bool run_out_is_open(struct shell_io *io)
+{
+    (void)io;
+    return true;
+}
+
+#define RUN_NO_SESSION (-1000)   /* run_captured: no session free */
+
+/* Run one command in a session that writes to run_out. */
+static int run_captured(const char *cmdline)
+{
+    struct task *self = task_current();
+    struct shell_session *s = shell_session_alloc();
+    struct shell_io io;
+
+    if (!s) {
+        return RUN_NO_SESSION;
+    }
+    memset(&io, 0, sizeof(io));
+    io.write = run_out_write;
+    io.flush = run_out_flush;
+    io.is_open = run_out_is_open;
+    s->io = &io;
+    run_out_len = 0;
+    run_out[0] = '\0';
+
+    shell_session_bind(self, s);
+    int rc = shell_execute(cmdline);
+    shell_session_unbind(self);
+    s->io = NULL;
+    shell_session_free(s);
+    return rc;
+}
+
+#if !defined(PLATFORM_X86_64)
+/* The task id `run` printed as "(task N)", or 0. */
+static uint32_t run_out_task_id(void)
+{
+    const char *p = strstr(run_out, "(task ");
+    uint32_t id = 0;
+
+    if (p) {
+        for (p += strlen("(task "); *p >= '0' && *p <= '9'; p++) {
+            id = id * 10u + (uint32_t)(*p - '0');
+        }
+    }
+    return id;
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+/* exceptions.c, boot tests only: the task that made the last EL0 syscall. */
+extern uint32_t el0_syscall_daif_task_for_test;
+
+static bool run_task_gone(void *ctx)
+{
+    const struct task *t = task_get(*(const uint32_t *)ctx);
+
+    return t == NULL || t->state == TASK_TERMINATED;
+}
+
+/* #1693: `run` starts its program at EL0. SYS_EXIT is hello's last act, so
+ * the last system call that came from EL0 has to be the program's. */
+static void test_shell_run_starts_program_in_user_mode(void)
+{
+    __atomic_store_n(&el0_syscall_daif_task_for_test, 0u, __ATOMIC_RELEASE);
+
+    TEST_ASSERT_TRUE_MESSAGE(run_captured("run hello") == 0, run_out);
+    uint32_t id = run_out_task_id();
+    TEST_ASSERT_TRUE_MESSAGE(id != 0, run_out);
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_until("run hello exits", run_task_gone,
+                                             &id, TEST_WAIT_S(5)) >= 0,
+                             "the program did not exit");
+    TEST_ASSERT_EQUAL_UINT32(id, __atomic_load_n(&el0_syscall_daif_task_for_test,
+                                                 __ATOMIC_ACQUIRE));
+}
+#endif /* ENABLE_BOOT_TESTS */
+
+/* An EL0 program gets no argv, so arguments are refused, not dropped. */
+static void test_shell_run_refuses_arguments(void)
+{
+    TEST_ASSERT_TRUE_MESSAGE(run_captured("run hello one") == -1, run_out);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(run_out, "take no arguments"), run_out);
+    TEST_ASSERT_EQUAL_UINT32(0, run_out_task_id());
+}
+
+/* "test" was the program that ran in kernel mode until #1693. */
+static void test_shell_run_refuses_unknown_program(void)
+{
+    TEST_ASSERT_TRUE_MESSAGE(run_captured("run test") == -1, run_out);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(run_out, "Unknown program: test"), run_out);
+}
+
+static void test_shell_run_lists_programs(void)
+{
+    TEST_ASSERT_EQUAL_INT(0, run_captured("run"));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(run_out, "hello"), run_out);
+}
+#else
+/* x86-64 has no user mode, and `run` has no kernel-mode fallback (#1693). */
+static void test_shell_run_needs_user_mode(void)
+{
+    TEST_ASSERT_TRUE_MESSAGE(run_captured("run hello") == -1, run_out);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(run_out, "no user mode"), run_out);
+}
+#endif
+
 int test_suite_elf(void)
 {
     UnityBegin("ELF Loader Tests");
@@ -335,23 +400,28 @@ int test_suite_elf(void)
     RUN_TEST(test_elf_validate_rejects_phoff_past_size);
     RUN_TEST(test_elf_validate_rejects_phdr_array_truncated);
     RUN_TEST(test_elf_validate_rejects_overflow_phoff);
-    RUN_TEST(test_elf_argv_copy_fits);
-    RUN_TEST(test_elf_argv_copy_rejects_overflow);
-    RUN_TEST(test_elf_argv_copy_rejects_single_oversize);
-    RUN_TEST(test_elf_argv_copy_rejects_argc_over_limit);
-    RUN_TEST(test_elf_argv_copy_zero_argc);
-
-    /* PR-465 segment-bounds overflow regressions. */
-    RUN_TEST(test_elf_load_rejects_p_offset_overflow);
-    RUN_TEST(test_elf_load_rejects_p_vaddr_overflow);
 
 #if !defined(PLATFORM_X86_64)
-    /* EL0 ELF loader (this PR). */
+    /* PR-465 segment-bounds overflow regressions. */
+    RUN_TEST(test_elf_load_user_rejects_p_offset_overflow);
+    RUN_TEST(test_elf_load_user_rejects_p_vaddr_overflow);
+
+    /* EL0 ELF loader. */
     RUN_TEST(test_elf_load_user_loads_embedded_blob);
     RUN_TEST(test_elf_load_user_pmm_neutral);
     RUN_TEST(test_elf_load_user_rejects_garbage);
     RUN_TEST(test_elf_load_user_rejects_null_args);
     RUN_TEST(test_task_create_user_elf_populates_task);
+
+    /* The `run` command (#1693). */
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_TEST(test_shell_run_starts_program_in_user_mode);
+#endif
+    RUN_TEST(test_shell_run_refuses_arguments);
+    RUN_TEST(test_shell_run_refuses_unknown_program);
+    RUN_TEST(test_shell_run_lists_programs);
+#else
+    RUN_TEST(test_shell_run_needs_user_mode);
 #endif
 
     return UnityEnd();

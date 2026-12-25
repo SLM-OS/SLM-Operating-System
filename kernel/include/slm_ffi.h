@@ -2570,6 +2570,12 @@ extern int32_t rust_slm_prompt_ex(
 extern int32_t rust_slm_stop(uint32_t session_id);
 
 /*
+ * 1 if the calling task runs a prompt, so that every other prompt is refused
+ * until it ends; 0 if not, also after its own prompt was refused (#1814).
+ */
+extern int32_t rust_slm_prompt_is_mine(void);
+
+/*
  * The same four calls, only on the session opened as `seq`
  * (rust_slm_session_open_seq; 0 means any). The check and the use happen
  * under the session table lock, so the slm-runner can't act on a session

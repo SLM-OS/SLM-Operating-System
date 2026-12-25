@@ -1,7 +1,7 @@
 pi-seed1.sat.xz: 118123 accesses, 153 blocks
-  160 blocks: lru=153 lfu=153 arc=153 opt=153 first_candidate=153 model_aware=153
-  64 blocks: lru=355 lfu=62222 arc=357 opt=318 first_candidate=62664 model_aware=331
-  48 blocks: lru=30430 lfu=75647 arc=30332 opt=2426 first_candidate=82604 model_aware=2732
+  160 blocks: lru=153 lfu=153 arc_published=153 opt=153 first_candidate=153 model_aware=153
+  64 blocks: lru=355 lfu=62222 arc_published=357 opt=318 first_candidate=62664 model_aware=331
+  48 blocks: lru=30430 lfu=75647 arc_published=30332 opt=2426 first_candidate=82604 model_aware=2732
   cycle 1 switch-lru: board 355 faults of 118123, replay 355 of 118123 
   cycle 1 switch-lfu: board 62222 faults of 118123, replay 62222 of 118123 
   cycle 1 switch-first_candidate: board 62664 faults of 118123, replay 62664 of 118123 

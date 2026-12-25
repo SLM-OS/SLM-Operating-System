@@ -2,9 +2,8 @@
  * elf_user.c — Load a static ARM64 ELF into a per-task EL0 address
  * space.
  *
- * Companion to elf.c (which loads ELFs into the kernel address space
- * via PMM-owned kernel-VA pages and runs them as kernel-mode tasks).
- * This loader instead allocates fresh PMM pages, copies + zero-fills
+ * The only program loader: nothing loads an ELF file into the kernel's
+ * address space. It allocates fresh PMM pages, copies + zero-fills
  * each page on the kernel-VA side, and maps the page into the
  * per-task user L1 at the ELF's requested user VA with the right
  * R/W/X bits. The caller (`task_create_user_elf`) owns the L1 and is
@@ -58,7 +57,7 @@ static int load_segment(const void *blob, size_t blob_len,
 
     /* Reject segments that would collide with the user-stack page or
      * spill past the user-VA window. p_vaddr+p_memsz can't wrap here
-     * because elf_validate's first pass already rejected memsz that
+     * because elf_load_user's first pass already rejected memsz that
      * would overflow when added to p_vaddr. */
     if ((ph->p_vaddr & (PAGE_SIZE - 1)) != 0) {
         return ELF_ERR_INVALID;
@@ -68,10 +67,8 @@ static int load_segment(const void *blob, size_t blob_len,
         return ELF_ERR_INVALID;
     }
 
-    /* p_offset + p_filesz must fit within the blob (caller already
-     * runs elf_validate which checks this, but recheck per-segment
-     * here so this function is self-contained and survives any
-     * future caller that skips the validate). */
+    /* p_offset + p_filesz must fit within the blob. elf_validate checks
+     * only the headers. Subtract, so a crafted pair cannot wrap. */
     if (ph->p_filesz > ph->p_memsz) {
         return ELF_ERR_INVALID;
     }
@@ -103,8 +100,7 @@ static int load_segment(const void *blob, size_t blob_len,
              * fetches from this page. Cortex-A76's unified L2 closes
              * the window in practice (3/3 pi-5-2 hardware tests pass),
              * but the architecture requires the explicit DC CVAU + DSB
-             * ISH + IC IVAU + DSB ISH + ISB sequence. Same gap in
-             * kernel/src/elf.c::elf_load — fix in tandem. */
+             * ISH + IC IVAU + DSB ISH + ISB sequence. */
         }
 
         uint64_t va = ph->p_vaddr + off_in_seg;
@@ -142,8 +138,8 @@ int elf_load_user(const void *blob, size_t len,
     const Elf64_Phdr *ph = (const Elf64_Phdr *)((const uint8_t *)blob + eh->e_phoff);
 
     /* First pass: reject the image up-front if any PT_LOAD's
-     * p_vaddr+p_memsz would overflow. elf.c does the same; replicate
-     * here so we never enter the install loop with a crafted phdr. */
+     * p_vaddr+p_memsz would overflow, so that a crafted phdr never
+     * reaches the install loop. */
     uint64_t loaded = 0;
     for (uint16_t i = 0; i < eh->e_phnum; i++) {
         if (ph[i].p_type != PT_LOAD) {

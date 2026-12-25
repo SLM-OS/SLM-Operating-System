@@ -39,21 +39,23 @@ SECTIONS
      * ================================================================ */
 
     /* Code section - starts at load address (0x80000).
-     * EXCLUDE_FILE pulls user_smoke.c.obj out of the main .text/.rodata
+     * EXCLUDE_FILE pulls user_smoke.c.obj (and user_bench.c.obj,
+     * USER_BENCH=ON) out of the main .text/.rodata
      * so the .text.user output below gets it instead. */
     .text : {
         __text_start = .;
         KEEP(*(.text.boot))     /* Boot code first */
-        *(EXCLUDE_FILE(*user_smoke.c.obj) .text)
-        *(EXCLUDE_FILE(*user_smoke.c.obj) .text.*)
+        *(EXCLUDE_FILE(*user_smoke.c.obj *user_bench.c.obj) .text)
+        *(EXCLUDE_FILE(*user_smoke.c.obj *user_bench.c.obj) .text.*)
         __text_end = .;
     } > RAM :text
 
-    /* Read-only data - same segment as code */
-    .rodata : {
+    /* Read-only data - same segment as code, own pages: the kernel maps it
+     * not executable (vmm.c, #1693) */
+    .rodata ALIGN(4096) : {
         __rodata_start = .;
-        *(EXCLUDE_FILE(*user_smoke.c.obj) .rodata)
-        *(EXCLUDE_FILE(*user_smoke.c.obj) .rodata.*)
+        *(EXCLUDE_FILE(*user_smoke.c.obj *user_bench.c.obj) .rodata)
+        *(EXCLUDE_FILE(*user_smoke.c.obj *user_bench.c.obj) .rodata.*)
         __rodata_end = .;
     } > RAM :text
 
@@ -67,6 +69,8 @@ SECTIONS
         . = ALIGN(4096);
         __text_user_end = .;
     } > RAM :text
+    ASSERT(__text_user_end - __text_user_start <= 4096,
+           ".text.user is over one page: it would overlap the EL0 stack (USER_STACK_PAGE_VA)")
 
     /* ================================================================
      * DATA SEGMENT (RW) - Initialized and uninitialized data
@@ -138,3 +142,7 @@ ASSERT(__bss_start >= _start && __bss_end <= __kernel_end,
        "BSS outside the caches-off invalidate range (#1197)")
 ASSERT(__stack_bottom >= _start && __stack_top <= __kernel_end,
        "Boot stack outside the caches-off invalidate range (#1197)")
+
+/* #1693: vmm.c changes the page permissions at these addresses. */
+ASSERT(__rodata_start % 4096 == 0 && __data_start % 4096 == 0,
+       "Constants and data must start on a page of their own (#1693)")

@@ -225,6 +225,9 @@ int test_suite_gpu_compute(void);
 /* Syscall infrastructure tests (dispatch, trap frame, user task creation) */
 int test_suite_syscall(void);
 
+/* `ubench`, EL0 system call and round trip bench (USER_BENCH=ON, #1673) */
+int test_suite_bench_user(void);
+
 /* Component integration tests (infer_classify, example components) */
 int test_suite_components_m5(void);
 
@@ -391,6 +394,7 @@ int test_suite_telemetry_feed(void);
 int test_suite_rtlock(void);   /* test_rtlock.c: Rust RtLock, net_pump path + priority (#1104) */
 int test_suite_s5_l6(void);   /* test_s5_l6.c: lock-section audit unsafe rows (#1365 S5) */
 
+int test_suite_el0_preempt(void);     /* test_el0_preempt.c: the tick preempts EL0 code (#1673) */
 int test_suite_lua_task_kill(void);   /* test_lua_task_kill.c: a killed Lua task gives everything back (#1555) */
 int test_suite_cpu_boost(void);   /* test_cpu_boost.c: the CPU clock after every way a prompt ends (#1544) */
 int test_suite_prompt_kill(void); /* test_prompt_kill.c: a killed prompt releases what it held (#1636) */

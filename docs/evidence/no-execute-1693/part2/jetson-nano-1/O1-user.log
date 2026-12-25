@@ -1,0 +1,100 @@
+>>> 2026-12-24T15:56:43.391Z usertest
+usertest
+usertest: ok
+slmos> 
+<<< 0.0 s
+>>> @sleep:2
+>>> 2026-12-24T15:56:45.439Z userelf
+userelf
+userelf: ok
+slmos> 
+<<< 0.0 s
+>>> @sleep:2
+>>> 2026-12-24T15:56:47.455Z run hello
+run hello
+Starting 'hello' in user mode (task 255)
+slmos> 
+<<< 0.0 s
+>>> @sleep:2
+>>> 2026-12-24T15:56:49.469Z run test
+run test
+Unknown program: test
+Use 'run' to list available programs.
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+>>> @sleep:3
+>>> 2026-12-24T15:56:52.480Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcb680 val[0]=0x1dbde
+    0    121822  50640168  50786647        69791
+    1    121897    488354  285295       163669
+    2    121897    394546  165537       171261
+    3    121897    373857  144531       161088
+    4    121896    308084   70577       164761
+    5    121895    314107   77912       167152
+  timer_handler_count: 583086
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  cpu ran at 1728 1727 1728 1728 1727 1728 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  50248475       255       954  251192934         0
+    1    447370       835       751   2051895         0
+    2    391464       730      1245   1800242         0
+    3    371625       784      1237   1705557         0
+    4    306416      1253      1243   1452081         0
+    5    308796      1251      1294   1441015         0
+  CPU 0 TTBR0: 0x80b99000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:56:52.521Z bench smp
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  Dispatched 'smp4' to CPU 4
+  Dispatched 'smp5' to CPU 5
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 2)
+  CPU 3: COMPLETED (ran on CPU 2)
+  CPU 4: COMPLETED (ran on CPU 2)
+  CPU 5: COMPLETED (ran on CPU 5)
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:56:52.522Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+all steps done

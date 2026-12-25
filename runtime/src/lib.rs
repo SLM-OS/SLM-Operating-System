@@ -7278,6 +7278,25 @@ pub extern "C" fn rust_test_heap_alloc_free(bytes: usize) -> i32 {
     if ok { 0 } else { -1 }
 }
 
+/// Test-only: a word on the Rust heap for the execute-permission test
+/// (#1693). Give it back with [`rust_test_heap_unbox`].
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+#[no_mangle]
+pub extern "C" fn rust_test_heap_box() -> *mut u64 {
+    alloc::boxed::Box::into_raw(alloc::boxed::Box::new(0u64))
+}
+
+/// Test-only: free a word from [`rust_test_heap_box`].
+///
+/// # Safety
+/// `word` must come from `rust_test_heap_box` and not have been freed.
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+#[no_mangle]
+pub unsafe extern "C" fn rust_test_heap_unbox(word: *mut u64) {
+    // SAFETY: the caller's contract above.
+    drop(unsafe { alloc::boxed::Box::from_raw(word) });
+}
+
 /// `LOCKDEP: rust` lines printed since boot (lockdep kernels; the kernel
 /// test `test_rtlock_netpump_path_irqs_masked` checks it does not move).
 #[no_mangle]
@@ -7952,6 +7971,11 @@ mod ffi_cb {
         HOLDER.store(0, Ordering::Release);
     }
 
+    /// Whether the calling task's prompt holds the gate.
+    pub fn held_by_caller() -> bool {
+        HOLDER.load(Ordering::Acquire) == super::kernel_ffi::task_token()
+    }
+
     /// Open the gate if the task whose prompt held it was killed. Returns
     /// whether it did. Never waits.
     pub fn recover_killed() -> bool {
@@ -8015,6 +8039,14 @@ pub extern "C" fn rust_slm_test_abandon_prompt(session_id: u32) -> u32 {
     }
     ffi_cb::clear();
     u32::from(locked)
+}
+
+/// 1 if the calling task runs a prompt, so that every other prompt is refused
+/// until it ends (#1814); 0 if not, also in a prompt that was itself refused.
+#[no_mangle]
+#[cfg(feature = "slm")]
+pub extern "C" fn rust_slm_prompt_is_mine() -> i32 {
+    i32::from(ffi_cb::held_by_caller())
 }
 
 #[cfg(feature = "slm")]

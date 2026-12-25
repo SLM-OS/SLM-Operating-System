@@ -71,3 +71,15 @@ those changes was committed before them, at 00:32 UTC (`692d82786`).
 14. **Break-even fill cost,** from the critic's second round: `seed_table.py` also gives the
     cost per fault from which criterion 4 would be met. The first write-up said that no
     better policy can matter if any one model fits; that holds for the RAM copy only.
+
+## 2026-12-24, after the merge of #1825
+
+15. **`arc` corrected.** `seed_table.py` counted published ARC under the name of the shipped
+    `arc` (#1528). It now takes the shipped policy's counts from `results/arc-timed.csv`,
+    written by the new `arc_shipped.py`. A first draft of the correction used the host test's
+    counts (`results/shipped-policies.csv`) directly; the critic showed that they hold only
+    for that test's clock, which stands still. They now serve to check `arc_shipped.py`.
+    The critic's second round showed that four sample timings understate the spread, so the
+    tool now sweeps 33 timings and the statements use the swept range.
+    `replay.py` calls its column `arc_published`. No recorded run and no other count changed.
+    Old and new figures: README.md, "Correction".

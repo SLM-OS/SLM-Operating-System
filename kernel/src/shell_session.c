@@ -36,6 +36,7 @@
 #include "lua_slm.h"
 #include "spinlock.h"
 #include "string.h"
+#include "timer.h"
 
 #include <stddef.h>
 
@@ -187,6 +188,33 @@ struct shell_session *shell_session_current(void)
     return &console_session;
 }
 
+bool shell_session_closed(void)
+{
+    struct shell_session *s = shell_session_current();
+    return s->io && s->io->is_open && !s->io->is_open(s->io);
+}
+
+bool shell_session_sleep_ms(uint32_t ms)
+{
+    struct shell_session *s = shell_session_current();
+    if (s->id == 0) {                   /* console or background task */
+        task_sleep_ms(ms);
+        return true;
+    }
+    const uint64_t per_ms = timer_get_frequency() / 1000u;
+    const uint64_t start = timer_get_count();
+    while (!shell_session_closed()) {
+        const uint64_t slept = (timer_get_count() - start) / per_ms;
+        if (slept >= ms) {
+            return true;
+        }
+        const uint64_t left = ms - slept;
+        task_sleep_ms(left < SHELL_SLEEP_SLICE_MS ? (uint32_t)left
+                                                  : SHELL_SLEEP_SLICE_MS);
+    }
+    return false;
+}
+
 struct shell_session *shell_session_alloc(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&pool_lock);
@@ -235,7 +263,7 @@ void shell_session_free(struct shell_session *s)
      * don't want to nest. */
     shell_xput_session_close_for(s);
     if (s->lua) {
-        lua_slm_close((lua_State *)s->lua);
+        lua_slm_session_close((lua_State *)s->lua);
         s->lua = NULL;
     }
     irq_flags_t flags = spin_lock_irqsave(&pool_lock);

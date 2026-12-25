@@ -1,0 +1,1 @@
+S=<scratch>; case $1 in O) echo $S/wt/series3-o/build/O-jet/slmos.bin;; F) echo $S/wt/series3/build/F-jet/slmos.bin;; C) echo $S/wt/series3-c/build/C-jet/slmos.bin;; CT|CD|CB) echo $S/ev/1693/ipc/relink/$1.bin;; esac

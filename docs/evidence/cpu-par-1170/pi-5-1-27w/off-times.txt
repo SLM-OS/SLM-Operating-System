@@ -1,0 +1,18 @@
+a1: board was off; boot_test called 04:48:34 (power-on not sent, outlet off by power_read 04:49:03), again after 04:49:03
+b1: power_off returned 04:53:45
+b1: boot_test called 04:55:00
+b1: power_off 04:53:36 not sent (uptime 0:05:29 at the next connection: power never lost); boot_test cut the power itself at 04:55 for 5 s (uptime 0:00:07 after it)
+b2: power_off returned 04:59:04
+b2: boot_test called 05:00:19
+b2: power_off 04:59 not sent (uptime 0:04:56 and 0:05:01 at the next connections: power never lost); boot_test cut the power itself at 05:00 for 5 s (uptime 0:00:09 after it)
+b3: power_off 05:04:05 not sent
+b3: power_off 05:04:38 done, outlet off by power_read 05:04:40
+b3: boot_test called 05:05:57
+b3: boot_test 05:05:57 power_off not sent, no power applied (readings 0.0 W 05:04:51-05:06:01); boot_test again 05:06:2x
+b4: power_off 05:10:09 done, outlet off by power_read 05:10:11
+b4: boot_test called 05:11:29
+b4: boot_test 05:11:29 power_on not sent, outlet stayed off (0.0 W 05:11:21-05:11:41, power_read off 05:11:54); boot_test again 05:12:0x
+b5: power_off 05:15:08 not sent (power_read 05:15:21: on, 5.7 W)
+b5: power_off 05:16:07 done, outlet off by power_read 05:16:11
+b5: boot_test called 05:17:21
+b5: boot_test called 05:17:21: power_on sent but not confirmed by labctl, the outlet was on (power_read 05:17:50: on, 5.5 W; uptime 0:00:14 at the driver's connection). boot_test had ended by then, so the start of this console was not captured; captured with serial_capture from about 05:17:50 on

@@ -1,0 +1,4 @@
+ok c-ssh 08:36:53
+ok c-tel 08:37:33
+ok d-admin 08:40:24
+FAILED b-idle

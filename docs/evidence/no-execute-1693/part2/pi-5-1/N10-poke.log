@@ -1,0 +1,140 @@
+>>> 2026-12-24T18:23:35.472Z peek 0x80000
+peek 0x80000
+[0x80000] = 0xd538424a
+slmos> 
+>>> 2026-12-24T18:23:35.483Z poke 0x80000 0x2ac7bdb5
+poke 0x80000 0x2ac7bdb5
+poke: 0x80000 is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.493Z peek 0x80000
+peek 0x80000
+[0x80000] = 0xd538424a
+slmos> 
+ok   0x80000: d538424a -> d538424a
+>>> 2026-12-24T18:23:35.512Z peek 0x33effc
+peek 0x33effc
+[0x33effc] = 0x00000000
+slmos> 
+>>> 2026-12-24T18:23:35.523Z poke 0x33effc 0xffffffff
+poke 0x33effc 0xffffffff
+poke: 0x33effc is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.533Z peek 0x33effc
+peek 0x33effc
+[0x33effc] = 0x00000000
+slmos> 
+ok   0x33effc: 00000000 -> 00000000
+>>> 2026-12-24T18:23:35.552Z peek 0x33f000
+peek 0x33f000
+[0x33f000] = 0x0078d3a0
+slmos> 
+>>> 2026-12-24T18:23:35.563Z poke 0x33f000 0xff872c5f
+poke 0x33f000 0xff872c5f
+poke: 0x33f000 is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.573Z peek 0x33f000
+peek 0x33f000
+[0x33f000] = 0x0078d3a0
+slmos> 
+ok   0x33f000: 0078d3a0 -> 0078d3a0
+>>> 2026-12-24T18:23:35.592Z peek 0x8a9ffc
+peek 0x8a9ffc
+[0x8a9ffc] = 0x00000000
+slmos> 
+>>> 2026-12-24T18:23:35.603Z poke 0x8a9ffc 0xffffffff
+poke 0x8a9ffc 0xffffffff
+poke: 0x8a9ffc is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.613Z peek 0x8a9ffc
+peek 0x8a9ffc
+[0x8a9ffc] = 0x00000000
+slmos> 
+ok   0x8a9ffc: 00000000 -> 00000000
+>>> 2026-12-24T18:23:35.632Z peek 0x8a9000
+peek 0x8a9000
+[0x8a9000] = 0x90000000
+slmos> 
+>>> 2026-12-24T18:23:35.643Z poke 0x8a9000 0x6fffffff
+poke 0x8a9000 0x6fffffff
+poke: 0x8a9000 is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.653Z peek 0x8a9000
+peek 0x8a9000
+[0x8a9000] = 0x90000000
+slmos> 
+ok   0x8a9000: 90000000 -> 90000000
+>>> 2026-12-24T18:23:35.672Z peek 0xffffff8000080000
+peek 0xffffff8000080000
+[0xffffff8000080000] = 0xd538424a
+slmos> 
+>>> 2026-12-24T18:23:35.683Z poke 0xffffff8000080000 0x2ac7bdb5
+poke 0xffffff8000080000 0x2ac7bdb5
+poke: 0xffffff8000080000 is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.693Z peek 0xffffff8000080000
+peek 0xffffff8000080000
+[0xffffff8000080000] = 0xd538424a
+slmos> 
+ok   0xffffff8000080000: d538424a -> d538424a
+>>> 2026-12-24T18:23:35.712Z peek 0xffffff800033effc
+peek 0xffffff800033effc
+[0xffffff800033effc] = 0x00000000
+slmos> 
+>>> 2026-12-24T18:23:35.723Z poke 0xffffff800033effc 0xffffffff
+poke 0xffffff800033effc 0xffffffff
+poke: 0xffffff800033effc is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.733Z peek 0xffffff800033effc
+peek 0xffffff800033effc
+[0xffffff800033effc] = 0x00000000
+slmos> 
+ok   0xffffff800033effc: 00000000 -> 00000000
+>>> 2026-12-24T18:23:35.752Z peek 0xffffff800033f000
+peek 0xffffff800033f000
+[0xffffff800033f000] = 0x0078d3a0
+slmos> 
+>>> 2026-12-24T18:23:35.763Z poke 0xffffff800033f000 0xff872c5f
+poke 0xffffff800033f000 0xff872c5f
+poke: 0xffffff800033f000 is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.773Z peek 0xffffff800033f000
+peek 0xffffff800033f000
+[0xffffff800033f000] = 0x0078d3a0
+slmos> 
+ok   0xffffff800033f000: 0078d3a0 -> 0078d3a0
+>>> 2026-12-24T18:23:35.792Z peek 0xffffff80008a9ffc
+peek 0xffffff80008a9ffc
+[0xffffff80008a9ffc] = 0x00000000
+slmos> 
+>>> 2026-12-24T18:23:35.803Z poke 0xffffff80008a9ffc 0xffffffff
+poke 0xffffff80008a9ffc 0xffffffff
+poke: 0xffffff80008a9ffc is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.813Z peek 0xffffff80008a9ffc
+peek 0xffffff80008a9ffc
+[0xffffff80008a9ffc] = 0x00000000
+slmos> 
+ok   0xffffff80008a9ffc: 00000000 -> 00000000
+>>> 2026-12-24T18:23:35.832Z peek 0xffffff80008a9000
+peek 0xffffff80008a9000
+[0xffffff80008a9000] = 0x90000000
+slmos> 
+>>> 2026-12-24T18:23:35.843Z poke 0xffffff80008a9000 0x6fffffff
+poke 0xffffff80008a9000 0x6fffffff
+poke: 0xffffff80008a9000 is kernel code or a constant, which is read-only; nothing written
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T18:23:35.853Z peek 0xffffff80008a9000
+peek 0xffffff80008a9000
+[0xffffff80008a9000] = 0x90000000
+slmos> 
+ok   0xffffff80008a9000: 90000000 -> 90000000

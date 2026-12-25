@@ -1,0 +1,16 @@
+Thu 24 Dec 10:12:44 UTC 2026
+307.73
+throttled=0x80000
+temp=58.7'C
+frequency(0)=1600023552
+volt=0.7500V
+/sys/class/hwmon/hwmon0/name:cpu_thermal
+/sys/class/hwmon/hwmon1/name:rp1_adc
+/sys/class/hwmon/hwmon2/name:rpi_volt
+/sys/class/hwmon/hwmon2/in0_lcrit_alarm:0
+/sys/class/thermal/thermal_zone0/trip_point_0_temp:110000
+/sys/class/thermal/thermal_zone0/trip_point_1_temp:50000
+/sys/class/thermal/thermal_zone0/trip_point_2_temp:60000
+/sys/class/thermal/thermal_zone0/trip_point_3_temp:67500
+/sys/class/thermal/thermal_zone0/trip_point_4_temp:75000
+993 ~/d1/llama.cpp/build/bin/llama-server -m ~/d1/SmolLM2-135M-Instruct.Q4_K_M.gguf -c 4096 -t 4 --host 127.0.0.1 --port 8080

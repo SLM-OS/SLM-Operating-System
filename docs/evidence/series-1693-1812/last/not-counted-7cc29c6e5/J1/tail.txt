@@ -1,0 +1,26 @@
+===== 2026-12-24T11:12:46Z cmd: nvgpu cold check
+nvgpu cold check
+check sched: PASS - argmax 8 (want 8), 0/42 logits outside 1e-3
+check eviction: PASS - row 0 score bits 0x3f2c7335 (want 0x3f2c7334, 1e-4)
+slmos> 
+===== end (166 B, 0.1 s, prompt)
+===== 2026-12-24T11:12:46Z cmd: clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 374 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 380 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (674 B, 0.1 s, prompt)
+===== 2026-12-24T11:12:46Z cmd: thermal
+thermal
+thermal (C): cpu=51.1 gpu=51.4 soc0=50.3 soc1=49.5 soc2=49.4 tj=51.4
+slmos> 
+===== end (86 B, 0.0 s, prompt)

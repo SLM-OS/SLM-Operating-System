@@ -1,0 +1,117 @@
+[Captured 116 lines in 1.0s, pattern 'None' matched]
+ktest test_memory_permissions_on_every_cpu,test_code_and_constants_are_mapped_read_only 10
+[FILTER] tests=test_memory_permissions_on_every_cpu,test_code_and_constants_are_mapped_read_only repeat=10 source=shell index=3785
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 1/10]  [PASS] test_code_and_constants_are_mapped_read_only (26052 us)
+[INFO] Task 'exec_probe' (id=109) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 1/10]  [PASS] test_memory_permissions_on_every_cpu (32387 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 2/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=115) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 2/10]  [PASS] test_memory_permissions_on_every_cpu (53780 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 3/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=121) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 3/10]  [PASS] test_memory_permissions_on_every_cpu (53827 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 4/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=127) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 4/10]  [PASS] test_memory_permissions_on_every_cpu (53951 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 5/10]  [PASS] test_code_and_constants_are_mapped_read_only (26052 us)
+[INFO] Task 'exec_probe' (id=133) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 5/10]  [PASS] test_memory_permissions_on_every_cpu (54026 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 6/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=139) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 6/10]  [PASS] test_memory_permissions_on_every_cpu (54040 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 7/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=145) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 7/10]  [PASS] test_memory_permissions_on_every_cpu (54019 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 8/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=151) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 8/10]  [PASS] test_memory_permissions_on_every_cpu (54028 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 9/10]  [PASS] test_code_and_constants_are_mapped_read_only (26050 us)
+[INFO] Task 'exec_probe' (id=157) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 9/10]  [PASS] test_memory_permissions_on_every_cpu (54030 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 10/10]  [PASS] test_code_and_constants_are_mapped_read_only (26052 us)
+[INFO] Task 'exec_probe' (id=163) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 10/10]  [PASS] test_memory_permissions_on_every_cpu (53940 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_memory_permissions_on_every_cpu: runs=10 passed=10 failed=0 ignored=0 us min=32387 avg=51803 max=54040
+[FILTER] [PASS] test_code_and_constants_are_mapped_read_only: runs=10 passed=10 failed=0 ignored=0 us min=26050

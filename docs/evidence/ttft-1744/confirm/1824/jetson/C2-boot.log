@@ -1,0 +1,73 @@
+Connection to 192.168.4.5 2323 port [tcp/*] succeeded!
+'kernel status': 178 B, 0.0 s, prompt
+'clocks fixed': 672 B, 0.1 s, prompt
+'clocks': 666 B, 0.0 s, prompt
+'slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf': 300 B, 0.2 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 236 B, 0.2 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 1874 B, 4.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 1874 B, 4.1 s, prompt
+'slm stats 0 --gpu': 1844 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 2580 B, 2.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 2580 B, 2.1 s, prompt
+'slm stats 0 --gpu': 1850 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 8896 B, 5.3 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 8896 B, 5.3 s, prompt
+'slm stats 0 --gpu': 1853 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm outcheck 0': 180 B, 8.6 s, prompt
+'slm gpu inject hang': 61 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 236 B, 0.2 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 2580 B, 9.0 s, prompt
+'slm stats 0 --gpu': 1854 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 2580 B, 2.1 s, prompt
+'slm stats 0 --gpu': 1850 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm unload 0': 44 B, 0.0 s, prompt
+'slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf': 299 B, 0.3 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 236 B, 0.2 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 1912 B, 3.2 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 1912 B, 3.2 s, prompt
+'slm stats 0 --gpu': 1844 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 3022 B, 2.4 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 3022 B, 2.4 s, prompt
+'slm stats 0 --gpu': 1849 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 8823 B, 2.8 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 8823 B, 2.8 s, prompt
+'slm stats 0 --gpu': 1852 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm outcheck 0': 180 B, 7.4 s, prompt
+'slm gpu inject hang': 61 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 236 B, 0.2 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 3022 B, 7.9 s, prompt
+'slm stats 0 --gpu': 1853 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-': 3022 B, 2.4 s, prompt
+'slm stats 0 --gpu': 1849 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm unload 0': 44 B, 0.0 s, prompt
+'clocks': 673 B, 0.0 s, prompt
+'thermal': 86 B, 0.0 s, prompt
+[slm] ttft=44 ms  decode=79.914 tok/s  total=3235 ms tokens=256 bytes=1322 stop=max
+[slm] ttft=44 ms  decode=80.137 tok/s  total=3226 ms tokens=256 bytes=1322 stop=max
+[slm] ttft=173 ms  decode=79.284 tok/s  total=2405 ms tokens=177 bytes=766 stop=eos
+[slm] ttft=172 ms  decode=79.289 tok/s  total=2404 ms tokens=177 bytes=766 stop=eos
+[slm] ttft=724 ms  decode=76.410 tok/s  total=2792 ms tokens=158 bytes=729 stop=eos
+[slm] ttft=722 ms  decode=76.417 tok/s  total=2790 ms tokens=158 bytes=729 stop=eos
+[slm] ttft=37 ms  decode=62.347 tok/s  total=4127 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=36 ms  decode=62.340 tok/s  total=4127 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=234 ms  decode=61.916 tok/s  total=2059 ms tokens=113 bytes=490 stop=eos
+[slm] ttft=232 ms  decode=61.920 tok/s  total=2057 ms tokens=113 bytes=490 stop=eos
+[slm] ttft=977 ms  decode=59.021 tok/s  total=5298 ms tokens=256 bytes=1265 stop=max
+[slm] ttft=977 ms  decode=59.017 tok/s  total=5298 ms tokens=256 bytes=1265 stop=max
+  mode       fixed, 0 clock changes since it was set

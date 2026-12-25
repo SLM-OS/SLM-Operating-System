@@ -153,8 +153,8 @@ const shell_cmd_t builtin_commands[] = {
     {"msg",       cmd_msg,       "Message router (send/list/subscribe)",                     true, SHELL_CAT_COMPONENTS},
 
     /* --- Scripting & programs --- */
-    {"elftest", cmd_elftest, "Test ELF loader",                                              true, SHELL_CAT_SCRIPTING},
-    {"run",     cmd_run,     "Run a program (run <name>)",                                   true, SHELL_CAT_SCRIPTING},
+    {"elftest", cmd_elftest, "Test the ELF header check",                                    true, SHELL_CAT_SCRIPTING},
+    {"run",     cmd_run,     "Run a program in user mode (run <name>)",                      true, SHELL_CAT_SCRIPTING},
 
     /* --- Hardware control & diagnostics ---
      * Alphabetized strictly by name, with #if gates inline per-entry. The
@@ -979,6 +979,16 @@ void shell_init(void)
     }
 #endif
 
+#if defined(CONFIG_USER_BENCH) && !defined(ENABLE_BOOT_TESTS)
+    /* `ubench` (#1673). Not in boot-test kernels, whose suite calls it
+     * directly: test_every_command_has_help_entry wants a help.c text,
+     * which this lab-only command does not have (it prints its own usage). */
+    {
+        extern void bench_user_register_shell(void);
+        bench_user_register_shell();
+    }
+#endif
+
     /* Register platform-specific commands */
 #if defined(PLATFORM_X86_64)
     {
@@ -1115,6 +1125,15 @@ void shell_mutation_unlock(bool locked)
     if (locked) {
         pi_mutex_unlock(&shell_mutex);
     }
+}
+
+bool shell_mutation_lock_wanted(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&shell_mutex.guard);
+    const bool wanted = shell_mutex.locked && shell_mutex.owner == task_current() &&
+                        shell_mutex.wait_head != NULL;
+    spin_unlock_irqrestore(&shell_mutex.guard, flags);
+    return wanted;
 }
 
 bool shell_mutation_pause(void)

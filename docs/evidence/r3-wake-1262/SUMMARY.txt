@@ -1,0 +1,300 @@
+boot 01: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (36, 'PASS', 308576) fastest 307957
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.071] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307957 avg=308122 max=308576
+ > [Captured 2037 lines in 102.9s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 37
+ VERDICT PASS
+boot 02: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (142, 'PASS', 308180) fastest 307949
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.071] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307949 avg=308119 max=308180
+ > [Captured 2037 lines in 102.0s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 37
+ VERDICT PASS
+boot 03: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (174, 'PASS', 308189) fastest 307954
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.074] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307954 avg=308120 max=308189
+ > [Captured 2034 lines in 102.0s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 34
+ VERDICT PASS
+boot 04: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (159, 'PASS', 308939) fastest 307964
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.075] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307964 avg=308124 max=308939
+ > [Captured 2040 lines in 102.2s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 40
+ VERDICT PASS
+boot 05: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (110, 'PASS', 312294) fastest 307949
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.073] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307949 avg=308158 max=312294
+ > [Captured 2042 lines in 102.5s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 41
+ VERDICT PASS
+boot 06: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (78, 'PASS', 311961) fastest 307956
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.075] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307956 avg=308143 max=311961
+ > [Captured 2046 lines in 102.5s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 46
+ VERDICT PASS
+boot 07: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (160, 'PASS', 308759) fastest 307957
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.071] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307957 avg=308122 max=308759
+ > [Captured 2044 lines in 102.9s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 45
+ VERDICT PASS
+boot 08: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (86, 'PASS', 308793) fastest 307963
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.075] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307963 avg=308122 max=308793
+ > [Captured 2038 lines in 102.7s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 38
+ VERDICT PASS
+boot 09: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (152, 'PASS', 308189) fastest 307947
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.072] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307947 avg=308120 max=308189
+ > [Captured 2040 lines in 102.8s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 40
+ VERDICT PASS
+boot 10: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (99, 'PASS', 310869) fastest 307953
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.073] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307953 avg=308133 max=310869
+ > [Captured 2038 lines in 102.6s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 38
+ VERDICT PASS
+boot 11: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (48, 'PASS', 308410) fastest 307959
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.075] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307959 avg=308121 max=308410
+ > [Captured 2027 lines in 102.4s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 27
+ VERDICT PASS
+boot 12: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (152, 'PASS', 310846) fastest 307954
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.072] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307954 avg=308133 max=310846
+ > [Captured 2039 lines in 102.5s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 39
+ VERDICT PASS
+boot 13: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (44, 'PASS', 312945) fastest 307954
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.074] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307954 avg=308145 max=312945
+ > [Captured 2040 lines in 102.4s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 40
+ VERDICT PASS
+boot 14: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (85, 'PASS', 308184) fastest 307955
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.072] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307955 avg=308119 max=308184
+ > [Captured 2033 lines in 105.6s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 33
+ VERDICT PASS
+boot 15: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (127, 'PASS', 308188) fastest 307958
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.074] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307958 avg=308120 max=308188
+ > [Captured 2031 lines in 105.2s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 31
+ VERDICT PASS
+boot 16: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (133, 'PASS', 312067) fastest 307966
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.071] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307966 avg=308156 max=312067
+ > [Captured 2041 lines in 105.2s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 40
+ VERDICT PASS
+boot 17: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (58, 'PASS', 308178) fastest 307954
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.072] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307954 avg=308120 max=308178
+ > [Captured 2044 lines in 105.3s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 44
+ VERDICT PASS
+boot 18: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (145, 'PASS', 310249) fastest 307952
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.072] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307952 avg=308130 max=310249
+ > [Captured 2033 lines in 105.2s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 33
+ VERDICT PASS
+boot 19: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (106, 'PASS', 308196) fastest 307956
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.071] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307956 avg=308120 max=308196
+ > [Captured 2049 lines in 105.3s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 49
+ VERDICT PASS
+boot 20: pass 200/200 iters=True wake-lines 200 ok 200 | slowest (56, 'PASS', 308200) fastest 307956
+ bad: {'NF': 0, 'left': 0, 'slot': 0, 'FAIL': 0, 'panic': 0, 'never': 0, 'lockdep': 0} | ERROR: 0
+ near: slow finishes 0, prelude reports 0, lockwaits 0, reap 0
+ > SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+ > [INFO] Boot source: UEFI-direct (EFI stub)
+ > [INFO] SMP: 5/5 secondary CPUs online
+ > [0000.076] I> Boot-mode : Coldboot
+ > I> Boot-mode : Coldboot
+ > [FILTER] tests=test_wake_during_switch_out repeat=200 source=build index=3814
+ > [FILTER] Summary
+ > [FILTER] [PASS] test_wake_during_switch_out: runs=200 passed=200 failed=0 ignored=0 us min=307956 avg=308119 max=308200
+ > [Captured 2042 lines in 105.1s, pattern 'All test suites passed|total failure|L4TLauncher' matched]
+ > [PASS] All test suites passed!
+ WARN: 42
+ VERDICT PASS

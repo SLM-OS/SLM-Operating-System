@@ -11,7 +11,7 @@ the test and benchmark results of April 2026, is
 
 | Measured on pi-5-2 | Value | Source |
 |---|---|---|
-| SmolLM2-135M decode, one CPU thread | 43.8 tok/s (measured on pi-5-1, 3 cold boots); llama.cpp on Pi OS, 46.40 tok/s on pi-5-2, is 1.06 times faster | [#1633 evidence](evidence/neon-rest-1633/README.md), [`results.md`](results.md#other-models-the-cpu-path-and-the-pi-5) |
+| SmolLM2-135M decode, one CPU thread | 44.87 ± 0.44 tok/s, 3.4 % behind llama.cpp on Pi OS (46.45 ± 0.10); five cold boots each, bare chip without a cooler, 27 W supply, 2026-12-24 | [`results.md`](results.md#smollm2-135m-on-the-pi-5-against-llamacpp) |
 | Power-on to a network login | 16.4 s | [`results.md`](results.md) |
 | Context switch | 233.6 ns (2026-12-20) | [ledger](perf/context-switch.md) |
 
@@ -21,6 +21,10 @@ the test and benchmark results of April 2026, is
   8 GB board.
 - **Serial:** a 3.3 V USB-serial adapter at 115200 8N1 on GPIO14 (pin 8, TX),
   GPIO15 (pin 10, RX) and GND (pin 6).
+- **Power:** a 27 W USB-C supply. On a 15 W (5 V / 3 A) charger pi-5-1 reported
+  under-voltage and throttling with three threads, the default for language
+  models; with such a charger, use `--threads 2`
+  ([threads and power supply](#threads-and-power-supply)).
 - **Lab boards:** pi-5-1 and pi-5-2, described in
   [`lab-operations.md`](lab-operations.md#raspberry-pi-5-boards).
 
@@ -35,7 +39,7 @@ the test and benchmark results of April 2026, is
 | Serial console | ✅ | polled in both directions |
 | SD card | ✅ | `/mnt/files` keeps its content over a reboot ([evidence](evidence/pi5-files-persistence-1551/README.md)) |
 | Ethernet | ⚠️ | DHCP, telnet and small transfers work; bulk traffic collapses (#1425) |
-| Language models on the CPU | ✅ | NEON kernels, and 2.4 GHz while a prompt runs ([CPU clock](#cpu-clock)); two threads by default, provisional (#1170); Qwen2.5-1.5B does not load |
+| Language models on the CPU | ✅ | NEON kernels, and 2.4 GHz while a prompt runs ([CPU clock](#cpu-clock)); three threads by default (#1170), with a 27 W supply ([threads and power supply](#threads-and-power-supply)); Qwen2.5-1.5B does not load |
 | Kernel update from the shell | ✅ | `kernel stage`, `activate`, `promote` ([`shell.md`](shell.md#kernel-replacement-pi-5)) |
 | External PCIe (`pcie1`) | ✅ | SLM-OS trains the link ([registers](pi5-pcie1-registers.md)); only the AI HAT+ was used with it |
 | Serial input by interrupt | ⏸️🎫 | parked, #247 ([below](#serial-input-by-interrupt)) |
@@ -197,6 +201,55 @@ Timing does not depend on the CPU clock: delays, timeouts and the tick use the
 54 MHz system counter. The cycle counter does, so `pmu` and the AI scheduler's
 cache-miss input (misses per cycle) shift while a prompt runs.
 
+## Threads and power supply
+
+A prompt on the CPU uses three threads by default; `slm launch --threads K`
+changes it ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
+
+**Use a 27 W supply, or `--threads 2`, and a cooler for sustained prompts.** All
+figures here are with SmolLM2-135M; those with SLM-OS on several threads are from
+one board, pi-5-1.
+
+- **Without a cooler** (pi-5-2, bare chip, 27 W supply, 2026-12-24,
+  [evidence](evidence/pi5-cpu-final/README.md)) SLM-OS on one thread stayed at
+  or below 65.3 °C in 136 s of back-to-back prompts. llama.cpp under
+  Raspberry Pi OS slowed down at about 80 °C with two threads and reached the
+  firmware's temperature limit (81.8 °C) with four in about a minute. SLM-OS with
+  several threads was not run on the bare chip with this supply.
+
+- **On a 15 W (5 V / 3 A) charger** (one boot of a trial image, 2026-12-22,
+  [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md)) 3 and 4
+  threads at 2.4 GHz set under-voltage and throttling (`0x50005`). Three threads
+  were still the fastest setting (87.38 tok/s, against 69.79 with two); four were
+  slowed to about 67. The kernel with the new default has not been run on such a
+  charger.
+- **On a 27 W supply** neither was reported with up to 4 threads, also in ten
+  minutes of prompts. `thermal` was read between the requests, so this rests on
+  its "since boot" bits.
+
+**How to tell:** when the firmware holds the CPU back during a prompt, the
+kernel prints one line per clock raise on the console, for example
+
+```
+[WARN] cpu_boost: the firmware holds the CPU back during an SLM prompt: under-voltage,throttled (throttle word 0x50005), SoC temperature ...
+```
+
+The `Throttling:` line of `thermal` shows the same, now and since boot.
+
+SmolLM2-135M on pi-5-1 with the 27 W supply (2026-12-24, 2.4 GHz,
+[evidence](evidence/cpu-par-1170/pi-5-1-27w/README.md)):
+
+| Threads | Decode tok/s as measured, five boots | J per token at the wall, one boot |
+|---:|---:|---:|
+| 1 | 43.70 ± 0.53 | 0.2513 (one window) |
+| 2 | 67.96 ± 0.96 | 0.1941 (one window) |
+| 3 | 85.98 ± 0.40 | 0.1778 ± 0.0018 (five windows) |
+| 4 | 86.04 ± 1.10 | 0.1876 ± 0.0018 (five windows) |
+
+Three is the default because there the fourth thread gained 0.5 % (with the board
+in the same state and without the firmware mailbox delays; as measured there is
+no difference), cost about 5 % more energy per token and leaves no CPU free.
+
 ## Known problems
 
 | Problem | Issue |
@@ -250,7 +303,8 @@ RAM starts at address 0 and the devices are above 4 GB, unlike on QEMU and the
 Jetson. Each L1 entry covers 1 GB:
 
 ```
-L1[0-2]  RAM, 1 GB blocks (0x00000000-0xBFFFFFFF)
+L1[0]    RAM, 2 MB blocks; only the kernel's code is executable
+L1[1-2]  RAM, 1 GB blocks (0x40000000-0xBFFFFFFF)
 L1[3]    RAM, 2 MB blocks; the last one (0xFFE00000) uncached for device DMA
 L1[64]   PCIe controllers and MIP0/MIP1 (0x1000100000), SD (0x1000FFF000), reset controller
 L1[65]   GIC (0x107FFF9000), GPIO2 (0x107D517C04), mailbox (0x107C013880)
@@ -311,4 +365,4 @@ External: [Circle](https://github.com/rsta2/circle), a bare-metal framework used
 as a reference, and the
 [config.txt documentation](https://www.raspberrypi.com/documentation/computers/config_txt.html).
 
-*Last updated: 21 December 2026*
+*Last updated: 24 December 2026*

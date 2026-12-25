@@ -51,13 +51,34 @@ halt64:
 
 /*
  * Page tables - in separate section, not zeroed by BSS clear.
- * trampoline32.S fills PD[0..3] (4GB). vmm_init() fills PD[4..19] (above 4GB).
  *
- * Layout: 1 PML4 + 1 PDPT + 20 PD pages = 22 pages (88 KB)
- * Each PD covers 1GB (512 × 2MB pages), so 20 PDs cover up to 20GB.
+ * Boot tables: 1 PML4 + 1 PDPT + 4 PD pages. trampoline32.S fills them for
+ * the boot CPU, x86_kernel_map_init() again for the APs. They map 4 GB, all
+ * of it executable, and are in use only until a CPU reaches the kernel image.
+ *
+ * Kernel tables: 1 PML4 + 1 PDPT + 20 PD pages + 3 page tables, filled by
+ * x86_kernel_map_init(). Each PD covers 1GB (512 × 2MB pages), so 20 PDs
+ * cover up to 20GB. The page tables split the 2MB pages in which the
+ * kernel's code, constants or writable data start (#1693).
  */
 .section .page_tables, "aw", @nobits
 .align 4096
+
+.global boot_pml4
+boot_pml4:
+    .space 4096
+
+.global boot_pdpt
+boot_pdpt:
+    .space 4096
+
+.global boot_pd
+boot_pd:
+    .space 4096 * 4
+
+.global pt_image_edge
+pt_image_edge:
+    .space 4096 * 3
 
 .global pml4
 pml4:

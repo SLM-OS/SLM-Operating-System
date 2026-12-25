@@ -96,8 +96,10 @@ the Linux side is HTTP wall time from request to first streamed token.
 manifests), the same prompts with matching token counts, greedy decoding, the
 same 256-token cap and 4096 context, and identical clocks.
 **What does not match:** TTFT is an in-kernel stamp on SLM-OS and HTTP wall
-time on Linux, which works against Linux (measured alike, SLM-OS's TTFT gap would
-be wider, by 1 to 7 ms against llama-server and 4 to 17 ms against Ollama); Ollama keeps a prompt cache
+time on Linux, which works against Linux (by 1 to 7 ms with llama-server and 4 to
+16 ms with Ollama, plus up to 1 ms because SLM-OS cuts its stamp to whole
+milliseconds). A TTFT lead of SLM-OS is therefore claimed only if its median plus
+1 ms is at least 1.5 % below the server's own prompt time; Ollama keeps a prompt cache
 that no option disables, so each timed Ollama request followed an unload and a
 one-token warm-up; and the Linux runtimes ran stock settings, not tuned ones.
 
@@ -109,11 +111,19 @@ with SLM-OS's own CPU path, and `slm gpu opcheck <handle>` checks each GPU
 operator against an exact reference.
 
 **Two models have GPU results,** Qwen2.5-1.5B and Llama-3.2-1B. Both were
-measured on jetson-nano-2 on 2026-12-22/23, over five cold boots per side
+measured on jetson-nano-2 on 2026-12-24, over five cold boots per side
 ([`results.md`](results.md#language-model-inference-against-linux-jetson);
-[method and raw data](evidence/gpu-speed-1488/README.md)). They replace D1's Qwen
-figures and the Llama figures of 2026-12-08; only the Llama ones came from warm
-resets. D1's own
+[method](evidence/ttft-1744/final/METHOD.md), [log](evidence/ttft-1744/final/LOG.md)).
+A Linux control boot between the SLM-OS boots checks that the board still reads the
+same; when it is off by more than the limits of the claims, Linux is measured again
+beside SLM-OS, as happened here. A Linux boot during which the board's over-current
+counter goes up is void and replaced; SLM-OS cannot read that counter. SLM-OS computes
+prompts in groups of 64 tokens and the main prompt lengths are multiples of 64, except
+Llama's 66, so the first token was also measured at 22 lengths, over two boots per side
+([method](evidence/ttft-1744/final/METHOD-lengths.md)). The figures
+replace those of 2026-12-23 ([raw data](evidence/gpu-speed-1488/README.md)), D1's Qwen
+figures and the Llama figures of 2026-12-08; only the Llama ones of 2026-12-08 came from
+warm resets. D1's own
 Llama GPU captures predate the fix of
 [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431) and support no
 claim. SmolLM2-135M has no GPU program (its hidden size, 576, is not a
@@ -174,6 +184,169 @@ the round trip: a receiver's CPU idle in WFI did not wake on the SEV that
 `smp_notify_cpu` has since been changed to send an interrupt (SGI) that ends
 WFI. The comparison has not been re-run, so no cross-CPU claim is made.
 
+### User-mode System Call and Round Trip (`ubench`)
+
+Only in ARM64 images built with `USER_BENCH=ON`
+(`make kernel PLATFORM=RASPI5 USER_BENCH=ON`); default images have neither the
+command nor its system calls. It measures what the user-mode services of
+[ADR 0019](adr/0019-user-mode-isolation.md) will pay for a call
+([#1673](https://github.com/SLM-OS/SLM-Operating-System/issues/1673)), so its
+hardened calls already contain the steps stage 1 adds.
+
+```
+ubench                                        all of it
+ubench syscall [cpu] [calls per batch]        default CPU 1, 1000 calls, 200 batches
+ubench ipc [same|cross] [round-trips] [bytes] default same, 1000, and 8, 64 and 256 bytes
+```
+
+`same` runs both tasks on CPU 1, `cross` the server on CPU 2, as `bench ipc` does.
+
+**What decides stage 1's stop rule.** These means, marked `[stop rule]` in the
+output, must all be within their limit on both boards:
+
+| Figure | Lines | Limit |
+|---|---|---|
+| System call | `+ handle, 16 bytes in` and `+ handle, 256 bytes in` | 0.6 µs (600 ns) |
+| Round trip, `same` | `receive + reply` at 8, 64 and 256 bytes | 4 µs (4000 ns) |
+
+*Clock condition.* On a Jetson the figures count only under `clocks fixed`, with
+`clocks` read before and after (see [Common conditions](#common-conditions)). The
+Pi 5 has no such mode: its figures count at its idle clock, 1500 MHz, which
+`runs at` in the output has to confirm. The other lines are there to compare
+and decide nothing.
+
+**System call.** An EL0 task makes the calls in batches; the kernel reads the
+counter in one call before and one call after each batch.
+
+| Line | What one call does |
+|---|---|
+| `null` | Enters the kernel, is dispatched and returns: today's path |
+| `+ branch history cleared` | The same, plus the loop Linux runs on kernel entry (24 rounds on Cortex-A76, 32 on Cortex-A78AE, `dsb nsh`, `isb`) and a masked call number |
+| `+ handle, 16 bytes in` | The same, plus a check of the calling task, a handle lookup (bounds, index mask, generation, type, right), a range check and a 16-byte copy with `LDTR` |
+| `+ handle, 256 bytes in` | The same with 256 bytes |
+| `SYS_YIELD, none ready` | Today's yield when no other task is ready |
+
+The timed period holds the calls plus one stamping call, so the figure is high
+by at most the printed `stamping +` value: the median of 16 empty batches
+divided by the calls per batch. Timer interrupts are not masked and count.
+
+**Round trip.** The client's `call` sends a request and waits for the reply in
+one system call. A round trip is two messages through the kernel's queues
+(`msg_send`, `msg_recv`), on one CPU at least two task switches with a change of
+user page table, and the system calls:
+
+| Line | The server's calls | System calls per trip |
+|---|---|---|
+| `receive + reply` | `receive` and `reply`, as ADR 0019 (3.3) plans them | 3 |
+| `reply_wait` | both in one call: what combining them would save | 2 |
+| `reply_wait, plain` | the same with no call hardened, the client's included: what the hardening costs | 2 |
+
+A hardened call clears the branch history on entry, looks up a handle and copies
+with `LDTR`/`STTR`. With `receive + reply` the client can run between the
+server's two calls; its next request then waits in the queue. Each sample
+is the time from one `call` entry to the next, so it includes the two programs
+filling and checking the payload, and one counter read. The error of a single
+sample is one counter period (printed); the mean is taken over the whole run
+and does not carry it. The first 32 round trips are not counted.
+
+A run prints `FAILED` and no figure if a call returned a wrong value, if a
+count differs from the number of calls made, if either program saw a wrong
+payload, if a task made a call on another CPU than the stated one, or if two
+tasks on one CPU were not both switched in once per round trip.
+
+The build of a `USER_BENCH=ON` image fails in two cases. The first is a missing
+instruction sequence in the linked image (`scripts/check-ubench-code.py`): the
+history loop in the bench calls' common entry, the index mask in a hardened
+handler, or `LDTR`/`STTR` in one that copies. The second is a call number on the
+wrong side of the boundary from which that entry clears the history (static
+asserts in `bench_user.c`). Both look at the code only.
+
+The boot tests run `ubench` and compare every line with a figure with the run made for
+it, using numbers written out in the test:
+
+- the system calls each program made, by number, and the CPUs it made them on;
+- the rounds the history loop ran, the handle lookups, and the bytes copied with
+  `LDTR`, with `STTR` and by the plain calls;
+- the calls between the two time stamps of each batch: all of them in a timed batch,
+  none in an empty one; and between the first and the last stamp of the round trips;
+- the mean, minimum, median, p99, maximum and stamping error, worked out again from
+  the time stamps, and the verdict on the whole mean;
+- how often each task was switched in, and that `SYS_YIELD` did not switch to another
+  task;
+- that a run on another CPU than stated prints `FAILED`, no figure and no verdict.
+
+The counters exist in test kernels only. The clock speed in the `runs at` line is not
+compared.
+
+**Results**, 2026-12-25: means of 5 cold boots, commit `ed0d32524`, jetson-nano-1
+with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
+([all lines, spread and captures](evidence/user-bench-1673/README.md)):
+
+| Figure | Jetson | Pi 5 | Limit |
+|---|---|---|---|
+| System call, 16 / 256 bytes | 0.160 / 0.168 µs | 0.359 / 0.375 µs | 0.6 µs |
+| Round trip, one CPU, 8 / 64 / 256 bytes | 1.40 / 1.58 / 2.14 µs | 2.25 / 2.56 / 3.53 µs | 4 µs |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.83 / 3.10 / 3.75 µs | 4.03 / 4.35 / 5.50 µs | none |
+
+**Verdict: stage 1's stop rule is not hit, with the Jetson at `clocks fixed`.** Every
+deciding figure is then within its limit on both boards. At the Jetson's idle clocks
+one is not (below). The tightest of the figures that count is the Pi 5's round trip
+with 256 bytes. It has 0.47 µs left, about 0.16 µs for each of its three system calls,
+and the steps listed next still have to fit into that.
+
+The verdict is decided on a model of stage 1's calls, which do not exist yet. The real
+calls are measured against the same limits before stage 2.
+
+**The earlier measurement**, 2026-12-23, commit `417febf3a`, also 5 cold boots per
+board. The verdict was the same:
+
+| Figure | Jetson | Pi 5 |
+|---|---|---|
+| System call, 16 / 256 bytes | 0.165 / 0.173 µs | 0.365 / 0.374 µs |
+| Round trip, one CPU, 8 / 64 / 256 bytes | 1.39 / 1.55 / 2.12 µs | 2.32 / 2.62 / 3.57 µs |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.85 / 3.11 / 3.75 µs | 4.03 / 4.36 / 5.51 µs |
+
+From it to the results above, `receive + reply` on one CPU takes 0.7 to 1.6 % longer on
+the Jetson and 1.1 to 3.0 % less on the Pi 5. The Jetson's hardened system calls take
+about 3 % less; the Pi 5's take 1.6 % less with 16 bytes and 0.1 % more with 256. The
+round trips across two CPUs are within 0.7 % on both boards. No cause is claimed: the
+two are builds of different code, code layout alone moves such figures, and pi-5-2 had
+an active cooler in the later series only. `SYS_YIELD` varies widely between boots on
+the Jetson in both series (236 to 367 ns, then 178 to 368 ns).
+
+**At the Jetson's idle clocks the limit does not hold for 256 bytes.** One run on one
+boot at `417febf3a`, not repeated since, in `auto` mode at CPU 729 MHz and EMC 204 MHz ([captures](evidence/user-bench-1673/README.md#one-run-at-the-jetsons-idle-clocks)):
+
+| Figure | Idle clocks | Limit | |
+|---|---|---|---|
+| System call, 16 / 256 bytes | 0.396 / 0.417 µs | 0.6 µs | within |
+| Round trip, one CPU, 8 / 64 bytes | 3.33 / 3.70 µs | 4 µs | within |
+| Round trip, one CPU, 256 bytes | **5.06 µs** | 4 µs | **over** |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 6.09 / 6.74 / 8.22 µs | none | |
+
+The verdict stands on the `clocks fixed` figures by the project owner's decision
+(2026-12-23). The clock governor raises the CPU clock when a CPU is busy: at least
+90 % loaded for 500 ms, so 0.5 to 1 s after the work starts
+([clocks](shell.md#clocks-jetson)). It did not raise it during this run, which took
+under a second. A short burst, or work that leaves the CPU partly idle, therefore
+runs at the slower speed.
+
+**What the hardened calls leave out.** Stage 1's calls will do more, so the
+figures are a lower bound:
+
+- PAN, and a fixup for a fault on an unmapped user address;
+- speculative store bypass, if the output shows it `ALLOWED` in the kernel: ADR
+  0019 keeps it off there. It was off in all twenty boots of the two series. The output gives
+  `PSTATE.SSBS` for the kernel and for EL0. Neither board core can read the bit
+  directly, so the kernel's value is `SCTLR_ELx.DSSBS`, which each exception entry
+  copies into it;
+- a reference on the object behind the handle, against a concurrent `close`;
+- a quota check, and a check for a pending kill on the way back to EL0;
+- matching a reply to the client that asked: the bench has one client.
+
+The caller and CPU checks are the bench's own and cost a little that stage 1's
+calls may not. The queue copies messages byte by byte, which shows at 256 bytes.
+
 ### Shared Buffer Throughput (`bench shared`)
 
 A buffer (4 KiB by default) written then read in full with 64-bit accesses,
@@ -227,8 +400,10 @@ than Linux" result. What `results.md` supports:
   per token ([ADR 0003](adr/0003-slm-gpu-graph.md)), with FP16 activations
   ([ADR 0004](adr/0004-fp16-activations.md)) and decode bound by memory
   bandwidth ([ADR 0005](adr/0005-dod6-decode-bandwidth.md)).
-- **Time to first token is slower**, and with a long prompt llama.cpp finishes
-  a whole request first.
+- **Time to first token is shorter than llama.cpp's** at all 22 prompt lengths measured on
+  Qwen and at 19 of 22 on Llama (two boots per side). At 66 and 80 tokens on Llama llama.cpp is ahead (41.4
+  against 44 ms at 66). Against Ollama three lengths per model were measured; SLM-OS leads
+  at all but Llama's 66 tokens, where nothing is claimed.
 - **The CPU inference paths are much slower** than llama.cpp and ONNX Runtime
   (single-threaded, size-optimised, no tuned BLAS).
 - **Kernel-task switches and same-CPU round trips are shorter** than the Linux
@@ -598,4 +773,4 @@ would help, not a default:
 
 ---
 
-*Last updated: 19 December 2026*
+*Last updated: 25 December 2026*

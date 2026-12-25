@@ -64,6 +64,7 @@ static int cmd_lua_common(int argc, char *argv[], bool admin) {
     }
 
     int rc = 0;
+    lua_slm_session_begin(L);
 
     const bool inline_code = argc >= 3 && argv[1][0] == '-' && argv[1][1] == 'e';
     struct lua_arg_list args = {
@@ -103,7 +104,9 @@ static int cmd_lua_common(int argc, char *argv[], bool admin) {
     }
 
     if (close_on_return) {
-        lua_slm_close(L);
+        lua_slm_close(L);       /* ends the watch too, after the finalizers */
+    } else {
+        lua_slm_session_end(L);
     }
 
     return rc;

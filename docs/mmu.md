@@ -14,8 +14,11 @@ implementation, described [at the end](#x86-64-paging).
 
 - The kernel runs at **low, identity-mapped addresses**: VA equals PA. There
   is no high-half kernel.
-- Kernel mappings are 2 MB and 1 GB blocks. 4 KB pages are used for EL0 tasks
-  and for the read-only device tree mapping on Jetson.
+- Kernel mappings are 2 MB and 1 GB blocks. 4 KB pages are used for EL0 tasks,
+  for the read-only device tree mapping on Jetson, and for the 2 MB blocks in
+  which the kernel's code, constants or writable data start.
+- Only the kernel's code is executable. Code and constants are read-only
+  (#1693).
 - Each EL0 task has its own top-level table and an ASID. Kernel tasks share
   the boot table.
 - There is no demand paging. A fault in the kernel stops the CPU; a fault at
@@ -85,15 +88,41 @@ PCIe configuration space (ECAM) at `0x4000000000`, the first user L1 entry.
 ### Kernel mappings per platform
 
 `vmm_setup_platform()` fills the boot table. RAM is mapped Normal Write-Back,
-Inner Shareable, and read, write and execute for the kernel; there is no
-separate protection for kernel text or read-only data. Peripherals are mapped
-as Device memory in 2 MB blocks, only where a driver needs them.
+Inner Shareable. Peripherals are mapped as Device memory in 2 MB blocks, only
+where a driver needs them.
+
+**Permissions (#1693).** No kernel mapping is writable and executable:
+
+| Memory | Linker symbols | The kernel may |
+|---|---|---|
+| Code | `_start` to `__rodata_start` | read, execute |
+| Constants, and built-in EL0 code (`.text.user`) | `__rodata_start` to `__data_start` | read |
+| `.data`, `.bss` with the boot stacks, all other RAM (heaps, task stacks, model memory, page tables), peripherals | the rest | read, write |
+
+`make_ram_entry()` decides for each 2 MB of RAM. A block in which the
+permissions change points to a static L3 table (`l3_image_edge`), which decides
+page by page; there are three such places, so at most three tables. The linker
+scripts align all three to a page. Pages of EL0 tasks are never executable by
+the kernel, and EL0 runs its built-in code through a mapping of its own.
+
+A write to code or a constant is a permission fault, and stops the CPU like any
+other kernel fault. The shell's `poke` refuses these addresses, in both views,
+before it writes (`vmm_touches_code_or_constants()`). The permissions limit the CPUs only: a device that writes
+memory by DMA does not go through these tables. The tables themselves are
+writable, so kernel code can still change a mapping on purpose.
+`SCTLR_EL1.WXN`, which makes every writable page not executable, stays off:
+the tables have no page that is both, and the first test below checks that.
+
+`test_code_and_constants_are_mapped_read_only` walks the live tables.
+`test_memory_permissions_on_every_cpu` tries on each CPU to run code from the
+constants, the data, a heap, a stack and free memory, and to write to code and
+to a constant (both in `kernel/tests/test_pmm.c`).
 
 | Platform | RAM | Other |
 |---|---|---|
 | QEMU | L1[1], 2 MB blocks | L1[0] peripherals; L1[256] ECAM |
 | Jetson | L1[2] and L1[3], 2 MB blocks without the OP-TEE range; L1[4] to L1[8], 1 GB blocks; one non-cacheable 2 MB block | L1[0] peripherals; L1[1] SYSRAM; L1[212] RTL8168 BAR |
-| Pi 5 | L1[0] to L1[2], 1 GB blocks; L1[3], 2 MB blocks with the last one non-cacheable | L1[64] PCIe and SD; L1[65] GIC and SoC; L1[110] PCIe x1 window, filled when a BAR is mapped; L1[124] RP1 |
+| Pi 5 | L1[0], which holds the image, 2 MB blocks; L1[1] and L1[2], 1 GB blocks; L1[3], 2 MB blocks with the last one non-cacheable | L1[64] PCIe and SD; L1[65] GIC and SoC; L1[110] PCIe x1 window, filled when a BAR is mapped; L1[124] RP1 |
 
 On Jetson, UEFI leaves the device tree above the mapped RAM.
 `vmm_map_firmware_dtb()` maps it read-only with 4 KB pages, so that nothing
@@ -256,8 +285,9 @@ themselves. The lock order is kbuf's `g_lock`, then `vmm_lock`, then
 `pmm_lock`: `kbuf_alloc()` maps and allocates under its lock, and
 `vmm_ensure_kernel_l2_table()` allocates a table under `vmm_lock`. Per-task tables have no lock of their own.
 
-`vmm_virt_to_phys()` and `vmm_is_mapped()` look only at the boot table and
-only at block granularity.
+`vmm_virt_to_phys()` and `vmm_is_mapped()` look only at the boot table, at
+whatever level it maps the address. `vmm_unmap_block()` refuses a block that is
+split into pages.
 
 Page-table writes are also cleaned to the Point of Coherency
 (`cache_clean_range()`). The memory itself is coherent between CPUs; the clean
@@ -371,26 +401,39 @@ For a data abort, bit 6 (WnR) is 1 for a write.
 
 ## x86-64 paging
 
-x86-64 uses 4-level paging with one identity map of 2 MB pages.
+x86-64 uses 4-level paging with one identity map of 2 MB pages. All tables are
+static, in `entry64.S`.
 
-- `kernel/arch/x86_64/trampoline32.S` maps the first 4 GB before it enters
-  long mode.
-- `vmm_init()` in `kernel/arch/x86_64/platform_x86.c` reads the end of RAM
-  from the Multiboot2 memory map and extends the map to cover it, up to 20 GB
-  (the tables are static, in `entry64.S`).
-- Every page is present and writable. There are no user pages, no 4 KB pages
-  and no per-task tables, so EL0-style tasks do not exist on x86-64.
+- **Boot tables:** `kernel/arch/x86_64/trampoline32.S` maps the first 4 GB,
+  all of it executable, before it enters long mode.
+- **Kernel tables:** `vmm_init()` in `kernel/arch/x86_64/platform_x86.c` reads
+  the end of RAM from the Multiboot2 memory map, and `x86_kernel_map_init()`
+  (`vmm_x86.c`) maps 4 GB or up to the end of RAM plus 2 GB, at most 20 GB. It
+  sets `EFER.NXE` and loads the new table into CR3. A bzImage entry leaves the
+  loader's tables at that point too.
+- The permissions are those of ARM64 above (#1693), from `KERNEL_PHYS` on. The
+  2 MB pages in which they change are split into 4 KB pages. A CPU without the
+  NX bit gets a warning at boot, and all its memory stays executable.
+- Every CPU sets `CR0.WP`. Without it the kernel could write to read-only
+  pages.
+- An AP turns paging on while it runs at 0x8000, outside the image, so it
+  starts on the boot tables. It then jumps into the image
+  (`ap_enter_kernel` in `ap_trampoline.S`), sets `EFER.NXE` and loads the
+  kernel tables. The order matters: without NXE the NX bit is reserved, and an
+  entry that has it set faults on every access.
+- Every page is present. There are no user pages and no per-task tables, so
+  EL0-style tasks do not exist on x86-64.
 - Device registers are identity-mapped too. A 64-bit PCI BAR can lie above
   the map (QEMU's firmware puts it at 768 GB when the guest has RAM above
   4 GB), so a driver takes the address from `pci_map_bar()`
   (`kernel/arch/x86_64/pci.c`), which maps the range if needed or returns NULL
   with an error line (#1564).
 - `vmm_map_region()` (`kernel/arch/x86_64/vmm_x86.c`) does that mapping:
-  uncached 2 MB pages, with new tables from the page allocator. It accepts
-  only device or non-cacheable identity mappings. Pages already present keep
-  their attributes; inside the boot map they are write-back, and the
-  firmware's MTRRs decide the memory type. No TLB flush is needed because only
-  entries that were not present change.
+  uncached, not executable 2 MB pages, with new tables from the page
+  allocator. It accepts only device or non-cacheable identity mappings. Pages
+  already present keep their attributes; inside the identity map made at boot
+  they are write-back, and the firmware's MTRRs decide the memory type. No TLB
+  flush is needed because only entries that were not present change.
 - `vmm_unmap_block()` is not supported and returns -1.
 
 ---
@@ -406,4 +449,4 @@ x86-64 uses 4-level paging with one identity map of 2 MB pages.
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 22 December 2026*

@@ -1,0 +1,4 @@
+[Captured 3 lines in 0.2s, pattern 'None' matched]
+lua -e "slm.sleep(200) print('local', slm.try_getc())"
+local	nil
+slmos>

@@ -1,0 +1,43 @@
+
+### first token, ms
+
+| Model | Prompt | SLM-OS | Runtime | Linux | SLM-OS against it | against its own prompt time (SLM-OS + 1 ms) | Claim |
+|---|---|---|---|---|---|---|---|
+| Qwen | 64 | 36.0 [36.0-36.0] | llama.cpp | 52.6 [52.6-52.7] | -31.6 % | -27.6 % | SLM-OS leads |
+| Qwen | 64 | 36.0 [36.0-36.0] | Ollama | 59.4 [59.3-59.6] | -39.4 % | -32.0 % | SLM-OS leads |
+| Qwen | 512 | 232.0 [232.0-232.0] | llama.cpp | 272.1 [271.8-272.3] | -14.7 % | -13.4 % | SLM-OS leads |
+| Qwen | 512 | 232.0 [232.0-232.0] | Ollama | 279.9 [279.6-280.4] | -17.1 % | -14.7 % | SLM-OS leads |
+| Qwen | 2048 | 976.0 [975.0-977.0] | llama.cpp | 1108.0 [1105.7-1109.6] | -11.9 % | -11.3 % | SLM-OS leads |
+| Qwen | 2048 | 976.0 [975.0-977.0] | Ollama | 1123.5 [1123.1-1124.6] | -13.1 % | -11.8 % | SLM-OS leads |
+| Llama | 66 | 44.0 [44.0-44.0] | llama.cpp | 41.4 [41.3-41.5] | +6.2 % | +11.8 % | SLM-OS is behind |
+| Llama | 66 | 44.0 [44.0-44.0] | Ollama | 47.6 [47.3-47.6] | -7.5 % | +4.0 % | not claimed: within the timing difference |
+| Llama | 512 | 172.0 [172.0-172.0] | llama.cpp | 201.8 [201.7-202.1] | -14.8 % | -13.3 % | SLM-OS leads |
+| Llama | 512 | 172.0 [172.0-172.0] | Ollama | 209.8 [208.6-214.8] | -18.0 % | -15.4 % | SLM-OS leads |
+| Llama | 2048 | 725.0 [725.0-726.0] | llama.cpp | 816.7 [815.5-818.4] | -11.2 % | -10.6 % | SLM-OS leads |
+| Llama | 2048 | 725.0 [725.0-726.0] | Ollama | 837.4 [836.4-857.6] | -13.4 % | -12.1 % | SLM-OS leads |
+
+### decode, tok/s
+
+| Model | Prompt | SLM-OS | Runtime | Linux | SLM-OS against it | against its own prompt time (SLM-OS + 1 ms) | Claim |
+|---|---|---|---|---|---|---|---|
+| Qwen | 64 | 62.58 [62.36-62.60] | llama.cpp | 45.11 [45.07-45.13] | +38.7 % |  | SLM-OS leads |
+| Qwen | 64 | 62.58 [62.36-62.60] | Ollama | 45.29 [45.23-45.29] | +38.2 % |  | SLM-OS leads |
+| Qwen | 512 | 61.93 [61.83-61.94] | llama.cpp | 44.97 [44.94-44.98] | +37.7 % |  | SLM-OS leads |
+| Qwen | 512 | 61.93 [61.83-61.94] | Ollama | 44.97 [44.96-44.97] | +37.7 % |  | SLM-OS leads |
+| Qwen | 2048 | 58.91 [58.89-59.02] | llama.cpp | 43.72 [43.68-43.78] | +34.8 % |  | SLM-OS leads |
+| Qwen | 2048 | 58.91 [58.89-59.02] | Ollama | 43.89 [43.85-43.92] | +34.2 % |  | SLM-OS leads |
+| Llama | 66 | 80.15 [80.10-80.17] | llama.cpp | 67.35 [67.27-67.41] | +19.0 % |  | SLM-OS leads |
+| Llama | 66 | 80.15 [80.10-80.17] | Ollama | 67.27 [67.17-67.41] | +19.2 % |  | SLM-OS leads |
+| Llama | 512 | 79.31 [79.27-79.33] | llama.cpp | 66.59 [66.56-66.69] | +19.1 % |  | SLM-OS leads |
+| Llama | 512 | 79.31 [79.27-79.33] | Ollama | 66.55 [66.45-66.70] | +19.2 % |  | SLM-OS leads |
+| Llama | 2048 | 76.33 [76.29-76.34] | llama.cpp | 63.80 [63.74-63.85] | +19.6 % |  | SLM-OS leads |
+| Llama | 2048 | 76.33 [76.29-76.34] | Ollama | 64.12 [64.03-64.20] | +19.0 % |  | SLM-OS leads |
+
+### energy, J/token
+
+| Model | Prompt | SLM-OS | Runtime | Linux | SLM-OS against it | against its own prompt time (SLM-OS + 1 ms) | Claim |
+|---|---|---|---|---|---|---|---|
+| Qwen | 64 | 0.4403 [0.4396-0.4412] | llama.cpp | 0.5249 [0.5242-0.5259] | -16.1 % |  | SLM-OS leads |
+| Qwen | 64 | 0.4403 [0.4396-0.4412] | Ollama | 0.5218 [0.5208-0.5224] | -15.6 % |  | SLM-OS leads |
+| Llama | 66 | 0.3513 [0.3509-0.3523] | llama.cpp | 0.3865 [0.3862-0.3909] | -9.1 % |  | SLM-OS leads |
+| Llama | 66 | 0.3513 [0.3509-0.3523] | Ollama | 0.3834 [0.3829-0.3836] | -8.4 % |  | SLM-OS leads |

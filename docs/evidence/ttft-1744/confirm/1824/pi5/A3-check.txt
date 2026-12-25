@@ -1,0 +1,38 @@
+ok   throttle word 0x0 in all 33 readings
+ok   30 texts and token counts equal the reference (128 tokens)
+ok   default thread count is 2, its text and token count equal the reference
+ n  start C  first token ms  tok/s
+ 1     33.9            1451  45.977  warm-up
+ 2     37.2            1340  45.975  warm-up
+ 3     36.7            1341  45.976  warm-up
+ 4     37.8            1443  44.316  warm-up
+ 5     38.3            1443  45.987  warm-up
+ 6     38.3            1443  45.976  warm-up
+ 7     39.4            1444  45.986  warm-up
+ 8     38.9            1443  44.332  warm-up
+ 9     40.0            1443  45.983  warm-up
+10     40.5            1443  45.984  warm-up
+11     41.6            1443  45.982  warm-up
+12     40.0            1443  40.048  warm-up
+13     41.1            1443  45.973  warm-up
+14     41.1            1443  45.990  warm-up
+15     41.6            1443  44.338  warm-up
+16     42.7            1443  44.239  warm-up
+17     42.2            1443  45.985  warm-up
+18     42.2            1443  45.981  warm-up
+19     42.7            1443  40.047  delayed
+20     44.4            1443  45.985
+21     43.8            1443  45.984
+22     43.8            1443  41.380  delayed
+23     44.9            1443  45.988
+24     43.8            1443  45.987
+25     43.3            1444  42.745  delayed
+26     45.5            1443  41.366  delayed
+27     44.9            1443  45.984
+28     43.8            1443  41.387  delayed
+29     44.9            1443  45.979
+30     44.4            1443  42.759  delayed
+A3: median first token 1443.0 ms, decode 44.369 tok/s; quartiles 1443.0 ms (lower), 45.984 tok/s (upper)
+  delayed 6 of 12 (first token 0, decode 6); median start 44.1 C
+  step, counted against the first five: -3.50 % (upper quartiles +0.02 %); last six against first six: -7.03 % (upper quartiles -1.77 %)
+FAILED: 0

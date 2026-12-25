@@ -136,12 +136,13 @@ endif()
 # is kept as a backward-compatible alias below so existing Pi 5
 # Makefile / CMake invocations keep working.
 #
-# Only applicable on platforms that have the exception-frame problem:
-# Pi 5 and Jetson. The trampoline's per-CPU state is cacheable BSS. QEMU
-# virt does not need the trampoline (its emulated timer IRQ allows
-# schedule-from-ISR), and x86-64 has no ELR. If SECONDARY_PREEMPT=ON
-# is passed on a non-applicable platform it is silently ignored, with
-# a status message for diagnosability.
+# Needed on platforms that have the exception-frame problem: Pi 5 and
+# Jetson. The trampoline's per-CPU state is cacheable BSS. QEMU virt does
+# not need it (its emulated timer IRQ allows schedule-from-ISR) and has it
+# OFF by default; ON there is an explicit opt-in that lets tests run the
+# boards' path (#1673, CI job qemu-test-el0-preempt). x86-64 has no ELR:
+# there SECONDARY_PREEMPT=ON is ignored, with a status message for
+# diagnosability.
 #
 # Default OFF here because turning it on requires functional timer IRQ
 # delivery on all CPUs. The Makefile turns it on where that holds:
@@ -156,11 +157,11 @@ if(PI5_SECONDARY_PREEMPT)
     set(SECONDARY_PREEMPT ON)
 endif()
 if(SECONDARY_PREEMPT)
-    if(PLATFORM STREQUAL "RASPI5" OR PLATFORM STREQUAL "JETSON_ORIN_NANO")
+    if(NOT PLATFORM STREQUAL "X86_64")
         add_compile_definitions(SECONDARY_PREEMPT=1)
     else()
         message(STATUS "SECONDARY_PREEMPT=ON ignored on PLATFORM=${PLATFORM} "
-                       "(only Pi 5 and Jetson use the ELR trampoline)")
+                       "(the ELR trampoline is ARM64 only)")
     endif()
 endif()
 
@@ -360,6 +361,20 @@ option(PD_WITNESS "preempt_disabled[] witness (#1287, debug only)" OFF)
 if(PD_WITNESS)
     add_compile_definitions(CONFIG_PD_WITNESS=1)
     message(STATUS "PD_WITNESS=ON: preempt_disabled[] witness")
+endif()
+# USER_BENCH (#1673, ADR 0019 stage 1): the `ubench` shell command, which
+# measures a system call from EL0 and a round trip between two EL0 tasks, and
+# the bench-only system calls it needs. ARM64 only. OFF in production images,
+# ON by default in ARM64 boot-test kernels (the Makefile). Off, none of its
+# sources is built and no bench system call number is answered. See
+# kernel/include/bench_user.h.
+option(USER_BENCH "EL0 system call and round trip bench (#1673)" OFF)
+if(USER_BENCH)
+    if(PLATFORM STREQUAL "X86_64")
+        message(FATAL_ERROR "USER_BENCH is ARM64-only: x86-64 has no user mode")
+    endif()
+    add_compile_definitions(CONFIG_USER_BENCH=1)
+    message(STATUS "USER_BENCH=ON: ubench and its bench-only system calls")
 endif()
 # XWAKE_STRICT (#1396): the cross-CPU wake tests allow no slow wake. For runs
 # under deterministic virtual time (make test-sched-wake); real-time QEMU
@@ -1129,9 +1144,9 @@ set(KERNEL_SOURCES
     # logs and exits, used by the `usertest` shell command.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/user_smoke.c>
 
-    # ELF loader for EL0 user-mode tasks. Companion to elf.c which
-    # loads ELFs into kernel space; this variant maps PT_LOAD
-    # segments into a per-task user L1 with the right RWX bits.
+    # ELF loader for EL0 user-mode tasks: maps PT_LOAD segments
+    # into a per-task user L1 with the right RWX bits. elf.c has
+    # the header check it uses.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/elf_user.c>
 
     # Semihosting (for QEMU test exit)
@@ -1375,6 +1390,7 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_nc_axis.c>
     # One cache line per per-CPU lock / word (#1263). Every platform.
     kernel/tests/test_percpu_layout.c
+    kernel/tests/test_el0_preempt.c
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_http.c>
     # Carrier contract between NIC drivers and the net layer (#25).
@@ -1549,6 +1565,26 @@ if(PD_WITNESS)
     if(ENABLE_BOOT_TESTS)
         target_sources(slmos.elf PRIVATE kernel/tests/test_pd_witness.c)
     endif()
+endif()
+
+if(USER_BENCH)
+    target_sources(slmos.elf PRIVATE kernel/src/bench_user.c kernel/src/user_bench.c)
+    if(ENABLE_BOOT_TESTS)
+        target_sources(slmos.elf PRIVATE kernel/tests/test_bench_user.c)
+    endif()
+    # Optimised in every build type, like Release: at -O0 the EL0 programs
+    # outgrow the one page of .text.user, and the figures would be those of
+    # other code. Release builds get no extra flag.
+    set_source_files_properties(kernel/src/bench_user.c kernel/src/user_bench.c
+        PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Release>>:-O2>")
+    # Fails the build if the measured calls lost a hardening step. slmos.bin is
+    # made after it; an old one must not outlive a failure.
+    string(REGEX REPLACE "objcopy" "objdump" USER_BENCH_OBJDUMP "${CMAKE_OBJCOPY}")
+    add_custom_command(TARGET slmos.elf POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -f slmos.bin
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/check-ubench-code.py"
+                --objdump "${USER_BENCH_OBJDUMP}" $<TARGET_FILE:slmos.elf>
+        VERBATIM)
 endif()
 
 if(LOCKDEP)
@@ -2018,7 +2054,7 @@ set_source_files_properties(
 # ============================================================================
 # EL0 hello ELF (user/hello/) — built stand-alone with the ARM64
 # toolchain and embedded into the kernel image via .incbin so the
-# `elftest` shell command can load it without a filesystem.
+# `run hello` and `userelf` can load it without a filesystem.
 # ============================================================================
 #
 # Built only on ARM64 platforms (the EL0 path is not yet wired on
@@ -2987,6 +3023,9 @@ target_link_options(slmos.elf PRIVATE
     -T${LINKER_SCRIPT}
     -nostdlib
 )
+# lua_slm.c runs code before each protected call that Lua makes, such as a
+# finalizer's: __wrap_luaD_pcall() (#1695).
+target_link_options(slmos.elf PRIVATE -Wl,--wrap=luaD_pcall)
 # -lgcc must come after object files (provides __popcountdi2 etc.)
 target_link_libraries(slmos.elf PRIVATE gcc)
 

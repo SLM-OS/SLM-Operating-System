@@ -16,8 +16,8 @@ which still lists several items that have shipped since, is archived at
 
 ## Language models and GPU inference
 
-- ☐🎫 Measure the SLM CPU forward pass on several CPUs on the boards (speed, energy, heat, `slm threads wait spin` against `wfe`) and set the default `--threads` from it. On the Pi 5, energy and 3 and 4 threads wait for the official 27 W supply — #1170
-- ☐🎫 Faster prefill: in the published comparison the time to first token trails llama.cpp CUDA ([`results.md`](results.md), "Language-model inference against Linux"). Longer prompt steps have shortened it since ([measurements](design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)); the comparison has to be run again — #1166
+- ☐🎫 Measure the SLM CPU forward pass on several CPUs on the boards (speed, energy, heat, `slm threads wait spin` against `wfe`) and set the default `--threads` from it. pi-5-1 is measured with a 27 W supply and the Pi 5 default is 3 ([evidence](evidence/cpu-par-1170/pi-5-1-27w/README.md)); on pi-5-2 one thread is compared with llama.cpp ([evidence](evidence/pi5-cpu-final/README.md)). Open: the same comparison with 2, 3 and 4 threads, which waits for an active cooler, and the Jetson default — #1170
+- ☐🎫 Faster prefill just past a multiple of 64 prompt tokens: SLM-OS's first token is ahead of llama.cpp CUDA's at all 22 prompt lengths measured on Qwen and at 19 of 22 on Llama (two boots per side), and behind on Llama at 66 and 80 tokens, 44 against 41.4 ms at 66 ([`results.md`](results.md#first-token-at-other-prompt-lengths)). What is left: the prompt matmuls compute whole groups of 64 rows, so 66 rows cost nearly what 128 do, on both models; kernels that skip the unused rows were not tried ([breakdown](evidence/ttft-1744/program/LOG.md#where-llamas-48-ms-at-66-tokens-go)) — #1166
 - ☐🎫 Demand-paged weights during live inference — #980
 - ⏸️🎫 Multi-block model memory allocator, lifting the single-block weight size limit — #550
 - ☐🎫 Gemma 4 E2B Q4_0 on the Jetson — #183
@@ -81,4 +81,4 @@ which still lists several items that have shipped since, is archived at
 
 ---
 
-*Last updated: 8 December 2026*
+*Last updated: 24 December 2026*

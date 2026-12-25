@@ -157,12 +157,15 @@ static void top_render_frame(uint32_t refresh_secs, uint32_t iter_idx)
 }
 
 /*
- * Poll the UART for the quit character. Returns true if 'q' or 'Q' or
- * ESC was received. Consumes any other available input to avoid
- * backlogging the shell line editor.
+ * Poll the session for the quit character. Returns true if 'q' or 'Q' or
+ * ESC was received, or the client is gone (#1695). Consumes any other
+ * available input to avoid backlogging the shell line editor.
  */
 static bool top_poll_quit(void)
 {
+    if (shell_session_closed()) {
+        return true;
+    }
     int c;
     while ((c = shell_try_getc()) >= 0) {
         if (c == 'q' || c == 'Q' || c == 0x03 /* Ctrl-C */ || c == 0x1B /* ESC */) {

@@ -1,6 +1,6 @@
 jetson-seed1.sat.xz: 447226 accesses, 927 blocks
-  512 blocks: lru=1412 lfu=51386 arc=1714 opt=1283 first_candidate=54810 model_aware=1334
-  448 blocks: lru=251745 lfu=226771 arc=251439 opt=13541 first_candidate=78313 model_aware=22948
+  512 blocks: lru=1412 lfu=51386 arc_published=1714 opt=1283 first_candidate=54810 model_aware=1334
+  448 blocks: lru=251745 lfu=226771 arc_published=251439 opt=13541 first_candidate=78313 model_aware=22948
   cycle 1 switch-lru: board 1412 faults of 447226, replay 1412 of 447226 
   cycle 1 switch-lfu: board 51386 faults of 447226, replay 51386 of 447226 
   cycle 1 switch-first_candidate: board 54810 faults of 447226, replay 54810 of 447226 

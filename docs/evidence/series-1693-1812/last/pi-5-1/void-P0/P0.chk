@@ -1,0 +1,9 @@
+== P0-boot.log
+  SLM-OS v0.4.0 build 20261224114245 (a299f0c23)
+sha ok
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+no bad line
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[WARN] /mnt/files: no store on the SD card, starting a new, EMPTY one
+prompt: 1
