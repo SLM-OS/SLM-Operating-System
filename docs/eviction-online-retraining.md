@@ -43,11 +43,10 @@ The eviction benchmark review
 ([`eviction-review-1`](archive/structural/eviction-review-1.md))
 found that the shipped models lose to simple policies away from their
 training scenarios, and that 8 of their 27 inputs are zero in the
-kernel. Retraining comes before any online learning: the second attempt,
-[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534),
-retrains offline on a documented split that includes real traces
-captured with `slm trace`, and is deferred until SLM-OS is more stable.
+kernel. Offline retraining would have to come before any online learning,
+and it is not planned: by the gate of
+[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534) a
+simple rule is enough ([`eviction.md`](eviction.md#slm-weight-pager-1534)).
 Online retraining is not scheduled.
 
-*Created: 16 April 2026. Last updated: 14 December 2026 (rewritten as a
-status note).*
+*Created: 16 April 2026. Last updated: 25 December 2026.*

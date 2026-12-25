@@ -71,14 +71,15 @@ and links in [`results.md`](results.md#eviction-quality)) found:
   weight pager (#980), and the measurement build's is described
   [below](#slm-weight-pager-1534).
 
-The second attempt (populate every input, fix the comparison defects,
-retrain on a documented split, promote only on held-out and
-out-of-distribution wins) is
-[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534),
-deferred until SLM-OS is more stable. Because it changes the inputs and
-the weights together, it would show whether retrained models can win,
-not which of the review's candidate causes mattered. Until then the learned policies
-stay opt-in and `lru` stays the default.
+A second attempt at training was planned in
+[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534) and
+is not needed by that issue's gate: under memory pressure a simple rule
+that knows the models' read order closes at least 98 % of the gap to
+perfect eviction, in offline replay ([below](#slm-weight-pager-1534)).
+Which of the review's candidate causes mattered stays open. The rule is
+to go into the kernel and be validated on the boards
+([#1857](https://github.com/SLM-OS/SLM-Operating-System/issues/1857)).
+The learned policies stay opt-in and `lru` stays the default.
 
 ---
 
@@ -287,7 +288,7 @@ replay adds two more gaps: every block gets the same priority (4,
 `HARNESS_PRIORITY` in `weight_cache.rs`) and none is GPU-mapped, so
 `mixed_priority` and `gpu_contention` lose the property they are named
 for. Populating every feature, with the kernel and the simulator
-agreeing on each, is the first item of #1534.
+agreeing on each, is not scheduled: #1534 ended without new training.
 
 **Time base.** The runtime measures time in nanoseconds; the simulator
 uses a logical tick counter. Both `time_since_*` values are normalised
@@ -321,7 +322,7 @@ a re-import. The compile-time guard above catches a count, name or
 order mismatch between the generated files and the runtime. Candidate
 kernel-side signals noted in April 2026 (per-CPU utilisation, active
 task count, deadline urgency, GPU queue depth) were never wired; the
-first step is to fill the eight zero slots (#1534).
+first step would be to fill the eight zero slots.
 
 ### CACHEUS Adaptive Ensemble
 
@@ -703,7 +704,8 @@ turns on the CPU path, sharing one pool:
   policy is trained
   ([replay](evidence/eviction-pressure-1534/results/schedule-aware.md)). It is
   not implemented in SLM-OS, no board has run it, and its own run time is not
-  measured.
+  measured; that is
+  [#1857](https://github.com/SLM-OS/SLM-Operating-System/issues/1857).
 - **A fault costs** 1.23 ms (Jetson) or 1.73 ms (Pi 5) from RAM, 671 ms from
   the Pi 5's SD card. On the Jetson the pager itself costs 17 to 18 % of
   request speed without any eviction.
@@ -1081,12 +1083,9 @@ All suites pass under `make test` on the three supported configs:
 
 ## Open issues
 
-- ⏸️🎫 Learned eviction, second attempt: populate every feature, fix
-  the comparison defects, retrain on a documented split that includes
-  the literature families and real traces, evaluate with the review's
-  harness, and promote only on held-out and out-of-distribution wins
-  that pay for their decision cost — deferred until SLM-OS is more
-  stable, [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534).
+- ☐🎫 The schedule-aware rule in the kernel, validated on the boards; so
+  far it exists only in offline replay —
+  [#1857](https://github.com/SLM-OS/SLM-Operating-System/issues/1857).
 - ☐🎫 Learned policies break ties by candidate slot order (stable-sort
   ranks; first-index argmax, which matters for XGBoost) —
   [#1527](https://github.com/SLM-OS/SLM-Operating-System/issues/1527).
@@ -1183,4 +1182,4 @@ The original Phase AI-Eviction TODO is
   of the training rows.
 - Online-learning status: [`eviction-online-retraining.md`](eviction-online-retraining.md).
 
-*Last updated: 23 December 2026*
+*Last updated: 25 December 2026*

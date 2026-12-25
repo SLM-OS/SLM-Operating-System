@@ -46,9 +46,10 @@ and pi-5-2 ([evidence](../evidence/eviction-review-1/decide/)).
 - **Demand-paged weights** (#980). SLM-OS keeps a model's weights
   resident, so eviction is exercised by replaying traces
   (`bench eviction-e2e`), not by live inference.
-- **A fair test of learned eviction** (#1534, deferred): populate the
-  zero features, fix candidate-order ties (#1527) and ARC (#1528),
-  retrain, and evaluate on held-out and out-of-distribution traces.
+- **Retraining the learned policies** (#1534): not needed by that issue's
+  gate. A simple schedule-aware rule closes at least 98 % of the gap to
+  perfect eviction under memory pressure, in offline replay. It is not in
+  the kernel yet, and no board has run it (#1857).
 - **Pi 5 GPU or NPU scoring.** VideoCore is not used, and the Hailo-8L
   work is [shelved](../hailo.md).
 - **Per-address-space eviction.** The model pools are kernel-global, so
@@ -62,4 +63,4 @@ and pi-5-2 ([evidence](../evidence/eviction-review-1/decide/)).
 - [`eviction-online-retraining.md`](../eviction-online-retraining.md):
   status of the online-learning plan.
 
-*Last updated: 14 December 2026*
+*Last updated: 25 December 2026*

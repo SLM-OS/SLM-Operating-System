@@ -94,3 +94,6 @@ those changes was committed before them, at 00:32 UTC (`692d82786`).
     `*.evt.xz`, and were up to 5.3 times as high in the smaller pool. `cacheus_all5`, shipped but
     left out, is added. The critic also found that `tight_pool.py why` took a model's last pass
     with a fault for its last pass: "next pass" and "later" change in seven rows.
+18. **Embedding blocks by model** (2026-12-25, after the merge of #1855). `schedule-aware.md`
+    says which models' output layers read the embedding blocks, and gives the shares closed if
+    the other blocks count as nearest. Both were first posted on #1534. No count changed.

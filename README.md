@@ -191,9 +191,19 @@ found two things that may explain it, neither yet isolated: 8 of the
 models' 27 inputs are zero in the kernel, and the MLP, as measured, evicts
 the newest block. What held up is the cost argument: at 64 candidates an
 eviction decision
-(18–37 µs on the Jetson) is cheap against a fault (1.2 ms). Retraining with
-the inputs fixed, evaluated on held-out traces, is
-[the next experiment](https://github.com/SLM-OS/SLM-Operating-System/issues/1534).
+(18–37 µs on the Jetson) is cheap against a fault (1.2 ms).
+
+Before any retraining, ten traces of real inference under memory pressure
+were replayed, with several models sharing a pool just under the size of the
+largest. There a simple rule is enough: evict idle models' blocks first, then
+the running model's block whose next use is furthest away in its fixed read
+order. It closes at least 98 % of the gap between the best shipped policy and
+perfect eviction on all ten traces. The gate for training was set at 90 %, so
+no new policy is trained. **The 98 % comes from offline replay and has not yet
+been measured on a board**
+([replay](docs/evidence/eviction-pressure-1534/results/schedule-aware.md)).
+Next is [the rule in the kernel](https://github.com/SLM-OS/SLM-Operating-System/issues/1857),
+validated on the boards.
 [Full results](docs/results.md#learned-kernel-policies)
 
 ## What runs where
@@ -319,10 +329,8 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
   ([#1253](https://github.com/SLM-OS/SLM-Operating-System/issues/1253)).
 - x86-64 GPU compute
   ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)).
-- Learned eviction, second attempt: populate every model input, retrain,
-  and evaluate on held-out and out-of-distribution traces (deferred until
-  SLM-OS is more stable,
-  [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534)).
+- Schedule-aware eviction: the rule in the kernel, validated on the boards
+  ([#1857](https://github.com/SLM-OS/SLM-Operating-System/issues/1857)).
 - An MIT/BSD-compatible SSH and crypto stack
   ([#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258)).
 
