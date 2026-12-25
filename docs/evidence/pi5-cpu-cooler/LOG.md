@@ -135,14 +135,14 @@ Times in UTC.
   spent 120 and 124 ms outside the total that `slm` prints; no other prompt of the five boots spent more than 41 ms there. A late reply at that place prints a line but is in neither the
   first-token time nor the decode time. This fits both mismatches exactly. **The rule stays, and both boots stay unconfirmed.** Counted in, by calculation only, both would be confirmed.
 - **`rules.py` got both amendments,** `test_tools.py` two cases for them (a late `0x00030004`; decodes with two late replies above a base 1.5 % higher). `summarize.py` prints the same as `summarize_interim.py`
-  did before the change, and `check_rules.py` gives the same results for the old boots. **`test_tools.py` has not been run with this version; until the owner has done so, all results are preliminary.**
+  did before the change, and `check_rules.py` gives the same results for the old boots. **`test_tools.py` had not been run with this version when this was written;** the owner's run is at the end of this log.
 - **`late_limit_check.py`, `late_limit_speed.py`, `summarize_two_tags.py` and `summarize_interim.py` were for the time during the series.** They need `rules.py` as it was then (commit `ead8b9e30` and before) and stop
   with a message otherwise, because they would count the second tag twice.
 - **New, written after the data had been seen, no rule in them:** `all_windows.py` (every window as measured), `late_rates.py`, `extra_figures.py`.
 
 ### Corrections and additions after the first review (2026-12-25)
 
-The entries above stay as they were written.
+The entries above stay as they were written, except the sentence on `test_tools.py` under "After the last boot", which was changed after the owner's run.
 
 - **The two boots to warm up: the reason given for the second one is wrong.** The board had not been off for longer than 5 to 6 minutes. The times, from the replies of the power commands:
 
@@ -158,3 +158,8 @@ The entries above stay as they were written.
 - **k3, k4 and k5 don't confirm the second change,** although the entries above call them its test: k4 is confirmed under the rule before it as well, k5 is not under any version, and k3, the only one the
   wider limit acts on, is not confirmed.
 - **New:** `tools/original_rule.py` with `slmos/original-rule.txt`, the results under the rule as it was before the series.
+
+### The test of the final rules (2026-12-25)
+
+- **The owner ran `test_tools.py`: 49 of 49 passed,** `tools-test-2.txt`. The run covers `rules.py` with sha256 `4e58dc9bcf1fad4d8ca5c1dbe1678d74860cf0a2d8a6b7f17d3da6f58f9cfd00` and `test_tools.py` with
+  `03e4b80833cf6a49fc36d8f3f86cf51dba22f3b5a7475a6ed9071ab714f44f82`. No case covers the upper side of the new decode limit. The notes "preliminary" are taken out of the results; no figure changed.

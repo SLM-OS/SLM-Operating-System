@@ -215,6 +215,8 @@ A window does not count if, in this order:
   the change (`slmos/summary-interim.txt`). **The amendments have no independent confirmation:** k4 is
   confirmed (104 and 104), but under the rule before them too, so it uses neither. k3, the only later boot on which the wider limit acts, is not confirmed (162 and 163; before
   153, three misfits and 163). k5 is not confirmed under any version (132 and 133). `slmos/original-rule.txt` has the results under the rule before the series.
+- **Test of the final version:** the owner ran `test_tools.py` (sha256 `03e4b808...`) with `rules.py` (`4e58dc9b...`) on 2026-12-25, 49 of 49 passed (`tools-test-2.txt`).
+  No case covers the upper side of the new decode limit.
 
 The text below was written before both amendments and describes the rule with one tag; k1 to k6 in it are the boots of `../pi5-cpu-final/`.
 

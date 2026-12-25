@@ -1,6 +1,6 @@
 # SLM-OS against llama.cpp on the Pi 5 CPU with an active cooler, 1 to 4 threads (#1170)
 
-**PRELIMINARY: the rules in `tools/rules.py` were changed twice after data had been seen, and the test of the final version (`tools/test_tools.py`) has not been run yet.**
+**The rules in `tools/rules.py` were changed twice after data had been seen.** The owner ran the test of the final version (`tools/test_tools.py`) on 2026-12-25: 49 of 49 checks passed ([`tools-test-2.txt`](tools-test-2.txt)). No case covers the upper side of the new decode limit.
 
 **Result:**
 
@@ -137,3 +137,4 @@ Every window came after 60 s of preheating with 4 threads, because both sides de
 - `comparison.txt`, `fast-levels.txt`, `without-fan.txt`, `decode-1-thread-c5.txt`: from `tools/compare.py` and `tools/extra_figures.py`. The second one was written after the data had been seen.
 - `probe/`: the probe boots for the start band, the preheating and the fan's power (not counted).
 - `tools-test.txt`: the owner's run of `test_tools.py` before the series (47 of 47), with `rules.py` as it was then.
+- `tools-test-2.txt`: the owner's run on 2026-12-25 after the series (49 of 49), with the final `rules.py` (sha256 `4e58dc9b...`) and `test_tools.py` (`03e4b808...`).

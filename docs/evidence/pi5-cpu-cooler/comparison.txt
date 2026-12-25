@@ -1,4 +1,4 @@
-PRELIMINARY until the owner has run tools/test_tools.py with the final rules.py. Counted windows only.
+Counted windows only.
 
 | Threads | Figure | llama.cpp | SLM-OS | ratio | difference | overlap | Welch p | difference shown |
 |---|---|---|---|---|---|---|---|---|

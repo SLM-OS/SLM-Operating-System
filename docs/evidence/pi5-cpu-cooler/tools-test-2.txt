@@ -1,0 +1,53 @@
+PASS  slmos normal                 start 42.0 C after 0 s    ran to the end
+PASS  slmos all-settings           start 42.0 C after 0 s    ran to the end
+PASS  slmos all-settings-preheated start 42.0 C after 0 s    ran to the end
+PASS  slmos bit-in-setting-2       start 42.0 C after 0 s    stop: throttle word 0x80000 at window, after 6
+PASS  slmos bit-in-preheating      start 42.0 C after 0 s    stop: throttle word 0x80000 at heat 23
+PASS  slmos slow-when-hot          start 42.0 C after 0 s    stop: t2: slowdown when hot: requests 15 and 16 2926 and 2927 ms, limit 2897 ms, 79.3 and 81.2 C
+PASS  slmos slow-early-when-hot    start 42.0 C after 0 s    stop: t1: slowdown when hot: requests 2 and 3 5854 and 5852 ms, limit 5794 ms, 75.1 and 79.5 C
+PASS  slmos slow-early-but-cool    start 42.0 C after 0 s    ran to the end
+PASS  slmos slow-but-cool          start 42.0 C after 0 s    stop: t1r: void twice
+PASS  slmos cools-in-window        start 42.0 C after 0 s    stop: t1r: void twice
+PASS  slmos start-too-warm         start 43.9 C after 211 s  ran to the end
+PASS  slmos start-too-cold         start 40.0 C after 46 s   ran to the end
+PASS  slmos never-cools            start -                   stop: start temperature 50.0 not in 40.0-44.0 after 300 s
+PASS  slmos step-in-window         start 42.0 C after 0 s    ran to the end
+PASS  slmos probe                  start -                   ran to the end
+PASS  pios  normal                 start 42.0 C after 0 s    ran to the end
+PASS  pios  all-settings           start 42.0 C after 0 s    ran to the end
+PASS  pios  all-settings-preheated start 42.0 C after 0 s    ran to the end
+PASS  pios  bit-in-setting-2       start 42.0 C after 0 s    stop: board_loop t2: exit 3 [{'kind': 'stop', 'why': 'throttle word 0x80000 window, after 7'}] 
+PASS  pios  bit-in-preheating      start 42.0 C after 0 s    stop: board_loop t1-pre: exit 3 [{'kind': 'stop', 'why': 'throttle word 0x80000 heat 25'}] 
+PASS  pios  slow-when-hot          start 42.0 C after 0 s    stop: t2: slowdown when hot: requests 16 and 17 2830 and 2828 ms, limit 2800 ms, 79.9 and 81.8 C
+PASS  pios  slow-early-when-hot    start 42.0 C after 0 s    stop: t1: slowdown when hot: requests 2 and 3 5656 and 5657 ms, limit 5600 ms, 75.3 and 80.5 C
+PASS  pios  slow-early-but-cool    start 42.0 C after 0 s    ran to the end
+PASS  pios  slow-but-cool          start 42.0 C after 0 s    stop: t1r: void twice
+PASS  pios  cools-in-window        start 42.0 C after 0 s    stop: t1r: void twice
+PASS  pios  start-too-warm         start 44.0 C after 245 s  ran to the end
+PASS  pios  start-too-cold         start 40.2 C after 59 s   ran to the end
+PASS  pios  never-cools            start -                   stop: start temperature 50.0 not in 40.0-44.0 after 300 s
+PASS  pios  step-in-window         start 42.0 C after 0 s    ran to the end
+PASS  pios  probe                  start -                   ran to the end
+PASS  slmos late                   start 42.0 C after 0 s    ran to the end
+PASS  slmos late-other-tag         start 42.0 C after 0 s    ran to the end
+PASS  slmos late-clock-query       start 42.0 C after 0 s    ran to the end
+PASS  slmos two-late-above-fast-start start 42.0 C after 0 s    ran to the end
+PASS  slmos late-when-hot          start 42.0 C after 0 s    ran to the end
+PASS  slmos late-hot-and-slow      start 42.0 C after 0 s    stop: t1: slowdown when hot: requests 6 and 7 5852 and 5852 ms, limit 5794 ms, 77.9 and 82.5 C
+PASS  slmos slow-like-late-replies start 42.0 C after 0 s    ran to the end
+PASS  slmos line-missing           start 42.0 C after 0 s    ran to the end
+PASS  slmos console-end-missing    start 42.0 C after 0 s    ran to the end
+PASS  slmos line-missing-when-hot  start 42.0 C after 0 s    ran to the end
+PASS  slmos wrong-text             start 42.0 C after 0 s    stop: the text differs from the reference (256 tokens), heat 1
+PASS  slmos wrong-commit           start -                   stop: the kernel is deadbeef0, not 0123456789abcdef
+PASS  slmos wrong-threads          start -                   stop: launch with --threads 1: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+slmos> 
+PASS  slmos power-off-lost         start -                   stop: no telnet in 240 s
+PASS  slmos band-not-set
+PASS  slmos not-settled
+PASS  pios  band-not-set
+PASS  pios  not-settled
+PASS  the lengths of the two drivers are the same
+
+49 of 49 checks passed

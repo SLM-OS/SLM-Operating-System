@@ -1,5 +1,3 @@
-PRELIMINARY until the owner has run tools/test_tools.py with the final rules.py.
-
 SLM-OS, every completed window, as measured
 
 | Boot | Threads | requests | tok/s | own ttft ms | client ttft ms | all-in tok/s | pause per prompt ms | J/tok | J/tok above idle | W | idle W | tok/s without delays | own ttft ms without delays | start °C | heat phase °C | highest °C | words | slow requests |
