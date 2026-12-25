@@ -1,0 +1,17 @@
+[Captured 16 lines in 0.1s, pattern 'None' matched]
+clocks
+  mode       auto, 5 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at[INFO] Task 'cpu_mhz' (id=14) exiting
+ 729 729 729 729 729 729 MHz, measured over 2 ms each
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 69 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+slmos>
