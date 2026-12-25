@@ -373,6 +373,34 @@ static void test_session_without_lock_outlives_limit(void)
     }
 }
 
+/* #1814: a paused session is no obstacle to a command that waits for a lock
+ * which a third task holds, here the test's own. */
+static void test_session_outlives_wait_for_other_holder(void)
+{
+    for (size_t i = 0; i < SW_WAITS; i++) {
+        const char *name = sw_waits[i].name;
+        sw.other_done = false;
+        const bool locked = shell_mutation_lock();
+        const bool other = sw_start_other();
+        for (uint32_t t = 0; other && t < 5000u && !shell_mutation_lock_wanted(); t += 10u) {
+            sleep_ms(10);
+        }
+        const bool before = shell_mutation_lock_wanted();
+        shell_io_ssh_test_set_locked_write_limit_ms(100u);
+        const bool started = sw_start(sw_waits[i].window, true, sw_waits[i].keying);
+        const bool ended = started && sw_done_within(600u);
+        const bool open = started && sw.io->is_open(sw.io);
+        const bool after = shell_mutation_lock_wanted();
+        shell_mutation_unlock(locked);
+        sw_finish_locked(other);
+        TEST_ASSERT_TRUE_MESSAGE(locked && before && after, name);
+        TEST_ASSERT_TRUE_MESSAGE(started, name);
+        TEST_ASSERT_FALSE_MESSAGE(ended, name);
+        TEST_ASSERT_TRUE_MESSAGE(open, name);
+        TEST_ASSERT_TRUE_MESSAGE(sw.other_done, name);
+    }
+}
+
 /* #1814: a slow client keeps the session and the lock: the limit counts from
  * the last output it took, not from the start of the write. The other command
  * comes only after that output, so a busy host can't end the session early. */
@@ -678,6 +706,7 @@ int test_suite_sshd(void)
     RUN_TEST(test_session_write_limit_frees_lock);
     RUN_TEST(test_session_write_limit_needs_waiter);
     RUN_TEST(test_session_without_lock_outlives_limit);
+    RUN_TEST(test_session_outlives_wait_for_other_holder);
     RUN_TEST(test_session_write_limit_counts_from_progress);
     RUN_TEST(test_ring_push_pop_roundtrip);
     RUN_TEST(test_ring_push_to_full_caps_at_capacity);
