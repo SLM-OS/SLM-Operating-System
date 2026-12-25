@@ -52,3 +52,17 @@ Times in UTC.
 
 - 06:38 clean poweroff, 0.0 W. `autoboot.txt.disabled` in place again. **The test files stay on the card;** the image still reads 0ae3e0df. The test
   store now reads a3f7d5d9 instead of aa0af476, so SLM-OS boots do change the store file. The everyday store is unchanged since the first check (377e68f3).
+- **The everyday store to restore at the end is 377e68f3.** ae91ec8f was hashed at 04:25 UTC. Between that and the first 377e68f3 lies one boot of the everyday
+  kernel, the coordinating agent's fan check, and its shutdown. That is the likely cause, not a proven one.
+
+## Counted series, written before the first counted boot
+
+- Order S L L S S L L S S L, with `config.json` as committed. Boots k1 to k5 are SLM-OS, c1 to c5 llama.cpp. No rule, limit or value changes from here on.
+- **Deviation from `../pi5-cpu-final/METHOD.md`: two console captures per SLM-OS boot** instead of one. The change is placed in the idle time between the 2-thread and
+  the 3-thread setting. A capture can't be ended early, so the first one's length is chosen beforehand (about 16 minutes). If a void window or a long wait for the start
+  temperature moves the change into a counted window, that is logged, and `summarize.py` decides whether the boot is confirmed; the boot is not
+  discarded for it. The length of each gap is logged.
+- **Pause for a check after the first boot of each side.** The series stops there if `cool` voided a window, a boot ended early or the captures failed.
+- Every console text is searched for `[ERROR]` lines other than the known one (#1622).
+- **The fast level of every boot and thread count is reported** (`fast-levels.txt`), because the step on Pi OS (0.6 %) is below the 1.0 % mark of
+  `summarize.py`. No boot is discarded for it.
