@@ -1,0 +1,51 @@
+[Captured 50 lines in 8.0s, timeout]
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80c1c680 val[0]=0xe288
+    0     57993   8974793  9065639       136349
+    1     58016    117758    2333       102269
+    2     58016    117823    2033       102484
+    3     58016    117783    2324       102296
+    4     58016    117748    2272       102287
+    5     58011    119894    4374       103399
+  timer_handler_count: 276536
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=57/729  cpu1=57/729  cpu2=57/729  cpu3=57/729  cpu4=57/729  cpu5=57/729
+  cpu ran at[INFO] Task 'cpu_mhz' (id=199) exiting
+ 729 729 729 729 729 729 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   8685134        90       684  43395567         0
+    1    116943       298       307    490979         0
+    2    117043       241       456    493139         0
+    3    116950       272       520    499956         0
+    4    117055       464      1023    574563         0
+    5    117847       280       997    572401         0
+  CPU 0 TTBR0: 0x80bea000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos>
+slmos>

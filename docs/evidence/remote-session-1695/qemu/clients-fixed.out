@@ -1,0 +1,12 @@
+  27 s: 3 drops, no login 0, admin seen [True, True, True], left 0
+  52 s: 6 drops, no login 0, admin seen [True, True, True], left 0
+  76 s: 9 drops, no login 0, admin seen [True, True, True], left 0
+ 101 s: 12 drops, no login 0, admin seen [True, True, True], left 0
+drops 12 left 0 no login 0
+plain: 4320000 of 4320000 bytes, identical True, typed command ran True, 34 s, client None
+stops reading 30 s: 4320000 of 4320000 bytes, identical True, typed command ran True, 54 s, client None
+keys renewed: 4320000 of 4320000 bytes, identical True, typed command ran True, 36 s, client None
+both: 4320000 of 4320000 bytes, identical True, typed command ran True, 53 s, client None
+bad 0
+exit 0
+exit 0

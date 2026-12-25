@@ -17,6 +17,8 @@
 #include "../include/shell_session.h"
 #include "../include/shell_io.h"
 #include "../include/task.h"
+#include "../include/sched.h"
+#include "../include/timer.h"
 #include "../include/spinlock.h"
 #include "../include/string.h"
 #include "../include/vfs.h"
@@ -605,6 +607,65 @@ static bool shell_mutex_held(void)
     return held;
 }
 
+static volatile bool lock_waiter_ran;
+
+static void lock_waiter_task(void *arg)
+{
+    (void)arg;
+    const bool locked = shell_mutation_lock();
+    lock_waiter_ran = true;
+    shell_mutation_unlock(locked);
+    task_exit();
+}
+
+static bool lock_wanted_becomes(bool want)
+{
+    for (uint32_t t = 0; t < 5000u && shell_mutation_lock_wanted() != want; t += 10u) {
+        sleep_ms(10);
+    }
+    return shell_mutation_lock_wanted() == want;
+}
+
+/* #1814: the lock is wanted only while a live task waits for the caller's. */
+static void test_shell_lock_wanted(void)
+{
+    const bool free_wanted = shell_mutation_lock_wanted();
+    const bool locked = shell_mutation_lock();
+    const bool alone = shell_mutation_lock_wanted();
+    bool seen[2] = { false, false };
+    bool gone = false;
+    int rc_kill = -1;
+
+    for (int i = 0; i < 2; i++) {       /* the first one is killed */
+        struct task *t = task_create("lock-waiter", lock_waiter_task, NULL);
+        if (t == NULL) {
+            break;
+        }
+        const uint32_t generation = t->generation;
+        lock_waiter_ran = false;
+        scheduler_add_task(t);
+        seen[i] = lock_wanted_becomes(true);
+        if (i == 0) {
+            rc_kill = task_kill(t, generation);
+            gone = lock_wanted_becomes(false);
+        }
+    }
+    shell_mutation_unlock(locked);
+    for (uint32_t t = 0; t < 5000u && !lock_waiter_ran; t += 10u) {
+        sleep_ms(10);
+    }
+
+    TEST_ASSERT_TRUE(locked);
+    TEST_ASSERT_FALSE(free_wanted);
+    TEST_ASSERT_FALSE(alone);
+    TEST_ASSERT_TRUE(seen[0]);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, rc_kill);
+    TEST_ASSERT_TRUE(gone);
+    TEST_ASSERT_TRUE(seen[1]);
+    TEST_ASSERT_TRUE(lock_waiter_ran);
+    TEST_ASSERT_FALSE(shell_mutation_lock_wanted());
+}
+
 static int mutex_probe_read_char(struct shell_io *io)
 {
     (void)io;
@@ -929,6 +990,7 @@ int test_suite_shell_session(void)
     RUN_TEST(test_help_show_unknown_command_routes_to_bound_session);
 
     RUN_TEST(test_nested_mutating_dispatch_no_deadlock);
+    RUN_TEST(test_shell_lock_wanted);
     RUN_TEST(test_blocking_input_releases_shell_mutex);
     RUN_TEST(test_lua_command_reports_errors_and_runs_quoted_code);
     RUN_TEST(test_lua_command_non_repl_state_does_not_persist_per_session);

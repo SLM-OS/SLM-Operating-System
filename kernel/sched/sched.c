@@ -2136,6 +2136,37 @@ int scheduler_kill_task(struct task *task)
     return terminate_on_rq_locked(task, false) == 0 ? 0 : 1;
 }
 
+/*
+ * Linked in this CPU's queue under its rq_lock, `task` runs none of its own
+ * code and stays so: nobody can pick, steal or migrate it without that lock.
+ * It can still be in schedule() on the CPU it leaves, on its own stack, with
+ * on_cpu == 1 until its context is saved. A task
+ * that is blocked or in transit is refused: its next enqueue can put it on
+ * another CPU, under that CPU's lock only.
+ */
+bool sched_call_while_stopped(const struct task *task, void (*fn)(void *),
+                              void *arg)
+{
+    irq_flags_t irq = irq_save();       /* pins this CPU */
+    if (task == task_current()) {
+        fn(arg);
+        irq_restore(irq);
+        return true;
+    }
+    const uint32_t cpu = cpu_id();
+    irq_flags_t flags = rq_lock_irqsave(cpu);
+    const struct task *t = cpu_rq(cpu)->head;
+    while (t && t != task) {
+        t = t->next;
+    }
+    if (t) {
+        fn(arg);
+    }
+    rq_unlock_irqrestore(cpu, flags);
+    irq_restore(irq);
+    return t != NULL;
+}
+
 /* Built in every image: TEST_SOURCES (which call these) are linked into
  * production kernels too; only the suites' run is gated. */
 /*

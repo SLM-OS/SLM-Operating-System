@@ -1,0 +1,24 @@
+O: PASS lines=1407 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+O end: PASS
+F: PASS lines=1407 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+F end: PASS
+S1: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S1 end: PASS
+S2: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S2 end: PASS
+S3: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S3 end: PASS
+S4: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S4 end: PASS
+S5: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S5 end: PASS
+S6: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S6 end: PASS
+S7: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S7 end: PASS
+S8: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S8 end: PASS
+S9: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S9 end: PASS
+S10: PASS lines=1411 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+S10 end: PASS

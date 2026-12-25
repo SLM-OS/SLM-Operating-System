@@ -1,0 +1,147 @@
+>>> kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224010102, sha 5ee6eedaf)
+staged image:   none
+active kernel:  kernel_2712.img (9022408 bytes)
+slmos> 
+>>> sshd status
+sshd status
+sshd: running port=2222 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos> 
+>>> ls /mnt/files/etc
+ls /mnt/files/etc
+/mnt/files/etc:
+  ssh/
+slmos> 
+>>> ls /mnt/files
+ls /mnt/files
+/mnt/files:
+  admin.lua  (10020 bytes)
+  autoload/
+  blob_autoload.conf  (157 bytes)
+  camera_flatfield.lua  (10640 bytes)
+  camera_heatmap.lua  (4769 bytes)
+  camera_metrics.lua  (16137 bytes)
+  camera_sweep.lua  (5866 bytes)
+  demo.lua  (8125 bytes)
+  demo_auto.lua  (6688 bytes)
+  demo_hailo.lua  (10949 bytes)
+  demo_imx219_mnist.lua  (5587 bytes)
+  demo_menu.lua  (21957 bytes)
+  etc/
+  hello.txt  (28 bytes)
+  help/
+  models/
+  multiproc_demo.lua  (17747 bytes)
+  policies/
+  preload.conf  (196 bytes)
+  readme.txt  (165 bytes)
+slmos> 
+>>> sshd status
+sshd status
+sshd: running port=2222 accepted=19 kex_ok=19 kex_fail=0 active=0
+slmos> 
+>>> cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa74680 val[0]=0x23744
+    0    145220  1133469422  1136496594        43690
+    1    145292    290587       4       188984
+    2    145292    290584       0       188983
+    3    145292    290584       0       188983
+  timer_handler_count: 443024
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  1130240550         0         0  3390612103         0
+    1    290586         1         0    848223         0
+    2    290584         0         0    733324         0
+    3    290584         0         0    733238         0
+  CPU 0 TTBR0: 0xa42000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+>>> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  3
+   3  idle_2           RUNNING       4    2  1
+   4  idle_3           RUNNING       4    3  1
+   7  cpu_boost        BLOCKED       6    0  2905
+   6  cpu_supervisor   BLOCKED       2    0  1453
+   8  net_pump         BLOCKED       0    0  110716
+   9  shell            READY         0    0  1601496
+  34  shell-tcp1       RUNNING       0    0  40178
+
+slmos> 
+>>> canary
+canary
+All task stack canaries intact.
+slmos> 
+>>> sshd stop
+sshd stop
+slmos> 
+>>> ls /mnt/files/etc
+ls /mnt/files/etc
+/mnt/files/etc:
+  passwd  (99 bytes)
+  ssh/
+slmos> 
+>>> ls /mnt/files/etc/ssh
+ls /mnt/files/etc/ssh
+/mnt/files/etc/ssh:
+  host_ed25519_key.pub  (88 bytes)
+  host_ed25519_key  (64 bytes)
+slmos> 
+>>> rm /mnt/files/etc/passwd
+rm /mnt/files/etc/passwd
+Removed /mnt/files/etc/passwd
+slmos> 
+>>> ls /mnt/files/etc
+ls /mnt/files/etc
+/mnt/files/etc:
+  ssh/
+slmos> 

@@ -1,0 +1,8 @@
+[Captured 7 lines in 200.0s, timeout]
+[INFO] Task 'sshd-16' (id=30) exiting
+[INFO] Task 'sshd-17' (id=31) exiting
+[INFO] Task 'sshd-18' (id=32) exiting
+[INFO] Task 'sshd-15' (id=29) exiting
+[INFO] Task 'shell-tcp1' (id=28) exiting
+[INFO] Task 'sshd-19' (id=33) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 SYS_TIMEOUT-1 PBUF_POOL-1

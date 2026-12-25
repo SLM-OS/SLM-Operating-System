@@ -1,0 +1,6 @@
+adduser <user> ***
+adduser <user>: ok
+slmos> 
+sshd status
+sshd: running port=2222 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos> 

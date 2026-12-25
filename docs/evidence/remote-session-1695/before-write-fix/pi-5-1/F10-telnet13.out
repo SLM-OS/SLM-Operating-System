@@ -1,0 +1,14 @@
+prompt          before=1 running=2 after=1 0.3s ok
+lua             before=1 running=2 after=1 0.3s ok
+admin           before=1 running=2 after=1 0.3s ok
+top             before=1 running=2 after=1 0.3s ok
+try_getc        before=1 running=2 after=1 1.5s ok
+no_input        before=1 running=2 after=1 1.3s ok
+admin_no_input  before=1 running=2 after=1 1.3s ok
+callback        before=1 running=2 after=1 1.3s ok
+sleep           before=1 running=2 after=1 0.3s ok
+exec_sleep      before=1 running=2 after=1 1.3s ok
+one_long_sleep  before=1 running=2 after=1 0.3s ok
+handler         before=1 running=2 after=1 1.3s ok
+gc_at_close     before=1 running=2 after=1 2.3s ok
+bad 0

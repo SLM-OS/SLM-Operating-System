@@ -41,7 +41,9 @@
  *     the `lua` commands and of error printing fails in turn (#1696);
  *   - test_lua_callback_*: message callbacks that yield, sleep or read input
  *     (#1697), one of them killed while its callback sleeps. Here and not in
- *     test_lua.c, which x86-64 does not build.
+ *     test_lua.c, which x86-64 does not build;
+ *   - test_session_closed_*: the task of a remote session ends once its
+ *     client is gone, whatever script it runs (#1695).
  *
  * Exactly once: every test also fails if a context was released while not in
  * use (idle_releases), which is what a second release of a finished task is
@@ -64,6 +66,7 @@
 #include "../include/uart.h"
 #include "../include/kprintf.h"
 #include "../include/lua_slm.h"
+#include "../include/net.h"
 #include "../include/shell.h"
 #include "../include/shell_io.h"
 #include "../include/shell_session.h"
@@ -75,6 +78,7 @@
 #define LUAI_MAXSTACK 15000
 #include "../lib/lua/src/lua.h"
 #include "../lib/lua/src/lauxlib.h"
+#include "../lib/lua/src/ldo.h"         /* luaD_pcall, wrapped below */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -1578,6 +1582,1007 @@ static void test_lua_callback_oom(void)
     TEST_ASSERT_TRUE_MESSAGE(rounds >= 6u, "no allocation was made to fail");
 }
 
+/* ---------- Remote client gone while a command runs (#1695) ---------- */
+
+/*
+ * A remote session's task must end once its client is gone, whatever Lua
+ * script or full-screen command it runs. Each test below runs a command in
+ * a task on CPU 0 (as the telnet and SSH session tasks are) with a fake
+ * remote session, and closes the session once the script has printed "go".
+ *
+ * net_poll() is called by a task of its own, as net_pump does: at idle
+ * priority, like the session's task, with a sleep between two polls. Test
+ * kernels have no net_pump. A poll from the test task would hide a script
+ * that net_pump never finds in the run queue: one that sleeps in C calls is
+ * switched in by the tick that wakes it. For such scripts the pump polls only
+ * while they all sleep, with time to go (sc_poll_asleep): around the tick that
+ * wakes them it can find them in the queue after all.
+ */
+#define SC_WAIT_S     10u
+#define SC_MAX_TASKS  5u
+#define SC_LIMIT_MS   4000u             /* finalizers may take 2000 */
+
+struct sc_run {
+    const char *cmd;
+    const char *input;                  /* read before "no data" */
+    struct shell_io io;
+    struct shell_session *sess;
+    struct task *task;                  /* valid until `done` */
+    uint64_t end_count;                 /* timer at `done` */
+    struct lk_wait w;
+    volatile bool closed;
+    volatile bool close_with_input;     /* setting `input` closes it too */
+    volatile bool done;
+    volatile uint32_t in_pos;
+    uint32_t out_len;
+    char out[400];                      /* start of the output */
+};
+
+static struct sc_run sc_runs[SC_MAX_TASKS];
+static uint32_t sc_cpu;                 /* where sc_start() pins the task */
+
+static int sc_try_read_char(struct shell_io *io)
+{
+    struct sc_run *r = io->ctx;
+    const char *in = __atomic_load_n(&r->input, __ATOMIC_ACQUIRE);
+    if (in == NULL || in[r->in_pos] == '\0') {
+        return -1;
+    }
+    return (unsigned char)in[r->in_pos++];
+}
+
+static int sc_read_char(struct shell_io *io)
+{
+    struct sc_run *r = io->ctx;
+    for (;;) {
+        int c = sc_try_read_char(io);
+        if (c >= 0 || r->closed) {
+            return c;
+        }
+        task_sleep_ms(1);
+    }
+}
+
+static void sc_write(struct shell_io *io, const char *buf, size_t len)
+{
+    struct sc_run *r = io->ctx;
+    for (size_t i = 0; i < len && r->out_len + 1u < sizeof(r->out); i++) {
+        r->out[r->out_len + 1u] = '\0';
+        r->out[r->out_len++] = buf[i];
+    }
+    /* print('z') and print({}): C calls that sleep. */
+    if (len > 0 && (buf[0] == 'z' || (len > 5 && strncmp(buf, "table", 5) == 0))) {
+        task_sleep_ms(300);
+    }
+}
+
+static bool sc_is_open(struct shell_io *io)
+{
+    struct sc_run *r = io->ctx;
+    return !r->closed &&
+           !(r->close_with_input && __atomic_load_n(&r->input, __ATOMIC_ACQUIRE));
+}
+
+static volatile bool sc_pump_on;
+static volatile bool sc_pump_ended;
+static volatile bool sc_poll_asleep;
+
+/* Whether every script sleeps for 20 ms more at least. wake_time_ns is a
+ * counter value, and 0 for a task that does not sleep. */
+static bool sc_all_asleep(void)
+{
+    const uint64_t soon = timer_get_count() + timer_get_frequency() / 50u;
+    for (uint32_t i = 0; i < SC_MAX_TASKS; i++) {
+        const struct sc_run *r = &sc_runs[i];
+        if (r->task && !__atomic_load_n(&r->done, __ATOMIC_ACQUIRE) &&
+            __atomic_load_n(&r->task->wake_time_ns, __ATOMIC_ACQUIRE) < soon) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void sc_pump(void *arg)
+{
+    (void)arg;
+    while (sc_pump_on) {
+        if (!sc_poll_asleep || sc_all_asleep()) {
+            net_poll();
+        }
+        task_sleep_ms(10);
+    }
+    __atomic_store_n(&sc_pump_ended, true, __ATOMIC_RELEASE);
+}
+
+static void sc_pump_start(void)
+{
+    if (sc_pump_on) {
+        return;
+    }
+    struct task *t = task_create_with_priority("lua-pump", sc_pump, NULL,
+                                               TASK_PRIORITY_IDLE);
+    TEST_ASSERT_NOT_NULL(t);
+    sc_pump_on = true;
+    sc_pump_ended = false;
+    task_set_affinity(t, 0);
+    scheduler_add_task(t);
+}
+
+static void sc_pump_stop(void)
+{
+    if (sc_pump_on) {
+        sc_pump_on = false;
+        for (int i = 0; i < 200 && !sc_pump_ended; i++) {
+            task_sleep_ms(10);
+        }
+    }
+}
+
+/* Ends like a session's task: frees the session, and with it the REPL's
+ * state. */
+static void sc_task(void *arg)
+{
+    struct sc_run *r = arg;
+    (void)shell_execute(r->cmd);
+    struct shell_session *s = r->sess;
+    r->sess = NULL;
+    shell_session_unbind(task_current());
+    shell_session_free(s);
+    r->end_count = timer_get_count();
+    __atomic_store_n(&r->done, true, __ATOMIC_RELEASE);
+}
+
+/* The conditions sleep: the test task's yield() would leave CPU 0 to nobody
+ * at idle priority. */
+static bool sc_has_started(void *ctx)
+{
+    struct sc_run *r = ctx;
+    task_sleep_ms(5);
+    return strstr(r->out, "go") != NULL || strstr(r->out, "\033[2J") != NULL ||
+           r->done;                     /* a script, or top's first frame */
+}
+
+static bool sc_is_done(void *ctx)
+{
+    task_sleep_ms(5);
+    return __atomic_load_n(&((struct sc_run *)ctx)->done, __ATOMIC_ACQUIRE);
+}
+
+static bool sc_task_has_ended(void *ctx)
+{
+    task_sleep_ms(5);
+    return lk_has_ended(ctx);
+}
+
+static bool sc_start(struct sc_run *r, const char *cmd, const char *input)
+{
+    memset(r, 0, sizeof(*r));
+    r->cmd = cmd;
+    r->input = input;
+    r->io = (struct shell_io){
+        .read_char = sc_read_char,
+        .try_read_char = sc_try_read_char,
+        .write = sc_write,
+        .flush = oom_no_op,
+        .close = oom_no_op,
+        .is_open = sc_is_open,
+        .ctx = r,
+    };
+    r->sess = shell_session_alloc();
+    if (!r->sess) {
+        return false;
+    }
+    r->sess->io = &r->io;
+    struct task *t = task_create_with_priority("lua-closed", sc_task, r,
+                                               TASK_PRIORITY_IDLE);
+    if (!t) {
+        return false;
+    }
+    r->w.id = t->id;
+    task_set_affinity(t, sc_cpu);
+    shell_session_bind(t, r->sess);
+    r->task = t;
+    scheduler_add_task(t);
+    return test_wait_until("script start", sc_has_started, r,
+                           TEST_WAIT_S(SC_WAIT_S)) >= 0 && !r->done;
+}
+
+/* Wait for the end; a task that does not end is killed, so that the tests
+ * after this one can run. Returns whether it ended by itself. */
+static bool sc_finish(struct sc_run *r)
+{
+    bool ended = false;
+    if (r->w.id != 0) {
+        ended = test_wait_until("session end", sc_is_done, r,
+                                TEST_WAIT_S(SC_WAIT_S)) >= 0;
+        r->task = NULL;
+        if (!ended) {
+            (void)lk_shell_kill(r->w.id);
+        }
+        (void)test_wait_until("session task end", sc_task_has_ended, &r->w,
+                              TEST_WAIT_S(2));
+    }
+    if (r->sess) {
+        shell_session_free(r->sess);    /* closes the REPL's state too */
+        r->sess = NULL;
+    }
+    return ended;
+}
+
+static bool sc_has_command(void *name)
+{
+    for (int i = 0; i < num_external_commands; i++) {
+        if (strcmp(external_commands[i].name, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void sc_setup(void)
+{
+    sc_pump_start();
+#if !defined(PLATFORM_X86_64)
+    /* A filtered run can get here before the shell task, whose shell_init()
+     * empties the table first: wait for `ktest`, which it registers after the
+     * Lua commands. Sleep, because yield() does not let that task run: its
+     * priority is lower. On x86-64 the harness has registered them. */
+    for (uint32_t i = 0; i < 200u && !sc_has_command("ktest"); i++) {
+        task_sleep_ms(10);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(sc_has_command("ktest"), "no shell task");
+#endif
+    if (!sc_has_command("lua-admin")) {
+        lua_shell_init();
+    }
+}
+
+/*
+ * Every kind of command ends after the close, and gives everything back.
+ *
+ * The cases of a group run at the same time and are closed together, because
+ * most of them take the second that a script gets to clean up. A group has
+ * at most SC_MAX_TASKS cases, and one lua-admin: that holds the shell lock
+ * until it ends. A script that sleeps must not share CPU 0 with one that
+ * does not: it would wait in the run queue behind it, where net_poll() finds
+ * it even without the call and return hook.
+ */
+static void test_session_closed_scripts(void)
+{
+    static const struct {
+        char group;                     /* 'S', 'T': sleep in C calls */
+        const char *name;
+        const char *cmd;
+        const char *input;
+    } cases[] = {
+        { 'A', "repl_script", "lua",
+                      "print('go') while true do end\nwhile true do end\n" },
+        { 'A', "try_getc", "lua -e \"print('go') "
+                      "while true do pcall(slm.try_getc) end\"", NULL },
+        { 'A', "no_input", "lua -e \"print('go') while true do end\"", NULL },
+        { 'A', "no_input_admin", "lua-admin -e \"print('go') "
+                      "while true do end\"", NULL },
+        { 'A', "callback", "lua -e \"slm.msg_subscribe('/sc/a', function() "
+                      "print('go') while true do pcall(slm.try_getc) end end) "
+                      "slm.msg_publish('/sc/a', 'm') "
+                      "while true do slm.yield() end\"", NULL },
+
+        { 'B', "callback_no_input", "lua -e \"slm.msg_subscribe('/sc/b', "
+                      "function() print('go') while true do end end) "
+                      "slm.msg_publish('/sc/b', 'm') "
+                      "while true do pcall(slm.yield) end\"", NULL },
+        { 'B', "nested_pcall", "lua -e \"local function f(n) while true do "
+                      "if n > 0 then pcall(f, n - 1) else print('go') "
+                      "while true do pcall(slm.try_getc) end end end end "
+                      "f(10)\"", NULL },
+        /* These two sleep only until the close: then the sleep returns at
+         * once. */
+        { 'B', "sleep_loop", "lua -e \"print('go') "
+                      "while true do pcall(slm.sleep, 3600000) end\"", NULL },
+        { 'B', "exec_sleep", "lua-admin -e \"print('go') while true do "
+                      "pcall(slm.shell_exec, 'sleep 300') end\"", NULL },
+        { 'B', "close_loop", "lua -e \"local t <close> = setmetatable({}, "
+                      "{ __close = function() while true do end end }) "
+                      "print('go') while true do end\"", NULL },
+
+        /* A message handler that does not end. It must not get the hook's
+         * error; and it must end when it runs for the script's own. */
+        { 'C', "handler_loop", "lua -e \"xpcall(function() print('go') "
+                      "while true do end end, "
+                      "function() print('BAD') while true do end end)\"", NULL },
+        { 'C', "handler_own_error", "lua -e \"N = 0 "
+                      "xpcall(function() error('x') end, "
+                      "function() N = N + 1 print(N > 1 and 'BAD' or 'go') "
+                      "while true do end end)\"", NULL },
+        /* A finalizer that does not end: in a collection, when the command
+         * closes its state, and when the session closes the REPL's. */
+        { 'C', "gc_loop", "lua -e \"setmetatable({}, { __gc = function() "
+                      "print('go') while true do end end }) "
+                      "collectgarbage()\"", NULL },
+        { 'C', "gc_at_close", "lua -e \"X = setmetatable({}, { __gc = function() "
+                      "print('go') while true do end end })\"", NULL },
+        { 'C', "gc_at_repl_close", "lua", "X = setmetatable({}, "
+                      "{ __gc = function() while true do end end }) "
+                      "print('go')\n" },
+
+        /* Finalizers whose number, or whose error handling, must not make the
+         * end take longer than SC_LIMIT_MS (group 'D'). */
+        { 'D', "gc_400", "lua -e \"X = {} for i = 1, 400 do "
+                      "X[i] = setmetatable({}, { __gc = function() "
+                      "while true do end end }) end print('go')\"", NULL },
+        { 'D', "gc_pcall_loop", "lua -e \"X = setmetatable({}, "
+                      "{ __gc = function() print('go') while true do "
+                      "pcall(function() while true do end end) end end })\"",
+                      NULL },
+        { 'D', "gc_pcall_nested", "lua -e \"local function f(n) while true do "
+                      "if n > 0 then pcall(f, n - 1) else print('go') "
+                      "while true do end end end end "
+                      "X = setmetatable({}, { __gc = function() f(40) end })\"",
+                      NULL },
+        /* print() of a table sleeps for 300 ms, and runs no Lua code where the
+         * hook could raise. */
+        { 'E', "gc_c_40", "lua -e \"X = {} for i = 1, 40 do "
+                      "X[i] = setmetatable({}, { __gc = print }) "
+                      "end print('go')\"", NULL },
+        { 'F', "gc_makes_new", "lua -e \"T = {} function F() while true do "
+                      "T[#T + 1] = setmetatable({}, { __gc = F }) end end "
+                      "setmetatable({}, { __gc = F }) print('go') "
+                      "collectgarbage()\"", NULL },
+
+        /* Time spent in C calls that sleep and don't look at the session, and
+         * in commands. */
+        { 'S', "c_sleep", "lua -e \"print('go') while true do pcall(print, 'z') "
+                      "end\"", NULL },
+        { 'S', "gc_sleep", "lua -e \"setmetatable({}, { __gc = function() "
+                      "print('go') while true do print('z') end "
+                      "end }) collectgarbage()\"", NULL },
+        { 'S', "exec_bench", "lua-admin -e \"print('go') while true do "
+                      "pcall(slm.shell_exec, 'bench idle-wakes 300') end\"",
+                      NULL },
+        /* Alone: top's sleep_ms() yields in a loop on x86-64. */
+        { 'T', "script_top", "lua-admin -e \"print('go') while true do "
+                      "slm.shell_exec('top 60') end\"", NULL },
+
+        /* These end without the second. */
+        { 'Z', "repl", "lua", "print('go')\n" },
+        { 'Z', "top", "top", NULL },
+        { 'Z', "sleep", "lua -e \"print('go') slm.sleep(3600000)\"", NULL },
+        { 'Z', "exec_long_sleep", "lua-admin -e \"print('go') "
+                      "slm.shell_exec('sleep 3600000')\"", NULL },
+    };
+    const uint32_t count = sizeof(cases) / sizeof(cases[0]);
+    sc_setup();
+    struct lk_usage base;
+    lk_begin(&base);
+    uint32_t bad_start = 0;
+    uint32_t stuck = 0;
+    uint32_t handlers = 0;
+    uint32_t late = 0;
+    uint32_t n;                         /* cases in this group */
+    for (uint32_t first = 0; first < count; first += n) {
+        const char group = cases[first].group;
+        bool started[SC_MAX_TASKS];
+        for (n = 0; first + n < count && cases[first + n].group == group; n++) {
+            TEST_ASSERT_TRUE_MESSAGE(n < SC_MAX_TASKS, "group too large");
+            started[n] = sc_start(&sc_runs[n], cases[first + n].cmd,
+                                  cases[first + n].input);
+        }
+#if defined(PLATFORM_X86_64)
+        sc_poll_asleep = group == 'S';
+#else
+        sc_poll_asleep = group == 'S' || group == 'T';
+#endif
+        const uint64_t t0 = timer_get_count();
+        for (uint32_t i = 0; i < n; i++) {
+            sc_runs[i].closed = true;
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            struct sc_run *r = &sc_runs[i];
+            const char *name = cases[first + i].name;
+            const bool ended = sc_finish(r);
+            const uint64_t end = ended ? r->end_count : timer_get_count();
+            const uint32_t ms =
+                (uint32_t)((end - t0) * 1000u / timer_get_frequency());
+            late += group >= 'D' && group <= 'F' && ms > SC_LIMIT_MS ? 1u : 0u;
+            bad_start += started[i] ? 0u : 1u;
+            stuck += ended ? 0u : 1u;
+            const bool handler_ran = strstr(r->out, "BAD") != NULL;
+            handlers += handler_ran ? 1u : 0u;
+            uart_printf("  session-closed %s: started=%d ended=%d after %u ms%s\n",
+                        name, started[i], ended, ms,
+                        handler_ran ? " handler ran" : "");
+            if (!started[i]) {
+                uart_printf("  session-closed %s: output: %s\n", name, r->out);
+            }
+        }
+        sc_poll_asleep = false;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(bad_start == 0, "a script did not start");
+    TEST_ASSERT_TRUE_MESSAGE(stuck == 0, "a session task went on running after "
+                                         "its client was gone (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(late == 0, "finalizers went on for longer than "
+                                        "they may (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(handlers == 0, "the hook's error went to a message "
+                                            "handler (#1695)");
+    /* Also that lua-admin gave the shell lock back. */
+    static volatile bool lock_free;
+    lock_free = false;
+    struct task *probe = task_create("lua-closed-lock", oom_lock_probe,
+                                     (void *)&lock_free);
+    TEST_ASSERT_NOT_NULL(probe);
+    scheduler_add_task(probe);
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_flag("shell lock free", &lock_free,
+                                            TEST_WAIT_S(2)) >= 0,
+                             "the shell lock stayed held");
+    lk_end("session_closed", 0, 0, 0, &base);
+}
+
+/*
+ * A script holds one of each thing that it or its session owns (Lua memory,
+ * subscriptions, the file of an `xput`, the shell lock), and has finalizers
+ * that would give them back. The first one that runs does not end, so the
+ * others are dropped. Everything must be free all the same: the next session
+ * takes the same again, for more rounds than there are wildcard places (8) or
+ * file handles (4).
+ */
+#define SH_ROUNDS  5u
+
+static void sh_end(void)
+{
+    lua_slm_close_grace_ms_for_test = 1000;
+    lua_slm_close_limit_ms_for_test = 2000;
+    (void)shell_execute("rm /mnt/files/sc_held");
+}
+
+static void test_session_closed_frees_all(void)
+{
+    static const char script[] =
+        "lua-admin -e \"M = string.rep('m', 200000) "
+        "local h = { slm.msg_subscribe('/sh/a', print), "
+        "slm.msg_subscribe('/sh/b/*', print), slm.msg_subscribe('/sh/c/*', print) } "
+        "assert(#h == 3) "
+        "assert(slm.shell_exec('xput begin /mnt/files/sc_held 4') == 0) "
+        "X = setmetatable({}, { __gc = function() print('RAN') "
+        "slm.shell_exec('xput abort') M = nil "
+        "for i = 1, 3 do slm.msg_unsubscribe(h[i]) end end }) "
+        "Y = setmetatable({}, { __gc = function() while true do end end }) "
+        "print('go')\"";
+    sc_setup();
+    /* Takes the shell lock at the end. Made now, because each round's task
+     * gets the struct of the last one, and a lock that was kept would count
+     * as its own. */
+    static volatile bool lock_free;
+    lock_free = false;
+    struct task *probe = task_create("lua-held-lock", oom_lock_probe,
+                                     (void *)&lock_free);
+    TEST_ASSERT_NOT_NULL(probe);
+    struct lk_usage base;
+    (void)shell_execute("touch /mnt/files/sc_held");
+    lk_begin(&base);
+    lua_slm_close_grace_ms_for_test = 100;
+    lua_slm_close_limit_ms_for_test = 200;
+    uint32_t started = 0, ended = 0, ran = 0;
+    for (uint32_t i = 0; i < SH_ROUNDS; i++) {
+        struct sc_run *r = &sc_runs[0];
+        const bool ok = sc_start(r, script, NULL);
+        if (!ok) {
+            uart_printf("  session-closed frees all: round %u: %s\n", i, r->out);
+        }
+        r->closed = true;
+        started += ok ? 1u : 0u;
+        ended += sc_finish(r) ? 1u : 0u;
+        ran += strstr(r->out, "RAN") != NULL ? 1u : 0u;
+    }
+    sh_end();
+    uart_printf("  session-closed frees all: started=%u ended=%u ran=%u of %u\n",
+                started, ended, ran, SH_ROUNDS);
+    lk_end("session_closed_frees_all", SH_ROUNDS, 0, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(started == SH_ROUNDS,
+                             "a new session could not take the same (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(ended == SH_ROUNDS, "the script went on (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "no finalizer was dropped");
+    scheduler_add_task(probe);
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_flag("shell lock free", &lock_free,
+                                            TEST_WAIT_S(2)) >= 0,
+                             "the shell lock stayed held (#1695)");
+}
+
+/* A subscription made by a finalizer while its state is closed has no state
+ * to belong to: refused, or it would stay for ever. */
+static void test_lua_subscribe_in_close(void)
+{
+    struct lk_usage base;
+    lk_begin(&base);
+    bool ok = true;
+    for (uint32_t i = 0; i < 40u && ok; i++) {      /* there are 32 entries */
+        lua_State *L = lua_slm_newstate();
+        ok = L && luaL_dostring(L,
+            "local function f() slm.msg_subscribe('/sh/d', print) "
+            "slm.msg_subscribe('/sh/e/*', print) end "
+            "X = setmetatable({}, { __gc = f })") == LUA_OK;
+        lua_slm_close(L);
+    }
+    TEST_ASSERT_TRUE(ok);
+    const bool usable = luaL_dostring(lk_L,
+        "assert(slm.msg_subscribe('/sh/d', print)) "
+        "assert(slm.msg_subscribe('/sh/e/*', print))") == LUA_OK;
+    uart_printf("  subscribe in close: usable=%d\n", usable);
+    lk_end("subscribe_in_close", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(usable, "no subscription left for a new state");
+}
+
+/* What the script sees: the bytes that arrived before the close, then the
+ * error, and time to clean up. slm.sleep raises the same error. */
+static void test_session_closed_error(void)
+{
+    sc_setup();
+    struct sc_run *r = &sc_runs[0];
+    const bool started = sc_start(r,
+        "lua -e \"assert(slm.try_getc() == nil) print('go') "
+        "while slm.try_getc() ~= '1' do end "
+        "local c = slm.try_getc() "
+        "local ok, e = pcall(slm.try_getc) "
+        "local ok2, e2 = pcall(slm.sleep, 1) "
+        "local n = 0 for i = 1, 1000 do n = n + 1 end "
+        "print('c=' .. c .. ' ' .. tostring(ok) .. ' ' .. tostring(e) .. '; ' "
+        ".. tostring(ok2) .. ' ' .. tostring(e2) .. '; n=' .. n)\"", NULL);
+    r->close_with_input = true;
+    __atomic_store_n(&r->input, "12", __ATOMIC_RELEASE);
+    const bool ended = sc_finish(r);
+    uart_printf("  session-closed error: started=%d ended=%d output: %s\n",
+                started, ended, r->out);
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_TRUE(ended);
+    TEST_ASSERT_NOT_NULL_MESSAGE(
+        strstr(r->out, "c=2 false session closed; false session closed; n=1000"),
+        "wrong result after the close (#1695)");
+}
+
+/* Wait longer than a script gets after its client is gone. Called when a
+ * closed script has ended, so its second is over already. */
+static void sc_wait_past_grace(void)
+{
+    const uint64_t end = timer_get_count() + timer_get_frequency() / 2u;
+    while (timer_get_count() < end) {
+        task_sleep_ms(10);
+    }
+}
+
+/* One client gone: a script in another session goes on, for longer than a
+ * script gets after its own client is gone. */
+static void test_session_closed_only_that_one(void)
+{
+    sc_setup();
+    static const char script[] =
+        "lua -e \"print('go') while true do local c = slm.try_getc() "
+        "if c == 'q' then break end end print('left by q')\"";
+    const bool started0 = sc_start(&sc_runs[0], script, NULL);
+    const bool started1 = sc_start(&sc_runs[1], script, NULL);
+    sc_runs[0].closed = true;
+    const bool ended0 = sc_finish(&sc_runs[0]);
+    sc_wait_past_grace();
+    const bool alive1 = !sc_is_done(&sc_runs[1]);
+    __atomic_store_n(&sc_runs[1].input, "q", __ATOMIC_RELEASE);
+    const bool ended1 = sc_finish(&sc_runs[1]);
+    uart_printf("  session-closed other: started=%d,%d ended=%d,%d alive=%d "
+                "output: %s\n", started0, started1, ended0, ended1, alive1,
+                sc_runs[1].out);
+    TEST_ASSERT_TRUE(started0 && started1);
+    TEST_ASSERT_TRUE_MESSAGE(ended0, "the closed session went on (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(alive1, "a script with its client still there ended");
+    TEST_ASSERT_TRUE(ended1);
+    TEST_ASSERT_NOT_NULL(strstr(sc_runs[1].out, "left by q"));
+}
+
+/* A session task that was pinned to another CPU (slm.task_pin). net_poll()
+ * can't stop it there; it ends at a call that it makes, any one, even inside
+ * a pcall. */
+static void test_session_closed_other_cpu(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    sc_setup();
+    sc_cpu = 1;
+    const bool started0 = sc_start(&sc_runs[0],
+        "lua -e \"print('go') while true do pcall(math.abs, 1) end\"", NULL);
+    const bool started1 = sc_start(&sc_runs[1], "lua -e \"print('go') "
+        "while true do pcall(slm.try_getc) end\"", NULL);
+    sc_runs[0].closed = true;
+    sc_runs[1].closed = true;
+    const bool ended0 = sc_finish(&sc_runs[0]);
+    const bool ended1 = sc_finish(&sc_runs[1]);
+    sc_cpu = 0;
+    uart_printf("  session-closed cpu1: started=%d,%d ended=%d,%d\n",
+                started0, started1, ended0, ended1);
+    TEST_ASSERT_TRUE(started0 && started1);
+    TEST_ASSERT_TRUE_MESSAGE(ended0 && ended1, "the script went on (#1695)");
+}
+
+/* sched_call_while_stopped(), which keeps the session's task from running
+ * while net_poll() sets the hook. */
+static struct task *volatile ws_target;
+static volatile uint32_t ws_count;      /* counted up by the target */
+static volatile int ws_in_call;
+static volatile bool ws_stop, ws_mover_ready, ws_mover_done, ws_target_done;
+static uint32_t ws_ran_in_call;
+
+static void ws_counter(void *arg)
+{
+    (void)arg;
+    while (!ws_stop) {
+        ws_count++;
+        lk_relax();
+    }
+    ws_target_done = true;
+}
+
+/* On CPU 1: pins the target to its own CPU once the call has begun, and
+ * ends, so that the target can run there at once. */
+static void ws_mover(void *arg)
+{
+    (void)arg;
+    ws_mover_ready = true;
+    while (!__atomic_load_n(&ws_in_call, __ATOMIC_ACQUIRE) && !ws_stop) {
+        lk_relax();
+    }
+    (void)sched_set_task_affinity(ws_target, 1);
+    ws_mover_done = true;
+}
+
+static void ws_call(void *arg)
+{
+    (void)arg;
+    const uint32_t before = ws_count;
+    __atomic_store_n(&ws_in_call, 1, __ATOMIC_RELEASE);
+    const uint64_t end = timer_get_count() + timer_get_frequency() / 50u;
+    while (timer_get_count() < end) {
+        lk_relax();
+    }
+    ws_ran_in_call = ws_count - before;
+}
+
+static void ws_note(void *arg)
+{
+    *(bool *)arg = true;
+}
+
+static void test_session_closed_task_stopped(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    TEST_ASSERT_TRUE_MESSAGE(cpu_id() == 0, "the test runs on CPU 0");
+    ws_count = 0;
+    ws_in_call = 0;
+    ws_ran_in_call = 0;
+    ws_stop = ws_mover_ready = ws_mover_done = ws_target_done = false;
+
+    bool self = false;
+    const bool self_ret = sched_call_while_stopped(task_current(), ws_note, &self);
+
+    struct task *t = task_create("ws_count", ws_counter, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    t->cpu_affinity = 0;
+    ws_target = t;
+    bool unqueued = false;
+    const bool unqueued_ret = sched_call_while_stopped(t, ws_note, &unqueued);
+
+    const uint32_t own_affinity = task_current()->cpu_affinity;
+    (void)sched_set_task_affinity(task_current(), 0);   /* stay on CPU 0 */
+    struct task *m = task_create("ws_mover", ws_mover, NULL);
+    if (m) {
+        m->cpu_affinity = 1;
+        scheduler_add_task(m);
+        (void)test_wait_flag("ws mover", &ws_mover_ready, 5000000u);
+    }
+    /* Masked until the target runs on CPU 1: a task that runs here when it is
+     * pinned to CPU 1 stays here. */
+    irq_flags_t flags = irq_save();
+    scheduler_add_task(t);
+    const bool called = sched_call_while_stopped(t, ws_call, NULL);
+    const uint32_t ran = ws_ran_in_call;
+    const uint32_t c0 = ws_count;
+    const uint64_t end = timer_get_count() + 5u * timer_get_frequency();
+    while ((!ws_mover_done || ws_count == c0) && timer_get_count() < end) {
+        lk_relax();
+    }
+    const bool runs = ws_mover_done && ws_count != c0;
+    bool other = false;
+    const bool other_ret = sched_call_while_stopped(t, ws_note, &other);
+    irq_restore(flags);
+    (void)sched_set_task_affinity(task_current(), own_affinity);
+    ws_stop = true;
+    (void)test_wait_flag("ws target", &ws_target_done, 5000000u);
+
+    uart_printf("  session-closed stopped: self=%d unqueued=%d called=%d ran=%u "
+                "moved=%d other=%d\n", self, unqueued, called, ran, runs, other);
+    TEST_ASSERT_NOT_NULL(m);
+    TEST_ASSERT_TRUE(self && self_ret);
+    TEST_ASSERT_FALSE(unqueued || unqueued_ret);
+    TEST_ASSERT_TRUE_MESSAGE(called, "not called for a task queued here");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "the task ran during the call (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(runs, "the re-pinned task did not run on CPU 1");
+    TEST_ASSERT_FALSE_MESSAGE(other || other_ret, "called for a task on CPU 1");
+}
+
+/* A Lua task belongs to no session: started from a script whose client then
+ * goes away, it goes on, with slm.sleep() and without. */
+static void test_session_closed_lua_task_goes_on(void)
+{
+    sc_setup();
+    struct lk_usage base;
+    lk_begin(&base);
+    sc_cpu = 0;
+    struct sc_run *r = &sc_runs[0];
+    const bool started = sc_start(r,
+        "lua-admin -e \"local id = slm.task_create('sc_bg', function() "
+        "while true do slm.sleep(20) for i = 1, 1000 do end end end) "
+        "print('id=' .. id .. ' go') while true do end\"", NULL);
+    struct lk_wait bg = { 0 };
+    const char *p = strstr(r->out, "id=");
+    for (p = p ? p + 3 : ""; *p >= '0' && *p <= '9'; p++) {
+        bg.id = bg.id * 10u + (uint32_t)(*p - '0');
+    }
+    r->closed = true;
+    const bool ended = sc_finish(r);
+    sc_wait_past_grace();
+    const bool alive = bg.id != 0 && !lk_has_ended(&bg);
+    const bool killed = alive && lk_shell_kill(bg.id);
+    uart_printf("  session-closed lua_task: started=%d id=%u ended=%d alive=%d\n",
+                started, bg.id, ended, alive);
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_TRUE_MESSAGE(ended, "the script went on (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(alive, "a Lua task ended with the session that "
+                                    "started it");
+    TEST_ASSERT_TRUE(killed);
+    lk_end("session_closed_lua_task", 1, 0, 0, &base);
+}
+
+/*
+ * net_poll() while the state of a closed session is being closed. The watch
+ * must end before the lua_State is freed, at whatever point the poll runs.
+ *
+ * Polls are forced before and after each free, and before each finalizer. The
+ * latter is in GCTM(), after it turned hooks off and before Lua looks for a
+ * call hook: a poll there turns them on, so the finalizer's call is hooked.
+ * The closing task has another CPU poll and waits for it, so that the poll
+ * does step 1 only, as when net_pump runs while the task does. A poll in the
+ * task itself does both steps.
+ */
+#define CP_EVERY_STEP  UINT32_MAX
+#define CP_NO_STEP     (UINT32_MAX - 1u)
+#define CP_STRIDE      8u               /* 1 tries each step alone: 3 s */
+#define CP_STRESS      200u             /* closes; more with TEST_REPEAT */
+
+static struct task *volatile cp_task;   /* polls are forced in this task */
+static uint32_t cp_at;                  /* at this step, or CP_* */
+static uint32_t cp_step;
+static uint32_t cp_outlived;            /* watched after the free */
+static uint32_t cp_c_finalizers, cp_lua_finalizers, cp_loops_done;
+
+static bool cp_remote;                  /* have cp_poller() poll */
+static volatile bool cp_on_request;     /* it polls only when asked */
+static volatile uint32_t cp_asked, cp_polls;
+static volatile bool cp_stop, cp_poller_ended;
+
+static void cp_poller(void *arg)
+{
+    (void)arg;
+    while (!cp_stop) {
+        if (cp_on_request &&
+            __atomic_load_n(&cp_asked, __ATOMIC_ACQUIRE) == cp_polls) {
+            lk_relax();
+            continue;
+        }
+        lua_slm_poll_closed_sessions();
+        __atomic_store_n(&cp_polls, cp_polls + 1u, __ATOMIC_RELEASE);
+        for (uint32_t i = 0; !cp_on_request && i < (cp_polls & 63u); i++) {
+            lk_relax();
+        }
+    }
+    __atomic_store_n(&cp_poller_ended, true, __ATOMIC_RELEASE);
+}
+
+/* On another CPU than the caller, which must not move. */
+static bool cp_poller_start(bool on_request)
+{
+    cp_on_request = on_request;
+    cp_asked = cp_polls = 0;
+    cp_stop = cp_poller_ended = false;
+    struct task *t = task_create("lua-poller", cp_poller, NULL);
+    if (!t) {
+        return false;
+    }
+    task_set_affinity(t, cpu_id() == 1u ? 0u : 1u);
+    scheduler_add_task(t);
+    return true;
+}
+
+static bool cp_poller_stop(void)
+{
+    cp_stop = true;
+    return test_wait_flag("lua poller", &cp_poller_ended, 5000000u) >= 0;
+}
+
+static void cp_poll(void)
+{
+    if (cp_at == CP_EVERY_STEP || cp_at == cp_step) {
+        if (cp_remote) {
+            const uint32_t n = cp_asked + 1u;
+            __atomic_store_n(&cp_asked, n, __ATOMIC_RELEASE);
+            while (__atomic_load_n(&cp_polls, __ATOMIC_ACQUIRE) != n) {
+                lk_relax();
+            }
+        } else {
+            lua_slm_poll_closed_sessions();
+        }
+    }
+    cp_step++;
+}
+
+static void cp_free_hook(bool state_freed)
+{
+    if (cp_task != task_current()) {
+        return;
+    }
+    if (state_freed && lua_slm_session_watches_for_test() != 0) {
+        cp_outlived++;                  /* a poll would write to freed memory */
+        return;
+    }
+    cp_poll();
+}
+
+static void cp_pcall_hook(void)
+{
+    if (cp_task && cp_task == task_current()) {
+        cp_poll();
+    }
+}
+
+static int cp_c_finalizer(lua_State *L)
+{
+    (void)L;
+    cp_c_finalizers++;
+    return 0;
+}
+
+static int cp_lua_finalizer(lua_State *L)
+{
+    (void)L;
+    cp_lua_finalizers++;
+    return 0;
+}
+
+static int cp_loop_done(lua_State *L)
+{
+    (void)L;
+    cp_loops_done++;
+    return 0;
+}
+
+/* A state with two finalizers in Lua, with `loop` one that takes seconds, and
+ * one in C. The last one made runs first: a poll at its call hooks the call,
+ * and drops the others. Closed like the REPL's state when its session is
+ * over. */
+static bool cp_close_one(bool loop, uint32_t at)
+{
+    lua_State *L = lua_slm_newstate();
+    if (!L) {
+        return false;
+    }
+    lua_register(L, "c_finalizer", cp_c_finalizer);
+    lua_register(L, "lua_finalizer", cp_lua_finalizer);
+    lua_register(L, "loop_done", cp_loop_done);
+    const bool ok = luaL_dostring(L,
+        "B = setmetatable({}, { __gc = function() lua_finalizer() end }) "
+        "C = setmetatable({}, { __gc = function() pcall(lua_finalizer) end })")
+        == LUA_OK && (!loop || luaL_dostring(L,
+        "D = setmetatable({}, { __gc = function() "
+        "for i = 1, 100000000 do end loop_done() end })") == LUA_OK) &&
+        luaL_dostring(L,
+        "A = setmetatable({}, { __gc = c_finalizer })") == LUA_OK;
+    cp_step = 0;
+    cp_at = at;
+    cp_task = at == CP_NO_STEP ? NULL : task_current();
+    lua_slm_session_close(L);
+    cp_task = NULL;
+    return ok;
+}
+
+static void cp_begin(void)
+{
+    cp_c_finalizers = cp_lua_finalizers = cp_loops_done = cp_outlived = 0;
+    lua_slm_free_hook_for_test = cp_free_hook;
+    lua_slm_pcall_hook_for_test = cp_pcall_hook;
+    lua_slm_close_grace_ms_for_test = 0;    /* the hook raises at once */
+    lua_slm_close_limit_ms_for_test = 0;
+}
+
+static void cp_end(void)
+{
+    cp_task = NULL;
+    cp_remote = false;
+    lua_slm_free_hook_for_test = NULL;
+    lua_slm_pcall_hook_for_test = NULL;
+    lua_slm_close_grace_ms_for_test = 1000;
+    lua_slm_close_limit_ms_for_test = 2000;
+}
+
+static void test_session_closed_poll_in_close(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    struct lk_usage base;
+    lk_begin(&base);
+    cp_begin();
+    /* At every step, by the task itself and by another CPU. The finalizers
+     * get the hook before they start. */
+    bool ok = cp_close_one(true, CP_EVERY_STEP);
+    uint32_t left = lua_slm_session_watches_for_test() != 0;
+    cp_remote = cp_poller_start(true);
+    TEST_ASSERT_TRUE(cp_remote);
+    ok = cp_close_one(true, CP_EVERY_STEP) && ok;
+    left += lua_slm_session_watches_for_test() != 0;
+    const uint32_t steps = cp_step;
+    const uint32_t all_c = cp_c_finalizers, all_loops = cp_loops_done;
+    /* At one step only: all of the first and last, and some between, where
+     * lua_close() frees one object after the other. */
+    uint32_t closes = 2;
+    for (uint32_t at = 0; at < steps;
+         at += (at < 16u || at + 32u > steps) ? 1u : CP_STRIDE) {
+        ok = cp_close_one(false, at) && ok;
+        left += lua_slm_session_watches_for_test() != 0;
+        closes++;
+        lua_slm_poll_closed_sessions();
+    }
+    const uint32_t c_runs = cp_c_finalizers;
+    ok = cp_poller_stop() && ok;
+    cp_end();
+    uart_printf("  session-closed poll in close: steps=%u closes=%u outlived=%u "
+                "left=%u c_finalizers=%u loops_done=%u\n", steps, closes,
+                cp_outlived, left, c_runs, all_loops);
+    lk_end("session_closed_poll", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_TRUE_MESSAGE(steps > 4u, "no poll was forced");
+    TEST_ASSERT_TRUE_MESSAGE(cp_outlived == 0 && left == 0,
+                             "a state was watched after it was freed (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(all_c == 2u && c_runs == closes,
+                             "the hook replaced a C finalizer's call (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(all_loops == 0, "a long finalizer was not ended");
+}
+
+/* The same with nothing forced: another CPU polls all the time. */
+static void test_session_closed_poll_stress(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    struct lk_usage base;
+    lk_begin(&base);
+    cp_begin();
+    bool ok = cp_poller_start(false);
+    TEST_ASSERT_TRUE(ok);
+    uint32_t left = 0;
+    for (uint32_t i = 0; i < CP_STRESS; i++) {
+        ok = cp_close_one(false, CP_NO_STEP) && ok;
+        left += lua_slm_session_watches_for_test() != 0;
+    }
+    const bool ended = cp_poller_stop();
+    const uint32_t c_runs = cp_c_finalizers, cut = 2u * CP_STRESS - cp_lua_finalizers;
+    cp_end();
+    uart_printf("  session-closed poll stress: closes=%u polls=%u left=%u "
+                "c_finalizers=%u lua_finalizers_ended=%u\n", CP_STRESS, cp_polls,
+                left, c_runs, cut);
+    lk_end("session_closed_stress", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE(ok && ended);
+    TEST_ASSERT_TRUE_MESSAGE(left == 0, "a state was watched after it was "
+                                        "freed (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(c_runs == CP_STRESS, "a C finalizer did not run");
+    TEST_ASSERT_TRUE_MESSAGE(cut != 0, "no poll met a closing state");
+}
+
 int test_suite_lua_task_kill(void)
 {
     UNITY_BEGIN();
@@ -1629,7 +2634,28 @@ int test_suite_lua_task_kill(void)
     RUN_TEST(test_lua_callback_oom);
     cb_unbind();
     lk_close_all();
+    RUN_TEST(test_session_closed_poll_in_close);
+    cp_end();
+    lk_close_all();
+    RUN_TEST(test_session_closed_poll_stress);
+    cp_end();
+    lk_close_all();
+    RUN_TEST(test_lua_subscribe_in_close);
+    lk_close_all();
+    RUN_TEST(test_session_closed_frees_all);
+    sh_end();
+    lk_close_all();
+    RUN_TEST(test_session_closed_error);
+    RUN_TEST(test_session_closed_only_that_one);
+    RUN_TEST(test_session_closed_other_cpu);
+    sc_cpu = 0;
+    RUN_TEST(test_session_closed_task_stopped);
+    RUN_TEST(test_session_closed_lua_task_goes_on);
+    lk_close_all();
     /* Last: a failure here can leave the shell lock held. */
+    RUN_TEST(test_session_closed_scripts);
+    sc_pump_stop();
+    lk_close_all();
     RUN_TEST(test_lua_oom_lua_admin_command);
     lk_close_all();    /* a failed TEST_ASSERT can have left them open */
     return UNITY_END();

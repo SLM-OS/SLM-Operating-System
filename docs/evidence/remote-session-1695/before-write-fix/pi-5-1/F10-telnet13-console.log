@@ -1,0 +1,29 @@
+[Captured 28 lines in 150.0s, timeout]
+[INFO] Task 'shell-tcp2' (id=84) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3224 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=85) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3320 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=86) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3320 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=87) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3320 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=88) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3320 pool_delta= TCP_PCB-2 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=89) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3224 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=90) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3224 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=91) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3224 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=92) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3224 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=93) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_rst heap_delta=-3320 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=94) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3224 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=95) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3320 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=96) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-3224 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp1' (id=83) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 SYS_TIMEOUT-1 PBUF_POOL-1

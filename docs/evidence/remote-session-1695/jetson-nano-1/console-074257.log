@@ -1,0 +1,10 @@
+[Captured 9 lines in 75.0s, timeout]
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=21) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=79) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=85) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=14) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1

@@ -1,0 +1,5 @@
+S1: PASS lines=231 warn: 
+S2: PASS lines=230 warn: 
+S3: PASS lines=230 warn: 
+S4: PASS lines=230 warn: 
+S5: booted, kernel status f545b585b; boot console not captured (stopped)

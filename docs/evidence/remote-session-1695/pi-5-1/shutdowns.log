@@ -1,0 +1,114 @@
+=== 09:42:21 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 09:45:29 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 09:49:38 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 09:51:47 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 09:53:56 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 09:56:05 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 09:58:21 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 10:00:30 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 10:02:39 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 10:04:49 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 10:06:59 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 10:53:22 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 11:14:44 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start t
+
+=== 11:19:34 UTC
+[Captured 9 lines in 0.1s, pattern 'None' matched]
+shutdown
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, then power on
+
+=== 11:23:53 UTC
+[Captured 9 lines in 0.1s, pattern 'None' matched]
+shutdown
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, then power on

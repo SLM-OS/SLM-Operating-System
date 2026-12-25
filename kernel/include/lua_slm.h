@@ -40,6 +40,22 @@ lua_State *lua_slm_newstate_admin(void);
 void lua_slm_close(lua_State *L);
 
 /**
+ * Around a shell command that runs `L`: a script started from a remote
+ * session is ended once that session's client is gone, even if it catches
+ * every error (#1695). `end`, or lua_slm_close(), must come before the
+ * session's io is destroyed.
+ */
+void lua_slm_session_begin(lua_State *L);
+void lua_slm_session_end(lua_State *L);
+
+/** lua_slm_close() for the state of a session that is over: its finalizers
+ * have to end too. */
+void lua_slm_session_close(lua_State *L);
+
+/** Look for such sessions; net_poll() calls it (CPU 0). */
+void lua_slm_poll_closed_sessions(void);
+
+/**
  * Execute a Lua script from a string.
  * Returns 0 on success, non-zero on error.
  */
@@ -94,6 +110,14 @@ extern void (*volatile lua_slm_alloc_hook_for_test)(void);
 /* Called before each allocation of a new or larger block; true makes it fail
  * (#1696). NULL for none. */
 extern bool (*volatile lua_slm_alloc_fail_for_test)(void);
+/* Called before and after each free; `state_freed`: that was the lua_State
+ * itself (#1695). NULL for none. */
+extern void (*volatile lua_slm_free_hook_for_test)(bool state_freed);
+/* Called before each protected call that Lua makes; NULL for none. */
+extern void (*volatile lua_slm_pcall_hook_for_test)(void);
+extern volatile uint32_t lua_slm_close_grace_ms_for_test;
+extern volatile uint32_t lua_slm_close_limit_ms_for_test;
+int lua_slm_session_watches_for_test(void);
 #endif
 
 /* ============================================================================

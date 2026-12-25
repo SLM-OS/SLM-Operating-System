@@ -1,0 +1,7 @@
+start 08:32:34 board_exact.py 
+plain: 4320000 of 4320000 bytes, identical True, typed command ran True, 3 s, client None
+stops reading 30 s: 4320000 of 4320000 bytes, identical True, typed command ran True, 32 s, client None
+keys renewed: 4320000 of 4320000 bytes, identical True, typed command ran True, 3 s, client None
+both: 4320000 of 4320000 bytes, identical True, typed command ran True, 32 s, client None
+bad 0
+rc=0 08:33:46

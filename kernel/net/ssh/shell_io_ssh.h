@@ -17,12 +17,11 @@
 
 #include <wolfssh/ssh.h>
 
-struct shell_io *shell_io_ssh_create(WOLFSSH *ssh);
+/* `peer_closed`: set by sshd.c's lwIP callbacks on the peer's FIN or RST;
+ * borrowed like `ssh`. is_open() is false from then on, while reads still
+ * return what arrived before it. */
+struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
+                                     const volatile bool *peer_closed);
 void             shell_io_ssh_destroy(struct shell_io *io);
-
-/* Mark the backend closed so the next read/write returns the
- * "session ended" signal. Used by sshd.c when the lwIP layer
- * reports peer FIN/RST. */
-void             shell_io_ssh_mark_closed(struct shell_io *io);
 
 #endif /* SHELL_IO_SSH_H */

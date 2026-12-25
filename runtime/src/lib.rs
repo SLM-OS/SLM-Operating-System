@@ -7971,6 +7971,11 @@ mod ffi_cb {
         HOLDER.store(0, Ordering::Release);
     }
 
+    /// Whether the calling task's prompt holds the gate.
+    pub fn held_by_caller() -> bool {
+        HOLDER.load(Ordering::Acquire) == super::kernel_ffi::task_token()
+    }
+
     /// Open the gate if the task whose prompt held it was killed. Returns
     /// whether it did. Never waits.
     pub fn recover_killed() -> bool {
@@ -8034,6 +8039,14 @@ pub extern "C" fn rust_slm_test_abandon_prompt(session_id: u32) -> u32 {
     }
     ffi_cb::clear();
     u32::from(locked)
+}
+
+/// 1 if the calling task runs a prompt, so that every other prompt is refused
+/// until it ends (#1814); 0 if not, also in a prompt that was itself refused.
+#[no_mangle]
+#[cfg(feature = "slm")]
+pub extern "C" fn rust_slm_prompt_is_mine() -> i32 {
+    i32::from(ffi_cb::held_by_caller())
 }
 
 #[cfg(feature = "slm")]
