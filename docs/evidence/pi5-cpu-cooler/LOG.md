@@ -89,3 +89,17 @@ Times in UTC.
   confirmed with it, and all four of its windows count. No tool that the drivers use was changed. `tools/summarize_two_tags.py` (new) judges the boots until the
   end of the series; `slmos/summary-k1-by-the-rule.txt` keeps the result under the rule before.
 - **07:47 a short Pi OS boot to warm up,** not counted, so that c2 starts after 5 to 6 minutes off like the other boots.
+  07:48:50 board off.
+- **c2** (llama.cpp): power on 07:54:11, about 5 min 20 s after the outlet went off, start 31.2 °C, highest 58.7 °C, every word `0x0`, lowest reading in the 1-thread window 41.1 °C
+  (limit 40.9 °C). No void window. PWM 255 at all 162 readings that hold it, 8633 to 8777 rpm. All four windows count.
+- **k2** (SLM-OS): power on 08:28:15, about 5 min 12 s after the outlet went off, start 31.7 °C, highest 57.0 °C, every word `0x0`, lowest reading in the 1-thread window 42.7 °C. No void
+  window by the driver. Fan 8615 to 8630 rpm at the end (`slmos/k2-fan.txt`). Two captures, gap about 5.0 s in `t3/idle-pre`. The only `[ERROR]` line is the known one (#1622). 08:56:43 board off.
+- **k2 is not confirmed, and k1 no longer is: a new mismatch, not the tags.** The console has 211 lines in k2 and 196 in k1; the times give 209 and 194, each with one
+  decode that fits no whole number of late replies (249.1 and 249.8 ms over the base). Both are 4-thread decodes with two late replies.
+  The limit is 202 ms + 12 ms + 1.2 % of the base = 248.9 ms. The base is the smallest time of its kind over all boots, and with 4 threads that is a prompt at the start of the
+  preheating: 2904 to 2906 ms, against about 2947 ms later on (1.4 to 1.5 %). The boots before this series had no preheating. k1 fitted alone, by 0.8 ms; k2's
+  smallest time is 1.8 ms lower, which moved k1 out too.
+- **Checked, not adopted:** `tools/late_limit_check.py` counts with a limit of 12 ms + 2 % of the base for decodes, at most 85 ms. Result (`slmos/late-limit-check.txt`): k1 196 of 196, k2 211 of 211,
+  and the six boots of `../pi5-cpu-final/` as before. `slmos/summary-k1-k2-two-tags.txt` is the summary by the rule in force, `slmos/summary-k1-k2-candidate.txt` the one with this limit.
+- **Stopped here, before k3:** by the rule in force most SLM-OS windows would not count, and changing the rule needs a decision. The board is off; `autoboot.txt.disabled` is in place, so a power-on
+  boots the SLM-OS test image. The next boot of the plan is k3.
