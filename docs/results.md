@@ -1036,8 +1036,8 @@ models take turns on the CPU path and share one weight pool (`slm pager`,
 measurement builds only). n=5 cold boots per board, Jetson with `clocks fixed`.
 Whole-request speed is generated tokens over the full request time; J/token is
 wall energy with prompt processing included, so it does not compare with the
-decode-only figures elsewhere on this page. Each row is the best simple policy
-of that pool size.
+decode-only figures elsewhere on this page. Each row is the best of the policies
+run at that pool size (`lru`, `lfu`, `first_candidate`).
 
 | Board, pool | Policy | Evictions/s | Request speed against no pager | J/token (no pager) | Optimal policy would save |
 |---|---|---|---|---|---|
@@ -1052,12 +1052,17 @@ it takes a slower fill: from the Pi 5's SD card an optimal policy would save
 9.8 % of the run, and the worst Jetson trace reaches 5 % at 1.7 ms per fault
 (NVMe is estimated at 1.4 ms).
 
-In the smaller pool a hand-written rule (idle models' blocks first, then the running
-model's most recently used) takes 99 % of the possible gain on the Pi 5 and 71 to
-97 % on four of five Jetson traces in offline replay; on the fifth it is worse than
-`first_candidate`. A learned policy has to beat that rule. The fill is a RAM copy,
-so no memory is saved, and the Jetson's GPU path can't page at all.
-[Results, traces and limits](evidence/eviction-pressure-1534/README.md).
+In the smaller pool the shipped `arc`, which no board ran, would do much better than
+the policies in the table: modelled offline, it is the best shipped simple policy on
+eight or nine of ten traces, depending on timing. Against the best one an optimal
+policy would save about 15 % of the run on the Pi 5 and 10 to 32 % on the Jetson, by
+trace (estimate). A hand-written rule (idle models' blocks first, then the running
+model's most recently used) takes 88 % of that gain on the Pi 5. On the Jetson it is
+worse than `first_candidate` on one of five traces and, by the model, worse than `arc`
+on up to two more. A learned policy has to beat the shipped `arc` and such rules. The fill is
+a RAM copy, so no memory is saved, and the Jetson's GPU path can't page at all. Until
+2026-12-24 this section used wrong figures for `arc`
+([results, traces, limits and the correction](evidence/eviction-pressure-1534/README.md)).
 
 What the second attempt would settle: whether retrained models with every input populated
 beat the per-point best simple policy away from their training data. What it
