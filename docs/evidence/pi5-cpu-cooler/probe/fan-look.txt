@@ -1,0 +1,62 @@
+Thu 24 Dec 13:09:39 UTC 2026
+13.56
+6.12.75+rpt-rpi-2712
+throttled=0x0
+== /sys/class/thermal/thermal_zone0
+type: cpu-thermal
+mode: enabled
+policy: step_wise
+available_policies: step_wise 
+temp: 30900
+trip_point_0_hyst -r--r--r-- 0
+trip_point_0_temp -rw-r--r-- 110000
+trip_point_0_type -r--r--r-- critical
+trip_point_1_hyst -r--r--r-- 5000
+trip_point_1_temp -rw-r--r-- 50000
+trip_point_1_type -r--r--r-- active
+trip_point_2_hyst -r--r--r-- 5000
+trip_point_2_temp -rw-r--r-- 60000
+trip_point_2_type -r--r--r-- active
+trip_point_3_hyst -r--r--r-- 5000
+trip_point_3_temp -rw-r--r-- 67500
+trip_point_3_type -r--r--r-- active
+trip_point_4_hyst -r--r--r-- 5000
+trip_point_4_temp -rw-r--r-- 75000
+trip_point_4_type -r--r--r-- active
+/sys/class/thermal/thermal_zone0/cdev0 -> pwm-fan
+/sys/class/thermal/thermal_zone0/cdev1 -> pwm-fan
+/sys/class/thermal/thermal_zone0/cdev2 -> pwm-fan
+/sys/class/thermal/thermal_zone0/cdev3 -> pwm-fan
+/sys/class/thermal/thermal_zone0/cdev4 -> pwm-fan
+== /sys/class/thermal/cooling_device0 pwm-fan cur 0 max 4
+== /sys/devices/platform/cooling_fan/hwmon/hwmon2
+-r--r--r-- fan1_input: 0
+-r--r--r-- name: pwmfan
+-rw-r--r-- pwm1: 0
+-rw-r--r-- pwm1_enable: 1
+-rw-r--r-- uevent: OF_NAME=cooling_fan
+OF_FULLNAME=/cooling_fan
+OF_COMPATIBLE_0=pwm-fan
+CONFIG_THERMAL=y
+# CONFIG_THERMAL_NETLINK is not set
+# CONFIG_THERMAL_STATISTICS is not set
+# CONFIG_THERMAL_DEBUGFS is not set
+# CONFIG_THERMAL_CORE_TESTING is not set
+CONFIG_THERMAL_EMERGENCY_POWEROFF_DELAY_MS=0
+CONFIG_THERMAL_HWMON=y
+CONFIG_THERMAL_OF=y
+CONFIG_THERMAL_DEFAULT_GOV_STEP_WISE=y
+# CONFIG_THERMAL_DEFAULT_GOV_FAIR_SHARE is not set
+# CONFIG_THERMAL_DEFAULT_GOV_USER_SPACE is not set
+# CONFIG_THERMAL_GOV_FAIR_SHARE is not set
+CONFIG_THERMAL_GOV_STEP_WISE=y
+# CONFIG_THERMAL_GOV_BANG_BANG is not set
+# CONFIG_THERMAL_GOV_USER_SPACE is not set
+# CONFIG_CPU_THERMAL is not set
+# CONFIG_THERMAL_EMULATION is not set
+# CONFIG_THERMAL_MMIO is not set
+CONFIG_BCM2711_THERMAL=y
+CONFIG_BCM2835_THERMAL=y
+# CONFIG_BRCMSTB_THERMAL is not set
+# CONFIG_GENERIC_ADC_THERMAL is not set
+sudo-ok

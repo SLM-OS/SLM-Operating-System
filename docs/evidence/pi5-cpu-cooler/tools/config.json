@@ -1,7 +1,7 @@
 {
   "_": "Set from the probe boots, before the first counted boot. A value of null stops both drivers; cool may be null in the end (settled: true).",
   "settled": false,
-  "cooling": {"slmos": null, "pios": null},
+  "cooling": {"slmos": "active cooler, fan at full speed (SLM-OS does not drive it: its control pin stays low), 27 W supply", "pios": "active cooler, fan held at full speed (PWM 255, tools/fan.py full), 27 W supply"},
   "start_low": null,
   "start_high": null,
   "preheat_s": null,

@@ -1,6 +1,6 @@
 # Pi 5 CPU with an active cooler, SLM-OS against llama.cpp, 1 to 4 threads: method (#1170)
 
-**Draft of 2026-12-24, prepared off the board. No boot has run.** Values marked *open* are set from the two probe boots, written into
+**Written 2026-12-24 off the board, fan decision added 2026-12-25, before the probe boots.** Values marked *open* are set from the two probe boots, written into
 `tools/config.json` and committed before the first counted boot. The drivers refuse a counted boot until then.
 
 This follows `../pi5-cpu-final/METHOD.md`. **Unchanged from there:** model, prompt, 256 greedy tokens, context, the reference text on
@@ -20,12 +20,23 @@ about every 20 s in the window, around every idle window), and the rule for a di
 
 ## The fan comes first
 
-- **Linux drives the fan, SLM-OS doesn't.** The Pi 5 device tree of the Raspberry Pi kernel has a PWM fan with levels at 50, 60, 67.5
-  and 75 °C. SLM-OS has a fan driver for the Jetson only (`kernel/drivers/tegra_fan.c`).
-- **What the fan does under SLM-OS is not known:** it may stand still, run at one speed or run at full speed. The probe has to show it.
-- **It matters twice:** for the temperature, and for the energy, because the fan's power is in the reading at the wall.
-- **The runs start only when the owner has decided how the fan is made equal on both sides** (`LOG.md`). Pi OS readings record the fan's
-  speed and PWM value. SLM-OS can't read them, so there the fan is judged by eye and by the idle power.
+**Decision (2026-12-25): full fan speed on both sides, no new SLM-OS code.** The fan matters twice: for the temperature, and for the
+energy, because its power is in the reading at the wall. The Pi OS probe therefore also measures the power of each fan level.
+
+- **SLM-OS doesn't drive the fan** (its fan driver is for the Jetson only) **and the fan then runs at full speed.** Read with `peek` on the
+  everyday kernel: the control pin GPIO45 is a plain input or output that reads low, and the PWM block is off. The device tree
+  gives the PWM as inverted, so a low pin means full speed. The speed register (`0x1F0009C03C`, the device tree's `rpm-offset`) read 8324. The
+  same registers are read on the image of the series **after the driver has ended and before the shutdown,** never in a counted window.
+- **Pi OS keeps the fan off below 50 °C by default.** `tools/fan.py full` sets it to full speed at runtime, within the 90 s before the
+  first reading. It uses sysfs only; a reboot undoes it.
+  - The only governor in this kernel is `step_wise`, so changing the governor was not possible. Turning the thermal zone off would also have turned off
+    its critical trip.
+  - **The way chosen:** the zone stays on and its critical trip stays at 110 °C. The four fan trips are lowered to 10 to 13 °C, so the
+    governor asks for its highest level (PWM 250) at every working temperature. Then PWM is set to 255. The governor leaves it there, because its own
+    request no longer changes. The firmware's temperature limit doesn't depend on this.
+- **A Pi OS boot whose fan is not at full speed at every reading from the first idle window on is void** (`tools/check_fan.py`). The readings of
+  `board_loop.py` hold the PWM value and the speed. The readings around the idle windows hold the speed only, so there the speed is checked.
+- **The speeds of the two sides are compared.** A difference of more than 5 % is settled before the series goes on.
 
 ## One boot
 
