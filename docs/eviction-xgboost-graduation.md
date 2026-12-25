@@ -40,7 +40,8 @@ a learned policy ships only if
 1. it beats the **best simple policy** (the lowest-fault of the
    classical and research baselines at each point, not LRU alone) on
    **held-out and out-of-distribution traces**, with 95 % intervals of
-   the fault-rate difference excluding zero; and
+   the fault-rate difference excluding zero, from at least 10 seeds of
+   independent instances and with a Bonferroni or similar correction; and
 2. the fault reduction **pays for its decision cost**, measured on both
    boards with `bench eviction-decide` and compared with the measured
    cost of a fault (break-even as in
@@ -217,7 +218,7 @@ A related gap the guard cannot see: a feature that is present but fed a
 constant. Slots 19-26 are fixed at 0 in the kernel
 (`runtime/src/mm/eviction/features.rs:416-423`) while page-sim training
 computes them, so a model trained on them sees different inputs in the
-kernel (#1534).
+kernel.
 
 ### Gotcha 2: The floating-point compile boundary is implicit
 
@@ -292,6 +293,7 @@ actually fed (see Gotcha 1) are not checked by any build step.
   Pi 5. A 64-candidate decision, with feature extraction, costs about
   18 µs on the Jetson and 32 µs on the Pi 5 (`bench eviction-decide`).
 - [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534):
-  the second attempt at learned eviction and its promotion rule.
+  the source of the promotion rule. It ended without new training,
+  because a simple rule passed its gate in replay.
 
-*Last updated: 14 December 2026*
+*Last updated: 25 December 2026*

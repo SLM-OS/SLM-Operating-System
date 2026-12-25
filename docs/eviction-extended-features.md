@@ -8,7 +8,8 @@ slots and the eight that are still fixed at 0, and
 
 The April 2026 note proposed wiring slots 11 and 17; both were wired
 (#122), and slot 12 (`access_pattern`) since (#979). Filling the
-remaining zero slots, 19-26, is part of
-[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534).
+remaining zero slots, 19-26, is not scheduled:
+[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534)
+ended without new training.
 
-*Last updated: 14 December 2026*
+*Last updated: 25 December 2026*

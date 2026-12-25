@@ -1068,17 +1068,13 @@ the fix every row was identical on three boots of each board: lru 164, lfu
 97, arc 286, slm 164, xgboost 124, mlp 101, cacheus 124
 ([hardware check][evr-hw]).
 
-**Next.** The fair test of learned eviction, rather than of the shipped
-models, is
-[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534):
-populate every input, fix the comparison defects (#1524, #1527, #1528),
-retrain on a documented split that includes the literature families and real
-traces, evaluate with the review's harness (best simple policy, LRU and
-Bélády, at least 10 independent seeds, a Bonferroni or similar correction),
-and promote a policy only if it beats the best simple policy on held-out and
-out-of-distribution traces, with intervals excluding zero, and pays for its
-decision cost. It is deferred, by the owner's decision of 2026-12-14, until
-SLM-OS is more mature and stable.
+**Next.** No new policy is trained. A second attempt with every input populated was
+planned in [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534), which
+later got a gate: train only if a simple schedule-aware rule closes less than 90 % of
+the gap between the best shipped policy and perfect eviction in the pool just under the
+largest model. The rule closes at least 98 % there on all ten traces, in offline replay
+(below). The next step is that rule in the kernel, validated on the boards
+([#1857](https://github.com/SLM-OS/SLM-Operating-System/issues/1857)).
 
 **A pressure scenario with real inference (#1534 step 0, 2026-12-24).** Three
 models take turns on the CPU path and share one weight pool (`slm pager`,
@@ -1108,23 +1104,21 @@ policy would save about 15 % of the run on the Pi 5 and 10 to 32 % on the Jetson
 trace (estimate). A hand-written rule (idle models' blocks first, then the running
 model's most recently used) takes 88 % of that gain on the Pi 5. On the Jetson it is
 worse than `first_candidate` on one of five traces and, by the model, worse than `arc`
-on up to two more. A rule that also uses the model's fixed read order closes at least
-98 % of the gap between the best shipped policy and perfect eviction on all ten traces
-in offline replay
+on up to two more. A rule that also uses the model's fixed read order (blocks that hold
+only embedding rows are not in it and count as needed last) closes at least 98 % of the
+gap between the best shipped policy and perfect eviction on all ten traces in offline
+replay
 ([replay](evidence/eviction-pressure-1534/results/schedule-aware.md)), so a learned
 policy would have to beat that rule. Neither rule is in SLM-OS. The fill is a RAM copy,
 so no memory is saved, and the Jetson's GPU path can't page at all. Until 2026-12-24
 this section used wrong figures for `arc`
 ([results, traces, limits and the correction](evidence/eviction-pressure-1534/README.md)).
 
-What the second attempt would settle: whether retrained models with every input populated
-beat the per-point best simple policy away from their training data. What it
-would not settle on its own: which of the review's candidate causes
-mattered, because it changes the inputs, the harness and the weights
-together. Whether learning helps under real paging needs the traces of the
-pressure scenario above, or demand paging (#980). The per-point best simple policy is a
-higher bar than any single deployable policy, so the comparison against
-LRU is reported beside it.
+What stays open: whether retrained models with every input populated would beat the
+best simple policy away from their training data, and which of the review's candidate
+causes mattered. In this scenario a win would have almost nothing left to gain over the
+rule. In the review's results, the per-point best simple policy is a higher bar than any
+single deployable policy, so the comparison against LRU is reported beside it.
 
 ### Scheduling
 

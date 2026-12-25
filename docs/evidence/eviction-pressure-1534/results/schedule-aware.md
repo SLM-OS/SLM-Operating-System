@@ -6,9 +6,28 @@ The rule:
 
 1. Evict the idle models' blocks first, least recently used first.
 2. If there are none, evict the running model's block whose next use is furthest away in its fixed read order.
-3. A block that holds only embedding rows has no place in that order. It counts as furthest away; among several, the least recently used goes first.
+3. A block that holds only embedding rows, and that the output layer doesn't read, has no place in that order. It counts as furthest away; among several, the least recently used goes first.
 
-**The Jetson result depends on point 3,** which the gate leaves open. Ranked as nearest instead, those blocks pile up as they do under idle-models-first, and the rule has 20710, 31447, 8341, 20647 and 13557 faults on Jetson traces 1 to 5, which closes less than 90 % on each. "Furthest" uses no knowledge of the future: which row comes next depends on the token, and there are many rows. The Pi counts are the same either way.
+**The Jetson result depends on point 3,** which the gate leaves open. Ranked as nearest (needed soonest) instead, those blocks pile up as they do under idle-models-first, and the rule falls below 90 % on every Jetson trace. The Pi counts are the same either way.
+
+| Jetson trace, 448 blocks | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Faults, ranked as furthest (the rule) | 13598 | 18108 | 6336 | 14194 | 10067 |
+| Faults, ranked as nearest | 20710 | 31447 | 8341 | 20647 | 13557 |
+| Closes, ranked as furthest (the rule) | 99.3 % | 99.9 % | 99.9 % | 99.5 % | 100.0 % |
+| Closes, ranked as nearest | 7.7 % | −43.3 % | 79.8 % | 48.0 % | 79.6 % |
+
+On trace 2, "nearest" is worse than the best shipped policy.
+
+**Which models point 3 applies to.** If the output layer also reads the embedding blocks (tied weights), their next use is known. The traces, the model files and the code agree:
+
+| Model | Boards | The output layer reads | Embedding blocks |
+|---|---|---|---|
+| SmolLM2-135M | Pi and Jetson | the whole embedding matrix, at the end of every pass (tied) | all in the fixed order, so the replay uses their known next use; point 3 never applies |
+| Llama-3.2-1B | Jetson | the same (tied) | the same |
+| Qwen2.5-1.5B | Jetson | its own `output.weight` | read only for the current token's row; no pass reads that row's bytes again. Two blocks also hold other tensors and are in the fixed order; the rest hold only embedding rows |
+
+So point 3 applies only to Qwen's embedding-only blocks, 15 to 29 per trace. When one is read again, that is typically 14 to 18 of Qwen's passes later (median by trace). "Furthest" uses no knowledge of the future: which block comes next depends on the token. The Pi runs only SmolLM2, which is why its counts don't change.
 
 The result does not hang on the shipped policies' exact counts. The rule reaches 90 % as long as the best shipped policy has at least the number of faults in column "90 % from". In that pool every count obtained here is at least 1.5 times as high, at every timing tried for `arc`.
 
