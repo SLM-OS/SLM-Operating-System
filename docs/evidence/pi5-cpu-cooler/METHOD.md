@@ -16,7 +16,7 @@ about every 20 s in the window, around every idle window), and the rule for a di
 | Start band | 40 to 44 °C | 31 to 35 °C, both sides |
 | Heating | own threads to 55 °C | 60 s with 4 threads, then 60 s with the setting's own threads |
 | Slowdown | against the first half of the window | against a fast level that an early slowdown can't raise |
-| Late replies on the console | all lines | only tag `0x00030046` |
+| Late replies on the console | all lines | only tags `0x00030046` and, since k1, `0x00030004` |
 
 ## The fan comes first
 
@@ -178,6 +178,21 @@ A window does not count if, in this order:
   has fewer lines than the times suggest, and the window is judged again on the times as measured.
 
 ## Late replies
+
+**Amended on 2026-12-25 after the data of boot k1 had been seen, before c2. From here on two tags count: `0x00030046` and `0x00030004`.**
+
+- **Why:** k1 had 196 late replies by the times and 186 lines with `0x00030046`. Ten more lines had `0x00030004`, the question for the highest allowed
+  clock. The kernel asks it when a prompt raises the clock (`raise_clock()` in `kernel/sched/cpu_boost.c`), so inside the prompt, as it does with the
+  throttle query (`look_for_throttling()`). 186 + 10 = 196.
+- **What it changes:** k1 is confirmed, and its windows with 2 and 3 threads count. Under the rule before they didn't.
+- **What it doesn't change:** the main figures still contain every late reply, and nothing published changes: none of the boots of `../pi5-cpu-final/` and
+  `../cpu-par-1170/speed-pi-5-2/` has a line with `0x00030004`.
+- **Only these two tags.** Lines with any other tag, `0x00038002` included, stay "other". If the counts then differ, the boot is not confirmed.
+  The rule is not changed again; a new mismatch is reported as one.
+- **How it is applied:** the drivers import `rules.py`, which was tested as it is, so it is not edited while the series runs. Until then
+  `tools/summarize_two_tags.py` judges the boots. After the last boot `rules.py` gets the change, and the final figures come from it.
+
+The text below was written before that and describes the rule with one tag; k1 to k6 in it are the boots of `../pi5-cpu-final/`.
 
 - **Counted on the console: only `slow reply to tag 0x00030046`,** the throttle query. The kernel sends it during prompts, and all late replies seen inside prompts so far had this tag. Lines for other tags are
   given beside it.

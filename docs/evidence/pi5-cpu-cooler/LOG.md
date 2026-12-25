@@ -85,3 +85,7 @@ Times in UTC.
   reading in the 1-thread window 42.8 °C. No void window. PWM 255 at all 161 readings that hold it, 8648 to 8751 rpm. All four windows count.
 - **Stopped here for the check, before the third boot:** two windows of k1 don't count under the rule, and changing the rule needs a decision. 07:45:57 board off. `autoboot.txt`
   is in place, because the next boot of the plan (c2) is Pi OS; a power-on boots Pi OS.
+- **Decision, after k1's data had been seen and before c2: late replies with tag `0x00030004` count too** (METHOD.md, "Late replies"). k1 is
+  confirmed with it, and all four of its windows count. No tool that the drivers use was changed. `tools/summarize_two_tags.py` (new) judges the boots until the
+  end of the series; `slmos/summary-k1-by-the-rule.txt` keeps the result under the rule before.
+- **07:47 a short Pi OS boot to warm up,** not counted, so that c2 starts after 5 to 6 minutes off like the other boots.
