@@ -197,9 +197,10 @@ Before any retraining, ten traces of real inference under memory pressure
 were replayed, with several models sharing a pool just under the size of the
 largest. There a simple rule is enough: evict idle models' blocks first, then
 the running model's block whose next use is furthest away in its fixed read
-order. It closes at least 98 % of the gap between the best shipped policy and
-perfect eviction on all ten traces. The gate for training was set at 90 %, so
-no new policy is trained. **The 98 % comes from offline replay and has not yet
+order (blocks that hold only embedding rows are not in that order and count
+as furthest). It closes at least 98 % of the gap between the best shipped
+policy and perfect eviction on all ten traces. The gate for training was set
+at 90 %, so no new policy is trained. **The 98 % comes from offline replay and has not yet
 been measured on a board**
 ([replay](docs/evidence/eviction-pressure-1534/results/schedule-aware.md)).
 Next is [the rule in the kernel](https://github.com/SLM-OS/SLM-Operating-System/issues/1857),

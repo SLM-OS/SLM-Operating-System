@@ -40,7 +40,8 @@ a learned policy ships only if
 1. it beats the **best simple policy** (the lowest-fault of the
    classical and research baselines at each point, not LRU alone) on
    **held-out and out-of-distribution traces**, with 95 % intervals of
-   the fault-rate difference excluding zero; and
+   the fault-rate difference excluding zero, from at least 10 seeds of
+   independent instances and with a Bonferroni or similar correction; and
 2. the fault reduction **pays for its decision cost**, measured on both
    boards with `bench eviction-decide` and compared with the measured
    cost of a fault (break-even as in

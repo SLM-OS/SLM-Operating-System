@@ -47,9 +47,10 @@ and pi-5-2 ([evidence](../evidence/eviction-review-1/decide/)).
   resident, so eviction is exercised by replaying traces
   (`bench eviction-e2e`), not by live inference.
 - **Retraining the learned policies** (#1534): not needed by that issue's
-  gate. A simple schedule-aware rule closes at least 98 % of the gap to
-  perfect eviction under memory pressure, in offline replay. It is not in
-  the kernel yet, and no board has run it (#1857).
+  gate. In the pool just under the largest model, a simple schedule-aware
+  rule closes at least 98 % of the gap between the best shipped policy and
+  perfect eviction on all ten traces, in offline replay. It is not in the
+  kernel yet, and no board has run it (#1857).
 - **Pi 5 GPU or NPU scoring.** VideoCore is not used, and the Hailo-8L
   work is [shelved](../hailo.md).
 - **Per-address-space eviction.** The model pools are kernel-global, so

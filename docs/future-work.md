@@ -34,6 +34,7 @@ which still lists several items that have shipped since, is archived at
 - ☐🎫 Load policy model weights at run time instead of compiling them in (ADR 0016) — #1253
 - ☐🎫 Act on the AI scheduler's preempt bit — #1077
 - ⏸️🎫 Evaluate making the XGBoost eviction policy the default — #953
+- ☐🎫 Schedule-aware eviction rule (not learned) in the kernel, validated on the boards — #1857
 
 ## x86-64
 

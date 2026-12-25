@@ -73,9 +73,10 @@ and links in [`results.md`](results.md#eviction-quality)) found:
 
 A second attempt at training was planned in
 [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534) and
-is not needed by that issue's gate: under memory pressure a simple rule
-that knows the models' read order closes at least 98 % of the gap to
-perfect eviction, in offline replay ([below](#slm-weight-pager-1534)).
+is not needed by that issue's gate: in the pool just under the largest
+model, a simple rule that knows the models' read order closes at least
+98 % of the gap between the best shipped policy and perfect eviction on
+all ten traces, in offline replay ([below](#slm-weight-pager-1534)).
 Which of the review's candidate causes mattered stays open. The rule is
 to go into the kernel and be validated on the boards
 ([#1857](https://github.com/SLM-OS/SLM-Operating-System/issues/1857)).

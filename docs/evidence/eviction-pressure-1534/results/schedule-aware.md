@@ -25,9 +25,9 @@ On trace 2, "nearest" is worse than the best shipped policy.
 |---|---|---|---|
 | SmolLM2-135M | Pi and Jetson | the whole embedding matrix, at the end of every pass (tied) | all in the fixed order, so the replay uses their known next use; point 3 never applies |
 | Llama-3.2-1B | Jetson | the same (tied) | the same |
-| Qwen2.5-1.5B | Jetson | its own `output.weight` | read only for the current token's row; no pass reads that row's bytes again |
+| Qwen2.5-1.5B | Jetson | its own `output.weight` | read only for the current token's row; no pass reads that row's bytes again. Two blocks also hold other tensors and are in the fixed order; the rest hold only embedding rows |
 
-So point 3 applies only to Qwen's embedding blocks, 15 to 29 per trace. After one is read, its next read is typically 14 to 18 passes later (median by trace). "Furthest" uses no knowledge of the future: which block comes next depends on the token. The Pi runs only SmolLM2, which is why its counts don't change.
+So point 3 applies only to Qwen's embedding-only blocks, 15 to 29 per trace. When one is read again, that is typically 14 to 18 of Qwen's passes later (median by trace). "Furthest" uses no knowledge of the future: which block comes next depends on the token. The Pi runs only SmolLM2, which is why its counts don't change.
 
 The result does not hang on the shipped policies' exact counts. The rule reaches 90 % as long as the best shipped policy has at least the number of faults in column "90 % from". In that pool every count obtained here is at least 1.5 times as high, at every timing tried for `arc`.
 
