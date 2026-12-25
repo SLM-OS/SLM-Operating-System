@@ -1,0 +1,61 @@
+1. Recorded windows. "Over the level": the window's mean and its slowest request against the base, late replies taken off
+  c1-t1          base  5488.2 ms, +0.03 %, slowest +0.05 %; old: counts; new: counts
+  c1-t2          base  3596.3 ms, +0.37 %, slowest +2.26 %; old: slowdown when hot: requests 17 and 18 3676 and 3678 ms, limit 3633 ms, 79.6 and 80.1 C; new: throttled: slowdown when hot: requests 17 and 18 3676 and 3678 ms, limit 3632 ms, 79.6 and 80.1 C
+  c2-t1          base  5496.4 ms, +0.02 %, slowest +0.06 %; old: counts; new: counts
+  c2-t2          base  3591.7 ms, +0.88 %, slowest +2.75 %; old: slowdown when hot: requests 13 and 14 3649 and 3689 ms, limit 3630 ms, 78.5 and 79.6 C; new: throttled: slowdown when hot: requests 13 and 14 3649 and 3689 ms, limit 3628 ms, 78.5 and 79.6 C
+  c3-t1          base  5498.4 ms, +0.02 %, slowest +0.04 %; old: counts; new: counts
+  c4-t1          base  5492.1 ms, +0.05 %, slowest +0.08 %; old: counts; new: counts
+  c5-t1          base  5467.4 ms, +0.05 %, slowest +0.08 %; old: counts; new: counts
+  k1-t1          base  5640.7 ms, +0.02 %, slowest +0.06 %; old: counts; new: counts
+  k3-t1          base  5640.5 ms, +0.05 %, slowest +0.20 %; old: counts; new: counts
+  k4-t1          base  5641.3 ms, +0.04 %, slowest +0.15 %; old: counts; new: counts
+  k5-t1          base  5641.6 ms, +0.05 %, slowest +0.15 %; old: counts; new: counts
+  k6-t1          base  5641.1 ms, +0.08 %, slowest +0.19 %; old: counts; new: counts
+  cd1-4 from 24  base  2958.8 ms, +0.05 %, slowest +0.07 %; old: counts; new: counts
+  cd1-4 from 43  base  2958.2 ms, +0.03 %, slowest +0.10 %; old: counts; new: counts
+  cd1-4 from 62  base  2957.5 ms, +0.05 %, slowest +0.13 %; old: counts; new: counts
+  cd1-4 from 81  base  2958.4 ms, +0.07 %, slowest +0.14 %; old: counts; new: counts
+  cd1-4 from 100 base  2959.1 ms, +0.04 %, slowest +0.13 %; old: counts; new: counts
+  cd1-4 from 119 base  2958.5 ms, +0.05 %, slowest +0.10 %; old: counts; new: counts
+  onset of the #1837 step in the heat run, windows starting at its requests 6 to 13: void, void, void, void, void, void, void, void
+
+2. Slowdown added to every request from the n-th of the window on: windows caught, of those that count
+   Old rule with the temperatures raised by 15 C, because it asks for 75 C; new rule as recorded and raised
+  1 thread, in one step, from request 1, of 10: 0.5 %: old 0, new 9 (0 as throttled when hot); 0.8 %: old 0, new 10 (0 as throttled when hot); 1.1 %: old 0, new 10 (10 as throttled when hot); 1.5 %: old 0, new 10 (10 as throttled when hot); 2.5 %: old 0, new 10 (10 as throttled when hot)
+  1 thread, in one step, from request 2, of 10: 0.5 %: old 0, new 3 (0 as throttled when hot); 0.8 %: old 0, new 10 (0 as throttled when hot); 1.1 %: old 0, new 10 (10 as throttled when hot); 1.5 %: old 0, new 10 (10 as throttled when hot); 2.5 %: old 0, new 10 (10 as throttled when hot)
+  1 thread, in one step, from request 4, of 10: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 10 (0 as throttled when hot); 1.1 %: old 3, new 10 (10 as throttled when hot); 1.5 %: old 5, new 10 (10 as throttled when hot); 2.5 %: old 10, new 10 (10 as throttled when hot)
+  1 thread, in one step, from request 6, of 10: 0.5 %: old 0, new 5 (0 as throttled when hot); 0.8 %: old 0, new 10 (0 as throttled when hot); 1.1 %: old 10, new 10 (10 as throttled when hot); 1.5 %: old 10, new 10 (10 as throttled when hot); 2.5 %: old 10, new 10 (10 as throttled when hot)
+  1 thread, rising to the end, from request 1, of 10: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 1 (0 as throttled when hot); 1.1 %: old 0, new 10 (8 as throttled when hot); 1.5 %: old 0, new 10 (10 as throttled when hot); 2.5 %: old 10, new 10 (10 as throttled when hot)
+  1 thread, rising to the end, from request 2, of 10: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 1 (0 as throttled when hot); 1.1 %: old 0, new 10 (8 as throttled when hot); 1.5 %: old 10, new 10 (10 as throttled when hot); 2.5 %: old 10, new 10 (10 as throttled when hot)
+  1 thread, rising to the end, from request 4, of 10: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 7 (0 as throttled when hot); 1.1 %: old 1, new 10 (6 as throttled when hot); 1.5 %: old 10, new 10 (10 as throttled when hot); 2.5 %: old 10, new 10 (10 as throttled when hot)
+  1 thread, rising to the end, from request 6, of 10: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 4 (0 as throttled when hot); 1.1 %: old 2, new 10 (2 as throttled when hot); 1.5 %: old 10, new 10 (10 as throttled when hot); 2.5 %: old 10, new 10 (10 as throttled when hot)
+  4 threads, pi-5-1, in one step, from request 1, of 6: 0.5 %: old 0, new 4 (0 as throttled when hot); 0.8 %: old 0, new 6 (0 as throttled when hot); 1.1 %: old 0, new 6 (6 as throttled when hot); 1.5 %: old 0, new 6 (6 as throttled when hot); 2.5 %: old 0, new 6 (6 as throttled when hot)
+  4 threads, pi-5-1, in one step, from request 2, of 6: 0.5 %: old 0, new 4 (0 as throttled when hot); 0.8 %: old 0, new 6 (0 as throttled when hot); 1.1 %: old 0, new 6 (6 as throttled when hot); 1.5 %: old 0, new 6 (6 as throttled when hot); 2.5 %: old 0, new 6 (6 as throttled when hot)
+  4 threads, pi-5-1, in one step, from request 4, of 6: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 6 (0 as throttled when hot); 1.1 %: old 0, new 6 (6 as throttled when hot); 1.5 %: old 0, new 6 (6 as throttled when hot); 2.5 %: old 0, new 6 (6 as throttled when hot)
+  4 threads, pi-5-1, in one step, from request 6, of 6: 0.5 %: old 0, new 3 (0 as throttled when hot); 0.8 %: old 0, new 6 (0 as throttled when hot); 1.1 %: old 6, new 6 (6 as throttled when hot); 1.5 %: old 6, new 6 (6 as throttled when hot); 2.5 %: old 6, new 6 (6 as throttled when hot)
+  4 threads, pi-5-1, rising to the end, from request 1, of 6: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 0 (0 as throttled when hot); 1.1 %: old 0, new 6 (4 as throttled when hot); 1.5 %: old 3, new 6 (6 as throttled when hot); 2.5 %: old 6, new 6 (6 as throttled when hot)
+  4 threads, pi-5-1, rising to the end, from request 2, of 6: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 1 (0 as throttled when hot); 1.1 %: old 0, new 6 (4 as throttled when hot); 1.5 %: old 4, new 6 (6 as throttled when hot); 2.5 %: old 6, new 6 (6 as throttled when hot)
+  4 threads, pi-5-1, rising to the end, from request 4, of 6: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 4 (0 as throttled when hot); 1.1 %: old 0, new 6 (4 as throttled when hot); 1.5 %: old 6, new 6 (6 as throttled when hot); 2.5 %: old 6, new 6 (6 as throttled when hot)
+  4 threads, pi-5-1, rising to the end, from request 6, of 6: 0.5 %: old 0, new 0 (0 as throttled when hot); 0.8 %: old 0, new 6 (0 as throttled when hot); 1.1 %: old 2, new 6 (4 as throttled when hot); 1.5 %: old 6, new 6 (6 as throttled when hot); 2.5 %: old 6, new 6 (6 as throttled when hot)
+  largest shift of the decode mean in a window that still counts:
+    1 thread: 0.50 % (k4-t1, from request 1, 0.5 %)
+    4 threads, pi-5-1: 0.50 % (cd1-4 from 43, from request 1, 0.5 %)
+
+3. Late replies of k1 to k6
+  k1: by the times 16; on the console 16 with all tags, 16 for 0x00030046, 0 for others; gap: None; 0 of 22 readings took over 90 ms; confirmed
+  k2: by the times 0; on the console 3 with all tags, 0 for 0x00030046, 3 for others; gap: None; 3 of 33 readings took over 90 ms; confirmed
+  k3: by the times 15; on the console 16 with all tags, 15 for 0x00030046, 1 for others; gap: None; 1 of 21 readings took over 90 ms; confirmed
+  k4: by the times 10; on the console 10 with all tags, 10 for 0x00030046, 0 for others; gap: None; 0 of 21 readings took over 90 ms; confirmed
+  k5: by the times 13; on the console 13 with all tags, 13 for 0x00030046, 0 for others; gap: None; 0 of 21 readings took over 90 ms; confirmed
+  k6: by the times 36; on the console 36 with all tags, 36 for 0x00030046, 0 for others; gap: None; 0 of 21 readings took over 90 ms; confirmed
+  ten boots of 2026-12-22 (cpu-par-1170/speed-pi-5-2), 0x00030046 by the times / on the console, others:
+    b01: 3 / 3, 0; confirmed
+    b04: 6 / 6, 0; confirmed
+    b05: 6 / 6, 0; confirmed
+    b08: 7 / 7, 0; confirmed
+    b09: 4 / 4, 0; confirmed
+    b02: 32 / 32, 0; confirmed
+    b03: 28 / 28, 0; confirmed
+    b06: 29 / 29, 0; confirmed
+    b07: 21 / 21, 0; confirmed
+    b10: 6 / 6, 0; confirmed

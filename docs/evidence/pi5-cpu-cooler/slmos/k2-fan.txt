@@ -1,0 +1,40 @@
+##### 2026-12-25T08:56:32.641Z after the driver ended: uptime
+uptime
+Uptime: 0:28:07
+slmos> 
+##### 2026-12-25T08:56:32.653Z after the driver ended: thermal
+thermal
+SoC temperature: 35.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=180 restores=180 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-25T08:56:34.714Z after the driver ended: peek 0x1F0009C03C
+peek 0x1F0009C03C
+[0x1f0009c03c] = 0x000021a7
+slmos> 
+##### 2026-12-25T08:56:34.731Z after the driver ended: peek 0x1F000D8058 2
+peek 0x1F000D8058 2
+[0x1f000d8058] 04400000 00000085
+slmos> 
+##### 2026-12-25T08:56:34.743Z after the driver ended: peek 0x1F0009C000
+peek 0x1F0009C000
+[0x1f0009c000] = 0x00000000
+slmos> 
+##### 2026-12-25T08:56:34.754Z after the driver ended: peek 0x1F00018084
+peek 0x1F00018084
+[0x1f00018084] = 0x01000000
+slmos> 
+##### 2026-12-25T08:56:36.771Z after the driver ended: peek 0x1F0009C03C
+peek 0x1F0009C03C
+[0x1f0009c03c] = 0x000021b6
+slmos> 
+##### 2026-12-25T08:56:38.781Z after the driver ended: peek 0x1F0009C03C
+peek 0x1F0009C03C
+[0x1f0009c03c] = 0x000021a7
+slmos> 
+##### 2026-12-25T08:56:40.791Z after the driver ended: peek 0x1F0009C03C
+peek 0x1F0009C03C
+[0x1f0009c03c] = 0x000021b1
+slmos> 

@@ -1,0 +1,39 @@
+{"boot": "c1", "at": "2026-12-25T07:17:13.490Z", "kind": "cooling", "text": "active cooler, fan held at full speed (PWM 255, tools/fan.py full), 27 W supply", "config": {"settled": true, "start_low": 31.0, "start_high": 35.0, "preheat_s": 60, "cool": 40.9, "heat_s": 60, "window_s": 70, "probe": [["idle", 900], [1, 300], [4, 600], [1, 300], ["idle", 300], [1, 30]]}}
+{"boot": "c1", "at": "2026-12-25T07:17:35.483Z", "kind": "up", "uptime_s": 13.65, "booted_at": "2026-12-25T07:17:21.833Z"}
+{"boot": "c1", "at": "2026-12-25T07:18:52.618Z", "kind": "state", "tag": "boot", "temp": 31.8, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:18:54.858Z", "kind": "check", "build": "version: 1.1.1-dev (build 12977, commit 1579b0254)\nbuilt with GNU 14.2.0 for Linux aarch64", "model_sha256": "8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684", "other_llama": ""}
+{"boot": "c1", "at": "2026-12-25T07:19:12.207Z", "kind": "state", "tag": "t1/idle-pre start", "temp": 30.7, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:20:32.207Z", "kind": "window", "label": "t1/idle-pre", "since": "2026-12-25T07:19:17.207Z", "until": "2026-12-25T07:20:32.207Z"}
+{"boot": "c1", "at": "2026-12-25T07:20:32.716Z", "kind": "state", "tag": "t1/idle-pre end", "temp": 31.2, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:20:32.716Z", "kind": "start-temperature", "temp": 31.2, "waited_s": 0.0}
+{"boot": "c1", "at": "2026-12-25T07:24:02.268Z", "kind": "window", "label": "t1/decode", "since": "2026-12-25T07:22:45.394Z", "until": "2026-12-25T07:24:01.718Z", "requests": 12, "board_minus_host_s": [[0.0016710758209228516, 0.0004322528839111328], [0.002107858657836914, 0.00043213367462158203]]}
+{"boot": "c1", "at": "2026-12-25T07:24:17.770Z", "kind": "state", "tag": "t1/idle-post start", "temp": 36.7, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:25:37.770Z", "kind": "window", "label": "t1/idle-post", "since": "2026-12-25T07:24:22.770Z", "until": "2026-12-25T07:25:37.770Z"}
+{"boot": "c1", "at": "2026-12-25T07:25:38.279Z", "kind": "state", "tag": "t1/idle-post end", "temp": 32.9, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:25:39.330Z", "kind": "verdict", "label": "t1", "verdict": null, "why": null}
+{"boot": "c1", "at": "2026-12-25T07:25:56.150Z", "kind": "state", "tag": "t2/idle-pre start", "temp": 33.4, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:27:16.151Z", "kind": "window", "label": "t2/idle-pre", "since": "2026-12-25T07:26:01.150Z", "until": "2026-12-25T07:27:16.151Z"}
+{"boot": "c1", "at": "2026-12-25T07:27:16.657Z", "kind": "state", "tag": "t2/idle-pre end", "temp": 32.9, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:30:39.620Z", "kind": "window", "label": "t2/decode", "since": "2026-12-25T07:29:26.497Z", "until": "2026-12-25T07:30:39.062Z", "requests": 18, "board_minus_host_s": [[0.0027871131896972656, 0.00044929981231689453], [0.002275228500366211, 0.00045692920684814453]]}
+{"boot": "c1", "at": "2026-12-25T07:30:55.175Z", "kind": "state", "tag": "t2/idle-post start", "temp": 40.0, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:32:15.175Z", "kind": "window", "label": "t2/idle-post", "since": "2026-12-25T07:31:00.175Z", "until": "2026-12-25T07:32:15.175Z"}
+{"boot": "c1", "at": "2026-12-25T07:32:15.752Z", "kind": "state", "tag": "t2/idle-post end", "temp": 35.1, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:32:16.886Z", "kind": "verdict", "label": "t2", "verdict": null, "why": null}
+{"boot": "c1", "at": "2026-12-25T07:32:33.796Z", "kind": "state", "tag": "t3/idle-pre start", "temp": 34.5, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:33:53.797Z", "kind": "window", "label": "t3/idle-pre", "since": "2026-12-25T07:32:38.797Z", "until": "2026-12-25T07:33:53.797Z"}
+{"boot": "c1", "at": "2026-12-25T07:33:54.358Z", "kind": "state", "tag": "t3/idle-pre end", "temp": 32.9, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:37:18.581Z", "kind": "window", "label": "t3/decode", "since": "2026-12-25T07:36:06.137Z", "until": "2026-12-25T07:37:17.952Z", "requests": 22, "board_minus_host_s": [[-0.0023834705352783203, 0.0004831552505493164], [-0.003283262252807617, 0.0006444454193115234]]}
+{"boot": "c1", "at": "2026-12-25T07:37:34.094Z", "kind": "state", "tag": "t3/idle-post start", "temp": 42.8, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:38:54.095Z", "kind": "window", "label": "t3/idle-post", "since": "2026-12-25T07:37:39.095Z", "until": "2026-12-25T07:38:54.095Z"}
+{"boot": "c1", "at": "2026-12-25T07:38:54.604Z", "kind": "state", "tag": "t3/idle-post end", "temp": 36.2, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:38:55.742Z", "kind": "verdict", "label": "t3", "verdict": null, "why": null}
+{"boot": "c1", "at": "2026-12-25T07:39:12.647Z", "kind": "state", "tag": "t4/idle-pre start", "temp": 34.5, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:40:32.648Z", "kind": "window", "label": "t4/idle-pre", "since": "2026-12-25T07:39:17.647Z", "until": "2026-12-25T07:40:32.648Z"}
+{"boot": "c1", "at": "2026-12-25T07:40:33.204Z", "kind": "state", "tag": "t4/idle-pre end", "temp": 33.4, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:43:56.608Z", "kind": "window", "label": "t4/decode", "since": "2026-12-25T07:42:42.910Z", "until": "2026-12-25T07:43:55.954Z", "requests": 22, "board_minus_host_s": [[-0.0054473876953125, 0.0005743503570556641], [-0.007150888442993164, 0.0005985498428344727]]}
+{"boot": "c1", "at": "2026-12-25T07:44:12.162Z", "kind": "state", "tag": "t4/idle-post start", "temp": 43.9, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:45:32.162Z", "kind": "window", "label": "t4/idle-post", "since": "2026-12-25T07:44:17.162Z", "until": "2026-12-25T07:45:32.162Z"}
+{"boot": "c1", "at": "2026-12-25T07:45:32.715Z", "kind": "state", "tag": "t4/idle-post end", "temp": 36.7, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:45:33.855Z", "kind": "verdict", "label": "t4", "verdict": null, "why": null}
+{"boot": "c1", "at": "2026-12-25T07:45:34.743Z", "kind": "state", "tag": "end", "temp": 36.2, "word": "0x0"}
+{"boot": "c1", "at": "2026-12-25T07:45:34.743Z", "kind": "done"}

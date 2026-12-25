@@ -1,0 +1,72 @@
+CANDIDATE LIMIT, NOT THE RULE IN FORCE
+| Boot | Threads | requests | tok/s | own ttft ms | client ttft ms | all-in tok/s | pause per prompt ms | J/tok | J/tok above idle | W | idle W | tok/s without delays | own ttft ms without delays | start °C | heat phase °C | highest °C | words | slow requests |
+k1: late replies 196 by the times, 196 on the console, 1 more for other tags: confirmed
+| k1 | 1 | 10 | 45.17 | 1403.90 | - | 35.96 | 70.03 | 0.1827 | 0.0771 | 6.57 | 3.80 | 45.17 | 1343.30 | 31.2 | 50.4-44.4 | 50.4 | 0x0 | 0 |
+| k1 | 2 | 15 | 68.93 | 925.33 | - | 54.71 | 52.20 | 0.1464 | 0.0765 | 8.01 | 3.82 | 70.16 | 864.73 | 32.8 | 50.4-49.9 | 50.4 | 0x0 | 4 |
+| k1 | 3 | 19 | 83.86 | 794.21 | - | 65.94 | 43.16 | 0.1394 | 0.0812 | 9.19 | 3.84 | 87.25 | 714.47 | 34.5 | 51.0-53.7 | 54.3 | 0x0 | 8 |
+| k1 | 4 | 19 | 86.23 | 783.32 | - | 67.43 | 55.23 | 0.1468 | 0.0896 | 9.90 | 3.86 | 86.53 | 719.53 | 34.5 | 51.0-55.9 | 59.8 | 0x0 | 1 |
+k2: late replies 211 by the times, 211 on the console, 0 more for other tags: confirmed
+| k2 | 1 | 10 | 44.84 | 1382.90 | - | 35.87 | 65.77 | 0.1822 | 0.0765 | 6.54 | 3.79 | 45.15 | 1342.50 | 31.7 | 47.7-43.8 | 47.7 | 0x0 | 4 |
+| k2 | 2 | 15 | 67.58 | 939.33 | - | 53.65 | 55.42 | 0.1481 | 0.0768 | 7.94 | 3.82 | 70.14 | 865.27 | 33.4 | 49.9-49.3 | 49.9 | 0x0 | 1 |
+| k2 | 3 | 18 | 83.01 | 787.28 | - | 65.45 | 43.76 | 0.1398 | 0.0813 | 9.15 | 3.83 | 87.24 | 714.33 | 32.3 | 49.3-53.2 | 54.8 | 0x0 | 9 |
+| k2 | 4 | 19 | 86.22 | 783.21 | - | 67.34 | 60.24 | 0.1471 | 0.0900 | 9.90 | 3.84 | 86.51 | 719.42 | 34.5 | 50.4-54.8 | 57.0 | 0x0 | 1 |
+
+1 thread(s), n = 2
+  tok/s: 45.0050 ± 0.2290  (44.8431 to 45.1670)
+  own ttft ms: 1393.4000 ± 14.8492  (1382.9000 to 1403.9000)
+  client ttft ms: not measured
+  all-in tok/s: 35.9149 ± 0.0593  (35.8730 to 35.9568)
+  pause per prompt ms: 67.9009 ± 3.0100  (65.7725 to 70.0292)
+  J/tok: 0.1825 ± 0.0004  (0.1822 to 0.1827)
+  J/tok above idle: 0.0768 ± 0.0004  (0.0765 to 0.0771)
+  W: 6.5530 ± 0.0240  (6.5360 to 6.5700)
+  idle W: 3.7942 ± 0.0053  (3.7905 to 3.7980)
+  tok/s without delays: 45.1610 ± 0.0085  (45.1550 to 45.1670)
+  own ttft ms without delays: 1342.9000 ± 0.5657  (1342.5000 to 1343.3000)
+
+2 thread(s), n = 2
+  tok/s: 68.2508 ± 0.9558  (67.5750 to 68.9267)
+  own ttft ms: 932.3333 ± 9.8995  (925.3333 to 939.3333)
+  client ttft ms: not measured
+  all-in tok/s: 54.1801 ± 0.7491  (53.6504 to 54.7098)
+  pause per prompt ms: 53.8100 ± 2.2803  (52.1976 to 55.4224)
+  J/tok: 0.1472 ± 0.0012  (0.1464 to 0.1481)
+  J/tok above idle: 0.0766 ± 0.0002  (0.0765 to 0.0768)
+  W: 7.9750 ± 0.0453  (7.9430 to 8.0070)
+  idle W: 3.8223 ± 0.0011  (3.8215 to 3.8230)
+  tok/s without delays: 70.1527 ± 0.0151  (70.1421 to 70.1634)
+  own ttft ms without delays: 865.0000 ± 0.3771  (864.7333 to 865.2667)
+
+3 thread(s), n = 2
+  tok/s: 83.4330 ± 0.6049  (83.0053 to 83.8608)
+  own ttft ms: 790.7442 ± 4.9022  (787.2778 to 794.2105)
+  client ttft ms: not measured
+  all-in tok/s: 65.6966 ± 0.3431  (65.4540 to 65.9392)
+  pause per prompt ms: 43.4586 ± 0.4198  (43.1618 to 43.7554)
+  J/tok: 0.1396 ± 0.0003  (0.1394 to 0.1398)
+  J/tok above idle: 0.0812 ± 0.0000  (0.0812 to 0.0813)
+  W: 9.1715 ± 0.0304  (9.1500 to 9.1930)
+  idle W: 3.8350 ± 0.0057  (3.8310 to 3.8390)
+  tok/s without delays: 87.2433 ± 0.0058  (87.2392 to 87.2474)
+  own ttft ms without delays: 714.4035 ± 0.0992  (714.3333 to 714.4737)
+
+4 thread(s), n = 2
+  tok/s: 86.2272 ± 0.0100  (86.2201 to 86.2343)
+  own ttft ms: 783.2632 ± 0.0744  (783.2105 to 783.3158)
+  client ttft ms: not measured
+  all-in tok/s: 67.3865 ± 0.0675  (67.3388 to 67.4343)
+  pause per prompt ms: 57.7368 ± 3.5416  (55.2325 to 60.2411)
+  J/tok: 0.1470 ± 0.0002  (0.1468 to 0.1471)
+  J/tok above idle: 0.0898 ± 0.0003  (0.0896 to 0.0900)
+  W: 9.9025 ± 0.0035  (9.9000 to 9.9050)
+  idle W: 3.8505 ± 0.0106  (3.8430 to 3.8580)
+  tok/s without delays: 86.5184 ± 0.0099  (86.5114 to 86.5254)
+  own ttft ms without delays: 719.4737 ± 0.0744  (719.4211 to 719.5263)
+
+fast level of each window against the lowest of its thread count (1.0 % or more: conspicuous, METHOD.md)
+  1 thread(s): k1 t1 +0.00 %, k2 t1 +0.01 %
+  2 thread(s): k1 t2 +0.00 %, k2 t2 +0.02 %
+  3 thread(s): k1 t3 +0.01 %, k2 t3 +0.00 %
+  4 thread(s): k1 t4 +0.01 %, k2 t4 +0.00 %
+
+power windows without a value: 0

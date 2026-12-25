@@ -1,0 +1,40 @@
+| Boot | Threads | requests | tok/s | own ttft ms | client ttft ms | all-in tok/s | pause per prompt ms | J/tok | J/tok above idle | W | idle W | tok/s without delays | own ttft ms without delays | start °C | heat phase °C | highest °C | words | slow requests |
+k1: late replies 196 by the times, 186 on the console, 11 more for other tags: NOT CONFIRMED (gap: None, times that fit no number: []); judged on the times as measured
+| k1 | 1 | 10 | 45.17 | 1403.90 | - | 35.96 | 70.03 | 0.1827 | 0.0771 | 6.57 | 3.80 | - | - | 31.2 | 50.4-44.4 | 50.4 | 0x0 | 0 |
+| k1 | 2 | 15 | 68.93 | 925.33 | - | 54.71 | 52.20 | 0.1464 | 0.0765 | 8.01 | 3.82 | - | - | 32.8 | 50.4-49.9 | 50.4 | 0x0 | 4 | NOT COUNTED: slowdown: requests 1 and 2 3837 and 3839 ms, limit 3668 ms, 49.9 and 49.3 C
+| k1 | 3 | 19 | 83.86 | 794.21 | - | 65.94 | 43.16 | 0.1394 | 0.0812 | 9.19 | 3.84 | - | - | 34.5 | 51.0-53.7 | 54.3 | 0x0 | 8 | NOT COUNTED: slowdown: requests 1 and 2 3127 and 3127 ms, limit 2948 ms, 53.7 and 53.7 C
+| k1 | 4 | 19 | 86.23 | 783.32 | - | 67.43 | 55.23 | 0.1468 | 0.0896 | 9.90 | 3.86 | - | - | 34.5 | 51.0-55.9 | 59.8 | 0x0 | 1 |
+
+1 thread(s), n = 1
+  tok/s: 45.1670 ± nan  (45.1670 to 45.1670)
+  own ttft ms: 1403.9000 ± nan  (1403.9000 to 1403.9000)
+  client ttft ms: not measured
+  all-in tok/s: 35.9568 ± nan  (35.9568 to 35.9568)
+  pause per prompt ms: 70.0292 ± nan  (70.0292 to 70.0292)
+  J/tok: 0.1827 ± nan  (0.1827 to 0.1827)
+  J/tok above idle: 0.0771 ± nan  (0.0771 to 0.0771)
+  W: 6.5700 ± nan  (6.5700 to 6.5700)
+  idle W: 3.7980 ± nan  (3.7980 to 3.7980)
+  tok/s without delays: not measured
+  own ttft ms without delays: not measured
+
+4 thread(s), n = 1
+  tok/s: 86.2343 ± nan  (86.2343 to 86.2343)
+  own ttft ms: 783.3158 ± nan  (783.3158 to 783.3158)
+  client ttft ms: not measured
+  all-in tok/s: 67.4343 ± nan  (67.4343 to 67.4343)
+  pause per prompt ms: 55.2325 ± nan  (55.2325 to 55.2325)
+  J/tok: 0.1468 ± nan  (0.1468 to 0.1468)
+  J/tok above idle: 0.0896 ± nan  (0.0896 to 0.0896)
+  W: 9.9000 ± nan  (9.9000 to 9.9000)
+  idle W: 3.8580 ± nan  (3.8580 to 3.8580)
+  tok/s without delays: not measured
+  own ttft ms without delays: not measured
+
+fast level of each window against the lowest of its thread count (1.0 % or more: conspicuous, METHOD.md)
+  1 thread(s): k1 t1 +0.00 %
+  2 thread(s): k1 t2 +0.00 %
+  3 thread(s): k1 t3 +0.00 %
+  4 thread(s): k1 t4 +0.00 %
+
+power windows without a value: 0

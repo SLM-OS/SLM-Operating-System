@@ -1,0 +1,12 @@
+2026-12-25T06:30:22Z stock: uptime 3184.98 mode enabled trips 110000 10000 11000 12000 13000 state 4 pwm 255 rpm 8678 temp=34.0'C throttled=0x0 
+2026-12-25T06:30:33Z stock: uptime 3195.86 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=35.1'C throttled=0x0 
+2026-12-25T06:31:04Z read: uptime 3226.66 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=34.5'C throttled=0x0 
+2026-12-25T06:31:34Z read: uptime 3257.45 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=35.6'C throttled=0x0 
+2026-12-25T06:32:05Z read: uptime 3288.33 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=36.7'C throttled=0x0 
+2026-12-25T06:32:36Z read: uptime 3319.16 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=36.2'C throttled=0x0 
+2026-12-25T06:33:07Z read: uptime 3350.15 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=37.8'C throttled=0x0 
+2026-12-25T06:33:38Z read: uptime 3380.96 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=38.4'C throttled=0x0 
+2026-12-25T06:34:09Z read: uptime 3412.00 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=38.4'C throttled=0x0 
+2026-12-25T06:34:40Z read: uptime 3442.80 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=38.9'C throttled=0x0 
+2026-12-25T06:37:13Z read: uptime 3595.94 mode enabled trips 110000 50000 60000 67500 75000 state 1 pwm 75 rpm 2986 temp=47.2'C throttled=0x0 
+2026-12-25T06:37:44Z read: uptime 3626.79 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=45.5'C throttled=0x0 

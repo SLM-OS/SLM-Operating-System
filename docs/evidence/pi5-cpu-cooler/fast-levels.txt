@@ -1,0 +1,11 @@
+Fast level of every window, ms for 255 decoded tokens (METHOD.md, "Slowdowns"), and its distance from the lowest boot of the side.
+On SLM-OS late replies are taken off for confirmed boots only (k1, k2, k4). No boot is discarded for its fast level.
+
+llama.cpp 1 thread(s): c1 5497.9 (+0.18 %), c2 5497.2 (+0.16 %), c3 5495.5 (+0.13 %), c4 5488.3 (+0.00 %), c5 5565.1 (+1.40 %)
+llama.cpp 2 thread(s): c1 3586.6 (+0.00 %), c2 3586.5 (+0.00 %), c3 3596.3 (+0.27 %), c4 3592.4 (+0.16 %), c5 3589.0 (+0.07 %)
+llama.cpp 3 thread(s): c1 2953.6 (+0.00 %), c2 2954.0 (+0.01 %), c3 2969.5 (+0.54 %), c4 2959.2 (+0.19 %), c5 2959.2 (+0.19 %)
+llama.cpp 4 thread(s): c1 3070.9 (+0.13 %), c2 3068.7 (+0.06 %), c3 3066.8 (+0.00 %), c4 3074.5 (+0.25 %), c5 3073.5 (+0.22 %)
+SLM-OS    1 thread(s): k1 5643.2 (+0.00 %), k2 5644.0 (+0.01 %), k3 5644.3 (+0.02 %), k4 5643.2 (+0.00 %), k5 5643.6 (+0.01 %)
+SLM-OS    2 thread(s): k1 3631.5 (+0.03 %), k2 3632.2 (+0.05 %), k3 3630.6 (+0.00 %), k4 3630.5 (+0.00 %), k5 3630.8 (+0.01 %)
+SLM-OS    3 thread(s): k1 2919.2 (+0.01 %), k2 2918.8 (+0.00 %), k3 2919.2 (+0.01 %), k4 2919.1 (+0.01 %), k5 2919.1 (+0.01 %)
+SLM-OS    4 thread(s): k1 2946.3 (+0.03 %), k2 2946.1 (+0.02 %), k3 2945.5 (+0.00 %), k4 2946.1 (+0.02 %), k5 2945.6 (+0.00 %)
