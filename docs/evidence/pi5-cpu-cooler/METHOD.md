@@ -1,7 +1,8 @@
 # Pi 5 CPU with an active cooler, SLM-OS against llama.cpp, 1 to 4 threads: method (#1170)
 
 **Written 2026-12-24 off the board, fan decision added 2026-12-25, before the probe boots. The values from the probe boots were added the same
-day, before any counted boot,** and are in `tools/config.json`. The drivers refuse a counted boot without them. No counted boot has run yet.
+day, before any counted boot,** and are in `tools/config.json`. The drivers refuse a counted boot without them. The ten counted boots ran on 2026-12-25; the rule for late replies was amended twice during
+the series, after data had been seen ("Late replies"). Nothing else in the rules was changed.
 
 This follows `../pi5-cpu-final/METHOD.md`. **Unchanged from there:** model, prompt, 256 greedy tokens, context, the reference text on
 SLM-OS, what each figure covers, how power is read, the differences between the two drivers, the readings (before every heating prompt,
@@ -208,6 +209,8 @@ A window does not count if, in this order:
 - **Two tables in the results:** the counted one by this rule, and one with every completed SLM-OS window as measured, nothing dropped.
 - **How it is applied:** as with the tags, in `rules.py` only after the last boot. Until then `tools/summarize_interim.py` judges the boots by both amendments.
   Only `summarize.py` and `check_rules.py` use this limit; the drivers and the main figures don't.
+- **Done after the last boot (2026-12-25):** `rules.py` has both amendments, and `summarize.py` with it printed the same as `tools/summarize_interim.py` had before
+  the change (`slmos/summary-interim.txt`). The result of the test: k4 is confirmed, **k3 and k5 are not.**
 
 The text below was written before both amendments and describes the rule with one tag; k1 to k6 in it are the boots of `../pi5-cpu-final/`.
 

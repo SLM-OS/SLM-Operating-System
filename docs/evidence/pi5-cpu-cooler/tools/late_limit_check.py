@@ -13,6 +13,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rules  # noqa: E402
 
+if hasattr(rules, 'TAGS'):
+    sys.exit('rules.py has both amendments now and this script would count the second tag twice; use late_rates.py or summarize.py')
 ALSO = '0x00030004'
 
 

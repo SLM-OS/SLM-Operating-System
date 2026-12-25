@@ -36,7 +36,8 @@ class Board:
     """Temperature: first order towards `idle` or the load's target. Everything else follows the case."""
 
     def __init__(self, start=41.0, idle=42.0, tau=50.0, load=None, bit_at=None, slow_at=None, step=None, late=None,
-                 slow_from=None, slow_by=0.02, text=REF, sha=COMMIT[:9], uptime=None, banner=None):
+                 slow_from=None, slow_by=0.02, text=REF, sha=COMMIT[:9], uptime=None, banner=None, warm_by=0.01, decode=None, late_ms=101):
+        self.warm_by, self.decode, self.late_ms = warm_by, decode, late_ms
         self.t, self.idle, self.tau, self.load = start, idle, tau, load or {1: 68, 2: 71, 3: 73, 4: 74}
         self.bit_at, self.slow_at, self.step, self.late = bit_at, slow_at, step, late or {}
         self.slow_from, self.slow_by = slow_from, slow_by
@@ -69,14 +70,14 @@ class Board:
         self.target = self.load[self.k]
         self.warm = self.t >= 48.2 or (self.warm and self.t > 39)
         if self.warm:
-            decode *= 1.01  # the step of #1837
+            decode *= 1 + self.warm_by  # the step of #1837
         if (self.slow_at and self.t >= self.slow_at) or (self.slow_from and self.prompts >= self.slow_from):
             decode *= 1 + self.slow_by
         if self.step and self.prompts >= self.step:
             decode *= 1.01
         in_first, in_decode = self.late.get(self.prompts, (0, 0))
         self.lines += in_first + in_decode
-        first, decode = first + 101 * in_first, decode + 101 * in_decode + self.prompts % 3
+        first, decode = first + self.late_ms * in_first, decode + self.late_ms * in_decode + self.prompts % 3
         self.sleep((first + decode) / 1000)
         self.target = self.idle
         return first, decode
@@ -121,15 +122,17 @@ class Shell:
             b.short()
             return 'text\n[slm] ttft=43 ms  decode=45.000 tok/s  total=1443 ms tokens=64 bytes=4 stop=max\n'
         if c.startswith('@prompt:'):
-            first, d = b.prompt(5680 / b.k, 1340 / b.k)
+            first, d = b.prompt(b.decode or 5680 / b.k, 1340 / b.k)
             return (f'{b.text}[slm] ttft={first:.0f} ms  decode={255000 / d:.3f} tok/s  total={first + d:.0f} ms '
                     'tokens=256 bytes=1161 stop=max\n')
         raise AssertionError(c)
 
 
-def console(lines, end, other=0):
+def console(lines, end, other=0, clock=0):
+    """clock: how many of the lines have the tag of the clock query."""
     return ("SLM-OS Debug Shell\nType 'help' for available commands.\n\nslmos> \n"
-            + '[WARN] mailbox: slow reply to tag 0x00030046, 101 ms\n' * lines
+            + '[WARN] mailbox: slow reply to tag 0x00030046, 101 ms\n' * (lines - clock)
+            + '[WARN] mailbox: slow reply to tag 0x00030004, 101 ms\n' * clock
             + '[WARN] mailbox: slow reply to tag 0x00030006, 102 ms\n' * other
             + ('[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=0\n' if end else ''))
 
@@ -198,7 +201,7 @@ class Popen:
 
 
 # ------------------------------------------------ one case
-def drive(side, name, threads, lost_line=False, no_end=False, other=0, config=None, **case):
+def drive(side, name, threads, lost_line=False, no_end=False, other=0, clock=0, config=None, **case):
     """Run a driver and summarize.py. Returns (events, output of summarize.py)."""
     global b
     b = Board(**case)
@@ -226,7 +229,7 @@ def drive(side, name, threads, lost_line=False, no_end=False, other=0, config=No
             json.dump(dict(since=w['since'], until=w['until'], coverage=1.0, mean_watts=2.8 if 'idle' in w['label'] else 5.8), f)
     if side == 'slmos':
         with open(f'{d}/k1-console.txt', 'w') as f:
-            f.write(console(b.lines - lost_line, not no_end, other))
+            f.write(console(b.lines - lost_line, not no_end, other, clock))
     s = real_run([sys.executable, '-B', f'{HERE}/summarize.py', d], capture_output=True, text=True)
     assert s.returncode == 0, s.stderr
     return ev, s.stdout
@@ -277,6 +280,11 @@ FEW = {3: (1, 0), 12: (0, 1), 17: (0, 1)}
 MANY = {3: (1, 0), 14: (0, 1), 15: (0, 1), 16: (0, 1), 18: (1, 1), 19: (0, 1)}
 check('slmos', 'late', want=['3 by the times, 3 on the console, 0 more for other tags: confirmed', N1], late=FEW)
 check('slmos', 'late-other-tag', want=['3 by the times, 3 on the console, 2 more for other tags: confirmed', N1], late=FEW, other=2)
+check('slmos', 'late-clock-query', want=['3 by the times, 3 on the console, 0 more for other tags: confirmed', N1], late=FEW, clock=2)
+# as k1 and k2: the first prompts of the preheating set the base (2904 ms), the later ones are 1.5 % slower, and two of those have two late replies
+# of 103 ms: 249.6 and 251.6 ms over the base. The limit before (12 ms + 1.2 %) ended at 248.8 ms; the later prompts without late replies fit both.
+check('slmos', 'two-late-above-fast-start', want=['4 by the times, 4 on the console, 0 more for other tags: confirmed', N4], dont=['NOT COUNTED'],
+      threads=('4',), config=dict(preheat_s=60), decode=2904.0, warm_by=0.015, late_ms=103, late={30: (0, 2), 35: (0, 2)})
 check('slmos', 'late-when-hot', want=['7 by the times, 7 on the console, 0 more for other tags: confirmed', N1], dont=['NOT COUNTED'],
       load={1: 82}, late=MANY)
 check('slmos', 'late-hot-and-slow', 't1: slowdown when hot', want=['NOT COUNTED: slowdown when hot'], dont=[N1],

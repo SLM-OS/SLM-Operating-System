@@ -121,3 +121,21 @@ Times in UTC.
 - **k5** (SLM-OS): power on 11:21:54, about 5 min 16 s after the outlet went off, start 31.2 °C, highest 57.0 °C, every word `0x0`, lowest reading in the 1-thread window 41.6 °C. No void
   window by the driver. Fan 8823 to 8836 rpm at the end. Two captures, gap about 4.1 s in `t3/idle-pre`. Only the known `[ERROR]` line. **Not confirmed:** 132 late replies by the times, 133 on the
   console, no other tag. By the rule its windows with 3 and 4 threads do not count. 11:50:18 board off.
+- **c5** (llama.cpp): power on 11:55:33, about 5 min 15 s after the outlet went off, start 31.8 °C after the driver had waited 132 s for the band, highest 57.6 °C, every word `0x0`,
+  lowest reading in the 1-thread window 41.7 °C. No void window. PWM 255 at all 161 readings that hold it, 8769 to 8886 rpm. All four windows count. 12:26:27 board off.
+  **Its fast level with 1 thread is 5565 ms, 1.4 % above the lowest boot** (the four others: 5488 to 5498 ms), so `summarize.py` marks it as conspicuous. By the rule it is reported and
+  not discarded. The cause is not known. Its other three thread counts are level with the other boots.
+- **All ten boots ran to their end;** no replacement was needed. No window was voided by a driver, no throttle bit was seen.
+
+### After the last boot
+
+- **Card restored** (12:27, board off): the everyday kernel (`26495c0b`) and store (`377e68f3`) are back under their names, the test image and test store are deleted, `autoboot.txt.disabled` is in place.
+  `config.txt` (`b72050f2`) and `armstub8-2712.bin` (`d9fdf67d`) are unchanged. A power-on boots the everyday SLM-OS.
+- **Where the one extra line in k3 and in k5 comes from:** `tools/late_outside_times.py` (`slmos/late-outside-times.txt`). In each of the two boots exactly one prompt (4 threads, 09:31:31 and 11:47:41)
+  spent 120 and 124 ms outside the total that `slm` prints; no other prompt of the five boots spent more than 41 ms there. A late reply at that place prints a line but is in neither the
+  first-token time nor the decode time. This fits both mismatches exactly. **The rule stays, and both boots stay unconfirmed.** Counted in, by calculation only, both would be confirmed.
+- **`rules.py` got both amendments,** `test_tools.py` two cases for them (a late `0x00030004`; decodes with two late replies above a base 1.5 % higher). `summarize.py` prints the same as `summarize_interim.py`
+  did before the change, and `check_rules.py` gives the same results for the old boots. **`test_tools.py` has not been run with this version; until the owner has done so, all results are preliminary.**
+- **`late_limit_check.py`, `late_limit_speed.py`, `summarize_two_tags.py` and `summarize_interim.py` were for the time during the series.** They need `rules.py` as it was then (commit `ead8b9e30` and before) and stop
+  with a message otherwise, because they would count the second tag twice.
+- **New, written after the data had been seen, no rule in them:** `all_windows.py` (every window as measured), `late_rates.py`, `extra_figures.py`.

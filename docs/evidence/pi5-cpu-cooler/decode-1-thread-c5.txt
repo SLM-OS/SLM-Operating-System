@@ -1,0 +1,8 @@
+CALCULATED, no counted figure changes: decode with 1 thread, with and without c5 (tok/s)
+
+| SLM-OS windows | llama.cpp boots | llama.cpp | SLM-OS | difference | overlap | Welch p | shown by the rule |
+|---|---|---:|---:|---:|---|---:|---|
+| counted (n = 4) | c1 to c5 | 46.26 | 45.08 | -2.55 % | no | 8.6e-05 | no |
+| counted (n = 4) | c1 to c4 | 46.38 | 45.08 | -2.79 % | no | 1.5e-04 | no |
+| every (n = 5) | c1 to c5 | 46.26 | 44.94 | -2.86 % | no | 2.0e-04 | no |
+| every (n = 5) | c1 to c4 | 46.38 | 44.94 | -3.10 % | no | 6.1e-04 | yes |

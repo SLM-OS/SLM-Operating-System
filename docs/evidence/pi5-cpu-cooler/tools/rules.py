@@ -9,7 +9,8 @@ SLOW, HOT = 1.01, 75.0                      # a slow request; where a slowdown c
 LEVEL, STEP = 1.005, 0.005                  # window's mean over the base; difference of its halves
 TAIL = 5                                    # requests of the heat phase that count for the base
 LATE, TOL, WARM = 101.0, 12.0, 0.012        # ms of a late reply; noise in ms; the step of #1837 with a margin
-TAG = '0x00030046'                          # get throttled: the tag of all late replies seen inside prompts
+WARM_DECODE, MOST = 0.02, 85.0              # the same for decodes in boot_late(); ms, from 89 on k and k + 1 late replies overlap
+TAGS = ('0x00030046', '0x00030004')         # get throttled, get the highest allowed clock: the kernel asks both inside prompts
 STATS = re.compile(r'\[slm\] ttft=(\d+) ms\s+decode=([\d.]+) tok/s\s+total=\d+ ms tokens=(\d+)')
 
 
@@ -109,7 +110,7 @@ def boot_late(times, bases):
         for ms in v:
             # the base of the decode is a fast request; that of the first token can be a warm one too
             warm = TOL + WARM * bases[g]
-            k = late(ms, bases[g], warm if g[2] == 'first' else TOL, warm)
+            k = late(ms, bases[g], warm, warm) if g[2] == 'first' else late(ms, bases[g], TOL, min(TOL + WARM_DECODE * bases[g], MOST))
             n += k or 0
             if k is None:
                 odd.append((g[2], round(ms - bases[g], 1)))
@@ -117,12 +118,12 @@ def boot_late(times, bases):
 
 
 def console_late(text):
-    """After the shell came up: (late replies to TAG, late replies to other tags, why the capture has a gap or None)."""
+    """After the shell came up: (late replies to TAGS, late replies to other tags, why the capture has a gap or None)."""
     if 'Debug Shell' not in text:
         return 0, 0, 'no shell banner'
     after = text.split('Debug Shell', 1)[1]
     tags = re.findall(r'mailbox: slow reply to tag (0x[0-9a-f]{8}), \d+ ms', after)
-    n = tags.count(TAG)
+    n = sum(tag in TAGS for tag in tags)
     other = len(tags) - n
     if len(tags) != after.count('slow reply'):
         return n, other, 'a slow-reply line is cut'

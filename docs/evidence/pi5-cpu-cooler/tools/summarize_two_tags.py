@@ -12,6 +12,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import rules  # noqa: E402
 
+if hasattr(rules, 'TAGS'):
+    sys.exit('rules.py has both amendments now and this script would count the second tag twice; use summarize.py')
 ALSO = '0x00030004'  # the question for the highest allowed clock, asked when a prompt raises it
 one_tag = rules.console_late
 

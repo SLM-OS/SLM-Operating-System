@@ -3,7 +3,7 @@
 
 usage: check_rules.py
 1. every recorded window, old rules and new; 2. slowdowns added by calculation to the windows that count;
-3. late replies by the times and on the console, all tags and TAG only. Nothing is written."""
+3. late replies by the times and on the console, all tags and TAGS only. Nothing is written."""
 import copy
 import glob
 import importlib.util
@@ -115,11 +115,11 @@ for k, t in tel.items():
     con = open(f'{EV}/pi5-cpu-final/slmos/{k}-console.txt').read()
     tag, other, gap = rules.console_late(con)
     took = [r['took_ms'] for f in glob.glob(f'{EV}/pi5-cpu-final/slmos/{k}-*.jsonl') for r in load(f) if 'took_ms' in r]
-    print(f'  {k}: by the times {n}; on the console {old.console_late(con)[0]} with all tags, {tag} for {rules.TAG}, {other} for others; gap: {gap}; '
+    print(f'  {k}: by the times {n}; on the console {old.console_late(con)[0]} with all tags, {tag} for {" and ".join(rules.TAGS)}, {other} for others; gap: {gap}; '
           f'{sum(x > 90 for x in took)} of {len(took)} readings took over 90 ms; '
           f'{"confirmed" if n == tag and not odd and not gap else "not confirmed"}')
 
-print('  ten boots of 2026-12-22 (cpu-par-1170/speed-pi-5-2), 0x00030046 by the times / on the console, others:')
+print('  ten boots of 2026-12-22 (cpu-par-1170/speed-pi-5-2), by the times / on the console, others:')
 sets = {}
 for f in sorted(glob.glob(f'{EV}/cpu-par-1170/speed-pi-5-2/*-telnet.txt')):
     sets.setdefault('main' in f, {})[os.path.basename(f)[:3]] = (rules.prompt_times(open(f).read()),
