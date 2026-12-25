@@ -84,10 +84,10 @@ Read order per model, over all passes of all traces:
 
 Trace 2 is almost only Qwen (model 0): 772 of 823 passes, two changes of model. Few blocks belong to an idle model, so the second half of the rule decides. The pool is 22 blocks smaller than the 470 Qwen reads in every pass, so about 22 faults per pass can't be avoided.
 
-- **Main cause: embedding blocks pile up.** A block that holds only embedding rows is read once and then ages. Idle-models-first evicts recently used blocks, so it never picks them. At the end 23 of them sit in the pool, which about doubles the shortage. Without the embedding reads its faults per pass fall from 49.1 to 26.9.
+- **Main cause: embedding blocks pile up.** A block that holds only embedding rows is read now and then, when a token needs one of its rows, and ages in between. Idle-models-first evicts recently used blocks, so it rarely picks these once they have aged. At the end 23 of them sit in the pool, which about doubles the shortage. Without the embedding reads its faults per pass fall from 49.1 to 26.9.
 - **Smaller cause: re-reads.** 101 of Qwen's blocks are read, left and read again in one pass, and the rule sometimes evicts one in between. Without these too, 22.7 are left, about the minimum.
 
-`first_candidate` has neither problem (24.0 faults per pass). Idle-models-first has the same weakness on traces 1, 4 and 5, but there `first_candidate` faults more, because it leaves idle models' blocks in the pool. The tables for all five traces:
+`first_candidate` has neither problem (24.0 faults per pass). Idle-models-first has the same weakness in Qwen's passes on the other four traces, but there `first_candidate` faults more over the whole trace, because it leaves idle models' blocks in the pool. The tables for all five traces, each for the model with the most passes (on trace 3 that is SmolLM2, which fits the pool, so its table doesn't show the weakness):
 
 jetson-seed1.sat.xz, 448 blocks. Passes by model: {0: 540, 2: 109, 1: 90}; changes of model: 3
 Model 0: 470 blocks in 707 block reads per pass; 101 blocks are read, left and read again in the same pass
