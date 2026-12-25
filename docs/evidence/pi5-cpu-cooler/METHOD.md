@@ -170,6 +170,8 @@ A window does not count if, in this order:
 
 **What the rules still can't see:**
 
+- (added after the series) **a step in the last five heating prompts after which fewer than two fast ones are left.** With two or more, a step of 1.0 % or more is
+  caught by (c) and one between 0.5 and 1.0 % by (e) alone; (f) looks only inside the window;
 - **a slowdown that began before the last five heating prompts,** because the fast level is slow too. `summarize.py` compares the fast levels of all
   boots of a side and thread count and marks one that is 1.0 % or more above the lowest. It is reported, not discarded: discarding by
   speed alone would favour fast boots. If all boots are slow, nothing shows it;
@@ -201,8 +203,8 @@ A window does not count if, in this order:
   base, with a limit of 248.9 ms. The last series had no preheating.
 - **Why at most 85 ms:** from 89 ms on, a time could belong to k as well as to k + 1 late replies (101 ms - 12 ms).
 - **Independent check:** the number of lines on the console, which this limit can't influence. It must equal the number from the times; otherwise the boot is not confirmed.
-- **Fitted on k1 and k2, tested on k3, k4 and k5.** The limit was chosen so that k1 (196 of 196) and k2 (211 of 211) fit; that they are confirmed now
-  is no evidence for it. The three later SLM-OS boots are.
+- **Fitted on k1 and k2, meant to be tested on k3, k4 and k5.** The limit was chosen so that k1 (196 of 196) and k2 (211 of 211) fit; that they are confirmed now
+  is no evidence for it. The three later SLM-OS boots were to be. (They turned out to be no confirmation either, see "Done after the last boot".)
 - **Effect on boots before this series: none.** k1 to k6 of `../pi5-cpu-final/` (`slmos/late-limit-check.txt`) and the ten boots of `../cpu-par-1170/speed-pi-5-2/`
   (`slmos/late-limit-speed.txt`) keep their counts and stay confirmed.
 - **No third change.** If k3, k4 or k5 is not confirmed, it is reported as not confirmed.
@@ -210,7 +212,9 @@ A window does not count if, in this order:
 - **How it is applied:** as with the tags, in `rules.py` only after the last boot. Until then `tools/summarize_interim.py` judges the boots by both amendments.
   Only `summarize.py` and `check_rules.py` use this limit; the drivers and the main figures don't.
 - **Done after the last boot (2026-12-25):** `rules.py` has both amendments, and `summarize.py` with it printed the same as `tools/summarize_interim.py` had before
-  the change (`slmos/summary-interim.txt`). The result of the test: k4 is confirmed, **k3 and k5 are not.**
+  the change (`slmos/summary-interim.txt`). **The amendments have no independent confirmation:** k4 is
+  confirmed (104 and 104), but under the rule before them too, so it uses neither. k3, the only later boot on which the wider limit acts, is not confirmed (162 and 163; before
+  153, three misfits and 163). k5 is not confirmed under any version (132 and 133). `slmos/original-rule.txt` has the results under the rule before the series.
 
 The text below was written before both amendments and describes the rule with one tag; k1 to k6 in it are the boots of `../pi5-cpu-final/`.
 

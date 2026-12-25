@@ -21,7 +21,7 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 | Whole forward pass as one GPU program (`slm launch --gpu auto\|on`, [ADR 0003](../adr/0003-slm-gpu-graph.md)) | ❌ | ❌ | ✅ Qwen2.5-1.5B: every op, embedding to LM head, on tensor-core kernels where the op is a matmul. ✅ Llama-3.2-1B (since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)). SmolLM2-135M: no program (hidden size 576 is not a multiple of 256), `--gpu auto` runs the CPU | ❌ ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)) |
 | GPU program checked against the CPU path on the board (`slm outcheck`) | — | — | ✅ Qwen2.5-1.5B and Llama-3.2-1B pass | — |
 | Per-op hybrid path (operator library: RMSNorm, GQA, Q4_K embedding, HMMA matmul) | ❌ | ❌ | ✅ on the cold channel; sessions reach it when opened on it explicitly (the golden tests do) — `--gpu auto` opens it only when the boot has no GPU-program backend, and then its ops run on the CPU. `slm gpu ops` counts which backend each op ran (#1349) | ❌ |
-| CPU path against llama.cpp on the same board, one to four threads ([results](../results.md#smollm2-135m-on-the-pi-5-against-llamacpp)) | — | SmolLM2-135M under an active cooler: decode no difference shown with one to three threads, 4.2 % faster with four; first token 1.65 to 3.27 times as long; 12 to 15 % more energy per token (five boots per side) | several threads not compared | — |
+| CPU path against llama.cpp on the same board, one to four threads ([results](../results.md#smollm2-135m-on-the-pi-5-against-llamacpp)) | — | SmolLM2-135M under an active cooler: decode 2.6 to 2.9 %, 2.2 % and 0.8 to 1.4 % slower with one to three threads, not shown as differences, and 4.1 to 4.2 % faster with four; first token 1.65 to 3.27 times as long; 12 to 15 % more energy per token (five boots per side) | several threads not compared | — |
 | Decode against llama.cpp CUDA on the same board ([results](../results.md#language-model-inference-against-linux-jetson)) | — | — | Decode faster at identical clocks with Qwen2.5-1.5B and Llama-3.2-1B; first token earlier at all 22 prompt lengths measured on Qwen and 19 of 22 on Llama (two boots per side), later on Llama at 66 and 80 tokens | — |
 | LRU model eviction (model registry) | ✅ | ✅ | ✅ | ✅ |
 | `slm-runner` bus service, in-kernel (`slm runner`, `slm ask`; tests in `make test`, ARM64 only) | ✅ | ☐ | ☐ | ⏸️ |
@@ -56,4 +56,4 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 - [`../tutorials/slm-component.md`](../tutorials/slm-component.md) — the
   `slm-runner` topics and lifecycle.
 
-*Last updated: 24 December 2026*
+*Last updated: 25 December 2026*

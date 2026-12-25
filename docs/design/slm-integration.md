@@ -260,8 +260,9 @@ while a prompt runs, it decodes SmolLM2-135M on the Pi 5 at 43.8 tok/s on one
 thread, against 33.4 before #1633 on the same board
 ([evidence](../evidence/neon-rest-1633/README.md)). Compared on the other Pi 5 under an
 active cooler, one to four threads reached 45.1, 69.4, 85.4 and 86.4 tok/s, and
-llama.cpp 46.3, 71.0, 86.0 and 82.9 at the same clock. By the 3 % rule only the
-four-thread difference is shown. The first token takes 1.65 to 3.27 times as long as
+llama.cpp 46.3, 71.0, 86.0 and 82.9 at the same clock. SLM-OS is
+2.6 to 2.9 %, 2.2 % and 0.8 to 1.4 % slower with one to three threads and 4.1 to 4.2 %
+faster with four; by the 3 % rule only the last is a difference shown. The first token takes 1.65 to 3.27 times as long as
 llama.cpp's and falls less with more threads
 ([results](../results.md#smollm2-135m-on-the-pi-5-against-llamacpp),
 [#1849](https://github.com/SLM-OS/SLM-Operating-System/issues/1849)).

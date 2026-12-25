@@ -86,14 +86,16 @@ commit `af7d7d1a`, with the clock governor of
   Raspberry Pi 5 with SmolLM2-135M, a 64-token prompt and one to four threads, the
   first token takes 1.65 to 3.27 times as long, and a token costs 12 to 15 % more
   energy at the wall plug. With three threads, SLM-OS's default, that is 785 against
-  300 ms and 0.138 against 0.120 J. **Decode speed is about level:** with one to three
-  threads no difference is shown by the 3 % rule set beforehand, although SLM-OS was
-  slower with one thread in every way of counting (45.1 against 46.3 tok/s); with four
-  it is 4.2 % faster (86.4 against 82.9 tok/s). Five cold boots per side, 2026-12-25,
+  300 ms and 0.138 against 0.120 J. **Decode speed is about level:** 2.6 to 2.9 %
+  slower with one thread (45.1 against 46.3 tok/s), 2.2 % with two and 0.8 to 1.4 % with
+  three, none of them a difference by the 3 % rule set beforehand, and 4.1 to 4.2 % faster
+  with four (86.4 against 82.9 tok/s). The ranges go from the counted windows to every
+  window measured. Five cold boots per side, 2026-12-25,
   27 W supply, active cooler with the fan at full speed on both sides. The fan's
   roughly 1 W is in every energy figure; Raspberry Pi OS as it comes would run it slower or
   not at all. The rule for slow firmware replies was changed twice after data had been
-  seen; counting every window as measured gives the same verdicts.
+  seen, without independent confirmation; every window as measured, and the rule as it
+  was before, give the same verdicts on speed, first token and energy per token.
   [Source](docs/results.md#smollm2-135m-on-the-pi-5-against-llamacpp),
   [evidence](docs/evidence/pi5-cpu-cooler/README.md)
 - **It draws more power while it decodes on the Jetson, and while idle on the Raspberry Pi 5.**

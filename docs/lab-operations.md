@@ -587,7 +587,7 @@ power button.
 ---
 
 *Created: 25 December 2025*
-*Last updated: 23 December 2026 (claim names, Jetson power mode)*
+*Last updated: 25 December 2026 (cooling of pi-5-2; 23 December: claim names, Jetson power mode)*
 *Updated: 17 December 2026 (D2 batch 11c: `shutdown` before a power-off,
 powered off or hung, reverts declared, two-board order; 16 December: `sync` and
 `shutdown`, #1561)*

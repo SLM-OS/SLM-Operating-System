@@ -35,7 +35,8 @@ llama.cpp's, or 15.5 % and 8.2 % against an earlier set of Linux boots of that d
 them before an unexplained rise in power that was seen under Linux only. The CPU forward pass
 can use several CPUs since #1170; the Pi 5 default is three. On the Pi 5 with SmolLM2-135M and one to
 four threads its first token takes 1.65 to 3.27 times as long as llama.cpp's and a token costs 12 to 15 % more
-energy, while decode shows no difference with one to three threads and is 4.2 % faster with four
+energy. Decode is 2.6 to 2.9 %, 2.2 % and 0.8 to 1.4 % slower with one to three threads, too little to be
+shown as a difference, and 4.1 to 4.2 % faster with four
 ([five boots per side under an active cooler](results.md#smollm2-135m-on-the-pi-5-against-llamacpp)). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
 an SD card) and 13.65 s on the Pi 5. With the clock governor (#39) lowering its clocks, it idles at 6.6 W at the wall

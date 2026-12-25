@@ -1,0 +1,140 @@
+Late replies by the times (times that fit no number) / on the console
+
+| Boot | rule before the series | tags amended only | limit amended only | both, as counted |
+|---|---|---|---|---|
+| k1 | 194 (1) / 186 no | 194 (1) / 196 no | 196 (0) / 186 no | 196 (0) / 196 confirmed |
+| k2 | 209 (1) / 200 no | 209 (1) / 211 no | 211 (0) / 200 no | 211 (0) / 211 confirmed |
+| k3 | 153 (3) / 163 no | 153 (3) / 163 no | 162 (0) / 163 no | 162 (0) / 163 no |
+| k4 | 104 (0) / 104 confirmed | 104 (0) / 104 confirmed | 104 (0) / 104 confirmed | 104 (0) / 104 confirmed |
+| k5 | 132 (0) / 133 no | 132 (0) / 133 no | 132 (0) / 133 no | 132 (0) / 133 no |
+
+SLM-OS by the rule before the series
+
+| Boot | Threads | requests | tok/s | own ttft ms | client ttft ms | all-in tok/s | pause per prompt ms | J/tok | J/tok above idle | W | idle W | tok/s without delays | own ttft ms without delays | start °C | heat phase °C | highest °C | words | slow requests |
+k1: late replies 194 by the times, 186 on the console, 11 more for other tags: NOT CONFIRMED (gap: None, times that fit no number: [('decode', 249.8)]); judged on the times as measured
+| k1 | 1 | 10 | 45.17 | 1403.90 | - | 35.96 | 70.03 | 0.1827 | 0.0771 | 6.57 | 3.80 | - | - | 31.2 | 50.4-44.4 | 50.4 | 0x0 | 0 |
+| k1 | 2 | 15 | 68.93 | 925.33 | - | 54.71 | 52.20 | 0.1464 | 0.0765 | 8.01 | 3.82 | - | - | 32.8 | 50.4-49.9 | 50.4 | 0x0 | 4 | NOT COUNTED: slowdown: requests 1 and 2 3837 and 3839 ms, limit 3668 ms, 49.9 and 49.3 C
+| k1 | 3 | 19 | 83.86 | 794.21 | - | 65.94 | 43.16 | 0.1394 | 0.0812 | 9.19 | 3.84 | - | - | 34.5 | 51.0-53.7 | 54.3 | 0x0 | 8 | NOT COUNTED: slowdown: requests 1 and 2 3127 and 3127 ms, limit 2948 ms, 53.7 and 53.7 C
+| k1 | 4 | 19 | 86.23 | 783.32 | - | 67.43 | 55.23 | 0.1468 | 0.0896 | 9.90 | 3.86 | - | - | 34.5 | 51.0-55.9 | 59.8 | 0x0 | 1 |
+k2: late replies 209 by the times, 200 on the console, 11 more for other tags: NOT CONFIRMED (gap: None, times that fit no number: [('decode', 249.1)]); judged on the times as measured
+| k2 | 1 | 10 | 44.84 | 1382.90 | - | 35.87 | 65.77 | 0.1822 | 0.0765 | 6.54 | 3.79 | - | - | 31.7 | 47.7-43.8 | 47.7 | 0x0 | 4 | NOT COUNTED: mean 5687.6 ms, fast level 5644.0 ms
+| k2 | 2 | 15 | 67.58 | 939.33 | - | 53.65 | 55.42 | 0.1481 | 0.0768 | 7.94 | 3.82 | - | - | 33.4 | 49.9-49.3 | 49.9 | 0x0 | 1 | NOT COUNTED: slowdown: requests 1 and 2 3838 and 3839 ms, limit 3669 ms, 49.3 and 49.3 C
+| k2 | 3 | 18 | 83.01 | 787.28 | - | 65.45 | 43.76 | 0.1398 | 0.0813 | 9.15 | 3.83 | - | - | 32.3 | 49.3-53.2 | 54.8 | 0x0 | 9 | NOT COUNTED: slowdown: requests 1 and 2 3229 and 3228 ms, limit 2948 ms, 53.2 and 53.7 C
+| k2 | 4 | 19 | 86.22 | 783.21 | - | 67.34 | 60.24 | 0.1471 | 0.0900 | 9.90 | 3.84 | - | - | 34.5 | 50.4-54.8 | 57.0 | 0x0 | 1 |
+k3: late replies 153 by the times, 163 on the console, 1 more for other tags: NOT CONFIRMED (gap: None, times that fit no number: [('decode', 350.8), ('decode', 350.9), ('decode', 351.0)]); judged on the times as measured
+| k3 | 1 | 10 | 44.36 | 1383.70 | - | 35.56 | 64.42 | 0.1835 | 0.0769 | 6.53 | 3.79 | - | - | 31.2 | 48.8-42.7 | 48.8 | 0x0 | 2 | NOT COUNTED: slowdown: requests 3 and 4 5746 and 5747 ms, limit 5701 ms, 42.7 and 42.7 C
+| k3 | 2 | 16 | 70.22 | 908.56 | - | 55.74 | 52.73 | 0.1450 | 0.0765 | 8.08 | 3.82 | - | - | 32.3 | 49.3-47.7 | 49.9 | 0x0 | 7 |
+| k3 | 3 | 19 | 87.33 | 782.21 | - | 68.16 | 53.71 | 0.1370 | 0.0807 | 9.34 | 3.83 | - | - | 32.3 | 49.3-53.7 | 55.4 | 0x0 | 0 |
+| k3 | 4 | 19 | 86.53 | 760.63 | - | 67.99 | 57.90 | 0.1464 | 0.0898 | 9.95 | 3.84 | - | - | 33.9 | 49.9-55.4 | 57.0 | 0x0 | 8 |
+k4: late replies 104 by the times, 104 on the console, 0 more for other tags: confirmed
+| k4 | 1 | 10 | 45.16 | 1413.20 | - | 35.91 | 68.21 | 0.1818 | 0.0762 | 6.53 | 3.79 | 45.16 | 1342.50 | 31.2 | 48.8-43.3 | 48.8 | 0x0 | 0 |
+| k4 | 2 | 16 | 70.22 | 913.00 | - | 55.50 | 68.48 | 0.1450 | 0.0762 | 8.05 | 3.82 | 70.22 | 862.50 | 32.8 | 48.2-48.8 | 49.9 | 0x0 | 2 |
+| k4 | 3 | 19 | 87.33 | 776.79 | - | 68.18 | 57.94 | 0.1370 | 0.0807 | 9.34 | 3.83 | 87.33 | 713.00 | 33.4 | 49.3-53.7 | 55.4 | 0x0 | 0 |
+| k4 | 4 | 19 | 86.52 | 765.89 | - | 67.96 | 53.62 | 0.1466 | 0.0900 | 9.96 | 3.84 | 86.52 | 718.05 | 34.5 | 48.8-54.8 | 57.6 | 0x0 | 9 |
+k5: late replies 132 by the times, 133 on the console, 0 more for other tags: NOT CONFIRMED (gap: None, times that fit no number: []); judged on the times as measured
+| k5 | 1 | 10 | 45.16 | 1402.60 | - | 35.96 | 70.41 | 0.1805 | 0.0751 | 6.49 | 3.79 | - | - | 31.2 | 46.6-42.7 | 46.6 | 0x0 | 0 |
+| k5 | 2 | 16 | 70.21 | 907.00 | - | 55.71 | 56.40 | 0.1438 | 0.0753 | 8.01 | 3.82 | - | - | 32.8 | 47.1-46.6 | 49.3 | 0x0 | 7 |
+| k5 | 3 | 18 | 82.67 | 792.50 | - | 65.17 | 44.69 | 0.1389 | 0.0801 | 9.05 | 3.83 | - | - | 33.4 | 48.8-52.6 | 53.7 | 0x0 | 9 | NOT COUNTED: slowdown: requests 5 and 6 3125 and 3227 ms, limit 2948 ms, 52.6 and 52.6 C
+| k5 | 4 | 19 | 85.79 | 771.95 | - | 67.28 | 59.39 | 0.1458 | 0.0888 | 9.81 | 3.83 | - | - | 32.3 | 48.2-55.4 | 57.0 | 0x0 | 3 | NOT COUNTED: mean 2973.8 ms, fast level 2945.6 ms
+
+1 thread(s), n = 3
+  tok/s: 45.1628 ± 0.0049  (45.1574 to 45.1670)
+  own ttft ms: 1406.5667 ± 5.7813  (1402.6000 to 1413.2000)
+  client ttft ms: not measured
+  all-in tok/s: 35.9432 ± 0.0261  (35.9130 to 35.9596)
+  pause per prompt ms: 69.5509 ± 1.1746  (68.2126 to 70.4109)
+  J/tok: 0.1817 ± 0.0011  (0.1805 to 0.1827)
+  J/tok above idle: 0.0761 ± 0.0010  (0.0751 to 0.0771)
+  W: 6.5307 ± 0.0390  (6.4920 to 6.5700)
+  idle W: 3.7948 ± 0.0030  (3.7920 to 3.7980)
+  tok/s without delays (n = 1): 45.1574 ± nan  (45.1574 to 45.1574)
+  own ttft ms without delays (n = 1): 1342.5000 ± nan  (1342.5000 to 1342.5000)
+
+2 thread(s), n = 3
+  tok/s: 70.2175 ± 0.0053  (70.2114 to 70.2207)
+  own ttft ms: 909.5208 ± 3.1127  (907.0000 to 913.0000)
+  client ttft ms: not measured
+  all-in tok/s: 55.6488 ± 0.1328  (55.4965 to 55.7406)
+  pause per prompt ms: 59.2039 ± 8.2390  (52.7333 to 68.4790)
+  J/tok: 0.1446 ± 0.0007  (0.1438 to 0.1450)
+  J/tok above idle: 0.0760 ± 0.0006  (0.0753 to 0.0765)
+  W: 8.0477 ± 0.0345  (8.0130 to 8.0820)
+  idle W: 3.8192 ± 0.0015  (3.8175 to 3.8205)
+  tok/s without delays (n = 1): 70.2204 ± nan  (70.2204 to 70.2204)
+  own ttft ms without delays (n = 1): 862.5000 ± nan  (862.5000 to 862.5000)
+
+3 thread(s), n = 2
+  tok/s: 87.3282 ± 0.0026  (87.3264 to 87.3300)
+  own ttft ms: 779.5000 ± 3.8333  (776.7895 to 782.2105)
+  client ttft ms: not measured
+  all-in tok/s: 68.1695 ± 0.0168  (68.1576 to 68.1814)
+  pause per prompt ms: 55.8280 ± 2.9925  (53.7120 to 57.9440)
+  J/tok: 0.1370 ± 0.0000  (0.1370 to 0.1370)
+  J/tok above idle: 0.0807 ± 0.0000  (0.0807 to 0.0807)
+  W: 9.3375 ± 0.0035  (9.3350 to 9.3400)
+  idle W: 3.8333 ± 0.0025  (3.8315 to 3.8350)
+  tok/s without delays (n = 1): 87.3300 ± nan  (87.3300 to 87.3300)
+  own ttft ms without delays (n = 1): 713.0000 ± nan  (713.0000 to 713.0000)
+
+4 thread(s), n = 4
+  tok/s: 86.3768 ± 0.1729  (86.2201 to 86.5291)
+  own ttft ms: 773.2632 ± 11.7453  (760.6316 to 783.3158)
+  client ttft ms: not measured
+  all-in tok/s: 67.6807 ± 0.3420  (67.3388 to 67.9854)
+  pause per prompt ms: 56.7479 ± 2.9205  (53.6222 to 60.2411)
+  J/tok: 0.1467 ± 0.0003  (0.1464 to 0.1471)
+  J/tok above idle: 0.0899 ± 0.0002  (0.0896 to 0.0900)
+  W: 9.9290 ± 0.0310  (9.9000 to 9.9610)
+  idle W: 3.8472 ± 0.0072  (3.8430 to 3.8580)
+  tok/s without delays (n = 1): 86.5237 ± nan  (86.5237 to 86.5237)
+  own ttft ms without delays (n = 1): 718.0526 ± nan  (718.0526 to 718.0526)
+
+
+SLM-OS against llama.cpp by the rule before the series
+
+| Threads | Figure | llama.cpp | SLM-OS | ratio | difference | overlap | Welch p | difference shown |
+|---|---|---|---|---|---|---|---|---|
+| 1 | tok/s | 46.2641 ± 0.2589 (n = 5) | 45.1628 ± 0.0049 (n = 3) | 0.976 | -2.4 % | no | 6.8e-04 | no |
+| 1 | own ttft ms | 846.8482 ± 2.2183 (n = 5) | 1406.5667 ± 5.7813 (n = 3) | 1.661 | +66.1 % | no | 8.0e-06 | yes |
+| 1 | all-in tok/s | 40.2330 ± 0.2014 (n = 5) | 35.9432 ± 0.0261 (n = 3) | 0.893 | -10.7 % | no | 6.7e-07 | yes |
+| 1 | J/tok | 0.1624 ± 0.0003 (n = 5) | 0.1817 ± 0.0011 (n = 3) | 1.119 | +11.9 % | no | 7.5e-04 | yes |
+| 1 | J/tok above idle | 0.0725 ± 0.0001 (n = 5) | 0.0761 ± 0.0010 (n = 3) | 1.049 | +4.9 % | no | 2.5e-02 | no |
+| 1 | W | 6.5354 ± 0.0237 (n = 5) | 6.5307 ± 0.0390 (n = 3) | 0.999 | -0.1 % | yes | 8.6e-01 | no |
+| 1 | idle W | 3.6170 ± 0.0055 (n = 5) | 3.7948 ± 0.0030 (n = 3) | 1.049 | +4.9 % | no | 1.6e-09 | yes |
+| 1 | pause per prompt ms | 4.2261 ± 0.1260 (n = 5) | 69.5509 ± 1.1746 (n = 3) | 16.458 | +1545.8 % | no | 9.7e-05 | yes |
+| 1 | tok/s without delays | n = 5 | n = 1 | - | - | - | - | not compared |
+| 1 | own ttft ms without delays | n = 5 | n = 1 | - | - | - | - | not compared |
+| 2 | tok/s | 70.9625 ± 0.0653 (n = 5) | 70.2175 ± 0.0053 (n = 3) | 0.990 | -1.0 % | no | 1.2e-05 | no |
+| 2 | own ttft ms | 437.6057 ± 1.0667 (n = 5) | 909.5208 ± 3.1127 (n = 3) | 2.078 | +107.8 % | no | 3.9e-06 | yes |
+| 2 | all-in tok/s | 63.4404 ± 0.0632 (n = 5) | 55.6488 ± 0.1328 (n = 3) | 0.877 | -12.3 % | no | 1.3e-05 | yes |
+| 2 | J/tok | 0.1280 ± 0.0005 (n = 5) | 0.1446 ± 0.0007 (n = 3) | 1.130 | +13.0 % | no | 9.4e-06 | yes |
+| 2 | J/tok above idle | 0.0709 ± 0.0004 (n = 5) | 0.0760 ± 0.0006 (n = 3) | 1.071 | +7.1 % | no | 8.2e-04 | yes |
+| 2 | W | 8.1222 ± 0.0310 (n = 5) | 8.0477 ± 0.0345 (n = 3) | 0.991 | -0.9 % | yes | 3.8e-02 | no |
+| 2 | idle W | 3.6215 ± 0.0084 (n = 5) | 3.8192 ± 0.0015 (n = 3) | 1.055 | +5.5 % | no | 2.6e-07 | yes |
+| 2 | pause per prompt ms | 4.2268 ± 0.0245 (n = 5) | 59.2039 ± 8.2390 (n = 3) | 14.007 | +1300.7 % | no | 7.4e-03 | yes |
+| 2 | tok/s without delays | n = 5 | n = 1 | - | - | - | - | not compared |
+| 2 | own ttft ms without delays | n = 5 | n = 1 | - | - | - | - | not compared |
+| 3 | tok/s | 86.0411 ± 0.1752 (n = 5) | 87.3282 ± 0.0026 (n = 2) | 1.015 | +1.5 % | no | 8.0e-05 | no |
+| 3 | own ttft ms | 300.4105 ± 0.2986 (n = 5) | 779.5000 ± 3.8333 (n = 2) | 2.595 | +159.5 % | no | 3.5e-03 | yes |
+| 3 | all-in tok/s | 78.3385 ± 0.1411 (n = 5) | 68.1695 ± 0.0168 (n = 2) | 0.870 | -13.0 % | no | 3.3e-09 | yes |
+| 3 | J/tok | 0.1202 ± 0.0005 (n = 5) | 0.1370 ± 0.0000 (n = 2) | 1.139 | +13.9 % | no | 2.3e-07 | yes |
+| 3 | J/tok above idle | 0.0739 ± 0.0005 (n = 5) | 0.0807 ± 0.0000 (n = 2) | 1.093 | +9.3 % | no | 5.1e-06 | yes |
+| 3 | W | 9.4168 ± 0.0389 (n = 5) | 9.3375 ± 0.0035 (n = 2) | 0.992 | -0.8 % | no | 9.8e-03 | no |
+| 3 | idle W | 3.6279 ± 0.0050 (n = 5) | 3.8333 ± 0.0025 (n = 2) | 1.057 | +5.7 % | no | 1.3e-07 | yes |
+| 3 | pause per prompt ms | 3.7532 ± 0.0128 (n = 5) | 55.8280 ± 2.9925 (n = 2) | 14.875 | +1387.5 % | no | 2.6e-02 | no |
+| 3 | tok/s without delays | n = 5 | n = 1 | - | - | - | - | not compared |
+| 3 | own ttft ms without delays | n = 5 | n = 1 | - | - | - | - | not compared |
+| 4 | tok/s | 82.8642 ± 0.0929 (n = 5) | 86.3768 ± 0.1729 (n = 4) | 1.042 | +4.2 % | no | 1.3e-06 | yes |
+| 4 | own ttft ms | 236.6998 ± 0.5111 (n = 5) | 773.2632 ± 11.7453 (n = 4) | 3.267 | +226.7 % | no | 2.8e-06 | yes |
+| 4 | all-in tok/s | 77.1596 ± 0.0900 (n = 5) | 67.6807 ± 0.3420 (n = 4) | 0.877 | -12.3 % | no | 5.1e-06 | yes |
+| 4 | J/tok | 0.1298 ± 0.0005 (n = 5) | 0.1467 ± 0.0003 (n = 4) | 1.130 | +13.0 % | no | 1.8e-10 | yes |
+| 4 | J/tok above idle | 0.0827 ± 0.0005 (n = 5) | 0.0899 ± 0.0002 (n = 4) | 1.086 | +8.6 % | no | 1.6e-07 | yes |
+| 4 | W | 10.0140 ± 0.0393 (n = 5) | 9.9290 ± 0.0310 (n = 4) | 0.992 | -0.8 % | yes | 8.4e-03 | no |
+| 4 | idle W | 3.6318 ± 0.0047 (n = 5) | 3.8472 ± 0.0072 (n = 4) | 1.059 | +5.9 % | no | 5.6e-08 | yes |
+| 4 | pause per prompt ms | 3.7641 ± 0.0302 (n = 5) | 56.7479 ± 2.9205 (n = 4) | 15.076 | +1407.6 % | no | 4.6e-05 | yes |
+| 4 | tok/s without delays | n = 5 | n = 1 | - | - | - | - | not compared |
+| 4 | own ttft ms without delays | n = 5 | n = 1 | - | - | - | - | not compared |
+
+Verdicts that differ from comparison.txt (difference, Welch p, shown), before -> as counted:
+  1 thread(s), J/tok above idle: ('+4.9 %', '2.5e-02', 'no') -> ('+5.1 %', '2.9e-03', 'yes')
+  3 thread(s), pause per prompt ms: ('+1387.5 %', '2.6e-02', 'no') -> ('+1222.7 %', '1.1e-03', 'yes')

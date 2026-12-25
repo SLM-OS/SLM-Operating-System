@@ -621,7 +621,9 @@ prompt files in `scripts/bench/prompts/llama32/`. In short:
   figures of both models are from 2026-12-24
   ([Language-model inference](#language-model-inference-against-linux-jetson)).
 - **On the Pi 5 the CPU path decodes about as fast as llama.cpp, but its first token
-  takes 1.65 to 3.27 times as long** (one to four threads, 2.4 GHz;
+  takes 1.65 to 3.27 times as long** (one to four threads, 2.4 GHz; decode 2.6 to 2.9 %,
+  2.2 % and 0.8 to 1.4 % slower with one to three threads, not shown as differences, and 4.1 to
+  4.2 % faster with four;
   [below](#smollm2-135m-on-the-pi-5-against-llamacpp)). D1's build was 12 times
   slower on the Jetson for Qwen, and 32 times on the Pi 5. Three changes closed
   most of the Pi 5 gap, two of
@@ -729,14 +731,24 @@ overlap, Welch's p is below 0.01, and the means differ by at least 3 %.
   drive the fan, so it runs at full speed; on Raspberry Pi OS it was held there. Raspberry
   Pi OS as it comes would run it slower or not at all, so its energy in everyday use is
   lower by up to that watt.
-- **Two rule changes after data had been seen.** Slow firmware replies of about 0.1 s
+- **Two rule changes after data had been seen, without independent confirmation.** Slow
+  firmware replies of about 0.1 s
   ([#1732](https://github.com/SLM-OS/SLM-Operating-System/issues/1732)) are in SLM-OS's
   figures. They are also counted on the console, and a boot whose two counts agree is
-  confirmed. How they are counted was changed after the first SLM-OS boot and again after
-  the second. Of the three later boots, which test the second change, one is confirmed and
-  two (k3 and k5) are not, by one reply each. Three of their windows don't count.
-- **With every completed SLM-OS window as measured,** nothing dropped (n = 5 each), decode is
-  44.94, 69.43, 84.84 and 86.26 tok/s, and every verdict in the table stays the same.
+  confirmed. How they are counted was changed after the first SLM-OS boot (k1) and again
+  after the second (k2), and the counted figures rest on these two. Of the three later
+  boots, k4 is confirmed, but would be without the changes too; k3 and k5 are not, by one
+  reply each.
+- **The three windows not counted are the slowest SLM-OS ones of their thread count,** one
+  each with one, three and four threads, so leaving them out favours SLM-OS. An unconfirmed boot is
+  judged on its times as measured, and there slow replies look like a slowdown. **With every
+  completed SLM-OS window,** nothing dropped (n = 5 each), decode is 44.94, 69.43, 84.84 and
+  86.26 tok/s: 2.9, 2.2 and 1.4 % slower than llama.cpp with one to three threads and 4.1 %
+  faster with four. Every verdict in the table stays the same.
+- **Under the rule as it was before the boots** only k4 is confirmed, and SLM-OS has 3, 3, 2
+  and 4 windows. Decode is then 2.4 and 1.0 % slower with one and two threads, 1.5 % faster
+  with three and 4.2 % faster with four, again with the same verdicts in the table. The changes moved
+  the decode figures against SLM-OS, not for it.
 
 **One thread on the bare chip,** without heatsink or fan, same board, supply and builds,
 2026-12-24, five cold boots per side ([evidence][m-p5f]). Its energy is not comparable
@@ -751,7 +763,8 @@ with the table above, which includes the fan:
 - **Why only one thread:** on the bare chip llama.cpp's last requests with two threads
   became up to 2.7 % slower at about 80 °C, in both boots tried, and four threads reached
   the firmware's temperature limit (81.8 °C) in about a minute. The slowdown with two
-  threads set no throttle flag and its cause is not proven.
+  threads set no throttle flag and its cause is not proven; it is treated as throttling, and
+  both runs were discarded, by a rule added after the first of the two boots had been seen.
 - **Boots:** one SLM-OS boot was void, because the board never cooled into the start
   band, and was replaced. Another counts only because confirmed slow replies are taken
   off before a window is checked for a step; without it SLM-OS's mean is 45.03 tok/s.
@@ -1630,4 +1643,4 @@ The campaign report's section 12 gives the reason for each.
 [evr-be]: evidence/eviction-review-1/results/breakeven.md
 [evr-hw]: evidence/eviction-review-1/hw-1442/MANIFEST.md
 
-*Last updated: 24 December 2026*
+*Last updated: 25 December 2026*

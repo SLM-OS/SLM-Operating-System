@@ -139,3 +139,22 @@ Times in UTC.
 - **`late_limit_check.py`, `late_limit_speed.py`, `summarize_two_tags.py` and `summarize_interim.py` were for the time during the series.** They need `rules.py` as it was then (commit `ead8b9e30` and before) and stop
   with a message otherwise, because they would count the second tag twice.
 - **New, written after the data had been seen, no rule in them:** `all_windows.py` (every window as measured), `late_rates.py`, `extra_figures.py`.
+
+### Corrections and additions after the first review (2026-12-25)
+
+The entries above stay as they were written.
+
+- **The two boots to warm up: the reason given for the second one is wrong.** The board had not been off for longer than 5 to 6 minutes. The times, from the replies of the power commands:
+
+  | | Outlet off | Power on to warm up | Off before it | Off again | Counted boot |
+  |---|---|---|---|---|---|
+  | before c2 | 07:45:58 | 07:47:25 | 1 min 27 s | 07:48:50 | 07:54:11 |
+  | before k3 | 08:56:45 | 08:59:15 | 2 min 30 s | 08:59:54 | 09:05:12 |
+
+  Both were run while the change of the rule was written into METHOD.md and LOG.md, which had to be committed before the next counted boot; they restarted the 5 to 6 minutes. Neither was needed because
+  of the time already passed. c2 and k3 started after the same time without power as the other boots, but the last boot before that time was a short one (outlet on for 85 and 39 s), not a full one of about 28 minutes.
+- **Who decided the two changes of the rule:** the session that directs this work, not the owner, both times on the recommendation of the session that ran the boots. The first at 07:47, after k1 and
+  c1 and before c2; the second at 08:58, after k1, c1, c2 and k2 and before k3.
+- **k3, k4 and k5 don't confirm the second change,** although the entries above call them its test: k4 is confirmed under the rule before it as well, k5 is not under any version, and k3, the only one the
+  wider limit acts on, is not confirmed.
+- **New:** `tools/original_rule.py` with `slmos/original-rule.txt`, the results under the rule as it was before the series.

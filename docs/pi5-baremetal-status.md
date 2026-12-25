@@ -11,9 +11,9 @@ the test and benchmark results of April 2026, is
 
 | Measured on pi-5-2 | Value | Source |
 |---|---|---|
-| SmolLM2-135M decode, three CPU threads (the default) | 85.38 ± 2.28 tok/s, llama.cpp on Pi OS 86.04 ± 0.18: no difference shown; four and five cold boots, active cooler with the fan at full speed, 27 W supply, 2026-12-25 | [`results.md`](results.md#smollm2-135m-on-the-pi-5-against-llamacpp) |
+| SmolLM2-135M decode, three CPU threads (the default) | 85.38 ± 2.28 tok/s, llama.cpp on Pi OS 86.04 ± 0.18: 0.8 to 1.4 % slower, no difference shown; four and five cold boots, active cooler with the fan at full speed, 27 W supply, 2026-12-25 | [`results.md`](results.md#smollm2-135m-on-the-pi-5-against-llamacpp) |
 | The same, first token of a 64-token prompt | 785 ± 7 ms, llama.cpp 300.4 ± 0.3 ms ([#1849](https://github.com/SLM-OS/SLM-Operating-System/issues/1849)) | the same |
-| SmolLM2-135M decode, one CPU thread | 45.08 ± 0.16 tok/s, llama.cpp 46.26 ± 0.26, under the cooler; 44.87 ± 0.44 against 46.45 ± 0.10 on the bare chip (2026-12-24) | the same |
+| SmolLM2-135M decode, one CPU thread | 45.08 ± 0.16 tok/s, llama.cpp 46.26 ± 0.26, under the cooler (2.6 to 2.9 % slower, no difference shown); 44.87 ± 0.44 against 46.45 ± 0.10 on the bare chip (2026-12-24) | the same |
 | Power-on to a network login | 16.4 s | [`results.md`](results.md) |
 | Context switch | 233.6 ns (2026-12-20) | [ledger](perf/context-switch.md) |
 
