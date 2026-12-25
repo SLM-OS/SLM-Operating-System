@@ -1,0 +1,5 @@
+k1: 180 prompts, 0 with more than 80 ms outside the total; largest of the others 36 ms
+k2: 180 prompts, 0 with more than 80 ms outside the total; largest of the others 39 ms
+k3: 182 prompts, 1 with more than 80 ms outside the total (120 ms, 4 threads, 2026-12-25T09:31:31.016Z); largest of the others 41 ms
+k4: 182 prompts, 0 with more than 80 ms outside the total; largest of the others 40 ms
+k5: 181 prompts, 1 with more than 80 ms outside the total (124 ms, 4 threads, 2026-12-25T11:47:41.214Z); largest of the others 39 ms

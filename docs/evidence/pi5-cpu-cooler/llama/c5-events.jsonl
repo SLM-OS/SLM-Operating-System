@@ -1,0 +1,50 @@
+{"boot": "c5", "at": "2026-12-25T11:55:35.378Z", "kind": "cooling", "text": "active cooler, fan held at full speed (PWM 255, tools/fan.py full), 27 W supply", "config": {"settled": true, "start_low": 31.0, "start_high": 35.0, "preheat_s": 60, "cool": 40.9, "heat_s": 60, "window_s": 70, "probe": [["idle", 900], [1, 300], [4, 600], [1, 300], ["idle", 300], [1, 30]]}}
+{"boot": "c5", "at": "2026-12-25T11:56:01.525Z", "kind": "up", "uptime_s": 13.85, "booted_at": "2026-12-25T11:55:47.675Z"}
+{"boot": "c5", "at": "2026-12-25T11:57:18.455Z", "kind": "state", "tag": "boot", "temp": 30.1, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T11:57:20.684Z", "kind": "check", "build": "version: 1.1.1-dev (build 12977, commit 1579b0254)\nbuilt with GNU 14.2.0 for Linux aarch64", "model_sha256": "8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684", "other_llama": ""}
+{"boot": "c5", "at": "2026-12-25T11:57:38.075Z", "kind": "state", "tag": "t1/idle-pre start", "temp": 30.7, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T11:58:58.075Z", "kind": "window", "label": "t1/idle-pre", "since": "2026-12-25T11:57:43.075Z", "until": "2026-12-25T11:58:58.075Z"}
+{"boot": "c5", "at": "2026-12-25T11:58:58.729Z", "kind": "state", "tag": "t1/idle-pre end", "temp": 29.6, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T11:59:10.725Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 30.1, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T11:59:22.733Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 30.1, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T11:59:34.725Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 29.0, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T11:59:46.771Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 30.7, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T11:59:58.782Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 30.1, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:00:10.878Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 30.7, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:00:22.894Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 30.7, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:00:34.920Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 30.7, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:00:46.906Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 30.7, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:00:58.930Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 30.1, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:01:10.932Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 31.8, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:01:10.932Z", "kind": "start-temperature", "temp": 31.8, "waited_s": 132.2}
+{"boot": "c5", "at": "2026-12-25T12:04:35.554Z", "kind": "window", "label": "t1/decode", "since": "2026-12-25T12:03:24.375Z", "until": "2026-12-25T12:04:34.983Z", "requests": 11, "board_minus_host_s": [[0.0020923614501953125, 0.0004315376281738281], [0.002257823944091797, 0.0004374980926513672]]}
+{"boot": "c5", "at": "2026-12-25T12:04:51.048Z", "kind": "state", "tag": "t1/idle-post start", "temp": 36.2, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:06:11.048Z", "kind": "window", "label": "t1/idle-post", "since": "2026-12-25T12:04:56.048Z", "until": "2026-12-25T12:06:11.048Z"}
+{"boot": "c5", "at": "2026-12-25T12:06:11.579Z", "kind": "state", "tag": "t1/idle-post end", "temp": 32.3, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:06:12.643Z", "kind": "verdict", "label": "t1", "verdict": null, "why": null}
+{"boot": "c5", "at": "2026-12-25T12:06:29.448Z", "kind": "state", "tag": "t2/idle-pre start", "temp": 32.3, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:07:49.448Z", "kind": "window", "label": "t2/idle-pre", "since": "2026-12-25T12:06:34.448Z", "until": "2026-12-25T12:07:49.448Z"}
+{"boot": "c5", "at": "2026-12-25T12:07:49.947Z", "kind": "state", "tag": "t2/idle-pre end", "temp": 31.2, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:11:12.918Z", "kind": "window", "label": "t2/decode", "since": "2026-12-25T12:09:59.718Z", "until": "2026-12-25T12:11:12.332Z", "requests": 18, "board_minus_host_s": [[0.0023653507232666016, 0.00042510032653808594], [0.0021445751190185547, 0.00041162967681884766]]}
+{"boot": "c5", "at": "2026-12-25T12:11:28.435Z", "kind": "state", "tag": "t2/idle-post start", "temp": 39.5, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:12:48.435Z", "kind": "window", "label": "t2/idle-post", "since": "2026-12-25T12:11:33.435Z", "until": "2026-12-25T12:12:48.435Z"}
+{"boot": "c5", "at": "2026-12-25T12:12:48.952Z", "kind": "state", "tag": "t2/idle-post end", "temp": 32.9, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:12:50.011Z", "kind": "verdict", "label": "t2", "verdict": null, "why": null}
+{"boot": "c5", "at": "2026-12-25T12:13:06.798Z", "kind": "state", "tag": "t3/idle-pre start", "temp": 32.9, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:14:26.799Z", "kind": "window", "label": "t3/idle-pre", "since": "2026-12-25T12:13:11.799Z", "until": "2026-12-25T12:14:26.799Z"}
+{"boot": "c5", "at": "2026-12-25T12:14:27.296Z", "kind": "state", "tag": "t3/idle-pre end", "temp": 31.8, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:17:51.205Z", "kind": "window", "label": "t3/decode", "since": "2026-12-25T12:16:38.727Z", "until": "2026-12-25T12:17:50.596Z", "requests": 22, "board_minus_host_s": [[0.0015206336975097656, 0.00044465065002441406], [0.0008695125579833984, 0.0005941390991210938]]}
+{"boot": "c5", "at": "2026-12-25T12:18:06.753Z", "kind": "state", "tag": "t3/idle-post start", "temp": 40.6, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:19:26.754Z", "kind": "window", "label": "t3/idle-post", "since": "2026-12-25T12:18:11.753Z", "until": "2026-12-25T12:19:26.754Z"}
+{"boot": "c5", "at": "2026-12-25T12:19:27.304Z", "kind": "state", "tag": "t3/idle-post end", "temp": 35.1, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:19:28.451Z", "kind": "verdict", "label": "t3", "verdict": null, "why": null}
+{"boot": "c5", "at": "2026-12-25T12:19:45.317Z", "kind": "state", "tag": "t4/idle-pre start", "temp": 34.5, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:21:05.318Z", "kind": "window", "label": "t4/idle-pre", "since": "2026-12-25T12:19:50.318Z", "until": "2026-12-25T12:21:05.318Z"}
+{"boot": "c5", "at": "2026-12-25T12:21:05.868Z", "kind": "state", "tag": "t4/idle-pre end", "temp": 32.3, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:24:28.841Z", "kind": "window", "label": "t4/decode", "since": "2026-12-25T12:23:15.204Z", "until": "2026-12-25T12:24:28.208Z", "requests": 22, "board_minus_host_s": [[0.0006117820739746094, 0.0005791187286376953], [0.000247955322265625, 0.0006147623062133789]]}
+{"boot": "c5", "at": "2026-12-25T12:24:44.385Z", "kind": "state", "tag": "t4/idle-post start", "temp": 41.1, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:26:04.385Z", "kind": "window", "label": "t4/idle-post", "since": "2026-12-25T12:24:49.385Z", "until": "2026-12-25T12:26:04.385Z"}
+{"boot": "c5", "at": "2026-12-25T12:26:04.935Z", "kind": "state", "tag": "t4/idle-post end", "temp": 34.5, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:26:05.984Z", "kind": "verdict", "label": "t4", "verdict": null, "why": null}
+{"boot": "c5", "at": "2026-12-25T12:26:06.785Z", "kind": "state", "tag": "end", "temp": 35.1, "word": "0x0"}
+{"boot": "c5", "at": "2026-12-25T12:26:06.785Z", "kind": "done"}
