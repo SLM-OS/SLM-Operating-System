@@ -11,7 +11,9 @@ the test and benchmark results of April 2026, is
 
 | Measured on pi-5-2 | Value | Source |
 |---|---|---|
-| SmolLM2-135M decode, one CPU thread | 44.87 ± 0.44 tok/s, 3.4 % behind llama.cpp on Pi OS (46.45 ± 0.10); five cold boots each, bare chip without a cooler, 27 W supply, 2026-12-24 | [`results.md`](results.md#smollm2-135m-on-the-pi-5-against-llamacpp) |
+| SmolLM2-135M decode, three CPU threads (the default) | 85.38 ± 2.28 tok/s, llama.cpp on Pi OS 86.04 ± 0.18: no difference shown; four and five cold boots, active cooler with the fan at full speed, 27 W supply, 2026-12-25 | [`results.md`](results.md#smollm2-135m-on-the-pi-5-against-llamacpp) |
+| The same, first token of a 64-token prompt | 785 ± 7 ms, llama.cpp 300.4 ± 0.3 ms ([#1849](https://github.com/SLM-OS/SLM-Operating-System/issues/1849)) | the same |
+| SmolLM2-135M decode, one CPU thread | 45.08 ± 0.16 tok/s, llama.cpp 46.26 ± 0.26, under the cooler; 44.87 ± 0.44 against 46.45 ± 0.10 on the bare chip (2026-12-24) | the same |
 | Power-on to a network login | 16.4 s | [`results.md`](results.md) |
 | Context switch | 233.6 ns (2026-12-20) | [ledger](perf/context-switch.md) |
 
@@ -207,16 +209,19 @@ A prompt on the CPU uses three threads by default; `slm launch --threads K`
 changes it ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
 
 **Use a 27 W supply, or `--threads 2`, and a cooler for sustained prompts.** All
-figures here are with SmolLM2-135M; those with SLM-OS on several threads are from
-one board, pi-5-1.
+figures here are with SmolLM2-135M.
 
+- **With an active cooler** (pi-5-2, fan at full speed, 27 W supply, 2026-12-25,
+  [evidence](evidence/pi5-cpu-cooler/README.md)) SLM-OS stayed at or below 59.8 °C with
+  up to four threads in windows of 70 s, and at or below 62.0 °C in ten minutes with four;
+  no throttling was reported. SLM-OS doesn't drive the fan: its control pin (GPIO45) is
+  never set up, so the fan runs at full speed and takes about 1 W.
 - **Without a cooler** (pi-5-2, bare chip, 27 W supply, 2026-12-24,
   [evidence](evidence/pi5-cpu-final/README.md)) SLM-OS on one thread stayed at
   or below 65.3 °C in 136 s of back-to-back prompts. llama.cpp under
   Raspberry Pi OS slowed down at about 80 °C with two threads and reached the
   firmware's temperature limit (81.8 °C) with four in about a minute. SLM-OS with
   several threads was not run on the bare chip with this supply.
-
 - **On a 15 W (5 V / 3 A) charger** (one boot of a trial image, 2026-12-22,
   [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md)) 3 and 4
   threads at 2.4 GHz set under-voltage and throttling (`0x50005`). Three threads
@@ -365,4 +370,4 @@ External: [Circle](https://github.com/rsta2/circle), a bare-metal framework used
 as a reference, and the
 [config.txt documentation](https://www.raspberrypi.com/documentation/computers/config_txt.html).
 
-*Last updated: 24 December 2026*
+*Last updated: 25 December 2026*

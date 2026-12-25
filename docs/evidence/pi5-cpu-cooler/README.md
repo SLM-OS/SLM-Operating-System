@@ -5,12 +5,12 @@
 **Result:**
 
 - **Decode speed: with 1, 2 and 3 threads no difference is shown; with 4 threads SLM-OS is 4.2 % faster.** Best setting of each side: SLM-OS 86.4 tok/s (4 threads), llama.cpp 86.0 tok/s (3 threads).
-- **First token: SLM-OS takes 1.65, 2.10, 2.61 and 3.27 times as long** with 1, 2, 3 and 4 threads.
+- **First token: SLM-OS takes 1.65, 2.10, 2.61 and 3.27 times as long** with 1, 2, 3 and 4 threads. It hardly falls with more threads: 1401, 919, 785 and 773 ms against 847, 438, 300 and 237 ms. Why is not known; tracked in #1849.
 - **Energy per token at the wall: SLM-OS uses 12 to 15 % more.** Above idle it is 5 to 10 % more.
 - **With 1 thread the decode result is close to the limit of 3 %** (2.6 % slower); see "How far this goes".
 - **With every completed window instead of the counted ones, no conclusion changes** (32 of 32 comparisons with the same verdict).
 
-**Cooling and supply of every figure here: pi-5-2, active cooler, fan at full speed on both sides; 27 W supply. The fan adds about 1.0 W to every power and energy figure of both sides.** SLM-OS does not drive the fan, so it runs at full speed; on Pi OS it was held there. The energy is therefore higher than in [`../pi5-cpu-final/`](../pi5-cpu-final/README.md) (no cooler) and not comparable with it.
+**Cooling and supply of every figure here: pi-5-2, active cooler, fan at full speed on both sides; 27 W supply. The fan adds about 1.0 W to every power and energy figure of both sides.** SLM-OS does not drive the fan, so it runs at full speed; on Pi OS it was held there. Pi OS as it comes would run the fan slower or not at all, so its energy in everyday use is lower by up to that watt. The energy is therefore higher than in [`../pi5-cpu-final/`](../pi5-cpu-final/README.md) (no cooler) and not comparable with it.
 
 SLM-OS `main` at `4e526d56c` (image sha256 `0ae3e0df...`) against llama.cpp `1579b0254` (`llama-server`, CPU only) on Raspberry Pi OS. SmolLM2-135M-Instruct Q4_K_M, a 64-token prompt, 256 generated tokens, greedy, up to 2.4 GHz on both sides. 2026-12-25 (UTC). Five cold boots per side, alternating, each with 1, 2, 3 and 4 threads. Mean ± sd over the boots. The throttle word was 0x0 at every reading.
 
