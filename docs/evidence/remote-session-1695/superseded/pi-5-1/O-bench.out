@@ -1,0 +1,26 @@
+kernel status running kernel: SLM-OS 0.4.0 (build 20261225015721, sha 285695bec) staged image: none active kernel: kerne
+thermal
+SoC temperature: 25.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos>
+clocks
+Unknown command: clocks
+Type 'help' for available commands.
+slmos>
+RESULT bench context 1 1000: [234.0, 234.0, 234.0, 234.0, 233.0, 233.0] mean 233.7 median 234.0
+RESULT bench ipc same 1000: [935.0, 929.0, 927.0, 929.0, 928.0, 928.0, 929.0, 927.0, 927.0, 926.0] mean 928.5 median 928.0
+RESULT bench ipc cross 1000: [2931.0, 2935.0, 2934.0, 2933.0, 2933.0, 2925.0, 2933.0, 2932.0, 2935.0, 2930.0] mean 2932.1 median 2933.0
+clocks
+Unknown command: clocks
+Type 'help' for available commands.
+slmos>
+thermal
+SoC temperature: 25.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos>

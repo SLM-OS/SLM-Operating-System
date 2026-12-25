@@ -1,0 +1,5 @@
+[Captured 4 lines in 5.0s, timeout]
+lua -e "slm.sleep(200) print('local', slm.try_getc())"
+local
+
+slmos>

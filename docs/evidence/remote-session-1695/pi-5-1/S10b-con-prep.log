@@ -1,0 +1,6 @@
+[Captured 5 lines in 215.0s, timeout]
+[slm] GPU: no weights pool and no GPU program on this boot; forward path stays on CPU
+[INFO] Task 'shell-tcp1' (id=11) exiting
+[INFO] Task 'shell-tcp1' (id=12) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1568 pool_delta= TCP_SEG-1 PBUF_POOL-1
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1

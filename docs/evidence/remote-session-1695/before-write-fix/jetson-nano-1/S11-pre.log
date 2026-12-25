@@ -1,0 +1,38 @@
+>>> kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224011113, sha 5ee6eedaf)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+>>> sshd status
+sshd status
+sshd: running port=2222 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos> 
+>>> ls /mnt/files
+ls /mnt/files
+/mnt/files:
+  admin.lua  (10020 bytes)
+  autoload/
+  blob_autoload.conf  (157 bytes)
+  camera_flatfield.lua  (10640 bytes)
+  camera_heatmap.lua  (4769 bytes)
+  camera_metrics.lua  (16137 bytes)
+  camera_sweep.lua  (5866 bytes)
+  demo.lua  (8125 bytes)
+  demo_auto.lua  (6688 bytes)
+  demo_hailo.lua  (10949 bytes)
+  demo_imx219_mnist.lua  (5587 bytes)
+  demo_menu.lua  (21957 bytes)
+  etc/
+  hello.txt  (28 bytes)
+  help/
+  models/
+  multiproc_demo.lua  (17747 bytes)
+  policies/
+  preload.conf  (196 bytes)
+  readme.txt  (165 bytes)
+slmos> 
+>>> ls /mnt/files/etc
+ls /mnt/files/etc
+/mnt/files/etc:
+  ssh/
+slmos> 

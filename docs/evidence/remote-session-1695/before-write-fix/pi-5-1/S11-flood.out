@@ -1,0 +1,12 @@
+client 1 typed 40960 bytes
+client 2 typed 40960 bytes
+client 3 typed 40960 bytes
+client 4 typed 40960 bytes
+before 1 running 5
+ 115 s: 3 left
+ 118 s: 2 left
+ 124 s: 1 left
+ 172 s: 0 left
+fifth login ok
+bad 0
+rc=0

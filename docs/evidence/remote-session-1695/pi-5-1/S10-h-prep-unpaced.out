@@ -1,0 +1,6 @@
+upload rc 1 101 s <repo>/scripts/tools/slm-xload.py", line 246, in main
+    stream_payload(sock, args.path, size)
+  File "<repo>/scripts/tools/slm-xload.py", line 121, in stream_payload
+    sock.sendall(wire)
+TimeoutError: timed out
+

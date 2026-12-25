@@ -1,0 +1,5 @@
+[Captured 4 lines in 5.0s, timeout]
+sshd status
+sshd: running port=2222 accepted=179 kex_ok=179 kex_fail=0 active=0
+slmos>
+slmos>

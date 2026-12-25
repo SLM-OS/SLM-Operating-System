@@ -1,0 +1,18 @@
+[Captured 17 lines in 8.0s, timeout]
+netstat
+Network Statistics:
+  RX packets: 106  bytes: 14434
+  TX packets: 13  bytes: 1386
+  RX errors:  0  dropped: 0  no_buffers: 0
+  TX errors:  0
+RX-stall watchdog:
+  state:      armed  threshold: 60000 ms  idle: 161 ms
+  events:     stalls=0  recoveries=0
+  pbuf pool:  0/1024  (peak 2, alloc-err 0)   tcp pcbs: 0/32
+  lwip heap:  72/4194304  (peak 480)
+Shell-tcp sessions:
+  opened:     0  closed: 0  active: 0  peak: 0
+  heap delta: last=0 max=0
+  leaks:      warnings=0  total=0 bytes
+slmos>
+slmos>

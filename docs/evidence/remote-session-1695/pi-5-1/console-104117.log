@@ -1,0 +1,7 @@
+[Captured 6 lines in 285.0s, timeout]
+[WARN] sshd: client took no output for over 60 s and blocks another command; closing the session
+[INFO] Task 'sshd-174' (id=202) exiting
+[WARN] sshd: client took no output for over 60 s and blocks another command; closing the session
+[INFO] Task 'sshd-178' (id=206) exiting
+[INFO] Task 'sshd-175' (id=203) exiting
+[INFO] Task 'sshd-176' (id=204) exiting

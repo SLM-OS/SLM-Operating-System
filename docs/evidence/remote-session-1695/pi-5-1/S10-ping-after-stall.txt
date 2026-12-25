@@ -1,0 +1,5 @@
+--- <board> ping statistics ---
+40 packets transmitted, 40 received, 0% packet loss, time 9944ms
+rtt min/avg/max/mdev = 8.965/1724.226/3773.368/1077.943 ms, pipe 15
+20 packets transmitted, 20 received, 0% packet loss, time 4854ms
+rtt min/avg/max/mdev = 10.321/1741.339/3120.047/873.082 ms, pipe 12

@@ -1,0 +1,102 @@
+=== 07:37:09 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 4
+
+=== 07:43:29 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 4
+
+=== 07:48:30 UTC
+[Captured 5 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 45 s, then power on.
+Never use a quick power cycle after this:
+
+=== 07:53:28 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 4
+
+=== 07:58:23 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 4
+
+=== 08:03:17 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 4
+
+=== 08:08:12 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 4
+
+=== 08:13:05 UTC
+[Captured 5 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 45 s, then power on.
+Never use a quick power cycle after this:
+
+=== 08:18:00 UTC
+[Captured 5 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 45 s, then power on.
+Never use a quick power cycle after this:
+
+=== 08:22:54 UTC
+[Captured 5 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 45 s, then power on.
+Never use a quick power cycle after this:
+
+=== 08:27:48 UTC
+[Captured 5 lines in 0.3s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 45 s, then power on.
+Never use a quick power cycle after this:
+
+=== 09:21:40 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 4
+
+=== 09:29:02 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 4
+
+=== 09:35:27 UTC
+[Captured 4 lines in 0.0s, pattern 'None' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 4

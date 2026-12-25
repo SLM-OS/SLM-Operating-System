@@ -1,0 +1,8 @@
+RASPI5 sched.c 76 -> 77 only new ['sched_call_while_stopped'] gone [] differ ['sched_test_find_queued'] True
+RASPI5 task.c 42 -> 42 only new [] gone [] differ [] False
+RASPI5 task_sleep.c 8 -> 8 only new [] gone [] differ [] False
+RASPI5 context 1 -> 1 only new [] gone [] differ [] False
+JETSON_ORIN_NANO sched.c 76 -> 77 only new ['sched_call_while_stopped'] gone [] differ ['sched_test_find_queued'] True
+JETSON_ORIN_NANO task.c 42 -> 42 only new [] gone [] differ [] False
+JETSON_ORIN_NANO task_sleep.c 8 -> 8 only new [] gone [] differ [] False
+JETSON_ORIN_NANO context 1 -> 1 only new [] gone [] differ [] False

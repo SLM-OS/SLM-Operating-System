@@ -1,0 +1,18 @@
+upload rc 0 150 s 
+[slm-xload] ~/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> <board>:2323 as 'smol' (105454144 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
+[slm-xload] kernel: SLM-XLOAD done received=105454144
+  [slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+  [slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm-xload] streamed 105454144 bytes in 149.5s (0.67 MB/s)
+upload rc=0 in 150 s
+
+slm launch 0 --ctx 4096 --sampler greedy
+[slm] session=0 backend=CPU(no GPU ops available) threads=3 sampler=greedy ctx=4096 seed=1
+slmos> 
+slm launch 0 --ctx 512
+[slm] session=1 backend=CPU(no GPU ops available) threads=3 sampler=topkp ctx=512 temp=0.700 top_k=40 top_p=0.900 seed=1
+slmos> 
+slm status
+models=1 sessions=2 (run `slm gpu` for per-op tier state)
+slmos> 
