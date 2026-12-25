@@ -258,9 +258,9 @@ trusting it. Qwen2.5-1.5B and Llama-3.2-1B pass (Llama since #1431).
 against. With the NEON kernels of #1544 and #1633, and the clock at 2.4 GHz
 while a prompt runs, it decodes SmolLM2-135M on the Pi 5 at 43.8 tok/s on one
 thread, against 33.4 before #1633 on the same board
-([evidence](../evidence/neon-rest-1633/README.md)). llama.cpp on one thread at
-the same clock reached 46.40 tok/s
-([results](../results.md#other-models-the-cpu-path-and-the-pi-5)).
+([evidence](../evidence/neon-rest-1633/README.md)). Compared on the other Pi 5, it
+reached 44.87 tok/s and llama.cpp 46.45, both on one thread at the same clock
+([results](../results.md#smollm2-135m-on-the-pi-5-against-llamacpp)).
 
 `--threads K` lets a forward step use up to K CPUs
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)). The

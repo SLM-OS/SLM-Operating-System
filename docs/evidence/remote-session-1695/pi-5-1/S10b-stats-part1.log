@@ -1,0 +1,15 @@
+[Captured 14 lines in 25.0s, timeout]
+slm stats 0
+session 0  prompts=1  tokens_in=6  tokens_out=3900
+  ttft     : 77 ms
+  prefill  : 6 tokens, 71 ms, 84.4 tok/s
+  decode   : 3900 tokens, 616071 ms total, 6.3 tok/s
+  stop     : max
+  kv_used  : 3905 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=CPU(no GPU ops available)
+  threads  : 3
+slmos>
+slmos>

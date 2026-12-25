@@ -1127,6 +1127,15 @@ void shell_mutation_unlock(bool locked)
     }
 }
 
+bool shell_mutation_lock_wanted(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&shell_mutex.guard);
+    const bool wanted = shell_mutex.locked && shell_mutex.owner == task_current() &&
+                        shell_mutex.wait_head != NULL;
+    spin_unlock_irqrestore(&shell_mutex.guard, flags);
+    return wanted;
+}
+
 bool shell_mutation_pause(void)
 {
     if (!pi_mutex_held_by_self(&shell_mutex)) {

@@ -1,0 +1,14 @@
+start 09:04:38 board_limit.py 
+   4 s ok     ssh pid 3711571 state T
+  65 s ok  1. waiting command answered 60.8 s after the lua-admin client paused
+  65 s ok  1. its session closed: client exit 255, last line b'xxxxxxx\nConnection to <board> closed by remote host.\r\n'
+  73 s ok     ssh pid 3713039 state T
+ 207 s ok  2. lua-admin paused, nobody waits, 135 s: session tasks 4 of 4
+ 207 s ok  2. a command that comes then is answered after 0.1 s
+ 207 s ok  2. its session closed: client exit 255, last line b'xxxxxxx\nConnection to <board> closed by remote host.\r\n'
+ 207 s ok  idle session at the prompt works after 207 s
+ 213 s ok  paused lua session: there after 209 s, then 4096207 bytes to the end, next command runs
+ 414 s ok  3. slow client (4096 bytes/s): 200 s, 772170 bytes, exit None, lock kept True
+ 414 s ok  3. client gone: waiting command answered after 0.2 s
+bad 0
+rc=0 09:11:32

@@ -1,0 +1,6 @@
+plain: 1048369 of 4320000 bytes, identical False, typed command ran False, 12 s, client 255
+stops reading 30 s: 144144 of 4320000 bytes, identical False, typed command ran False, 31 s, client 255
+keys renewed: 1048369 of 4320000 bytes, identical False, typed command ran False, 11 s, client 255
+both: 144216 of 4320000 bytes, identical False, typed command ran False, 31 s, client 255
+bad 4
+exit 1

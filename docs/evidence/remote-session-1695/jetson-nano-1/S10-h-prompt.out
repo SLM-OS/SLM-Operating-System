@@ -1,0 +1,15 @@
+start 09:13:17 board_prompt.py 
+   2 s ok  0. prompt on session 0
+   2 s ok  0. prompt on session 1
+ 263 s ok  1. client that reads and pauses: 11 pauses of 20 s, 240 s, tokens=3900 bytes=126750 stop=max; its session goes on
+ 265 s ok     ssh pid 3724298 state T
+ 301 s      2. prompt stands at 545 tokens, since 14 s after the stop
+ 341 s ok  2. ended 61 s after the last token (545), other prompts refused 15 times
+ 341 s ok  2. ssh session tasks 1, before 2
+ 341 s ok  2. next prompt, session 1: '\n\nYou\n[slm] ttft=29 ms  decode=42.732 tok/s  total=52 ms tokens=2 bytes=4 stop=max\nslmos> '
+ 342 s ok  2. next prompt, session 0: 'so on\n[slm] ttft=31 ms  decode=35.573 tok/s  total=59 ms tokens=2 bytes=6 stop=max\nslmos> '
+ 343 s ok  2. rust heap 107914 KB, before 107914 KB
+ 343 s ok  2. a new session
+ 344 s ok  2. client A ended after 16587 more bytes: 'onnection to <board> closed by remote host.\n'
+result: OK
+rc=0 09:19:01

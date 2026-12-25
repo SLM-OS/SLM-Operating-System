@@ -1,0 +1,19 @@
+[Captured 18 lines in 5.0s, timeout]
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  4128
+   3  idle_2           RUNNING       4    2  4126
+   4  idle_3           RUNNING       4    3  1
+   7  cpu_boost        BLOCKED       6    0  2325
+   6  cpu_supervisor   BLOCKED       2    0  1171
+   8  net_pump         BLOCKED       0    0  101762
+   9  shell            RUNNING       0    0  94392949
+  15  cpu_par/1        BLOCKED       4    1  4125
+  16  cpu_par/2        BLOCKED       4    2  4125
+
+slmos>
+slmos>

@@ -1,0 +1,116 @@
+##### 2026-12-24T12:55:10.656Z boot
+6.12.75+rpt-rpi-2712
+temp=43.3'C
+throttled=0x0
+frequency(0)=2400030464
+ondemand
+2400000
+90.49
+0.50 0.32 0.12 1/183 913
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25344  14800  10144 S   0.0   0.2   0:02.79 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:55:30.570Z t1/idle-pre start
+6.12.75+rpt-rpi-2712
+temp=42.2'C
+throttled=0x0
+frequency(0)=1600013696
+ondemand
+1600000
+110.48
+0.36 0.30 0.12 1/196 1023
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25344  14800  10144 S   0.0   0.2   0:02.82 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:56:51.134Z t1/idle-pre end
+6.12.75+rpt-rpi-2712
+temp=42.2'C
+throttled=0x0
+frequency(0)=1600023552
+ondemand
+1600000
+191.08
+0.09 0.23 0.10 2/196 1045
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25344  14800  10144 S   0.0   0.2   0:02.82 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T12:59:27.871Z t1/idle-post start
+6.12.75+rpt-rpi-2712
+temp=56.5'C
+throttled=0x0
+frequency(0)=1600013696
+ondemand
+1600000
+347.82
+0.73 0.51 0.24 1/176 1171
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25344  14800  10144 S   0.0   0.2   0:02.85 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T13:00:48.429Z t1/idle-post end
+6.12.75+rpt-rpi-2712
+temp=47.7'C
+throttled=0x0
+frequency(0)=1600013696
+ondemand
+1600000
+428.38
+0.19 0.39 0.21 1/178 1195
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25344  14800  10144 S   0.0   0.2   0:02.85 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+0.00.401.583 I cmn          init: llama threadpool init, n_threads = 1
+
+##### kernel messages
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.813959] raspberrypi-firmware soc@107c000000:firmware: Attached to firmware from 2024-09-23T13:02:56, variant start_cd
+[    0.828983] raspberrypi-firmware soc@107c000000:firmware: Firmware hash is 2682625900000000000000000000000000000000
+[    4.560635] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info was skipped because of an unmet condition check (ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67).
+[    5.738702] brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4345/6 wl0: Aug 29 2023 01:47:08 version 7.45.265 (28bca26 CY) FWID 01-b677b91b
+[    6.244147] rp1-pio 1f00178000.pio: failed to contact RP1 firmware
+##### 2026-12-24T13:00:50.429Z end
+6.12.75+rpt-rpi-2712
+temp=48.8'C
+throttled=0x0
+frequency(0)=1600013696
+ondemand
+1600000
+430.38
+0.18 0.38 0.21 1/166 1259
+fan 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0   25344  14800  10144 S   0.0   0.2   0:02.87 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_wo+
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker+
+
+##### 2026-12-24T13:00:51Z before the poweroff
+throttled=0x0
+temp=48.3'C
+0
+431.83

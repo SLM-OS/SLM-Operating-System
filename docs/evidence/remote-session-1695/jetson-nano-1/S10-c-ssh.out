@@ -1,0 +1,16 @@
+start 08:42:20 board_clients.py ssh
+prompt          before=2 running=3 after=2 0.3s ok
+lua             before=2 running=3 after=2 0.3s ok
+admin           before=2 running=3 after=2 0.3s ok
+top             before=2 running=3 after=2 0.3s ok
+try_getc        before=2 running=3 after=2 1.3s ok
+no_input        before=2 running=3 after=2 1.3s ok
+admin_no_input  before=2 running=3 after=2 1.3s ok
+callback        before=2 running=3 after=2 1.3s ok
+sleep           before=2 running=3 after=2 0.3s ok
+exec_sleep      before=2 running=3 after=2 1.3s ok
+one_long_sleep  before=2 running=3 after=2 0.3s ok
+handler         before=2 running=3 after=2 1.3s ok
+gc_at_close     before=2 running=3 after=2 2.2s ok
+bad 0
+rc=0 08:43:05

@@ -1,0 +1,9 @@
+upload rc 1 43 s <repo>/docs/evidence/ttft-1744/cpu/tools/pi5_upload.py", line 37, in <module>
+    rc = xload.main()
+         ^^^^^^^^^^^^
+  File "<repo>/scripts/tools/slm-xload.py", line 246, in main
+    stream_payload(sock, args.path, size)
+  File "<repo>/docs/evidence/ttft-1744/cpu/tools/pi5_upload.py", line 29, in send
+    sock.sendall(c.replace(b'\xff', b'\xff\xff'))
+TimeoutError: timed out
+

@@ -28,8 +28,9 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 ## Skipped / Blocked
 
 - **Board measurements of the CPU forward pass on several CPUs** (speed, energy,
-  heat): done on pi-5-1; the Jetson default and pi-5-2 on a 27 W supply are
-  open — [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170).
+  heat): done on pi-5-1. Against llama.cpp only one thread is compared
+  ([pi-5-2](../evidence/pi5-cpu-final/README.md)); two to four threads wait for an
+  active cooler. The Jetson default is open — [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170).
 - **Faster prefill just past a multiple of 64 prompt tokens on the GPU program**: Llama's
   first token after 66 and 80 tokens is still behind llama.cpp's —
   [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
