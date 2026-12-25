@@ -1060,7 +1060,8 @@ trace (estimate). A hand-written rule (idle models' blocks first, then the runni
 model's most recently used) takes 88 % of that gain on the Pi 5. On the Jetson it is
 worse than `first_candidate` on one of five traces and, by the model, worse than `arc`
 on up to two more. A rule that also uses the model's fixed read order closes at least
-98 % of the gap to perfect eviction on all ten traces in offline replay
+98 % of the gap between the best shipped policy and perfect eviction on all ten traces
+in offline replay
 ([replay](evidence/eviction-pressure-1534/results/schedule-aware.md)), so a learned
 policy would have to beat that rule. Neither rule is in SLM-OS. The fill is a RAM copy,
 so no memory is saved, and the Jetson's GPU path can't page at all. Until 2026-12-24

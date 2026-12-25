@@ -2,14 +2,23 @@
 
 **Result: the rule closes at least 98 % of the gap between the best shipped policy and perfect eviction on all ten traces in the pool just under the largest model** (Pi 48 blocks, Jetson 448). [The gate](https://github.com/SLM-OS/SLM-Operating-System/issues/1534) asks for 90 % there, so by the gate no eviction policy is trained.
 
-The rule: evict the idle models' blocks first, then the running model's block whose next use is furthest away in its fixed read order. It is an offline replay, not in SLM-OS, and no board has run it. Its own run time is not measured.
+The rule:
 
-The result does not hang on the shipped policies' exact counts. Column "90 % from" is the number of faults the best shipped policy would need to stay above for the rule to reach 90 %. In that pool every shipped policy has at least 1.5 times as many, at every timing tried for `arc`.
+1. Evict the idle models' blocks first, least recently used first.
+2. If there are none, evict the running model's block whose next use is furthest away in its fixed read order.
+3. A block that holds only embedding rows has no place in that order. It counts as furthest away; among several, the least recently used goes first.
+
+**The Jetson result depends on point 3,** which the gate leaves open. Ranked as nearest instead, those blocks pile up as they do under idle-models-first, and the rule has 20710, 31447, 8341, 20647 and 13557 faults on Jetson traces 1 to 5, which closes less than 90 % on each. "Furthest" uses no knowledge of the future: which row comes next depends on the token, and there are many rows. The Pi counts are the same either way.
+
+The result does not hang on the shipped policies' exact counts. The rule reaches 90 % as long as the best shipped policy has at least the number of faults in column "90 % from". In that pool every count obtained here is at least 1.5 times as high, at every timing tried for `arc`.
+
+**Limits.** Offline replay, refills from RAM, CPU path only. The rule is not in SLM-OS, no board has run it, and its own run time is not measured. It needs the position within the pass. The weight pager has that, but under ADR 0019 the kernel sees only faults and would have to infer it from the faulting block, which is not tested.
 
 Below is the output of `tools/schedule_aware.py`, `tools/tight_pool.py` and `tools/why_idle_first.py`; the first explains the columns.
 
 - **`arc`** is modelled with time passing ([arc-timed.csv](arc-timed.csv)), at the nominal timing; "range" is over its other timings. Until 2026-12-24 the table held the counts of a host test whose clock stands still ([Correction](../README.md#correction-2026-12-24-the-arc-figures)).
-- **The other shipped policies** are in [kernel-policies.csv](kernel-policies.csv): the shipped code, run by the same host test (`eviction_review_eval`, features `slm,ai_eviction_models`, workspace pool 32, seed 1). `lru`, `lfu` and `first_candidate` don't depend on the clock. The learned policies (`xgboost`, `mlp`, `cacheus`) see a simulated clock of 1 ms per access there, so their counts on a board may differ. `slm` ran without its active-model signal. `mlp` and `cacheus` were not finished on some Jetson traces at 512 blocks.
+- **The other shipped policies** are in [kernel-policies.csv](kernel-policies.csv): the shipped code, run by the same host test (`eviction_review_eval`, features `slm,ai_eviction_models`, workspace pool 32, seed 1). `lru`, `lfu` and `first_candidate` don't depend on the clock; `lfu` is counted by the tool. `slm` ran without its active-model signal.
+- **The learned policies' counts (`xgboost`, `mlp`, `cacheus`, `cacheus_all5`) are not a board's.** Their inputs see a simulated clock of 1 ms per access. That matters a lot: a first run on traces without the K/V accesses, so with fewer ticks, gave `xgboost` 64834 faults instead of 15483 on Pi trace 1. The two `cacheus` policies also learn from blocks faulted back within 200 ms, and that clock stands still in the test, as it did for `arc`.
 
 ## Pi 5
 
@@ -25,21 +34,21 @@ Read order per model, over all passes of all traces:
 
 | Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes | range | 90 % from |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| pi-seed1 | 355 | 62222 | 62664 | 6308 | 55517 cacheus | 331 | 331 | 318 | lru | 64.9% | 64.9% | 64.9% | 448 |
-| pi-seed2 | 204 | 38048 | 38227 | 204 | 40354 mlp | 204 | 204 | 191 | lru | 0.0% | 0.0% | 0.0% | 321 |
-| pi-seed3 | 255 | 53932 | 54108 | 255 | 47405 cacheus | 255 | 255 | 242 | lru | 0.0% | 0.0% | 0.0% | 372 |
-| pi-seed4 | 254 | 77819 | 77970 | 6992 | 54750 xgboost | 242 | 242 | 229 | lru | 48.0% | 48.0% | 48.0% | 359 |
-| pi-seed5 | 204 | 35718 | 35954 | 204 | 34719 xgboost | 204 | 204 | 191 | lru | 0.0% | 0.0% | 0.0% | 321 |
+| pi-seed1 | 355 | 62222 | 62664 | 6308 | 625 cacheus_all5 | 331 | 331 | 318 | lru | 64.9% | 64.9% | 64.9% | 448 |
+| pi-seed2 | 204 | 38048 | 38227 | 204 | 295 cacheus_all5 | 204 | 204 | 191 | lru | 0.0% | 0.0% | 0.0% | 321 |
+| pi-seed3 | 255 | 53932 | 54108 | 255 | 423 cacheus_all5 | 255 | 255 | 242 | lru | 0.0% | 0.0% | 0.0% | 372 |
+| pi-seed4 | 254 | 77819 | 77970 | 6992 | 359 cacheus_all5 | 242 | 242 | 229 | lru | 48.0% | 48.0% | 48.0% | 359 |
+| pi-seed5 | 204 | 35718 | 35954 | 204 | 309 cacheus_all5 | 204 | 204 | 191 | lru | 0.0% | 0.0% | 0.0% | 321 |
 
 48 blocks, faults:
 
 | Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes | range | 90 % from |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| pi-seed1 | 30430 | 75647 | 82604 | 5040 | 63536 cacheus | 2732 | 2474 | 2426 | arc | 88.3% | 98.2% | 98.2% | 2906 |
-| pi-seed2 | 28744 | 46159 | 47575 | 4646 | 50352 mlp | 2461 | 2216 | 2171 | arc | 88.3% | 98.2% | 98.2% | 2621 |
-| pi-seed3 | 30189 | 62560 | 63091 | 4915 | 62095 cacheus | 2630 | 2361 | 2316 | arc | 87.9% | 98.3% | 98.3% | 2766 |
-| pi-seed4 | 28209 | 83052 | 85142 | 4607 | 65849 xgboost | 2467 | 2225 | 2178 | arc | 88.1% | 98.1% | 98.1% | 2648 |
-| pi-seed5 | 29458 | 47233 | 47978 | 4758 | 45578 cacheus | 2524 | 2253 | 2217 | arc | 87.9% | 98.6% | 98.6% | 2577 |
+| pi-seed1 | 30430 | 75647 | 82604 | 5040 | 8201 cacheus_all5 | 2732 | 2474 | 2426 | arc | 88.3% | 98.2% | 98.2% | 2906 |
+| pi-seed2 | 28744 | 46159 | 47575 | 4646 | 7837 cacheus_all5 | 2461 | 2216 | 2171 | arc | 88.3% | 98.2% | 98.2% | 2621 |
+| pi-seed3 | 30189 | 62560 | 63091 | 4915 | 8267 cacheus_all5 | 2630 | 2361 | 2316 | arc | 87.9% | 98.3% | 98.3% | 2766 |
+| pi-seed4 | 28209 | 83052 | 85142 | 4607 | 7280 cacheus_all5 | 2467 | 2225 | 2178 | arc | 88.1% | 98.1% | 98.1% | 2648 |
+| pi-seed5 | 29458 | 47233 | 47978 | 4758 | 8258 cacheus_all5 | 2524 | 2253 | 2217 | arc | 87.9% | 98.6% | 98.6% | 2577 |
 
 ## Jetson
 
@@ -55,23 +64,30 @@ Read order per model, over all passes of all traces:
 
 | Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes | range | 90 % from |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| jetson-seed1 | 1412 | 51386 | 54810 | 1412 | 44639 xgboost (1 of 3 run) | 1334 | 1334 | 1283 | lru | 60.5% | 60.5% | 60.5% | 1793 |
-| jetson-seed2 | 979 | 2740 | 3940 | 813 | 906 cacheus | 574 | 574 | 574 | arc | 100.0% | 100.0% | 100.0% | 574 |
-| jetson-seed3 | 1392 | 103958 | 134640 | 3345 | 132113 xgboost (1 of 3 run) | 962 | 962 | 957 | lru | 98.9% | 98.9% | 98.9% | 1007 |
-| jetson-seed4 | 1890 | 87863 | 93524 | 1718 | 163139 xgboost (1 of 3 run) | 1407 | 1407 | 1356 | arc | 85.9% | 85.9% | 85.9% | 1866 |
-| jetson-seed5 | 1958 | 150489 | 4332 | 12926 | 1098 xgboost (2 of 3 run) | 665 | 665 | 647 | xgboost | 96.0% | 96.0% | 96.0% | 827 |
+| jetson-seed1 | 1412 | 51386 | 54810 | 1412 | 1618 cacheus_all5 | 1334 | 1334 | 1283 | lru | 60.5% | 60.5% | 60.5% | 1793 |
+| jetson-seed2 | 979 | 2740 | 3940 | 813 | 618 cacheus_all5 | 574 | 574 | 574 | cacheus_all5 | 100.0% | 100.0% | 100.0% | 574 |
+| jetson-seed3 | 1392 | 103958 | 134640 | 3345 | 1130 cacheus_all5 | 962 | 962 | 957 | cacheus_all5 | 97.1% | 97.1% | 97.1% | 1007 |
+| jetson-seed4 | 1890 | 87863 | 93524 | 1718 | 3306 cacheus_all5 | 1407 | 1407 | 1356 | arc | 85.9% | 85.9% | 85.9% | 1866 |
+| jetson-seed5 | 1958 | 150489 | 4332 | 12926 | 839 cacheus | 665 | 665 | 647 | cacheus | 90.6% | 90.6% | 90.6% | 827 |
 
 448 blocks, faults:
 
 | Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes | range | 90 % from |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| jetson-seed1 | 251745 | 226771 | 78313 | 21304 | 69020 xgboost | 22948 | 13598 | 13541 | arc | -21.2% | 99.3% | 99.3% to 99.5% | 14111 |
+| jetson-seed1 | 251745 | 226771 | 78313 | 21304 | 53593 cacheus | 22948 | 13598 | 13541 | arc | -21.2% | 99.3% | 99.3% to 99.5% | 14111 |
 | jetson-seed2 | 359323 | 285307 | 27415 | 34762 | 27888 mlp | 36331 | 18108 | 18100 | first_candidate | -95.7% | 99.9% | 99.9% | 18180 |
-| jetson-seed3 | 110310 | 155581 | 161716 | 16297 | 154939 cacheus | 9575 | 6336 | 6330 | arc | 67.4% | 99.9% | 99.9% to 100.0% | 6390 |
+| jetson-seed3 | 110310 | 155581 | 161716 | 16297 | 46872 cacheus_all5 | 9575 | 6336 | 6330 | arc | 67.4% | 99.9% | 99.9% to 100.0% | 6390 |
 | jetson-seed4 | 262031 | 255511 | 117009 | 26652 | 117115 mlp | 23871 | 14194 | 14135 | arc | 22.2% | 99.5% | 99.3% to 99.6% | 14725 |
-| jetson-seed5 | 189618 | 150489 | 30316 | 34486 | 27456 cacheus | 15894 | 10067 | 10060 | cacheus | 66.5% | 100.0% | 99.9% to 100.0% | 10130 |
+| jetson-seed5 | 189618 | 150489 | 30316 | 34486 | 27202 cacheus | 15894 | 10067 | 10060 | cacheus | 66.0% | 100.0% | 99.9% to 100.0% | 10130 |
 
 ## Why idle-models-first loses on Jetson trace 2
+
+Trace 2 is almost only Qwen (model 0): 772 of 823 passes, two changes of model. Few blocks belong to an idle model, so the second half of the rule decides. The pool is 22 blocks smaller than the 470 Qwen reads in every pass, so about 22 faults per pass can't be avoided.
+
+- **Main cause: embedding blocks pile up.** A block that holds only embedding rows is read once and then ages. Idle-models-first evicts recently used blocks, so it never picks them. At the end 23 of them sit in the pool, which about doubles the shortage. Without the embedding reads its faults per pass fall from 49.1 to 26.9.
+- **Smaller cause: re-reads.** 101 of Qwen's blocks are read, left and read again in one pass, and the rule sometimes evicts one in between. Without these too, 22.7 are left, about the minimum.
+
+`first_candidate` has neither problem (24.0 faults per pass). Idle-models-first has the same weakness on traces 1, 4 and 5, but there `first_candidate` faults more, because it leaves idle models' blocks in the pool. The tables for all five traces:
 
 jetson-seed1.sat.xz, 448 blocks. Passes by model: {0: 540, 2: 109, 1: 90}; changes of model: 3
 Model 0: 470 blocks in 707 block reads per pass; 101 blocks are read, left and read again in the same pass
@@ -154,14 +170,14 @@ Whole trace, faults: first_candidate 30316, idle models first, then used last bu
 | jetson-seed2 | idle first | 36331 | 550 | 5887 | 29855 | 39 | 0% | 47 |
 | jetson-seed2 | schedule | 18108 | 550 | 287 | 17021 | 250 | 0% | 22 |
 | jetson-seed3 | first_candidate | 161716 | 919 | 53807 | 106931 | 59 | 97% | 0 |
-| jetson-seed3 | idle first | 9575 | 919 | 1408 | 7183 | 65 | 3% | 0 |
-| jetson-seed3 | schedule | 6336 | 919 | 80 | 5227 | 110 | 4% | 0 |
+| jetson-seed3 | idle first | 9575 | 919 | 1408 | 7234 | 14 | 3% | 0 |
+| jetson-seed3 | schedule | 6336 | 919 | 80 | 5278 | 59 | 4% | 0 |
 | jetson-seed4 | first_candidate | 117009 | 930 | 36766 | 79141 | 172 | 89% | 23 |
-| jetson-seed4 | idle first | 23871 | 930 | 3622 | 19232 | 87 | 2% | 41 |
-| jetson-seed4 | schedule | 14194 | 930 | 206 | 12835 | 223 | 4% | 22 |
-| jetson-seed5 | first_candidate | 30316 | 541 | 403 | 29242 | 130 | 11% | 73 |
-| jetson-seed5 | idle first | 15894 | 541 | 2514 | 12648 | 191 | 1% | 38 |
-| jetson-seed5 | schedule | 10067 | 541 | 154 | 9092 | 280 | 2% | 22 |
+| jetson-seed4 | idle first | 23871 | 930 | 3622 | 19283 | 36 | 2% | 41 |
+| jetson-seed4 | schedule | 14194 | 930 | 206 | 12886 | 172 | 4% | 22 |
+| jetson-seed5 | first_candidate | 30316 | 541 | 403 | 29245 | 127 | 11% | 73 |
+| jetson-seed5 | idle first | 15894 | 541 | 2514 | 12801 | 38 | 1% | 38 |
+| jetson-seed5 | schedule | 10067 | 541 | 154 | 9245 | 127 | 2% | 22 |
 
 ## Request speed, tight pool, trace 1
 

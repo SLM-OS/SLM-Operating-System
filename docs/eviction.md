@@ -696,9 +696,11 @@ turns on the CPU path, sharing one pool:
   model, worse than `arc` on up to two more. It is not implemented in SLM-OS.
 - **A rule that also knows the read order gets almost all of it on both
   boards:** idle models' blocks first, then the running model's block whose
-  next use in its fixed read order is furthest away. In offline replay it
-  closes at least 98 % of the gap to perfect eviction on all ten traces, so by
-  the gate set in #1534 no policy is trained
+  next use in its fixed read order is furthest away (blocks that hold only
+  embedding rows count as furthest). In offline replay it
+  closes at least 98 % of the gap between the best shipped policy and perfect
+  eviction on all ten traces in this pool, so by the gate set in #1534 no
+  policy is trained
   ([replay](evidence/eviction-pressure-1534/results/schedule-aware.md)). It is
   not implemented in SLM-OS, no board has run it, and its own run time is not
   measured.

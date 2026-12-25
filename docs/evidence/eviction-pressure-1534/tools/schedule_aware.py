@@ -165,7 +165,7 @@ def main():
             k = kernel[name, c]
             assert all(k[x] == f[x] for x in ('lru', 'first_candidate')), name
             assert f['schedule'] >= f['Belady']
-            learned = [x for x in ('xgboost', 'mlp', 'cacheus') if x in k]
+            learned = [x for x in ('xgboost', 'mlp', 'cacheus', 'cacheus_all5') if x in k]
             top = min(learned, key=k.get)
             assert 'arc' not in k
             k = {**k, 'lfu': f['lfu']}
@@ -178,7 +178,7 @@ def main():
             closes = [share(k[best], x) for x in ('idle first', 'schedule')]
             closes.append(' to '.join(dict.fromkeys(share(min(others, a), 'schedule') for a in sweep)))
             closes.append(low + 10 * (f['schedule'] - low))
-            missing = '' if len(learned) == 3 else f' ({len(learned)} of 3 run)'
+            missing = '' if len(learned) == 4 else f' ({len(learned)} of 4 run)'
             print('| ' + ' | '.join(str(x) for x in (
                 name, f['lru'], f['lfu'], f['first_candidate'], k['arc'], f'{k[top]} {top}{missing}',
                 f['idle first'], f['schedule'], f['Belady'], best, *closes)) + ' |')

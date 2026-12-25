@@ -18,8 +18,8 @@ Results: [README.md](README.md). All runs 2026-12-23 and 2026-12-24 (UTC).
 | `results/` | output of the tools below |
 | `results/shipped-policies.csv` | weight faults of the shipped policy code on the ten traces, from the runtime host test (last command below), sorted. That test's clock stands still, so its `arc` counts are not a board's |
 | `results/arc-timed.csv` | faults of the shipped `arc`, modelled with time passing (`arc_shipped.py`; the Pi's 64 blocks also from the SD card): still clock, nominal timing, and the lowest and highest of 33 timings |
-| `results/schedule-aware.md` | #1534's training gate: the schedule-aware rule on the ten traces, with an introduction written by hand |
-| `results/kernel-policies.csv` | the counts it compares with: shipped policies but `arc`, from the same host test, sorted |
+| `results/schedule-aware.md` | #1534's training gate: the schedule-aware rule on the ten traces. Tables from the tools, text by hand |
+| `results/kernel-policies.csv` | the counts it compares with: the shipped policies except `arc` (`arc-timed.csv`) and `lfu` (counted by the tool), from the same host test, sorted |
 | `SHA256SUMS` | every file here but itself |
 
 MAC addresses and home paths are scrubbed.
@@ -72,5 +72,6 @@ EVAL_MANIFEST=<job file> EVAL_OUT=<out.csv> cargo test --release --target x86_64
 ```
 
 The csv keeps the columns scenario (the trace), policy and weight_faults, and adds the pool
-size. `kernel-policies.csv` was made the same way with the policies
-`lru,first_candidate,slm,xgboost,mlp,cacheus`.
+size. `kernel-policies.csv` was made the same way, from the same `*.evt.xz`
+files, with the policies `lru,first_candidate,slm,xgboost,mlp,cacheus,cacheus_all5` (about 4
+hours of CPU time).

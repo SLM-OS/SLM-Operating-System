@@ -100,8 +100,12 @@ def why(d, cap):
         for pol in ('first_candidate', 'idle first', 'schedule'):
             log, idle = faults_of(acc, where, cycle, cap, pol)
             gone, last, c, per = {}, {}, Counter(), Counter()
+            started = 0                     # passes begun so far, with or without a fault
             for t, v in log:
                 b = acc[t][0]
+                while started <= pid[t]:
+                    last[ps[started][0]] = nth[started]
+                    started += 1
                 if b[0] == top:
                     per[pid[t]] += 1
                 if b in gone:
@@ -111,9 +115,7 @@ def why(d, cap):
                     c['first'] += 1
                 if v:
                     # the model's pass during which the block left (or its last one, if idle)
-                    m = v[0]
-                    gone[v] = nth[pid[t]] if m == b[0] else last[m]
-                last[b[0]] = nth[pid[t]]
+                    gone[v] = last[v[0]]
             runs = sorted(per[n] for n, (m, _, _) in enumerate(ps) if m == top)
             print(f'| {os.path.basename(p)[:-7]} | {pol} | {len(log)} | {c["first"]} | {c["same"]} | '
                   f'{c["next"]} | {c["later"]} | {sum(idle) / len(idle):.0%} | {runs[len(runs) // 2]} |')

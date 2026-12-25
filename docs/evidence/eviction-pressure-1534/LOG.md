@@ -89,3 +89,8 @@ those changes was committed before them, at 00:32 UTC (`692d82786`).
     and `schedule_aware.py` and `tight_pool.py` read the modelled counts. New columns: the
     share over `arc`'s timings, and from how many faults of the best shipped policy the rule
     reaches 90 %. The rule's own counts did not change.
+17. **The learned policies replayed again,** after the critic of the replay's pull request. The
+    first counts came from traces converted with `--weights-only`, not from the committed
+    `*.evt.xz`, and were up to 5.3 times as high in the smaller pool. `cacheus_all5`, shipped but
+    left out, is added. The critic also found that `tight_pool.py why` took a model's last pass
+    with a fault for its last pass: "next pass" and "later" change in seven rows.
