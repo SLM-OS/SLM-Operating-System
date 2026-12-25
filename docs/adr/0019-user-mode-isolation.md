@@ -679,7 +679,9 @@ Other inputs:
 - Claims are bounded: until stage 5 a bug in lwIP, telnet or SSH parsing is still a
   kernel bug. No kernel memory is writable and executable at once any more (#1693, done
   outside the stages): code is read-only, constants are read-only and not executable,
-  and all other memory is not executable ([`../mmu.md`](../mmu.md)). That stops a
+  and all other memory is not executable ([`../mmu.md`](../mmu.md)). The exception is an
+  x86-64 CPU without the NX bit: it gets a warning at boot, and all its memory stays
+  executable. Elsewhere that stops a
   kernel bug from running code it has written to memory, or from changing the kernel's
   code or constants with an ordinary write. It does not stop one from changing data,
   from reusing code that is already there, or from changing the page tables, which stay
@@ -726,4 +728,4 @@ sources, read at `50548717`:
 - The owner decides that SLM-OS runs only on trusted networks with trusted models: then
   stage 1 alone, or telnet off by default, is enough.
 
-*Last updated: 24 December 2026*
+*Last updated: 25 December 2026*
