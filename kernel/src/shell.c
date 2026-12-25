@@ -979,6 +979,16 @@ void shell_init(void)
     }
 #endif
 
+#if defined(CONFIG_USER_BENCH) && !defined(ENABLE_BOOT_TESTS)
+    /* `ubench` (#1673). Not in boot-test kernels, whose suite calls it
+     * directly: test_every_command_has_help_entry wants a help.c text,
+     * which this lab-only command does not have (it prints its own usage). */
+    {
+        extern void bench_user_register_shell(void);
+        bench_user_register_shell();
+    }
+#endif
+
     /* Register platform-specific commands */
 #if defined(PLATFORM_X86_64)
     {

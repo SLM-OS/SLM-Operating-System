@@ -168,6 +168,22 @@ endif
 KERNEL_PD_WITNESS_CMAKE_ARGS = $(if $(filter ON,$(PD_WITNESS)),-DPD_WITNESS=ON)
 KERNEL_TEST_PD_WITNESS := $(if $(filter OFF,$(PD_WITNESS)),OFF,ON)
 
+# `ubench`: cost of a system call from EL0 and of a round trip between two EL0
+# tasks (#1673; kernel/include/bench_user.h). ARM64 only. Like LOCKDEP it is
+# OFF in production images and ON by default in (ARM64) boot-test kernels.
+#
+#   make kernel PLATFORM=RASPI5 USER_BENCH=ON     image with `ubench`
+#   make test USER_BENCH=OFF                      test kernel without it
+USER_BENCH ?=
+ifneq ($(filter-out ON OFF,$(USER_BENCH)),)
+    $(error USER_BENCH must be ON, OFF or unset (got '$(USER_BENCH)'))
+endif
+ifeq ($(PLATFORM)-$(USER_BENCH),X86_64-ON)
+    $(error USER_BENCH=ON is ARM64-only: x86-64 has no user mode)
+endif
+KERNEL_USER_BENCH_CMAKE_ARGS = $(if $(filter ON,$(USER_BENCH)),-DUSER_BENCH=ON)
+KERNEL_TEST_USER_BENCH_CMAKE_ARGS = $(if $(filter X86_64,$(PLATFORM)),,-DUSER_BENCH=$(if $(filter OFF,$(USER_BENCH)),OFF,ON))
+
 # CMake arguments for the preemption flags. Every kernel configure rule
 # (kernel, kexec, bzImage, test) passes this one variable, and
 # print-preempt-config prints it, so scripts/check-preempt-config.sh
@@ -411,7 +427,7 @@ KERNEL_BLOB_CMAKE_ARGS = \
 	$(if $(OPLIB_BLOB),-DOPLIB_BLOB=$(OPLIB_BLOB)) \
 	$(if $(MNIST_DIGITS_DIR),-DMNIST_DIGITS_DIR=$(MNIST_DIGITS_DIR))
 
-KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(KERNEL_USER_BENCH_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 # Boot-test filter (docs/testing.md "Running selected tests"):
@@ -424,7 +440,7 @@ KERNEL_TEST_FILTER_ARGS = \
 	$(if $(TEST_FILTER),-DTEST_FILTER=$(TEST_FILTER)) \
 	$(if $(TEST_REPEAT),-DTEST_REPEAT=$(TEST_REPEAT)) \
 	$(if $(filter ON,$(FAULT_DUMP_SELFTEST)),-DFAULT_DUMP_SELFTEST=ON)
-KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DWEIGHT_PAGER=$(KERNEL_TEST_WEIGHT_PAGER) -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) -DPD_WITNESS=$(KERNEL_TEST_PD_WITNESS) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DWEIGHT_PAGER=$(KERNEL_TEST_WEIGHT_PAGER) -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) -DPD_WITNESS=$(KERNEL_TEST_PD_WITNESS) $(KERNEL_TEST_USER_BENCH_CMAKE_ARGS) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 
 KERNEL_BUILD_SIGNATURE         = $(strip $(KERNEL_CMAKE_ARGS))
 KERNEL_KEXEC_BUILD_SIGNATURE   = $(strip $(KERNEL_KEXEC_CMAKE_ARGS))
@@ -2131,6 +2147,8 @@ $(eval $(call checker_selftest,check-nic25-wiring,scripts/tests/test-check-nic25
     scripts/check-nic25-wiring.py))
 $(eval $(call checker_selftest,check-neon-kernels,scripts/tests/test-check-neon-kernels.sh,\
     scripts/check-neon-kernels.py))
+$(eval $(call checker_selftest,check-ubench-code,scripts/tests/test-check-ubench-code.sh,\
+    scripts/check-ubench-code.py))
 $(eval $(call checker_selftest,check-evidence-scrub,scripts/tests/test-check-evidence-scrub.sh,\
     scripts/check-evidence-scrub.py,git tar xz gzip))
 $(eval $(call checker_selftest,check-slm-default-threads,scripts/tests/test-check-slm-default-threads.sh,\
@@ -2297,6 +2315,13 @@ check-neon-kernels: $(SELFTEST_STAMP_DIR)/check-neon-kernels.pass kernel-test
 ifneq ($(PLATFORM),X86_64)
 test: check-neon-kernels
 endif
+
+# #1673: the self-test only. The checker itself runs in every USER_BENCH=ON
+# build, on the linked image (CMakeLists.txt).
+.PHONY: check-ubench-code
+check-ubench-code: $(SELFTEST_STAMP_DIR)/check-ubench-code.pass
+	$(call selftest_note,check-ubench-code)
+test: check-ubench-code
 
 .PHONY: test
 test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-gpu-lock-print check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)

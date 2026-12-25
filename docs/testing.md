@@ -1246,6 +1246,37 @@ from a class outside the seeded tests. A production image built with
 number, but has neither suite, so it prints no summary and nothing fails.
 Design and checks: `docs/lockdep.md`.
 
+### USER_BENCH (EL0 System Call and Round Trip Bench, #1673)
+
+ARM64 test kernels build with `USER_BENCH=ON` by default; `make test
+USER_BENCH=OFF` builds without it, and production `make kernel` images leave
+it off (`make check-build-signatures` checks both). `USER_BENCH=ON` with
+`PLATFORM=X86_64` is an error: x86-64 has no user mode. What `ubench` measures
+is in [`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubench).
+
+`BUILD_TYPE=Debug` compiles `bench_user.c` and `user_bench.c` with `-O2` as well:
+without it the EL0 programs outgrow their page, and the figures would be those of
+other code.
+
+`test_suite_bench_user` (`kernel/tests/test_bench_user.c`) runs `ubench` and checks, for
+every line with a figure, what the run made for it did: how many system calls of each
+kind, on which CPU, how many of them between the time stamps, and with which steps
+(rounds of the branch-history loop, handle lookups, bytes copied). Test kernels record
+these, and no other image does. It works the printed figures out again from the time
+stamps and compares the whole line. It also checks which lines print a `[stop rule]`
+verdict, with which limit, and the verdict just below, at and just above each limit;
+the refusals of the bench system calls, the timeout paths, the kill of a caller in the middle of a run,
+and that no run leaves a task, page, address-space id or queue behind. It checks no
+latency. The build looks for the hardening steps in the disassembly of every
+`USER_BENCH=ON` image, production ones included (`scripts/check-ubench-code.py`;
+`make check-ubench-code` runs its self-test).
+Test kernels do not register the `ubench` command, because `help.c` has no
+entry for it; the suite calls it directly.
+
+The EL0 programs share one page with those of `user_smoke.c`; the linker
+scripts fail the build if they outgrow it, because the EL0 stack is mapped
+right after it.
+
 ### PD_WITNESS (preempt_disabled[] Protocol Checks, #1287)
 
 Test kernels build with `PD_WITNESS=ON` by default (both arches);

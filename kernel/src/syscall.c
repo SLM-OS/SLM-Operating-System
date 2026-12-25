@@ -17,6 +17,9 @@
 #include "vmm.h"
 #include "pmm.h"
 #include "string.h"
+#if defined(CONFIG_USER_BENCH)
+#include "bench_user.h"
+#endif
 #include <stdint.h>
 #include <stddef.h>
 
@@ -387,7 +390,15 @@ void syscall_dispatch(struct trap_frame *frame)
 {
     uint64_t sysno = frame->x8;
 
+#if defined(CONFIG_USER_BENCH) && defined(ENABLE_BOOT_TESTS)
+    bench_user_saw(sysno);
+#endif
     if (sysno >= SYS_MAX) {
+#if defined(CONFIG_USER_BENCH)
+        if (bench_user_syscall(sysno, frame)) {     /* `ubench` (#1673) */
+            return;
+        }
+#endif
         uart_printf("[SYSCALL] Invalid syscall %lu from task '%s'\r\n",
                     (unsigned long)sysno,
                     task_current() ? task_current()->name : "?");

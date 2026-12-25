@@ -73,6 +73,14 @@ other registers keep their values.
 `SYS_MAX` is 10. A number at or above it prints `[SYSCALL] Invalid syscall`
 with the task's name and returns -1.
 
+Kernels built with `USER_BENCH=ON` (ARM64 test kernels, and production images
+only on request) also answer the numbers `0x100` to `0x10b`, which belong to
+the `ubench` command
+([`../benchmarks.md`](../benchmarks.md#user-mode-system-call-and-round-trip-ubench)).
+They are not an interface for programs: all but the two empty calls (`0x100`,
+`0x106`) return -1 to any task that `ubench` did not start. They are listed in
+`kernel/include/bench_user.h`.
+
 ---
 
 ## Syscall descriptions
@@ -304,4 +312,4 @@ EL0 ends only the task.
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 23 December 2026*
