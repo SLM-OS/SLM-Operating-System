@@ -694,7 +694,16 @@ turns on the CPU path, sharing one pool:
   ones. In offline replay it takes 88 % of that gain on the Pi 5. On the
   Jetson it is worse than `first_candidate` on one of five traces and, by the
   model, worse than `arc` on up to two more. It is not implemented in SLM-OS.
-  A learned policy has to beat the shipped `arc` and such rules.
+- **A rule that also knows the read order gets almost all of it on both
+  boards:** idle models' blocks first, then the running model's block whose
+  next use in its fixed read order is furthest away (blocks that hold only
+  embedding rows count as furthest). In offline replay it
+  closes at least 98 % of the gap between the best shipped policy and perfect
+  eviction on all ten traces in this pool, so by the gate set in #1534 no
+  policy is trained
+  ([replay](evidence/eviction-pressure-1534/results/schedule-aware.md)). It is
+  not implemented in SLM-OS, no board has run it, and its own run time is not
+  measured.
 - **A fault costs** 1.23 ms (Jetson) or 1.73 ms (Pi 5) from RAM, 671 ms from
   the Pi 5's SD card. On the Jetson the pager itself costs 17 to 18 % of
   request speed without any eviction.
