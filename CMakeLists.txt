@@ -2989,6 +2989,9 @@ target_link_options(slmos.elf PRIVATE
     -T${LINKER_SCRIPT}
     -nostdlib
 )
+# lua_slm.c runs code before each protected call that Lua makes, such as a
+# finalizer's: __wrap_luaD_pcall() (#1695).
+target_link_options(slmos.elf PRIVATE -Wl,--wrap=luaD_pcall)
 # -lgcc must come after object files (provides __popcountdi2 etc.)
 target_link_libraries(slmos.elf PRIVATE gcc)
 

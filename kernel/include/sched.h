@@ -361,6 +361,17 @@ uint32_t sched_get_isolated_cores(void);
 #define SCHED_AFFINITY_TRANSIT_US  100000u
 int sched_set_task_affinity(struct task *task, uint32_t cpu);
 
+/*
+ * Call fn(arg) if `task` is the caller or waits in this CPU's run queue, and
+ * keep it from running anywhere until fn returns. Returns whether fn was
+ * called. fn runs with IRQs masked and the rq_lock held: it must be short and
+ * must not print, sleep, wake a task or take a lock. It must not use the
+ * task's saved context either: a queued task can still be switching out on
+ * the CPU it leaves (on_cpu is 1), with its registers not saved yet.
+ */
+bool sched_call_while_stopped(const struct task *task, void (*fn)(void *),
+                              void *arg);
+
 #ifdef CONFIG_AI_SCHEDULER
 /*
  * AI priority actions (#1069). An AI policy's priority_adj (0 lower,

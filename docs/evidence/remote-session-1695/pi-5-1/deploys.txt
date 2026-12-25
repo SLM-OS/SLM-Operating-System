@@ -1,0 +1,5 @@
+O  kernel_2712.img on card = 49d272384464101d8514a8826d6f1f0b0a1217ba5d6e5bbc86d2b35203a54f71 (09:39 UTC), equals the build
+F  kernel_2712.img on card = 1dd2c8df3bfdaf5b823d519ec6850a54c72ade70ffce12a01617a8e4d89f2f31, equals the build
+S  kernel_2712.img on card = 85aad93c938539abc1a9d5b865ed555e884800855a4ec8221740f5bfb0979a54, equals the build (S1 to S10)
+TA kernel_2712.img on card = e5fd37360dd8cc6060ac6dfc0e808cecff03215668eff236fb79eba348286421, equals the build
+TB kernel_2712.img on card = 0a6ca7b59fe050d4a6d562f39bee60083aaba79fcfe0d3c6115d963ddad5ea5c, equals the build

@@ -1,0 +1,57 @@
+kernel status running kernel: SLM-OS 0.4.0 (build 20261225071509, sha 285695bec) boot volume: unavailable (no SDHCI cont
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1728 1727 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 97 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1727 1728 1727 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 98 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+RESULT bench context 1 1000: [164.0, 161.0, 161.0, 161.0, 160.0, 161.0] mean 161.3 median 161.0
+RESULT bench ipc same 1000: [692.0, 691.0, 692.0, 694.0, 692.0, 692.0, 692.0, 693.0, 692.0, 692.0] mean 692.2 median 692.0
+RESULT bench ipc cross 1000: [2048.0, 2027.0, 2096.0, 2068.0, 2023.0, 2289.0, 2090.0, 2091.0, 2101.0, 2095.0] mean 2092.8 median 2090.5
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   44 1 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1727 1727 1728 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 98 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high until the hold ends; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference, a model load or a busy CPU
+  cpu load   44 1 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1728 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 98 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+rc=0

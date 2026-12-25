@@ -1,0 +1,6 @@
+[Captured 5 lines in 200.0s, timeout]
+[WARN] shell-tcp: session 1 closed with +1552 bytes still on lwIP heap (reason=peer_fin, threshold=1024, measured post-tcp_close) — suspect leak TCP_PCB+1 TCP_SEG+1 PBUF_POOL-1
+[INFO] Task 'sshd-1' (id=12) exiting
+[INFO] Task 'sshd-2' (id=13) exiting
+[INFO] Task 'sshd-3' (id=14) exiting
+[INFO] Task 'sshd-4' (id=15) exiting

@@ -17,14 +17,22 @@
  * when no plaintext is available; we yield-loop on that with
  * `sleep_ms(10)` until either data arrives, the peer disconnects,
  * or the shell task is being torn down. `try_read_char` translates
- * the same condition to "no data" without blocking.
+ * the same condition to "no data" without blocking. A write waits for
+ * room in the send buffer or the channel window, and for the end of a
+ * key exchange, for as long as the client is there; it returns when the
+ * peer is gone. If another task waits for the shell command lock that this
+ * one holds, or if this one runs the only SLM prompt there can be, it gives up
+ * on a client that took nothing for SSH_LOCKED_WRITE_LIMIT_MS.
  */
 
 #include "shell_io.h"
 
 #include "kbuf.h"
 #include "rng.h"
+#include "shell.h"
 #include "shell_session.h"
+#include "slm_ffi.h"
+#include "sshd_test.h"
 #include "string.h"
 #include "task.h"
 #include "timer.h"
@@ -36,10 +44,12 @@
 
 #include <wolfssh/ssh.h>
 #include <wolfssh/error.h>
+#include <wolfssh/internal.h>
 
 struct ssh_io_ctx {
     WOLFSSH         *ssh;        /* borrowed — owner is sshd_conn */
-    volatile bool    closed;     /* set by close() or peer disconnect */
+    volatile bool    closed;     /* set by close() or a failed read/write */
+    const volatile bool *peer_closed;   /* set by the TCP layer; sshd_conn's */
     bool             binary_mode;
     char             read_holdover;
     bool             have_holdover;
@@ -55,6 +65,21 @@ struct ssh_io_alloc {
 /* ---------------------------------------------------------------- */
 /* Vtable ops                                                        */
 /* ---------------------------------------------------------------- */
+
+/* After wolfSSH_stream_read() returned `rc` <= 0: true when there is only
+ * nothing to read yet, false when the session is over.
+ *
+ * Here the error is the place to look: the read clears it at the start and
+ * returns WS_FATAL_ERROR both for "no data yet" and for a lost connection. The
+ * exception is WS_BAD_ARGUMENT (no channel), returned before the clearing. */
+static bool read_can_continue(const struct ssh_io_ctx *c, int rc)
+{
+    if (rc == WS_BAD_ARGUMENT) return false;
+    int err = wolfSSH_get_error(c->ssh);
+    /* A reply that does not fit the send buffer: hopeless without a peer. */
+    if (err == WS_WANT_WRITE) return !*c->peer_closed;
+    return err == WS_WANT_READ;
+}
 
 static int io_read_buf(struct shell_io *io, char *dst, int max_len)
 {
@@ -76,8 +101,7 @@ static int io_read_buf(struct shell_io *io, char *dst, int max_len)
                                      (uint32_t)(max_len - wrote));
         if (rc > 0) return wrote + rc;
 
-        int err = wolfSSH_get_error(c->ssh);
-        if (err == WS_WANT_READ || err == WS_WANT_WRITE) {
+        if (read_can_continue(c, rc)) {
             if (wrote > 0) return wrote;
             sleep_ms(10);
             if (c->closed) return (wrote > 0) ? wrote : -1;
@@ -113,10 +137,73 @@ static int io_try_read_char(struct shell_io *io)
     if (rc == 1) return (int)(uint8_t)b;
     if (rc > 0)  return (int)(uint8_t)b;   /* defensive — shouldn't happen */
 
-    int err = wolfSSH_get_error(c->ssh);
-    if (err == WS_WANT_READ || err == WS_WANT_WRITE) return -1;
-    c->closed = true;
+    if (!read_can_continue(c, rc)) c->closed = true;
     return -1;
+}
+
+/* After wolfSSH_stream_send() returned `rc` <= 0: true when the send should be
+ * tried again, after a short sleep if there was nothing to do; false when the
+ * session is over.
+ *
+ * Decides on the return code. When the TCP connection is gone the send returns
+ * WS_SOCKET_ERROR_E but leaves ssh->error as it was, usually WS_WANT_READ from
+ * the last read: going by wolfSSH_get_error() alone, a writer retried for ever
+ * (#1695). */
+static bool write_can_continue(WOLFSSH *ssh, int rc)
+{
+    if (rc == WS_WINDOW_FULL || rc == WS_REKEYING) {
+        /* The client has to act first: widen the channel window, or finish
+         * the key exchange. Its message is handled only by a receive, and
+         * the session's one task is here, not in a read (#1814). Input that
+         * arrives meanwhile stays in the channel's buffer for the next read. */
+        ssh->error = WS_SUCCESS;    /* as wolfSSH_stream_read() does: a key
+                                     * exchange fails on an old error */
+        rc = wolfSSH_worker(ssh, NULL);
+        if (rc == WS_SUCCESS || rc == WS_CHAN_RXD || rc == WS_REKEYING) {
+            return true;
+        }
+        /* A failed receive, unlike a failed send, always sets the error. */
+        if (rc == WS_FATAL_ERROR) {
+            rc = wolfSSH_get_error(ssh);
+        }
+    }
+    if (rc != WS_WANT_WRITE && rc != WS_WANT_READ) {
+        return false;
+    }
+    sleep_ms(5);
+    return true;
+}
+
+/* How long a client that takes no output may hold up other sessions (#1814).
+ * Either its command holds the shell command lock, and another command, perhaps
+ * `kill` or `sshd`, waits for that; or it runs an SLM prompt, and every other
+ * prompt is refused until that one ends. Otherwise a paused client keeps its
+ * session for as long as it is there. */
+#define SSH_LOCKED_WRITE_LIMIT_MS 60000u
+static uint32_t g_locked_write_limit_ms = SSH_LOCKED_WRITE_LIMIT_MS;
+
+void shell_io_ssh_test_set_locked_write_limit_ms(uint32_t ms)
+{
+    g_locked_write_limit_ms = ms ? ms : SSH_LOCKED_WRITE_LIMIT_MS;
+}
+
+/* Why the session has to end, or NULL while the write may wait on. `since`: when
+ * the client last took output, or when the write began, so time without output
+ * to send never counts. A command that starts to wait for the lock only after
+ * the limit ends the session at once. A prompt needs no waiter: the others are
+ * refused, not queued. */
+static const char *locked_write_expired(uint64_t since)
+{
+    if (timer_get_count() - since <
+        timer_get_frequency() * g_locked_write_limit_ms / 1000u) {
+        return NULL;
+    }
+    if (rust_slm_prompt_is_mine() != 0) {
+        return "its slm prompt blocks all others; stopping the prompt and "
+               "closing the session";
+    }
+    return shell_mutation_lock_wanted() ?
+           "blocks another command; closing the session" : NULL;
 }
 
 static void io_write(struct shell_io *io, const char *buf, size_t len)
@@ -134,24 +221,33 @@ static void io_write(struct shell_io *io, const char *buf, size_t len)
      * `tcp_write`, and `tcp_output` per call (potentially milliseconds),
      * which is well outside the kernel's IRQ-disable budget. */
     size_t off = 0;
-    while (off < len) {
+    uint64_t taken_at = timer_get_count();
+    while (off < len && !c->closed) {
+        /* Nobody is left to read this, and nothing would end a wait. */
+        if (*c->peer_closed) {
+            c->closed = true;
+            break;
+        }
         uint32_t chunk = (uint32_t)((len - off) < 1024u ? (len - off) : 1024u);
         int rc = wolfSSH_stream_send(c->ssh,
                                      (uint8_t *)(buf + off),
                                      chunk);
         if (rc > 0) {
             off += (size_t)rc;
-            continue;
+            taken_at = timer_get_count();
+        } else if (!write_can_continue(c->ssh, rc)) {
+            c->closed = true;
+        } else {
+            const char *why = locked_write_expired(taken_at);
+            if (why != NULL) {
+                uart_printf("[WARN] sshd: client took no output for over %u s "
+                            "and %s\n",
+                            (unsigned)(g_locked_write_limit_ms / 1000u), why);
+                /* Every later write returns at once, and a prompt's next poll
+                 * finds the session closed and stops it as `slm stop` does. */
+                c->closed = true;
+            }
         }
-        int err = wolfSSH_get_error(c->ssh);
-        if (err == WS_WANT_WRITE || err == WS_WANT_READ) {
-            /* wolf_io_send hit pcb->snd_buf == 0. Yield briefly. */
-            sleep_ms(5);
-            if (c->closed) return;
-            continue;
-        }
-        c->closed = true;
-        break;
     }
 }
 
@@ -170,8 +266,10 @@ static void io_close(struct shell_io *io)
 
 static bool io_is_open(struct shell_io *io)
 {
+    /* `closed` alone is not enough: only a read or a write sets it, and a
+     * command may do neither (#1695). */
     struct ssh_io_ctx *c = (struct ssh_io_ctx *)io->ctx;
-    return (c != NULL) && !c->closed;
+    return (c != NULL) && !c->closed && !*c->peer_closed;
 }
 
 static bool io_echo_enabled(struct shell_io *io)
@@ -199,9 +297,10 @@ static void io_set_binary_mode(struct shell_io *io, bool on)
 /* Constructor / destructor                                          */
 /* ---------------------------------------------------------------- */
 
-struct shell_io *shell_io_ssh_create(WOLFSSH *ssh)
+struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
+                                     const volatile bool *peer_closed)
 {
-    if (!ssh) return NULL;
+    if (!ssh || !peer_closed) return NULL;
 
     /* Single kbuf_alloc for the io + ctx pair. The ctx address is
      * derived from the io address (struct shell_io is the first
@@ -215,6 +314,7 @@ struct shell_io *shell_io_ssh_create(WOLFSSH *ssh)
 
     c->ssh           = ssh;
     c->closed        = false;
+    c->peer_closed   = peer_closed;
     c->binary_mode   = false;
     c->have_holdover = false;
     c->read_holdover = 0;
@@ -238,13 +338,4 @@ void shell_io_ssh_destroy(struct shell_io *io)
     /* `io` is the first member of `struct ssh_io_alloc`, so the io
      * pointer aliases the outer allocation. Free the whole thing. */
     kbuf_free(io);
-}
-
-/* Signal that the underlying WOLFSSH stream is gone (peer disconnect,
- * connection RST). The shell task notices via read_char returning -1
- * on the next iteration. */
-void shell_io_ssh_mark_closed(struct shell_io *io)
-{
-    struct ssh_io_ctx *c = (io != NULL) ? (struct ssh_io_ctx *)io->ctx : NULL;
-    if (c) c->closed = true;
 }

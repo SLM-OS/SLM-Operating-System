@@ -75,6 +75,16 @@
  * every slot. OpenSSH's LoginGraceTime defaults to 120 s. */
 #define SSHD_PREAUTH_TIMEOUT_S   60u
 
+/* TCP keepalive: silence from the client before the first probe. A client
+ * that has closed answers a probe with a reset (Linux only once it has given
+ * up on its unsent data, which can take 2 minutes). One whose network is gone
+ * does not answer, and after lwIP's 9 probes, 75 s apart, the connection
+ * ends: 735 s in all. Without it a client that is gone holds its slot for
+ * ever if its FIN never arrives. That happens without a network, and also
+ * with much input unread: while lwIP drops the segments that do not fit,
+ * Linux repeats the first of them and never gets to its FIN (#1695). */
+#define SSHD_KEEPALIVE_IDLE_MS   60000u
+
 /* ---------------------------------------------------------------- */
 /* Per-connection state                                              */
 /* ---------------------------------------------------------------- */
@@ -454,6 +464,16 @@ static void on_tcp_err(void *arg, err_t err)
     spin_unlock_irqrestore(&c->lock, flags);
 }
 
+/* Connect an accepted pcb to its slot. Call with the lwIP core lock held. */
+static void conn_wire_pcb(struct sshd_conn *c, struct tcp_pcb *pcb)
+{
+    tcp_arg(pcb,  c);
+    tcp_recv(pcb, on_tcp_recv);
+    tcp_err(pcb,  on_tcp_err);
+    ip_set_option(pcb, SOF_KEEPALIVE);
+    pcb->keep_idle = SSHD_KEEPALIVE_IDLE_MS;
+}
+
 /* ---------------------------------------------------------------- */
 /* Session task — drives wolfSSH_accept                              */
 /* ---------------------------------------------------------------- */
@@ -469,6 +489,12 @@ static bool sshd_preauth_expired(uint64_t start, uint64_t now,
         return false;
     }
     return (now - start) >= freq * (uint64_t)limit_s;
+}
+
+/* The shell's I/O on this connection; closed once the peer is (#1695). */
+static struct shell_io *conn_io_create(struct sshd_conn *c)
+{
+    return shell_io_ssh_create(c->ssh, &c->peer_closed);
 }
 
 static void sshd_session_task(void *arg)
@@ -568,7 +594,7 @@ static void sshd_session_task(void *arg)
         return;
     }
 
-    struct shell_io *io = shell_io_ssh_create(c->ssh);
+    struct shell_io *io = conn_io_create(c);
     if (!io) {
         shell_session_free(sess);
         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
@@ -681,9 +707,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     wolfSSH_SetIOWriteCtx(c->ssh, c);
 
     /* Wire lwIP-side TCP callbacks now. */
-    tcp_arg(newpcb,  c);
-    tcp_recv(newpcb, on_tcp_recv);
-    tcp_err(newpcb,  on_tcp_err);
+    conn_wire_pcb(c, newpcb);
 
     /* Spawn the per-conn task to drive wolfSSH_accept. */
     char name[TASK_NAME_LEN];
@@ -947,6 +971,113 @@ void sshd_test_release_slot(void *handle)
     spin_unlock_irqrestore(&g_mod_lock, flags);
 }
 
+struct shell_io *sshd_test_io_create(void *handle)
+{
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    c->ssh = (WOLFSSH *)c;      /* not NULL; is_open() does not use it */
+    struct shell_io *io = conn_io_create(c);
+    c->ssh = NULL;
+    return io;
+}
+
+void sshd_test_io_destroy(struct shell_io *io)
+{
+    shell_io_ssh_destroy(io);
+}
+
+void sshd_test_peer_gone(void *handle, bool reset)
+{
+    if (reset) {
+        on_tcp_err(handle, ERR_RST);
+    } else {
+        (void)on_tcp_recv(handle, NULL, NULL, ERR_OK);
+    }
+}
+
+void sshd_test_session_close(void *handle, struct shell_io *io)
+{
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    WOLFSSH_CTX *ctx = c->ssh->ctx;
+    shell_io_ssh_destroy(io);
+    wolfSSH_free(c->ssh);
+    wolfSSH_CTX_free(ctx);
+    c->ssh = NULL;
+    c->pcb = NULL;
+}
+
+struct shell_io *sshd_test_session_open(void *handle, uint32_t window,
+                                        bool connected)
+{
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    static struct tcp_pcb full_pcb;     /* zeroed: tcp_sndbuf() is 0 */
+
+    WOLFSSH_CTX *ctx = wolfSSH_CTX_new(WOLFSSH_ENDPOINT_SERVER, NULL);
+    if (ctx == NULL) return NULL;
+    wolfSSH_SetIORecv(ctx, wolf_io_recv);
+    wolfSSH_SetIOSend(ctx, wolf_io_send);
+
+    WOLFSSH *ssh = wolfSSH_new(ctx);
+    WOLFSSH_CHANNEL *ch = (ssh == NULL) ? NULL :
+        ChannelNew(ssh, ID_CHANTYPE_SESSION, 1024u, 1024u);
+    if (ch == NULL) {
+        wolfSSH_free(ssh);
+        wolfSSH_CTX_free(ctx);
+        return NULL;
+    }
+    (void)ChannelUpdatePeer(ch, 0u, window, 32768u);
+    (void)ChannelAppend(ssh, ch);
+    wolfSSH_SetIOReadCtx(ssh,  c);
+    wolfSSH_SetIOWriteCtx(ssh, c);
+    ssh->acceptState = ACCEPT_CLIENT_SESSION_ESTABLISHED;
+    ssh->isKeying    = 0;
+    ssh->error       = WS_WANT_READ;
+
+    c->ssh = ssh;
+    c->pcb = connected ? &full_pcb : NULL;
+    struct shell_io *io = conn_io_create(c);
+    if (io == NULL) sshd_test_session_close(c, NULL);
+    return io;
+}
+
+void sshd_test_session_keying(void *handle, bool on)
+{
+    ((struct sshd_conn *)handle)->ssh->isKeying = on ? 1 : 0;
+}
+
+/* A client that reads: takes every packet, however fast. */
+static int test_io_send_taken(WOLFSSH *ssh, void *buf, uint32_t sz, void *ctx)
+{
+    (void)ssh;
+    (void)buf;
+    (void)ctx;
+    return (int)sz;
+}
+
+void sshd_test_session_reads(void *handle)
+{
+    wolfSSH_SetIOSend(((struct sshd_conn *)handle)->ssh->ctx,
+                      test_io_send_taken);
+}
+
+void sshd_test_session_adjust(void *handle, uint32_t add)
+{
+    /* RFC 4254 5.2 in a plain RFC 4253 packet: length 20, 10 bytes padding,
+     * the message, the server's channel, the bytes to add. */
+    uint8_t pkt[24] = { 0, 0, 0, 20, 10, MSGID_CHANNEL_WINDOW_ADJUST };
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    const uint32_t channel = c->ssh->channelList->channel;
+    for (uint32_t i = 0; i < 4u; i++) {
+        pkt[6u + i]  = (uint8_t)(channel >> (24u - 8u * i));
+        pkt[10u + i] = (uint8_t)(add >> (24u - 8u * i));
+    }
+    (void)ring_push(c, pkt, sizeof(pkt));
+}
+
+uint32_t sshd_test_session_window(void *handle)
+{
+    return ((struct sshd_conn *)handle)->ssh->channelList->peerWindowSz;
+}
+
 /* Defensive reset: drop the `in_use` flag on every slot. Tests call
  * this at their start so a prior test that longjmp'd out of Unity's
  * assertion path (leaking slots) doesn't cascade into "no slots
@@ -993,9 +1124,7 @@ void sshd_test_attach_pcb(void *handle, struct tcp_pcb *pcb)
 {
     struct sshd_conn *c = (struct sshd_conn *)handle;
     c->pcb = pcb;
-    tcp_arg(pcb,  c);
-    tcp_recv(pcb, on_tcp_recv);
-    tcp_err(pcb,  on_tcp_err);
+    conn_wire_pcb(c, pcb);
 }
 
 int sshd_test_io_recv(void *handle, void *dst, uint32_t n)

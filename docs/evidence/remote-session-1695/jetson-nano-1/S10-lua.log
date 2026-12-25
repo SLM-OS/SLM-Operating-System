@@ -1,0 +1,4 @@
+[Captured 3 lines in 6.0s, timeout]
+lua -e "slm.sleep(200) print('local', slm.try_getc())"
+local	nil
+slmos> [INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1568 pool_delta= TCP_SEG-1 PBUF_POOL-1

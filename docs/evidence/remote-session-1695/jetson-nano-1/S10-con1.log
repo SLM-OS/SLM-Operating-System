@@ -1,0 +1,180 @@
+[Captured 179 lines in 240.0s, timeout]
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 6: peer disconnected during KEX
+[INFO] Task 'sshd-6' (id=21) exiting
+[INFO] Task 'sshd-5' (id=20) exiting
+[INFO] Task 'sshd-7' (id=22) exiting
+[INFO] Task 'sshd-8' (id=23) exiting
+[INFO] Task 'sshd-9' (id=24) exiting
+[INFO] Task 'sshd-10' (id=25) exiting
+[INFO] Task 'sshd-11' (id=26) exiting
+[INFO] Task 'sshd-12' (id=27) exiting
+[INFO] Task 'sshd-13' (id=28) exiting
+[INFO] Task 'sshd-14' (id=29) exiting
+[INFO] Task 'sshd-15' (id=30) exiting
+[INFO] Task 'sshd-16' (id=31) exiting
+[INFO] Task 'sshd-17' (id=32) exiting
+[INFO] Task 'sshd-18' (id=33) exiting
+[INFO] Task 'shell-tcp1' (id=19) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB+1 TCP_SEG-2 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=35) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2648 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=36) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2544 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=37) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2656 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=38) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2656 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=39) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2656 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=40) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2656 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=41) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2544 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=42) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2656 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=43) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2656 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=44) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_rst heap_delta=-2656 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=45) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2544 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=46) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2544 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=47) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-2656 pool_delta= TCP_PCB-2 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'shell-tcp1' (id=34) exiting
+[INFO] Task 'sshd-19' (id=49) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-72 pool_delta= TCP_PCB+1 TCP_SEG-1 PBUF_POOL-1
+[INFO] Task 'sshd-20' (id=50) exiting
+[INFO] Task 'sshd-21' (id=51) exiting
+[INFO] Task 'sshd-22' (id=52) exiting
+[INFO] Task 'sshd-23' (id=53) exiting
+[INFO] Task 'sshd-24' (id=54) exiting
+[INFO] Task 'sshd-27' (id=57) exiting
+[INFO] Task 'sshd-25' (id=55) exiting
+[INFO] Task 'sshd-26' (id=56) exiting
+[INFO] Task 'sshd-28' (id=58) exiting
+[INFO] Task 'sshd-30' (id=60) exiting
+[INFO] Task 'sshd-29' (id=59) exiting
+[INFO] Task 'sshd-32' (id=62) exiting
+[INFO] Task 'sshd-31' (id=61) exiting
+[INFO] Task 'sshd-33' (id=63) exiting
+[INFO] Task 'sshd-35' (id=65) exiting
+[INFO] Task 'sshd-34' (id=64) exiting
+[INFO] Task 'sshd-36' (id=66) exiting
+[INFO] Task 'sshd-38' (id=68) exiting
+[INFO] Task 'sshd-39' (id=69) exiting
+[INFO] Task 'sshd-37' (id=67) exiting
+[INFO] Task 'sshd-40' (id=70) exiting
+[INFO] Task 'sshd-42' (id=72) exiting
+[INFO] Task 'sshd-41' (id=71) exiting
+[INFO] Task 'sshd-43' (id=73) exiting
+[INFO] Task 'sshd-45' (id=75) exiting
+[INFO] Task 'sshd-44' (id=74) exiting
+[INFO] Task 'sshd-46' (id=76) exiting
+[INFO] Task 'sshd-47' (id=77) exiting
+[INFO] Task 'sshd-48' (id=78) exiting
+[INFO] Task 'sshd-49' (id=79) exiting
+[INFO] Task 'sshd-50' (id=80) exiting
+[INFO] Task 'sshd-51' (id=81) exiting
+[INFO] Task 'sshd-54' (id=84) exiting
+[INFO] Task 'sshd-52' (id=82) exiting
+[INFO] Task 'sshd-53' (id=83) exiting
+[INFO] Task 'sshd-56' (id=86) exiting
+[INFO] Task 'sshd-55' (id=85) exiting
+[INFO] Task 'sshd-57' (id=87) exiting
+[INFO] Task 'sshd-58' (id=88) exiting
+[INFO] Task 'sshd-59' (id=89) exiting
+[INFO] Task 'sshd-60' (id=90) exiting
+[INFO] Task 'sshd-61' (id=91) exiting
+[INFO] Task 'sshd-62' (id=92) exiting
+[INFO] Task 'sshd-63' (id=93) exiting
+[INFO] Task 'sshd-64' (id=94) exiting
+[INFO] Task 'sshd-66' (id=96) exiting
+[INFO] Task 'sshd-65' (id=95) exiting
+[INFO] Task 'sshd-69' (id=99) exiting
+[INFO] Task 'sshd-67' (id=97) exiting
+[INFO] Task 'sshd-68' (id=98) exiting
+[INFO] Task 'sshd-70' (id=100) exiting
+[INFO] Task 'sshd-71' (id=101) exiting
+[INFO] Task 'sshd-72' (id=102) exiting
+[INFO] Task 'sshd-75' (id=105) exiting
+[INFO] Task 'sshd-73' (id=103) exiting
+[INFO] Task 'sshd-74' (id=104) exiting
+[INFO] Task 'sshd-76' (id=106) exiting
+[INFO] Task 'sshd-78' (id=108) exiting
+[INFO] Task 'sshd-77' (id=107) exiting
+[INFO] Task 'sshd-79' (id=109) exiting
+[INFO] Task 'sshd-80' (id=110) exiting
+[INFO] Task 'sshd-81' (id=111) exiting
+[INFO] Task 'sshd-83' (id=113) exiting
+[INFO] Task 'sshd-82' (id=112) exiting
+[INFO] Task 'sshd-84' (id=114) exiting
+[INFO] Task 'sshd-85' (id=115) exiting
+[INFO] Task 'sshd-87' (id=117) exiting
+[INFO] Task 'sshd-86' (id=116) exiting
+[INFO] Task 'sshd-88' (id=118) exiting
+[INFO] Task 'sshd-90' (id=120) exiting
+[INFO] Task 'sshd-89' (id=119) exiting
+[INFO] Task 'sshd-91' (id=121) exiting
+[INFO] Task 'sshd-92' (id=122) exiting
+[INFO] Task 'sshd-93' (id=123) exiting
+[INFO] Task 'sshd-96' (id=126) exiting
+[INFO] Task 'sshd-95' (id=125) exiting
+[INFO] Task 'sshd-94' (id=124) exiting
+[INFO] Task 'sshd-97' (id=127) exiting
+[INFO] Task 'sshd-99' (id=129) exiting
+[INFO] Task 'sshd-98' (id=128) exiting
+[INFO] Task 'sshd-100' (id=130) exiting
+[INFO] Task 'sshd-102' (id=132) exiting
+[INFO] Task 'sshd-101' (id=131) exiting
+[INFO] Task 'sshd-103' (id=133) exiting
+[INFO] Task 'sshd-105' (id=135) exiting
+[INFO] Task 'sshd-104' (id=134) exiting
+[INFO] Task 'sshd-106' (id=136) exiting
+[INFO] Task 'sshd-107' (id=137) exiting
+[INFO] Task 'sshd-108' (id=138) exiting
+[INFO] Task 'sshd-110' (id=140) exiting
+[INFO] Task 'sshd-109' (id=139) exiting
+[INFO] Task 'sshd-111' (id=141) exiting
+[INFO] Task 'sshd-112' (id=142) exiting
+[INFO] Task 'sshd-113' (id=143) exiting
+[INFO] Task 'sshd-114' (id=144) exiting
+[INFO] Task 'sshd-116' (id=146) exiting
+[INFO] Task 'sshd-115' (id=145) exiting
+[INFO] Task 'sshd-117' (id=147) exiting
+[INFO] Task 'sshd-119' (id=149) exiting
+[INFO] Task 'sshd-118' (id=148) exiting
+[INFO] Task 'sshd-120' (id=150) exiting
+[INFO] Task 'sshd-122' (id=152) exiting
+[INFO] Task 'sshd-121' (id=151) exiting
+[INFO] Task 'sshd-123' (id=153) exiting
+[INFO] Task 'sshd-124' (id=154) exiting
+[INFO] Task 'sshd-125' (id=155) exiting
+[INFO] Task 'sshd-126' (id=156) exiting
+[INFO] Task 'sshd-127' (id=157) exiting
+[INFO] Task 'sshd-128' (id=158) exiting
+[INFO] Task 'sshd-129' (id=159) exiting
+[INFO] Task 'sshd-131' (id=161) exiting
+[INFO] Task 'sshd-130' (id=160) exiting
+[INFO] Task 'sshd-132' (id=162) exiting
+[INFO] Task 'sshd-133' (id=163) exiting
+[INFO] Task 'sshd-134' (id=164) exiting
+[INFO] Task 'sshd-135' (id=165) exiting
+[INFO] Task 'sshd-136' (id=166) exiting
+[INFO] Task 'sshd-137' (id=167) exiting
+[INFO] Task 'sshd-138' (id=168) exiting
+[INFO] Task 'sshd-139' (id=169) exiting
+[INFO] Task 'sshd-140' (id=170) exiting
+[INFO] Task 'sshd-141' (id=171) exiting
+[INFO] Task 'sshd-142' (id=172) exiting
+[INFO] Task 'sshd-143' (id=173) exiting
+[INFO] Task 'sshd-144' (id=174) exiting
+[INFO] Task 'sshd-146' (id=176) exiting
+[INFO] Task 'sshd-147' (id=177) exiting
+[INFO] Task 'sshd-145' (id=175) exiting
+[INFO] Task 'sshd-150' (id=180) exiting
+[INFO] Task 'sshd-149' (id=179) exiting
+[INFO] Task 'sshd-148' (id=178) exiting
+[INFO] Task 'sshd-151' (id=181) exiting

@@ -1,0 +1,11 @@
+[Captured 10 lines in 280.0s, timeout]
+[INFO] Task 'sshd-169' (id=205) exiting
+[INFO] Task 'sshd-333' (id=386) exiting
+[INFO] Task 'sshd-334' (id=387) exiting
+[INFO] Task 'sshd-335' (id=388) exiting
+[INFO] Task 'sshd-336' (id=389) exiting
+[INFO] Task 'sshd-337' (id=390) exiting
+[INFO] Task 'shell-tcp1' (id=385) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-120 pool_delta= TCP_PCB+2 TCP_SEG-1 PBUF_POOL-1
+[WARN] sshd: client took no output for over 60 s and blocks another command; closing the session
+[INFO] Task 'sshd-338' (id=391) exiting

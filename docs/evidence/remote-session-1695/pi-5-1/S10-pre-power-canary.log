@@ -1,0 +1,14 @@
+[Captured 13 lines in 6.0s, timeout]
+canary
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+  id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+  id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+  id=4 name='idle_3' stack=[0x2d80000..0x2dc0000)
+  id=7 name='cpu_boost' stack=[0x2dc0000..0x2e00000)
+  id=6 name='cpu_supervisor' stack=[0x2ee00000..0x2ee40000)
+  id=8 name='net_pump' stack=[0x2ee40000..0x2ee80000)
+  id=9 name='shell' stack=[0x2ee80000..0x2eec0000)
+All task stack canaries intact.
+slmos>
+slmos>

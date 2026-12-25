@@ -39,6 +39,7 @@
 #include "admin_telemetry.h"
 #include "iperf3d.h"
 #include "bulk_xfer.h"
+#include "lua_slm.h"
 #if defined(NET_SSHD)
 #include "ssh/sshd.h"
 #endif
@@ -1894,6 +1895,8 @@ void net_poll(void) {
             usb_poll_active = false;
         }
     }
+
+    lua_slm_poll_closed_sessions();
 
     if (!net_initialized) {
         return;

@@ -1,0 +1,12 @@
+[Captured 11 lines in 6.0s, timeout]
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: <lan-ip>
+    Link: connected
+    DHCP bound at: 7.778457 s (boot clock)
+    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
+    RX 47452 pkts 30284909 bytes (dropped 0)  TX 53427 pkts 59750496 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos>
+slmos>

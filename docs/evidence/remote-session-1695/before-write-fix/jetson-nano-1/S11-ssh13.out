@@ -1,0 +1,15 @@
+prompt          before=2 running=3 after=2 0.3s ok
+lua             before=2 running=3 after=2 0.0s ok
+admin           before=2 running=3 after=3 15.1s BAD b'\n| q quit  r refresh  1-7 page                                                |\n'
+top             before=3 running=4 after=3 0.5s ok
+try_getc        before=3 running=4 after=3 1.3s ok
+no_input        before=3 running=4 after=3 1.3s ok
+admin_no_input  before=3 running=4 after=3 1.1s ok
+callback        before=3 running=4 after=3 1.3s ok
+sleep           before=3 running=4 after=3 0.3s ok
+exec_sleep      before=3 running=4 after=3 1.1s ok
+one_long_sleep  before=3 running=4 after=3 0.4s ok
+handler         before=3 running=4 after=3 1.4s ok
+gc_at_close     before=3 running=4 after=3 2.4s ok
+bad 1
+rc=1

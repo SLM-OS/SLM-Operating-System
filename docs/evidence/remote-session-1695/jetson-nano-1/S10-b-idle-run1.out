@@ -1,0 +1,4 @@
+start 08:36:06 board_idle.py 1200
+['tcpkeepalive yes', 'serveralivecountmax 3', 'serveraliveinterval 0', '']
+no prompt b"Warning: Permanently added '[<board>]:2222' (ED25519) to the list of known hosts.\r\nPermission denied, please try again.\r\n"
+rc=1 08:36:06
