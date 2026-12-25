@@ -1,0 +1,14 @@
+rc=0 head=a778b4af0a3833da2f936ec7fe0d7e31aa80cbb2 dirty=0
+d8736cff3e1551c6b9820d28423adec8d687841eb1a5c2f51add9f79a23ef9f6  build/t1262/slmos.bin
+11574272 B
+a778b4af0a3833da2f936ec7fe0d7e31aa80cbb2
+  SLM-OS v0.4.0 build 20261225124522 (a778b4af0)
+commit:  a778b4af0
+oplib 529920 B
+ENABLE_WORK_STEALING:BOOL=ON
+JETSON_HW_TICK:BOOL=ON
+LOCKDEP:BOOL=ON
+SWO_DIAG:BOOL=ON
+TEST_FILTER:STRING=test_wake_during_switch_out
+//Boot tests: passes over TEST_FILTER
+TEST_REPEAT:STRING=200
