@@ -115,3 +115,6 @@ Times in UTC.
   10:08:06 board off.
 - **c4** (llama.cpp): power on 10:13:21, about 5 min 15 s after the outlet went off, start 31.2 °C after the driver had waited 48 s for the band, highest 58.7 °C, every word `0x0`,
   lowest reading in the 1-thread window 43.3 °C. No void window. PWM 255 at all 161 readings that hold it, 8532 to 8784 rpm. All four windows count. 10:42:58 board off.
+- **k4** (SLM-OS): power on 10:48:14, about 5 min 16 s after the outlet went off, start 31.2 °C, highest 57.6 °C, every word `0x0`, lowest reading in the 1-thread window 42.7 °C. No void
+  window. Fan 8802 to 8815 rpm at the end. Two captures, gap about 3.5 s in `t3/idle-pre`. Only the known `[ERROR]` line. **Confirmed,** 104 late replies by the times and on the console,
+  no other tag. All four windows count. 11:16:37 board off.
