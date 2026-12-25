@@ -112,3 +112,6 @@ Times in UTC.
   **Not confirmed:** 162 late replies by the times, 163 on the console, one more line with another tag. By the rule its 1-thread window does not count. The rule stays.
 - **c3** (llama.cpp): power on 09:38:58, about 5 min 16 s after the outlet went off, 30.1 °C at the boot reading, start 31.2 °C after the driver had waited 24 s for the band, highest 57.6 °C, every word `0x0`,
   lowest reading in the 1-thread window 42.8 °C. No void window. PWM 255 at all 160 readings that hold it, 8534 to 8733 rpm. All four windows count.
+  10:08:06 board off.
+- **c4** (llama.cpp): power on 10:13:21, about 5 min 15 s after the outlet went off, start 31.2 °C after the driver had waited 48 s for the band, highest 58.7 °C, every word `0x0`,
+  lowest reading in the 1-thread window 43.3 °C. No void window. PWM 255 at all 161 readings that hold it, 8532 to 8784 rpm. All four windows count. 10:42:58 board off.
