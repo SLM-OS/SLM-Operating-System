@@ -2,10 +2,13 @@
 """The schedule-aware rule of #1534's training gate, replayed offline.
 
 usage: schedule_aware.py <board dir> <blocks>[,<blocks>...] <kernel-policies.csv>
+                         <arc-timed.csv> <ms per fault>
 
-The csv (trace,blocks,policy,faults) holds the shipped policies' own counts, from the
-runtime host test eviction_review_eval; lru and first_candidate there must equal the counts
-computed here. It is needed because the shipped arc is not published ARC (#1528).
+kernel-policies.csv (trace,blocks,policy,faults) holds the shipped policies' own counts, from
+the runtime host test eviction_review_eval; lru and first_candidate there must equal the counts
+computed here. The shipped arc depends on real time, which that test does not have, so its
+counts are modelled ones from arc-timed.csv (arc_shipped.py), for the rows with this cost of a
+fault: the nominal count, and the lowest and highest over other timings.
 
 Part 1: is the order in which a model's blocks are read the same in every forward pass?
 A pass is one embedding row (kind of read: one row, which depends on the token), then every
@@ -19,7 +22,11 @@ Part 2: per trace and pool size, the faults of lru, first_candidate, idle-models
      static order, from the current position in the pass.
 It is given the static order and the position, nothing of the future: no later request, no
 generation length, no later token. A block that is in no static position (it holds only
-embedding rows) has no computable next use; it counts as furthest, oldest use first."""
+embedding rows) has no computable next use; it counts as furthest, oldest use first.
+
+"Closes" = the share of the gap between the best shipped policy and Belady; the range is over
+arc's timings. "90 % from": the rule closes 90 % or more as long as the best shipped policy
+has at least this many faults, whatever that policy is and however its count was obtained."""
 import bisect
 import glob
 import lzma
@@ -126,6 +133,11 @@ def main():
     for line in open(sys.argv[3]).read().splitlines()[1:]:
         t, c, pol, n = line.split(',')
         kernel.setdefault((t, int(c)), {})[pol] = int(n)
+    arc = {}
+    for line in open(sys.argv[4]).read().splitlines()[1:]:
+        t, c, cost, _, *counts = line.split(',')
+        if float(cost) == float(sys.argv[5]):
+            arc[t, int(c)] = [int(x) for x in counts]       # nominal, lowest, highest
     paths = sorted(glob.glob(f'{d}/traces/*.sat.xz'))
     print('Read order per model, over all passes of all traces:\n')
     print('| Model slot | Traces | Passes | Reads per pass without the embedding row | '
@@ -146,8 +158,8 @@ def main():
     for i, c in enumerate(caps):
         print(f'\n{c} blocks, faults:\n\n| Trace | lru | lfu | first_candidate | arc | '
               'best learned | idle first | schedule | Belady | best in the kernel | '
-              'idle first closes | schedule closes |')
-        print('|---' * 12 + '|')
+              'idle first closes | schedule closes | range | 90 % from |')
+        print('|---' * 14 + '|')
         for p, out in zip(paths, res):
             f, name = out[i], os.path.basename(p)[:-7]
             k = kernel[name, c]
@@ -155,10 +167,17 @@ def main():
             assert f['schedule'] >= f['Belady']
             learned = [x for x in ('xgboost', 'mlp', 'cacheus') if x in k]
             top = min(learned, key=k.get)
+            assert 'arc' not in k
             k = {**k, 'lfu': f['lfu']}
+            others, low = min(k.values()), f['Belady']
+            k['arc'], *sweep = arc[name, c]
             best = min(k, key=k.get)
-            gap = k[best] - f['Belady']
-            closes = [f'{(k[best] - f[x]) / gap:.1%}' for x in ('idle first', 'schedule')]
+
+            def share(top, x):
+                return f'{(top - f[x]) / (top - low):.1%}'
+            closes = [share(k[best], x) for x in ('idle first', 'schedule')]
+            closes.append(' to '.join(dict.fromkeys(share(min(others, a), 'schedule') for a in sweep)))
+            closes.append(low + 10 * (f['schedule'] - low))
             missing = '' if len(learned) == 3 else f' ({len(learned)} of 3 run)'
             print('| ' + ' | '.join(str(x) for x in (
                 name, f['lru'], f['lfu'], f['first_candidate'], k['arc'], f'{k[top]} {top}{missing}',

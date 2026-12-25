@@ -18,6 +18,8 @@ Results: [README.md](README.md). All runs 2026-12-23 and 2026-12-24 (UTC).
 | `results/` | output of the tools below |
 | `results/shipped-policies.csv` | weight faults of the shipped policy code on the ten traces, from the runtime host test (last command below), sorted. That test's clock stands still, so its `arc` counts are not a board's |
 | `results/arc-timed.csv` | faults of the shipped `arc`, modelled with time passing (`arc_shipped.py`; the Pi's 64 blocks also from the SD card): still clock, nominal timing, and the lowest and highest of 33 timings |
+| `results/schedule-aware.md` | #1534's training gate: the schedule-aware rule on the ten traces, with an introduction written by hand |
+| `results/kernel-policies.csv` | the counts it compares with: shipped policies but `arc`, from the same host test, sorted |
 | `SHA256SUMS` | every file here but itself |
 
 MAC addresses and home paths are scrubbed.
@@ -46,6 +48,18 @@ python3 $E/tools/arc_shipped.py $E/jetson-nano-1/traces 512,448 1.233 $E/results
 python3 $E/tools/seed_table.py $E/jetson-nano-1/traces 512,448 1.233 $E/results/arc-timed.csv
 ```
 
+For the training gate (`results/schedule-aware.md`):
+
+```
+K=$E/results/kernel-policies.csv; A=$E/results/arc-timed.csv
+python3 $E/tools/schedule_aware.py $E/pi-5-2 64,48 $K $A 1.733
+python3 $E/tools/schedule_aware.py $E/jetson-nano-1 512,448 $K $A 1.233
+for n in 1 2 3 4 5; do python3 $E/tools/why_idle_first.py $E/jetson-nano-1/traces/jetson-seed$n.sat.xz 448; done
+python3 $E/tools/tight_pool.py why $E/jetson-nano-1 448
+python3 $E/tools/tight_pool.py speed $E/pi-5-2 48 1.733 $A
+python3 $E/tools/tight_pool.py speed $E/jetson-nano-1 448 1.233 $A
+```
+
 `arc-timed.csv` is the output of the three `arc_shipped.py` commands under one header.
 For `shipped-policies.csv`, unpack the ten `*.evt.xz` files and write one line per trace and
 pool size to a job file, tab-separated: `<evt file>`, weight blocks (Pi 64 and 48, Jetson 512
@@ -58,4 +72,5 @@ EVAL_MANIFEST=<job file> EVAL_OUT=<out.csv> cargo test --release --target x86_64
 ```
 
 The csv keeps the columns scenario (the trace), policy and weight_faults, and adds the pool
-size.
+size. `kernel-policies.csv` was made the same way with the policies
+`lru,first_candidate,slm,xgboost,mlp,cacheus`.

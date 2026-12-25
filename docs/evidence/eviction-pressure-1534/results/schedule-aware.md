@@ -1,8 +1,15 @@
 # Schedule-aware rule, replayed offline (#1534 training gate)
 
-Output of `tools/schedule_aware.py`, `tools/why_idle_first.py` and `tools/tight_pool.py`. No board was used.
+**Result: the rule closes at least 98 % of the gap between the best shipped policy and perfect eviction on all ten traces in the pool just under the largest model** (Pi 48 blocks, Jetson 448). [The gate](https://github.com/SLM-OS/SLM-Operating-System/issues/1534) asks for 90 % there, so by the gate no eviction policy is trained.
 
-`kernel-policies.csv`: weight faults of the shipped policy code on the same traces, from the runtime host test `mm::weight_cache::tests::eviction_review_eval` (features `slm,ai_eviction_models`, workspace pool 32, seed 1). `slm` ran without its active-model signal. `mlp` and `cacheus` were not finished on some roomy-pool Jetson traces.
+The rule: evict the idle models' blocks first, then the running model's block whose next use is furthest away in its fixed read order. It is an offline replay, not in SLM-OS, and no board has run it. Its own run time is not measured.
+
+The result does not hang on the shipped policies' exact counts. Column "90 % from" is the number of faults the best shipped policy would need to stay above for the rule to reach 90 %. In that pool every shipped policy has at least 1.5 times as many, at every timing tried for `arc`.
+
+Below is the output of `tools/schedule_aware.py`, `tools/tight_pool.py` and `tools/why_idle_first.py`; the first explains the columns.
+
+- **`arc`** is modelled with time passing ([arc-timed.csv](arc-timed.csv)), at the nominal timing; "range" is over its other timings. Until 2026-12-24 the table held the counts of a host test whose clock stands still ([Correction](../README.md#correction-2026-12-24-the-arc-figures)).
+- **The other shipped policies** are in [kernel-policies.csv](kernel-policies.csv): the shipped code, run by the same host test (`eviction_review_eval`, features `slm,ai_eviction_models`, workspace pool 32, seed 1). `lru`, `lfu` and `first_candidate` don't depend on the clock. The learned policies (`xgboost`, `mlp`, `cacheus`) see a simulated clock of 1 ms per access there, so their counts on a board may differ. `slm` ran without its active-model signal. `mlp` and `cacheus` were not finished on some Jetson traces at 512 blocks.
 
 ## Pi 5
 
@@ -16,23 +23,23 @@ Read order per model, over all passes of all traces:
 
 64 blocks, faults:
 
-| Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| pi-seed1 | 355 | 62222 | 62664 | 335 | 55517 cacheus | 331 | 331 | 318 | arc | 23.5% | 23.5% |
-| pi-seed2 | 204 | 38048 | 38227 | 206 | 40354 mlp | 204 | 204 | 191 | lru | 0.0% | 0.0% |
-| pi-seed3 | 255 | 53932 | 54108 | 257 | 47405 cacheus | 255 | 255 | 242 | lru | 0.0% | 0.0% |
-| pi-seed4 | 254 | 77819 | 77970 | 245 | 54750 xgboost | 242 | 242 | 229 | arc | 18.8% | 18.8% |
-| pi-seed5 | 204 | 35718 | 35954 | 206 | 34719 xgboost | 204 | 204 | 191 | lru | 0.0% | 0.0% |
+| Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes | range | 90 % from |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| pi-seed1 | 355 | 62222 | 62664 | 6308 | 55517 cacheus | 331 | 331 | 318 | lru | 64.9% | 64.9% | 64.9% | 448 |
+| pi-seed2 | 204 | 38048 | 38227 | 204 | 40354 mlp | 204 | 204 | 191 | lru | 0.0% | 0.0% | 0.0% | 321 |
+| pi-seed3 | 255 | 53932 | 54108 | 255 | 47405 cacheus | 255 | 255 | 242 | lru | 0.0% | 0.0% | 0.0% | 372 |
+| pi-seed4 | 254 | 77819 | 77970 | 6992 | 54750 xgboost | 242 | 242 | 229 | lru | 48.0% | 48.0% | 48.0% | 359 |
+| pi-seed5 | 204 | 35718 | 35954 | 204 | 34719 xgboost | 204 | 204 | 191 | lru | 0.0% | 0.0% | 0.0% | 321 |
 
 48 blocks, faults:
 
-| Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| pi-seed1 | 30430 | 75647 | 82604 | 5105 | 63536 cacheus | 2732 | 2474 | 2426 | arc | 88.6% | 98.2% |
-| pi-seed2 | 28744 | 46159 | 47575 | 4979 | 50352 mlp | 2461 | 2216 | 2171 | arc | 89.7% | 98.4% |
-| pi-seed3 | 30189 | 62560 | 63091 | 5073 | 62095 cacheus | 2630 | 2361 | 2316 | arc | 88.6% | 98.4% |
-| pi-seed4 | 28209 | 83052 | 85142 | 4735 | 65849 xgboost | 2467 | 2225 | 2178 | arc | 88.7% | 98.2% |
-| pi-seed5 | 29458 | 47233 | 47978 | 4746 | 45578 cacheus | 2524 | 2253 | 2217 | arc | 87.9% | 98.6% |
+| Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes | range | 90 % from |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| pi-seed1 | 30430 | 75647 | 82604 | 5040 | 63536 cacheus | 2732 | 2474 | 2426 | arc | 88.3% | 98.2% | 98.2% | 2906 |
+| pi-seed2 | 28744 | 46159 | 47575 | 4646 | 50352 mlp | 2461 | 2216 | 2171 | arc | 88.3% | 98.2% | 98.2% | 2621 |
+| pi-seed3 | 30189 | 62560 | 63091 | 4915 | 62095 cacheus | 2630 | 2361 | 2316 | arc | 87.9% | 98.3% | 98.3% | 2766 |
+| pi-seed4 | 28209 | 83052 | 85142 | 4607 | 65849 xgboost | 2467 | 2225 | 2178 | arc | 88.1% | 98.1% | 98.1% | 2648 |
+| pi-seed5 | 29458 | 47233 | 47978 | 4758 | 45578 cacheus | 2524 | 2253 | 2217 | arc | 87.9% | 98.6% | 98.6% | 2577 |
 
 ## Jetson
 
@@ -46,23 +53,23 @@ Read order per model, over all passes of all traces:
 
 512 blocks, faults:
 
-| Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| jetson-seed1 | 1412 | 51386 | 54810 | 1412 | 44639 xgboost (1 of 3 run) | 1334 | 1334 | 1283 | arc | 60.5% | 60.5% |
-| jetson-seed2 | 979 | 2740 | 3940 | 578 | 906 cacheus | 574 | 574 | 574 | arc | 100.0% | 100.0% |
-| jetson-seed3 | 1392 | 103958 | 134640 | 963 | 132113 xgboost (1 of 3 run) | 962 | 962 | 957 | arc | 16.7% | 16.7% |
-| jetson-seed4 | 1890 | 87863 | 93524 | 1487 | 163139 xgboost (1 of 3 run) | 1407 | 1407 | 1356 | arc | 61.1% | 61.1% |
-| jetson-seed5 | 1958 | 150489 | 4332 | 672 | 1098 xgboost (2 of 3 run) | 665 | 665 | 647 | arc | 28.0% | 28.0% |
+| Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes | range | 90 % from |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| jetson-seed1 | 1412 | 51386 | 54810 | 1412 | 44639 xgboost (1 of 3 run) | 1334 | 1334 | 1283 | lru | 60.5% | 60.5% | 60.5% | 1793 |
+| jetson-seed2 | 979 | 2740 | 3940 | 813 | 906 cacheus | 574 | 574 | 574 | arc | 100.0% | 100.0% | 100.0% | 574 |
+| jetson-seed3 | 1392 | 103958 | 134640 | 3345 | 132113 xgboost (1 of 3 run) | 962 | 962 | 957 | lru | 98.9% | 98.9% | 98.9% | 1007 |
+| jetson-seed4 | 1890 | 87863 | 93524 | 1718 | 163139 xgboost (1 of 3 run) | 1407 | 1407 | 1356 | arc | 85.9% | 85.9% | 85.9% | 1866 |
+| jetson-seed5 | 1958 | 150489 | 4332 | 12926 | 1098 xgboost (2 of 3 run) | 665 | 665 | 647 | xgboost | 96.0% | 96.0% | 96.0% | 827 |
 
 448 blocks, faults:
 
-| Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| jetson-seed1 | 251745 | 226771 | 78313 | 23660 | 69020 xgboost | 22948 | 13598 | 13541 | arc | 7.0% | 99.4% |
-| jetson-seed2 | 359323 | 285307 | 27415 | 31895 | 27888 mlp | 36331 | 18108 | 18100 | first_candidate | -95.7% | 99.9% |
-| jetson-seed3 | 110310 | 155581 | 161716 | 10922 | 154939 cacheus | 9575 | 6336 | 6330 | arc | 29.3% | 99.9% |
-| jetson-seed4 | 262031 | 255511 | 117009 | 24671 | 117115 mlp | 23871 | 14194 | 14135 | arc | 7.6% | 99.4% |
-| jetson-seed5 | 189618 | 150489 | 30316 | 17989 | 27456 cacheus | 15894 | 10067 | 10060 | arc | 26.4% | 99.9% |
+| Trace | lru | lfu | first_candidate | arc | best learned | idle first | schedule | Belady | best in the kernel | idle first closes | schedule closes | range | 90 % from |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| jetson-seed1 | 251745 | 226771 | 78313 | 21304 | 69020 xgboost | 22948 | 13598 | 13541 | arc | -21.2% | 99.3% | 99.3% to 99.5% | 14111 |
+| jetson-seed2 | 359323 | 285307 | 27415 | 34762 | 27888 mlp | 36331 | 18108 | 18100 | first_candidate | -95.7% | 99.9% | 99.9% | 18180 |
+| jetson-seed3 | 110310 | 155581 | 161716 | 16297 | 154939 cacheus | 9575 | 6336 | 6330 | arc | 67.4% | 99.9% | 99.9% to 100.0% | 6390 |
+| jetson-seed4 | 262031 | 255511 | 117009 | 26652 | 117115 mlp | 23871 | 14194 | 14135 | arc | 22.2% | 99.5% | 99.3% to 99.6% | 14725 |
+| jetson-seed5 | 189618 | 150489 | 30316 | 34486 | 27456 cacheus | 15894 | 10067 | 10060 | cacheus | 66.5% | 100.0% | 99.9% to 100.0% | 10130 |
 
 ## Why idle-models-first loses on Jetson trace 2
 
@@ -179,7 +186,7 @@ Energy per fault 9.0 mJ, energy of the 12 requests without faults 115 J (residen
 | over-lru | 30430 | 4.62 | 21% | 1.230 | measured |
 | over-lfu | 75647 | 2.17 | 10% | 2.518 | measured |
 | over-first_candidate | 82604 | 2.00 | 9% | 2.718 | measured |
-| shipped arc | 5105 | 12.80 to 13.18 | 59% to 61% | 0.508 | estimate |
+| shipped arc, modelled, nominal | 5040 | 12.86 to 13.24 | 59% to 61% | 0.506 | estimate |
 | idle first | 2732 | 15.35 to 15.89 | 71% to 73% | 0.440 | estimate |
 | schedule-aware | 2474 | 15.69 to 16.26 | 72% to 75% | 0.433 | estimate |
 | Belady | 2426 | 15.76 to 16.33 | 73% to 75% | 0.431 | estimate |
@@ -205,7 +212,9 @@ Energy per fault 15.7 mJ, energy of the 12 requests without faults 790 J (reside
 | over-lru | 251745 | 0.76 | 12% | 17.180 | measured |
 | over-lfu | 226771 | 0.83 | 13% | 15.798 | measured |
 | over-first_candidate | 78313 | 1.87 | 29% | 7.319 | measured |
-| shipped arc | 23660 | 3.39 to 3.44 | 52% to 52% | 4.210 | estimate |
+| shipped arc, modelled, nominal | 21304 | 3.51 to 3.57 | 54% to 54% | 4.076 | estimate |
+| shipped arc, modelled, lowest | 21298 | 3.51 to 3.57 | 54% to 54% | 4.076 | estimate |
+| shipped arc, modelled, highest | 26176 | 3.26 to 3.31 | 50% to 50% | 4.353 | estimate |
 | idle first | 22948 | 3.42 to 3.48 | 52% to 53% | 4.170 | estimate |
 | schedule-aware | 13598 | 4.00 to 4.07 | 61% to 62% | 3.637 | estimate |
 | Belady | 13541 | 4.00 to 4.07 | 61% to 62% | 3.634 | estimate |

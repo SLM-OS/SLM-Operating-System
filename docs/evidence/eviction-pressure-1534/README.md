@@ -154,9 +154,15 @@ Jetson and 39 instead of 56 ms on the Pi. In the smaller pool the break-even cos
   faults than `arc` (22948 against 21304). Seed 2 is nearly one model alone in a pool too
   small for it: 98 % of its accesses are Qwen's. The rule and its "two" were chosen on
   seed 1.
-- **So a learned policy has to beat the shipped `arc` and the best such rule, not only LRU
-  and LFU.** It needs to know which model a block belongs to and which model is running. The
-  present policies and the learned policies' inputs have neither.
+- **A rule that also knows the read order leaves almost nothing to gain.** Added after step 0,
+  for the epic's training gate: idle models' blocks first, then the running model's block
+  whose next use in its fixed read order is furthest away. In offline replay it closes at
+  least 98 % of the gap between the best shipped policy and Belady in `over` on all ten
+  traces ([results/schedule-aware.md](results/schedule-aware.md)). By the gate no policy is
+  trained.
+- **So a learned policy would have to beat that rule, not only LRU and LFU.** It needs to
+  know which model a block belongs to and which model is running. The present policies and
+  the learned policies' inputs have neither.
 - **`over` is a bad place to be even with perfect eviction.** At Belady's count the run
   still pays for 2426 (Pi) or 13541 (Jetson) faults, and any memory saved comes at that
   price.

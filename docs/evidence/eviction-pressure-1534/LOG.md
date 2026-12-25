@@ -83,3 +83,9 @@ those changes was committed before them, at 00:32 UTC (`692d82786`).
     tool now sweeps 33 timings and the statements use the swept range.
     `replay.py` calls its column `arc_published`. No recorded run and no other count changed.
     Old and new figures: README.md, "Correction".
+16. **The training gate's replay added** (`results/schedule-aware.md`), done after step 0 and
+    first posted on #1534 with `arc` counts from the host test with the still clock. They are
+    replaced by `results/arc-timed.csv`: the `arc` rows are gone from `kernel-policies.csv`,
+    and `schedule_aware.py` and `tight_pool.py` read the modelled counts. New columns: the
+    share over `arc`'s timings, and from how many faults of the best shipped policy the rule
+    reaches 90 %. The rule's own counts did not change.

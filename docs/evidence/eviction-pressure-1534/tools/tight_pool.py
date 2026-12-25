@@ -2,7 +2,7 @@
 """Two questions about the tight pool of #1534's step 0, answered from committed data.
 
 usage: tight_pool.py why <board dir> <blocks>      where each policy's faults come from
-       tight_pool.py speed <board dir> <blocks> <ms per fault> <kernel-policies.csv>
+       tight_pool.py speed <board dir> <blocks> <ms per fault> <arc-timed.csv>
                                                   request speed by fault count
 
 why: every fault that is not a block's first load reloads a block that was evicted. It is
@@ -13,7 +13,7 @@ per forward pass of the model that has the most passes.
 speed: request time = compute time + faults x cost. The compute time is what is left of each
 measured arm of that pool size when its own faults are taken out, so one arm's estimate can be
 tested on the others. Prints that test, then the estimate for the schedule-aware rule and for
-Belady. Energy: a line through the arms' energy per run of the 12 requests, by faults."""
+Belady, and for the shipped arc at its modelled counts (arc_shipped.py). Energy: a line through the arms' energy per run of the 12 requests, by faults."""
 import json
 import os
 import sys
@@ -157,8 +157,10 @@ def speed(d, cap, ms, csv):
     k = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
     e0 = my - k * mx
     name = os.path.basename(p)[:-7]
-    f['shipped arc'] = next(int(x.split(',')[3]) for x in open(csv)
-                            if x.startswith(f'{name},{cap},arc,'))
+    arc = next(x.split(',')[4:] for x in open(csv) if x.startswith(f'{name},{cap},{ms},'))
+    for label, n in zip(('nominal', 'lowest', 'highest'), map(int, arc)):
+        if label == 'nominal' or n != int(arc[0]):
+            f[f'shipped arc, modelled, {label}'] = n
     f['idle first'] = r.model_aware(named, cap)
     f['schedule-aware'] = s.schedule_aware(acc, where, cycle, cap)
     f['Belady'] = r.refsim.sim(t, cap, 'opt')
