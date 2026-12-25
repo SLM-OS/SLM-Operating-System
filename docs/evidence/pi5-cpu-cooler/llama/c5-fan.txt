@@ -1,0 +1,5 @@
+2026-12-25T11:56:00Z full: uptime 13.27 mode enabled trips 110000 50000 60000 67500 75000 state 0 pwm 0 rpm 0 temp=31.2'C throttled=0x0 
+2026-12-25T11:56:05Z full: uptime 17.90 mode enabled trips 110000 10000 11000 12000 13000 state 4 pwm 250 rpm 7239 temp=29.0'C throttled=0x0 
+2026-12-25T11:56:14Z full: uptime 26.47 mode enabled trips 110000 10000 11000 12000 13000 state 4 pwm 255 rpm 7822 temp=30.7'C throttled=0x0 
+2026-12-25T11:56:24Z full: uptime 36.99 mode enabled trips 110000 10000 11000 12000 13000 state 4 pwm 255 rpm 8282 temp=30.7'C throttled=0x0 
+2026-12-25T11:56:24Z full: full speed, held

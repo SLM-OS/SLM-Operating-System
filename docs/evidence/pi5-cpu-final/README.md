@@ -1,6 +1,6 @@
 # SLM-OS against llama.cpp on the Pi 5 CPU, 27 W supply (#1170)
 
-**Result with one thread: SLM-OS decodes SmolLM2-135M 3.4 % slower than llama.cpp, uses 12.7 % more energy per token and takes 1.67 times as long to the first token.** Two, three and four threads are pending; they wait for an active cooler.
+**Result with one thread: SLM-OS decodes SmolLM2-135M 3.4 % slower than llama.cpp, uses 12.7 % more energy per token and takes 1.67 times as long to the first token.** Two, three and four threads were measured later, on 2026-12-25 under an active cooler, together with one thread again: [`../pi5-cpu-cooler/`](../pi5-cpu-cooler/README.md).
 
 **Cooling and supply of every figure here: pi-5-2, bare chip, no heatsink, no fan; 27 W supply.**
 
@@ -18,11 +18,11 @@ SLM-OS `main` at `4e526d56c` (image sha256 `0ae3e0df...`) against llama.cpp `157
 | Start temperature, °C | 41.1 to 43.3 | 41.1 to 42.2 | | | |
 | Highest temperature, °C | 65.3 to 66.4 | 63.6 to 65.3 | | | |
 
-| More threads | llama.cpp | SLM-OS |
+| More threads, on the bare chip | llama.cpp | SLM-OS |
 |---|---|---|
-| 2 | **pending (cooler)**: two runs, both discarded | **pending (cooler)** |
-| 3, the SLM-OS default | **pending (cooler)** | **pending (cooler)** |
-| 4 | **pending (cooler)**: one attempt reached the temperature limit before its counted window | **pending (cooler)** |
+| 2 | two runs, both discarded | not run |
+| 3, the SLM-OS default | not run | not run |
+| 4 | one attempt reached the temperature limit before its counted window | not run |
 
 "Difference shown" follows the rule in [`METHOD.md`](METHOD.md): the values of the boots don't overlap, p < 0.01, and the means differ by at least 3 %.
 
@@ -39,7 +39,7 @@ SLM-OS `main` at `4e526d56c` (image sha256 `0ae3e0df...`) against llama.cpp `157
 - **Both sides generate 256 tokens, but not the same text:** the texts part after 74 characters.
 - One board, one model, one prompt. The accuracy of the outlet meter was not checked.
 
-## Why more threads wait
+## Why more threads were not measured here
 
 Without a cooler the board gets too hot for a sustained run (llama.cpp, Pi OS):
 

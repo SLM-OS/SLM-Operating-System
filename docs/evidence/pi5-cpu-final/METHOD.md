@@ -7,7 +7,7 @@ for the SLM-OS driver and the late replies. Deviations are listed in `LOG.md` to
 D1's method (`../d1-power/METHOD.md`); the points of #1840 (start temperature, heat state, late replies)
 are settled here.
 
-**Cooling of every figure here: pi-5-2, bare chip: no heatsink, no fan; 27 W supply.** An active cooler is ordered.
+**Cooling of every figure here: pi-5-2, bare chip: no heatsink, no fan; 27 W supply.** An active cooler is ordered. (Fitted since; the measurements with it are in [`../pi5-cpu-cooler/`](../pi5-cpu-cooler/README.md).)
 
 ## What is compared
 

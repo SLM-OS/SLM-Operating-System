@@ -1,0 +1,10 @@
+slmos
+  k1: console 186 + 10 = 196, other tags 1, gap None; in force 194, no fit [('decode', 249.8)]; candidate 196, no fit []
+  k2: console 200 + 11 = 211, other tags 0, gap None; in force 209, no fit [('decode', 249.1)]; candidate 211, no fit []
+../pi5-cpu-final/slmos
+  k1: console 16 + 0 = 16, other tags 0, gap None; in force 16, no fit []; candidate 16, no fit []
+  k2: console 0 + 0 = 0, other tags 3, gap None; in force 0, no fit []; candidate 0, no fit []
+  k3: console 15 + 0 = 15, other tags 1, gap None; in force 15, no fit []; candidate 15, no fit []
+  k4: console 10 + 0 = 10, other tags 0, gap None; in force 10, no fit []; candidate 10, no fit []
+  k5: console 13 + 0 = 13, other tags 0, gap None; in force 13, no fit []; candidate 13, no fit []
+  k6: console 36 + 0 = 36, other tags 0, gap None; in force 36, no fit []; candidate 36, no fit []

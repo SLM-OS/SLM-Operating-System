@@ -1,0 +1,8 @@
+CALCULATED, not measured: J/token of the counted windows less 1.0 W of fan power (one pass on Pi OS: 0.97 to 1.02 W), for both sides.
+
+| Threads | llama.cpp | SLM-OS | SLM-OS / llama.cpp | as measured |
+|---:|---:|---:|---:|---:|
+| 1 | 0.1376 ± 0.0002 (n = 5) | 0.1540 ± 0.0009 (n = 4) | 1.119 | 1.119 |
+| 2 | 0.1123 ± 0.0005 (n = 5) | 0.1275 ± 0.0013 (n = 5) | 1.136 | 1.138 |
+| 3 | 0.1074 ± 0.0005 (n = 5) | 0.1233 ± 0.0012 (n = 4) | 1.148 | 1.150 |
+| 4 | 0.1168 ± 0.0005 (n = 5) | 0.1319 ± 0.0002 (n = 4) | 1.129 | 1.130 |

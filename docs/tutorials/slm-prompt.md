@@ -322,7 +322,8 @@ On a 15 W (5 V / 3 A) charger pi-5-1 reported under-voltage and throttling
 More than the board has is the same as all of them,
 and the banner says so: `threads=64(4 CPUs available)`. The GPU program does not
 use it. `slm threads` shows what the worker tasks did, `slm threads reset`
-starts its counters again. The CPU path is far slower than the GPU program, and slower than llama.cpp's CPU build
+starts its counters again. The CPU path is far slower than the GPU program. Against llama.cpp's CPU build it is
+slower on the Jetson; on the Pi 5 it decodes about as fast, with a later first token
 ([results](../results.md#other-models-the-cpu-path-and-the-pi-5)): at about
 3 tok/s a 256-token Qwen reply on the Jetson CPU path takes well over a minute,
 so `--max` small numbers there.
