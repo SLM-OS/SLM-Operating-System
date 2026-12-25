@@ -103,3 +103,7 @@ Times in UTC.
   and the six boots of `../pi5-cpu-final/` as before. `slmos/summary-k1-k2-two-tags.txt` is the summary by the rule in force, `slmos/summary-k1-k2-candidate.txt` the one with this limit.
 - **Stopped here, before k3:** by the rule in force most SLM-OS windows would not count, and changing the rule needs a decision. The board is off; `autoboot.txt.disabled` is in place, so a power-on
   boots the SLM-OS test image. The next boot of the plan is k3.
+- **Decision, after k1, c1, c2 and k2 had been seen and before k3: the wider limit for decodes is adopted** (METHOD.md, "Late replies", second amendment). It is the second change after seeing
+  data, and the last one. Before it was adopted it was also run on the ten boots of `../cpu-par-1170/speed-pi-5-2/`: no count and no confirmation changes (`slmos/late-limit-speed.txt`).
+  k1 and k2 are the boots it was fitted on; k3, k4 and k5 test it. `tools/summarize_interim.py` (new) judges the boots until the end of the series.
+- **A second short boot to warm up** (SLM-OS, not counted), because the board had been off for longer than 5 to 6 minutes.

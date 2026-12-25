@@ -1,0 +1,10 @@
+b01 main: console 3 + 0, other tags 0; in force 3 [] confirmed; candidate 3 [] confirmed
+b04 main: console 6 + 0, other tags 0; in force 6 [] confirmed; candidate 6 [] confirmed
+b05 main: console 6 + 0, other tags 0; in force 6 [] confirmed; candidate 6 [] confirmed
+b08 main: console 7 + 0, other tags 0; in force 7 [] confirmed; candidate 7 [] confirmed
+b09 main: console 4 + 0, other tags 0; in force 4 [] confirmed; candidate 4 [] confirmed
+b02 branch: console 32 + 0, other tags 0; in force 32 [] confirmed; candidate 32 [] confirmed
+b03 branch: console 28 + 0, other tags 0; in force 28 [] confirmed; candidate 28 [] confirmed
+b06 branch: console 29 + 0, other tags 0; in force 29 [] confirmed; candidate 29 [] confirmed
+b07 branch: console 21 + 0, other tags 0; in force 21 [] confirmed; candidate 21 [] confirmed
+b10 branch: console 6 + 0, other tags 0; in force 6 [] confirmed; candidate 6 [] confirmed

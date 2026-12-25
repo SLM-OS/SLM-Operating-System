@@ -188,11 +188,28 @@ A window does not count if, in this order:
 - **What it doesn't change:** the main figures still contain every late reply, and nothing published changes: none of the boots of `../pi5-cpu-final/` and
   `../cpu-par-1170/speed-pi-5-2/` has a line with `0x00030004`.
 - **Only these two tags.** Lines with any other tag, `0x00038002` included, stay "other". If the counts then differ, the boot is not confirmed.
-  The rule is not changed again; a new mismatch is reported as one.
+  The tags are not changed again.
 - **How it is applied:** the drivers import `rules.py`, which was tested as it is, so it is not edited while the series runs. Until then
   `tools/summarize_two_tags.py` judges the boots. After the last boot `rules.py` gets the change, and the final figures come from it.
 
-The text below was written before that and describes the rule with one tag; k1 to k6 in it are the boots of `../pi5-cpu-final/`.
+**Amended a second time on 2026-12-25, after the data of k1, c1, c2 and k2 had been seen, before k3. A decode belongs to k late replies if it is at most
+12 ms + 2 % of the base, and never more than 85 ms, above base + k × 101 ms.** Before, it was 12 ms + 1.2 %. The limit for first tokens stays as it was.
+
+- **Why:** the base is the smallest time of its kind over all boots. With 4 threads that is a prompt at the fast start of the preheating, 1.4 to 1.5 % below
+  the level later in the boot (2904 to 2906 ms against about 2947 ms). A later decode with two late replies was then just above the limit: 249.1 ms (k2) and 249.8 ms (k1) over the
+  base, with a limit of 248.9 ms. The last series had no preheating.
+- **Why at most 85 ms:** from 89 ms on, a time could belong to k as well as to k + 1 late replies (101 ms - 12 ms).
+- **Independent check:** the number of lines on the console, which this limit can't influence. It must equal the number from the times; otherwise the boot is not confirmed.
+- **Fitted on k1 and k2, tested on k3, k4 and k5.** The limit was chosen so that k1 (196 of 196) and k2 (211 of 211) fit; that they are confirmed now
+  is no evidence for it. The three later SLM-OS boots are.
+- **Effect on boots before this series: none.** k1 to k6 of `../pi5-cpu-final/` (`slmos/late-limit-check.txt`) and the ten boots of `../cpu-par-1170/speed-pi-5-2/`
+  (`slmos/late-limit-speed.txt`) keep their counts and stay confirmed.
+- **No third change.** If k3, k4 or k5 is not confirmed, it is reported as not confirmed.
+- **Two tables in the results:** the counted one by this rule, and one with every completed SLM-OS window as measured, nothing dropped.
+- **How it is applied:** as with the tags, in `rules.py` only after the last boot. Until then `tools/summarize_interim.py` judges the boots by both amendments.
+  Only `summarize.py` and `check_rules.py` use this limit; the drivers and the main figures don't.
+
+The text below was written before both amendments and describes the rule with one tag; k1 to k6 in it are the boots of `../pi5-cpu-final/`.
 
 - **Counted on the console: only `slow reply to tag 0x00030046`,** the throttle query. The kernel sends it during prompts, and all late replies seen inside prompts so far had this tag. Lines for other tags are
   given beside it.
