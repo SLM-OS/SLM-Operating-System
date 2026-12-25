@@ -118,3 +118,6 @@ Times in UTC.
 - **k4** (SLM-OS): power on 10:48:14, about 5 min 16 s after the outlet went off, start 31.2 °C, highest 57.6 °C, every word `0x0`, lowest reading in the 1-thread window 42.7 °C. No void
   window. Fan 8802 to 8815 rpm at the end. Two captures, gap about 3.5 s in `t3/idle-pre`. Only the known `[ERROR]` line. **Confirmed,** 104 late replies by the times and on the console,
   no other tag. All four windows count. 11:16:37 board off.
+- **k5** (SLM-OS): power on 11:21:54, about 5 min 16 s after the outlet went off, start 31.2 °C, highest 57.0 °C, every word `0x0`, lowest reading in the 1-thread window 41.6 °C. No void
+  window by the driver. Fan 8823 to 8836 rpm at the end. Two captures, gap about 4.1 s in `t3/idle-pre`. Only the known `[ERROR]` line. **Not confirmed:** 132 late replies by the times, 133 on the
+  console, no other tag. By the rule its windows with 3 and 4 threads do not count. 11:50:18 board off.
