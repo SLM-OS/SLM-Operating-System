@@ -188,7 +188,7 @@ A window does not count if, in this order:
 - **What it doesn't change:** the main figures still contain every late reply, and nothing published changes: none of the boots of `../pi5-cpu-final/` and
   `../cpu-par-1170/speed-pi-5-2/` has a line with `0x00030004`.
 - **Only these two tags.** Lines with any other tag, `0x00038002` included, stay "other". If the counts then differ, the boot is not confirmed.
-  The tags are not changed again.
+  The rule is not changed again; a new mismatch is reported as one. (Written before c2. The limit for decodes was changed once more before k3, see below; the tags weren't.)
 - **How it is applied:** the drivers import `rules.py`, which was tested as it is, so it is not edited while the series runs. Until then
   `tools/summarize_two_tags.py` judges the boots. After the last boot `rules.py` gets the change, and the final figures come from it.
 
