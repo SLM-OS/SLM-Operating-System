@@ -1,0 +1,1 @@
+after boot 01: F11 menu opened, Down lost, Enter booted the board's own SLM-OS (SLMOS.efi). Not a test boot. ~12:52:55 UTC
