@@ -87,7 +87,7 @@ command (`kernel/src/slm_shell.c`) is the main user of these functions.
 | `int rust_slm_load(name, data, data_len)` | Load a GGUF image, copying it. Returns the slot. |
 | `int rust_slm_load_take_pages(name, data, pages, data_len)` | The same without a copy: on success the registry owns the pages. |
 | `int rust_slm_load_borrow_pages(...)` | For models delivered at boot in reserved pages, which are never freed (`kernel/include/boot_models.h`). |
-| `int rust_slm_unload(index)` | Free a slot. |
+| `int rust_slm_unload(index)` | Free a slot. `SLM_ERR_BUSY` while a prompt or a GPU program uses the model. |
 | `int rust_slm_get_info(index, SlmModelInfoC *)` | Model metadata. |
 | `uint32_t rust_slm_count(void)` | Number of loaded models. |
 | `int rust_slm_latest_loaded(handle, seq)`, `uint64_t rust_slm_load_seq(index)` | Most recent load, and a number that changes when a slot is reloaded. |
@@ -109,6 +109,11 @@ command (`kernel/src/slm_shell.c`) is the main user of these functions.
 - Only one prompt runs at a time in the whole system. A second one gets
   `SLM_ERR_BUSY`, as do close, reset and configure on a session whose prompt
   is running.
+- A session belongs to one load of its model. Once that model is unloaded, a
+  prompt or configure on the session returns `SLM_ERR_STALE_MODEL`, whatever
+  the slot holds by then (#1159).
+- A stop ends only the prompt it finds running. One that arrives as the prompt
+  ends, or while configure has the session, changes nothing (#1864).
 - `rust_slm_prompt` blocks until the reply is finished. It returns 0 also when
   it stopped early; `SlmStatsC.last_stop_reason` (`SLM_STOP_*`) says why.
 - A token callback returns non-zero to continue. Its bytes are valid only
