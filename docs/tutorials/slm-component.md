@@ -234,7 +234,8 @@ it ends, as one whole line.
 **One start or stop at a time.** `slm runner start`, `slm runner stop` and
 `component run slm-runner` from two shells at once don't overlap: the second
 says `another start or stop is in progress` (`component run`: `is starting or
-stopping elsewhere`) and changes nothing.
+stopping elsewhere`) and changes nothing. It first waits up to 3 s for its
+turn, which starts, stops and hot swaps of every component share.
 
 **Its own session.** The runner checks before each prompt that its session is
 still the one it opened. If a shell closed it (`slm close`) and a later `slm

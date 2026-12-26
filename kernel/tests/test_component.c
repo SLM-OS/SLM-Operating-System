@@ -12,6 +12,7 @@
 #include "task.h"
 #include "sched.h"
 #include "test_wait.h"
+#include "../include/shell.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -478,6 +479,7 @@ static void test_component_state_invalid_index(void)
 #if defined(ENABLE_BOOT_TESTS)  /* the component_test_* hooks exist only there */
 
 extern void msg_router_init(void);
+extern void msg_router_unsubscribe_all(int component_idx);
 extern int msg_router_subscribe(const char *topic_name, int component_idx);
 extern void msg_router_get_subscriptions(int component_idx, char topic_names[][16],
                                          int *count_out, int max_topics);
@@ -789,7 +791,71 @@ static void test_hot_swap_excludes_another_start(void)
     TEST_ASSERT_EQUAL(0, component_stop("sensor_monitor"));
 }
 
-/* Tests: a task killed in the middle of a swap does not keep the others out. */
+/* The first half of what the cleanup of a killed task does, when a swap has
+ * just seen the new component run. */
+static void replay_during_cleanup(int new_idx)
+{
+    (void)component_transition((uint32_t)new_idx, task_of(new_idx), COMPONENT_TERMINATING);
+    msg_router_unsubscribe_all(new_idx);
+}
+
+/* Tests: the new one is killed while the swap subscribes it to the saved
+ * topics. The swap fails and no subscription stays on the free index. */
+static void test_hot_swap_new_one_ends_during_replay(void)
+{
+    cleanup_all_components();
+    int idx = component_run("counter");
+    wait_running(idx);
+    TEST_ASSERT_EQUAL(0, msg_router_subscribe("swapX", idx));
+
+    component_test_replay_hook = replay_during_cleanup;
+    int swapped = component_hot_swap("counter", "listener");
+    component_test_replay_hook = NULL;
+
+    TEST_ASSERT_MESSAGE(swapped == -1, "a swap to a component that is ending succeeded");
+    TEST_ASSERT_EQUAL(-1, component_find("listener"));
+    TEST_ASSERT_EQUAL(0, subscription_count(idx));
+}
+
+/* Tests: `component unregister` can't get between a start's look at the
+ * registry and its task: it waits for the claim that the start holds. */
+static volatile int unregister_rc;
+static volatile uint32_t unregister_done;
+
+static void unregister_entry(void *arg)
+{
+    (void)arg;
+    unregister_rc = shell_execute("component unregister 0");
+    __atomic_store_n(&unregister_done, 1u, __ATOMIC_RELEASE);
+}
+
+static void test_component_unregister_waits_for_its_turn(void)
+{
+    cleanup_all_components();
+    TEST_ASSERT_EQUAL(0, component_register("idle", "1.0", COMPONENT_TYPE_SERVICE,
+                                            COMPONENT_PRIORITY_NORMAL));
+    unregister_done = 0;
+    unregister_rc = 99;
+    struct task *t = task_create("comp_unreg", unregister_entry, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    bool claimed = component_op_claim();
+    scheduler_add_task(t);
+    task_sleep_ms(50);
+    int found = component_find("idle");
+    int linked = component_set_task(0, 0xFFFF0003u);    /* no real task */
+    component_op_release();
+
+    TEST_ASSERT_TRUE(claimed);
+    TEST_ASSERT_TRUE(test_wait_u32_nonzero("unregister", &unregister_done, TEST_WAIT_S(5)) >= 0);
+    TEST_ASSERT_MESSAGE(found == 0, "an entry was unregistered under a start");
+    TEST_ASSERT_EQUAL(0, linked);
+    TEST_ASSERT_EQUAL(-1, unregister_rc);
+    TEST_ASSERT_EQUAL(0, component_find("idle"));
+    cleanup_all_components();
+}
+
+/* Tests: a task killed in the middle of a swap does not keep the others out,
+ * and the state it saved does not reach the next start. */
 static volatile uint32_t swap_parked;
 
 static void park_swap(void)
@@ -803,7 +869,7 @@ static void park_swap(void)
 static void swapper_entry(void *arg)
 {
     (void)arg;
-    (void)component_hot_swap("counter", "listener");
+    (void)component_hot_swap_stateful("counter", "sensor_monitor", export_37);
 }
 
 static void test_component_ops_survive_a_killed_swap(void)
@@ -823,8 +889,10 @@ static void test_component_ops_survive_a_killed_swap(void)
     TEST_ASSERT_TRUE(parked);
     TEST_ASSERT_EQUAL(TASK_KILL_OK, killed);
     TEST_ASSERT_EQUAL(-1, component_find("counter"));
-    wait_running(component_run("counter"));
-    TEST_ASSERT_EQUAL(0, component_stop("counter"));
+    wait_running(component_run("sensor_monitor"));
+    TEST_ASSERT_MESSAGE(sensor_monitor_get_alert_count() == 0,
+                        "a start got the state of a killed swap");
+    TEST_ASSERT_EQUAL(0, component_stop("sensor_monitor"));
 }
 
 #endif /* ENABLE_BOOT_TESTS */
@@ -1090,6 +1158,8 @@ int test_suite_component(void)
     RUN_TEST(test_component_entry_without_task_is_stale);
     RUN_TEST(test_hot_swap_new_one_fails_to_initialize);
     RUN_TEST(test_hot_swap_excludes_another_start);
+    RUN_TEST(test_hot_swap_new_one_ends_during_replay);
+    RUN_TEST(test_component_unregister_waits_for_its_turn);
     RUN_TEST(test_component_ops_survive_a_killed_swap);
     RUN_TEST(test_hot_swap_ends_the_old_task);
     RUN_TEST(test_hot_swap_checks_the_new_one_first);

@@ -972,6 +972,55 @@ static void test_component_swap_leaves_one_runner(void)
     bus_end();
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+/* #1174: another shell's `slm runner start` in the middle of a swap to the
+ * runner. It took the runner's flag and waited for the swap, whose own start
+ * was then refused after the old component had been stopped. */
+static volatile int swap_rival_rc;
+static volatile uint32_t swap_rival_done;
+static struct task *swap_rival;
+
+static void swap_rival_entry(void *arg)
+{
+    (void)arg;
+    swap_rival_rc = slm_runner_start();
+    __atomic_store_n(&swap_rival_done, 1u, __ATOMIC_RELEASE);
+}
+
+static void swap_rival_start(void)
+{
+    swap_rival = task_create("runner_rival", swap_rival_entry, NULL);
+    if (swap_rival) {
+        scheduler_add_task(swap_rival);
+        task_sleep_ms(50);
+    }
+}
+
+static void test_component_swap_to_runner_beats_a_start(void)
+{
+    bus_begin();
+    SCRIPT(1, 'k');
+    TEST_ASSERT_GREATER_OR_EQUAL(0, component_run("counter"));
+    swap_rival = NULL;
+    swap_rival_done = 0;
+    swap_rival_rc = 99;
+    component_test_swap_hook = swap_rival_start;
+    int idx = component_hot_swap("counter", "slm-runner");
+    component_test_swap_hook = NULL;
+    TEST_ASSERT_NOT_NULL(swap_rival);
+    for (int ms = 0; ms < 5000 && !__atomic_load_n(&swap_rival_done, __ATOMIC_ACQUIRE); ms++) {
+        task_sleep_ms(1);
+    }
+
+    TEST_ASSERT_MESSAGE(idx >= 0, "a runner start made the swap lose both components");
+    TEST_ASSERT_EQUAL_INT(-1, swap_rival_rc);
+    slm_runner_status_t st;
+    slm_runner_get_status(&st);
+    TEST_ASSERT_EQUAL_INT(idx, st.component_idx);
+    bus_end();
+}
+#endif
+
 /* A fast producer against a reader that takes its time with every token:
  * order and count hold, and nothing is reported lost. */
 static void test_slow_reader_gets_every_token_in_order(void)
@@ -1730,6 +1779,9 @@ int test_suite_slm_runner(void)
     RUN_BUS_TEST(test_runner_start_is_serialized);
     RUN_BUS_TEST(test_component_run_refused_while_runner_stops);
     RUN_BUS_TEST(test_component_swap_leaves_one_runner);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_BUS_TEST(test_component_swap_to_runner_beats_a_start);
+#endif
     RUN_BUS_TEST(test_slow_reader_gets_every_token_in_order);
     RUN_BUS_TEST(test_dead_subscriber_doesnt_wedge_a_live_client);
     RUN_BUS_TEST(test_long_prompt_arrives_whole);

@@ -636,9 +636,6 @@ static void slm_runner_serve_prompt(int comp_idx, const char *prompt, size_t pro
 void slm_runner_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
-    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
-        return;
-    }
 
     if (msg_router_subscribe(SLM_TOPIC_PROMPT, comp_idx) != 0 ||
         msg_router_subscribe(SLM_TOPIC_STOP, comp_idx) != 0) {
@@ -663,6 +660,10 @@ void slm_runner_entry(void *arg)
     const char *err = NULL;
     if (slm_runner_ensure_session(&err) != 0) {
         uart_printf("[slm-runner] no session yet: %s\r\n", err);
+    }
+    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
+        slm_runner_close_session();
+        return;
     }
     /* The line before the flag: `slm runner start` returns to the prompt on
      * the flag, and a line after it lands behind that prompt. */
@@ -717,18 +718,31 @@ void slm_runner_default_config(slm_runner_config_t *cfg)
  * starting at once both saw no runner; the second component_run then
  * unregistered the first one's component while it was still starting, and
  * its configure could change the options under it. A flag, not a lock: the
- * caller that doesn't get it returns SLM_RUNNER_ERR_BUSY at once.
+ * caller that doesn't get it returns SLM_RUNNER_ERR_BUSY.
+ *
+ * The component claim comes first, which another task may hold for up to 3 s.
+ * A hot swap holds that one and then starts or stops the runner: a start that
+ * took this flag and waited for the claim made the swap lose both components
+ * (#1174).
  */
 static uint32_t g_control;
 
 static bool slm_runner_control_claim(void)
 {
-    return __atomic_exchange_n(&g_control, 1u, __ATOMIC_ACQUIRE) == 0u;
+    if (!component_op_claim()) {
+        return false;
+    }
+    if (__atomic_exchange_n(&g_control, 1u, __ATOMIC_ACQUIRE) != 0u) {
+        component_op_release();
+        return false;
+    }
+    return true;
 }
 
 static void slm_runner_control_release(void)
 {
     __atomic_store_n(&g_control, 0u, __ATOMIC_RELEASE);
+    component_op_release();
 }
 
 /* Test hook: runs inside a start once the component is asked for, before

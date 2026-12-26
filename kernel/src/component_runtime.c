@@ -74,7 +74,9 @@ extern void msg_router_unsubscribe_all(int component_idx);
  * W3). The unload frees the slot whatever state the task died in (#1563,
  * #1876), and in one step with the owner check, so nothing can take the slot
  * in between. The subscriptions go first: once the slot is free they could be
- * the next component's.
+ * the next component's. TERMINATING goes before both, for a killed task: a
+ * hot swap that subscribes this component and then still finds it RUNNING
+ * knows that the unsubscribe is yet to come.
  */
 static void component_task_cleanup(void *arg)
 {
@@ -82,6 +84,8 @@ static void component_task_cleanup(void *arg)
     if (!ctx) return;
 
     if (component_find_by_task(ctx->task_id) == ctx->component_idx) {
+        (void)component_transition((uint32_t)ctx->component_idx, ctx->task_id,
+                                   COMPONENT_TERMINATING);
         msg_router_unsubscribe_all(ctx->component_idx);
         (void)component_transition((uint32_t)ctx->component_idx, ctx->task_id,
                                    COMPONENT_UNLOADED);
@@ -643,16 +647,16 @@ int component_spawn(const char *name)
     return bc ? component_spawn_builtin(bc, name) : -1;
 }
 
-/* One start, stop or swap at a time. Each reads the registry, sleeps, and acts
- * on what it read, so two at once could give one entry two tasks, stop the
- * other's component or take its swap state (#1174). The holder is a task id: a
- * swap's own stop and start nest, and the claim of a killed task is taken
- * over. Task context, no lock held: a waiter sleeps. */
+/* One start, stop, swap or registry edit from the shell at a time. Each reads
+ * the registry, sleeps, and acts on what it read, so two at once could give
+ * one entry two tasks, stop the other's component or take its swap state
+ * (#1174). The holder is a task id: a swap's own stop and start nest, and the
+ * claim of a killed task is taken over. */
 #define COMPONENT_OP_WAIT_MS 3000u      /* a start may wait 2 s for a model */
 static uint32_t component_op_owner;     /* 0: free */
 static uint32_t component_op_depth;     /* the owner's */
 
-static bool component_op_claim(void)
+bool component_op_claim(void)
 {
     const uint32_t self = task_current()->id;
     if (__atomic_load_n(&component_op_owner, __ATOMIC_ACQUIRE) == self) {
@@ -679,7 +683,7 @@ static bool component_op_claim(void)
     }
 }
 
-static void component_op_release(void)
+void component_op_release(void)
 {
     if (--component_op_depth == 0u) {
         __atomic_store_n(&component_op_owner, 0u, __ATOMIC_RELEASE);
@@ -1121,12 +1125,15 @@ void component_direct_init(void)
  *
  * The state belongs to one task: the one the swap starts. Task ids are not
  * reused, so state that task never read is refused to every later one; it
- * used to go to the next start that asked (#1174). */
+ * used to go to the next start that asked (#1174). Until that task exists the
+ * state belongs to the swapping task, and only a start by that one binds it:
+ * a swap can be killed between the export and its start. */
 static struct {
     uint8_t data[COMPONENT_STATE_MAX];
     uint32_t size;                          /* 0 = no state */
     const struct builtin_component *target; /* who the swap is starting */
     uint32_t task_id;                       /* its task, 0 until created */
+    uint32_t swapper;                       /* the task that swaps */
 } swap_state_buf;
 static DEFINE_SPINLOCK(swap_state_lock);
 
@@ -1151,6 +1158,7 @@ static void swap_state_export(component_state_export_fn export_fn,
     swap_state_buf.size = failed ? 0u : (uint32_t)exported;
     swap_state_buf.target = target;
     swap_state_buf.task_id = 0;
+    swap_state_buf.swapper = task_current()->id;
     spin_unlock_irqrestore(&swap_state_lock, f);
 
     if (failed) {
@@ -1161,12 +1169,13 @@ static void swap_state_export(component_state_export_fn export_fn,
     }
 }
 
-/* A start has created `task_id` for `bc` and not queued it yet: if a swap is
- * starting `bc`, its state is for this task. */
+/* The calling task has created `task_id` for `bc` and not queued it yet: if it
+ * does so for a swap, that swap's state is for the new task. */
 static void swap_state_bind(const struct builtin_component *bc, uint32_t task_id)
 {
     irq_flags_t f = spin_lock_irqsave(&swap_state_lock);
-    if (swap_state_buf.target == bc && swap_state_buf.task_id == 0u) {
+    if (swap_state_buf.target == bc && swap_state_buf.task_id == 0u &&
+        swap_state_buf.swapper == task_current()->id) {
         swap_state_buf.task_id = task_id;
     }
     spin_unlock_irqrestore(&swap_state_lock, f);
@@ -1206,6 +1215,8 @@ extern int msg_router_subscribe(const char *topic_name, int component_idx);
 #if defined(ENABLE_BOOT_TESTS)
 /* Runs between the old component's end and the new one's start. */
 void (*component_test_swap_hook)(void);
+/* Runs once the new one is RUNNING, before it gets the saved topics. */
+void (*component_test_replay_hook)(int new_idx);
 #endif
 
 /* Wait until the component that was just started at `idx` is RUNNING, which
@@ -1297,6 +1308,11 @@ static int hot_swap_claimed(const char *old_name, const char *new_name,
      * subscribe it to the saved topics. */
     int new_idx = component_run(new_name);
     uint32_t new_task = new_idx >= 0 ? wait_started(new_idx) : 0u;
+#if defined(ENABLE_BOOT_TESTS)
+    if (new_task != 0u && component_test_replay_hook) {
+        component_test_replay_hook(new_idx);
+    }
+#endif
     int moved = 0;
     for (int i = 0; new_task != 0u && i < saved_count; i++) {
         if (msg_router_subscribe(saved_topics[i], new_idx) == 0) {
@@ -1306,16 +1322,15 @@ static int hot_swap_claimed(const char *old_name, const char *new_name,
                         new_name, saved_topics[i]);
         }
     }
-    /* If it ended meanwhile, its cleanup may have run before the last of
-     * these subscriptions. The claim keeps the slot free. */
-    if (new_task != 0u && component_find_by_task(new_task) != new_idx) {
-        msg_router_unsubscribe_all(new_idx);
+    /* RUNNING still: its cleanup has not removed any subscription yet, so it
+     * will remove these too. Otherwise it may have come too early for them. */
+    if (new_task != 0u && !component_is_running((uint32_t)new_idx, new_task)) {
         new_task = 0u;
     }
 
     if (new_task == 0u) {
         swap_state_discard();
-        uart_printf("Hot-swap: '%s' was stopped, but '%s' did not start. '%s' and its "
+        uart_printf("Hot-swap: '%s' was stopped, but '%s' does not run. '%s' and its "
                     "%d subscription(s) are not restored: start it with `component run`\n",
                     old_name, new_name, old_name, saved_count);
         /* End what is left of it. One that is stuck in its start-up, or a
@@ -1324,6 +1339,9 @@ static int hot_swap_claimed(const char *old_name, const char *new_name,
         if (left >= 0 && component_get_info((uint32_t)left, &info) == 0 &&
             component_stop_at(new_name, left, &info) != 0) {
             uart_printf("Hot-swap: '%s' is still registered (idx %d)\n", new_name, left);
+        } else if (new_idx >= 0) {
+            /* Its cleanup is over. The claim keeps the index free. */
+            msg_router_unsubscribe_all(new_idx);
         }
         return -1;
     }

@@ -210,6 +210,19 @@ int component_spawn(const char *name);
  */
 void component_test_run_cleanup(int idx, uint32_t task_id);
 
+/**
+ * Take the turn that starts, stops and hot swaps take. For code that checks a
+ * registry entry and then acts on it, and for a component's own start and
+ * stop: those take this before any claim of their own, as a hot swap does.
+ * Nests within a task. A task that is killed loses it. Sleeps up to 3 s: task
+ * context, no lock held.
+ *
+ * @return true if taken: call component_op_release(). false if another task
+ *         kept it; a message says which.
+ */
+bool component_op_claim(void);
+void component_op_release(void);
+
 /** How long component_stop() and a hot swap wait for a component's task to
  * end. slm-runner has its own, longer wait (slm_runner_stop). */
 #define COMPONENT_STOP_TIMEOUT_MS 10000u
@@ -242,6 +255,9 @@ void component_test_fail_next_spawn(void);
 /** Tests: called in a hot swap after the old component's end and the export
  * of its state, before the new one's start. */
 extern void (*component_test_swap_hook)(void);
+/** Tests: called in a hot swap once the new component is RUNNING, before it
+ * is subscribed to the saved topics. */
+extern void (*component_test_replay_hook)(int new_idx);
 #endif
 
 /**

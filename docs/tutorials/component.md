@@ -101,8 +101,9 @@ stop is pending).
 
 Starts, stops and hot swaps take turns. One that finds another under way waits
 up to 3 s for it, then prints `Another component start, stop or swap is under
-way` and fails without changing anything. A task killed in the middle of one
-does not keep the others out.
+way` and fails without changing anything. So do `component register`,
+`component unregister` and `slm runner start` and `stop`. A task killed in the
+middle of one does not keep the others out.
 
 `component run <name>` (or `component_run()`):
 
