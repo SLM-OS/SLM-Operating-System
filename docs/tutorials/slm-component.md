@@ -80,8 +80,8 @@ rc=-1 err=no-model stop=none tokens_in=0 tokens_out=0 msgs=0 dropped=0 prompts=1
 
 | Field | Meaning |
 |-------|---------|
-| `rc` | 0 if the prompt ran, even if stopped early. -1 on a decoder error such as invalid UTF-8. -3 (`SLM_ERR_BUSY`) if a `slm prompt` was running |
-| `err` | Only when it couldn't start: `no-model`, `bad-handle`, `no-gpu-program` (`--gpu on` with no GPU program; the UART line says why), `open-failed` (no free session, or the KV cache for `--ctx` doesn't fit the Rust heap) |
+| `rc` | 0 if the prompt ran, even if stopped early. -1 on a decoder error such as invalid UTF-8. -3 (`SLM_ERR_BUSY`) if a `slm prompt` was running. -18 (`SLM_ERR_STALE_MODEL`) if the model was unloaded just before the prompt started; the next prompt opens a new session |
+| `err` | Only when it couldn't start: `no-model`, `bad-handle`, `no-gpu-program` (`--gpu on` with no GPU program; the UART line says why), `open-failed` (no free session, or the KV cache for `--ctx` doesn't fit the Rust heap), `stale-model` (with `rc=-18`) |
 | `stop` | `eos`, `max`, `stopped`, `callback`, `ctx-full`, `no-logits`, `empty`, `none` |
 | `tokens_in` | Tokens fed to the model, chat template included |
 | `tokens_out` | Tokens generated |

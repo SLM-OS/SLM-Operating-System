@@ -541,6 +541,28 @@ static void test_kill_during_session_configure(void)
     teardown_prompt();
 }
 
+/* A stop while configure has the session (it may be building a GPU program)
+ * has no prompt to end: configure finishes, and the next prompt runs to its
+ * end instead of stopping at its first step (#1864). */
+static void test_stop_during_configure_does_not_reach_the_next_prompt(void)
+{
+    setup_prompt();
+    start_job_held_at(configure_job_entry, HOLD_CONFIGURE);
+    TEST_ASSERT_EQUAL_INT(1, rust_slm_session_busy(job.session));
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_stop(job.session));
+    rust_slm_test_hold_at(HOLD_NONE);
+    TEST_ASSERT_TRUE(test_wait_flag("configured", &job.done, TEST_WAIT_S(5)) >= 0);
+    TEST_ASSERT_EQUAL_INT(0, job.rc);
+
+    job.tokens = 0;
+    TEST_ASSERT_EQUAL_INT(0, run_prompt(3u));
+    TEST_ASSERT_EQUAL_UINT32(3u, job.tokens);
+    SlmStatsC st;
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_stats(job.session, &st));
+    TEST_ASSERT_EQUAL_UINT32(SLM_STOP_MAX_TOKENS, st.last_stop_reason);
+    teardown_prompt();
+}
+
 static void test_kill_during_gpu_profile(void)
 {
     setup_prompt();
@@ -1214,6 +1236,7 @@ int test_suite_prompt_kill(void)
     RUN_KILL_TEST(test_kill_at_prompt_start);
     RUN_KILL_TEST(test_kill_while_holding_the_registry_lock);
     RUN_KILL_TEST(test_kill_during_session_configure);
+    RUN_KILL_TEST(test_stop_during_configure_does_not_reach_the_next_prompt);
     RUN_KILL_TEST(test_kill_during_gpu_profile);
     RUN_KILL_TEST(test_kill_during_model_load_and_unload);
     RUN_KILL_TEST(test_stuck_prompt_is_killed_by_force);
