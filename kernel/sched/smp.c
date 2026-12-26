@@ -14,7 +14,6 @@
 #include "task.h"
 #include "preempt.h"
 #include "pmu.h"
-#include "dtb.h"
 #include "cache.h"
 #include "tegra_cpufreq.h"
 #include "vmm.h"        /* secondary_mmu_* */
@@ -390,10 +389,14 @@ static void *cpu_stack_top(uint32_t cpu)
     return &cpu_stacks[cpu][STACK_SIZE];
 }
 
+static_assert(CPU_MAX >= 1 && CPU_MAX <= MAX_CPUS,
+              "CPU_MAX must fit the per-CPU arrays");
+
 /*
  * Initialize CPU logical map.
- * Uses DTB if available, otherwise falls back to platform defaults.
- * Assumes contiguous MPIDR values (valid for QEMU virt and most ARM64 systems).
+ * The number of CPUs is the platform's CPU_MAX (platform.h), not a count
+ * from the device tree: a QEMU started with another -smp still gets
+ * CPU_MAX configured, and a CPU that is not there fails its PSCI start.
  */
 static void init_cpu_map(void)
 {
@@ -404,27 +407,6 @@ static void init_cpu_map(void)
     /* CPU 0 is always the boot CPU - get its real MPIDR */
     cpu_logical_map[0] = cpu_get_mpidr() & MPIDR_AFF_MASK;
     cpu_count = 1;
-
-    /*
-     * Determine number of CPUs:
-     * 1. Use DTB cpu_count if available and valid
-     * 2. Otherwise fall back to platform's CPU_MAX
-     */
-    uint32_t expected_cpus = CPU_MAX;  /* Platform default */
-
-    const fdt_info_t *fdt = dtb_get_info();
-    if (fdt && fdt->valid && fdt->cpu_count > 0) {
-        expected_cpus = fdt->cpu_count;
-        DEBUG_PRINT("CPU count from DTB: %u", expected_cpus);
-    } else {
-        DEBUG_PRINT("CPU count from platform.h: %u", expected_cpus);
-    }
-
-    /* Clamp to MAX_CPUS (kernel limit) */
-    if (expected_cpus > MAX_CPUS) {
-        WARN("DTB reports %u CPUs, limiting to MAX_CPUS=%u", expected_cpus, MAX_CPUS);
-        expected_cpus = MAX_CPUS;
-    }
 
     /* Populate logical map with MPIDR affinity values.
      * MPIDR encoding is platform-specific:
@@ -441,17 +423,19 @@ static void init_cpu_map(void)
     static const uint64_t jetson_mpidr[] = {
         0x000, 0x100, 0x200, 0x300, 0x10200, 0x10300
     };
-    for (uint32_t i = 1; i < expected_cpus && i < 6; i++) {
+    static_assert(CPU_MAX <= sizeof(jetson_mpidr) / sizeof(jetson_mpidr[0]),
+                  "jetson_mpidr must list every CPU");
+    for (uint32_t i = 1; i < CPU_MAX; i++) {
         cpu_logical_map[i] = jetson_mpidr[i];
         cpu_count++;
     }
 #elif defined(PLATFORM_RASPI5)
-    for (uint32_t i = 1; i < expected_cpus; i++) {
+    for (uint32_t i = 1; i < CPU_MAX; i++) {
         cpu_logical_map[i] = (uint64_t)i << 8;   /* Aff1 encoding */
         cpu_count++;
     }
 #else
-    for (uint32_t i = 1; i < expected_cpus; i++) {
+    for (uint32_t i = 1; i < CPU_MAX; i++) {
         cpu_logical_map[i] = i;                    /* Aff0 encoding */
         cpu_count++;
     }

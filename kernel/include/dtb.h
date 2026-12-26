@@ -1,8 +1,10 @@
 /*
  * dtb.h - Device Tree Blob (DTB) Parser
  *
- * Minimal parser for Flattened Device Tree (FDT) format.
- * Extracts hardware configuration from DTB passed by bootloader/QEMU.
+ * Minimal parser for Flattened Device Tree (FDT) format. Reads memory
+ * reservations and /chosen from the DTB passed by the bootloader or QEMU.
+ * RAM, UART, GIC, timer and CPU count do not come from the DTB: they are
+ * constants in platform.h (#1867).
  *
  * References:
  * - Devicetree Specification v0.4: https://devicetree.org/
@@ -48,36 +50,6 @@ struct fdt_header {
     uint32_t size_dt_strings;   /* Size of strings block */
     uint32_t size_dt_struct;    /* Size of structure block */
 };
-
-/* ============================================================================
- * Parsed Platform Info
- *
- * Contains extracted hardware configuration from DTB.
- * Falls back to platform.h defaults if parsing fails.
- * ============================================================================ */
-
-typedef struct {
-    /* Memory */
-    uint64_t ram_base;          /* Physical RAM base address */
-    uint64_t ram_size;          /* RAM size in bytes */
-
-    /* UART */
-    uint64_t uart_base;         /* UART base address */
-    uint32_t uart_irq;          /* UART interrupt number */
-
-    /* GIC (Generic Interrupt Controller) */
-    uint64_t gic_dist_base;     /* GIC distributor base */
-    uint64_t gic_cpu_base;      /* GIC CPU interface base */
-
-    /* CPUs */
-    uint32_t cpu_count;         /* Number of CPU cores */
-
-    /* Timer */
-    uint32_t timer_irq;         /* Timer interrupt (PPI) */
-
-    /* Status */
-    bool valid;                 /* True if parsing succeeded */
-} fdt_info_t;
 
 /* ============================================================================
  * Error Codes
@@ -155,33 +127,22 @@ typedef struct {
  * ============================================================================ */
 
 /*
- * Parse a Device Tree Blob and extract platform info.
+ * Check a Device Tree Blob's header, make it the blob the getters below
+ * report, and read its memory reservations and /chosen. It does not look
+ * for RAM, UART, GIC, timer or CPU nodes (platform.h has those values).
  *
  * @param dtb   Pointer to DTB in memory (from bootloader)
- * @param info  Output structure for parsed values
- * @return      FDT_OK on success, negative error code on failure
- *
- * On failure, info->valid is set to false and platform.h defaults
- * should be used instead.
+ * @return      FDT_OK on success, negative error code on failure (the
+ *              getters then keep what they had: nothing, at boot)
  */
-int dtb_parse(const void *dtb, fdt_info_t *info);
+int dtb_parse(const void *dtb);
 
 /*
- * Print parsed DTB info to UART for debugging.
- *
- * @param info  Parsed platform info structure
+ * Print to the UART, under separate headings, the platform.h constants in
+ * use and what dtb_parse read from the device tree. Prints nothing on
+ * x86-64.
  */
-void dtb_print_info(const fdt_info_t *info);
-
-/*
- * Get the global parsed FDT info.
- *
- * This returns a pointer to the fdt_info_t populated during boot.
- * If DTB parsing failed, the structure contains platform.h defaults.
- *
- * @return  Pointer to global fdt_info_t (never NULL)
- */
-const fdt_info_t *dtb_get_info(void);
+void dtb_print_info(void);
 
 /*
  * Get the raw (firmware-supplied) DTB blob pointer.

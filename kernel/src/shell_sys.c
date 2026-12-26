@@ -45,6 +45,9 @@
 #include "slm_ffi.h"
 #include "platform.h"
 #include "dtb.h"
+#if defined(PLATFORM_X86_64)
+#include "x86_memmap.h"     /* x86_detected_ram_end */
+#endif
 #include "help.h"
 #include "sdhci.h"
 #include "string.h"
@@ -5279,42 +5282,72 @@ int cmd_model(int argc, char *argv[])
 }
 
 /*
- * dtb - Show device tree information
+ * dtb - Show the hardware values in use and where each comes from (#1867)
  */
 int cmd_dtb(int argc, char *argv[])
 {
     (void)argc;
     (void)argv;
 
-    const fdt_info_t *info = dtb_get_info();
+#if defined(PLATFORM_X86_64)
+    shell_puts("Device tree: none (x86-64 has none)\r\n\r\n");
+    shell_puts("Found at boot:\r\n");
+    shell_printf("  RAM end:      0x%lx (boot loader's memory map)\r\n",
+                 (unsigned long)x86_detected_ram_end);
+    shell_printf("  CPUs:         %u (ACPI MADT)\r\n\r\n", (unsigned)cpu_count);
+    shell_puts("Platform constants (platform.h):\r\n");
+    shell_printf("  RAM base:     0x%lx\r\n", (unsigned long)RAM_BASE);
+    shell_printf("  UART:         port 0x%lx, vector %u\r\n",
+                 (unsigned long)UART_BASE, (unsigned)UART_IRQ);
+    shell_printf("  Timer:        vector %u\r\n", (unsigned)TIMER_IRQ);
+#else
+    const void *blob = dtb_get_blob();
+    if (!blob) {
+        shell_puts("Device tree: none read at boot\r\n\r\n");
+    } else {
+        uint64_t addr = 0;
+        uint64_t size = 0;
+        if (dtb_get_blob_range(&addr, &size)) {
+            shell_printf("Device tree: 0x%lx, %lu bytes\r\n",
+                         (unsigned long)addr, (unsigned long)size);
+        } else {
+            shell_printf("Device tree: %p, unusable size in its header\r\n", blob);
+        }
 
-    shell_puts("Device Tree Information:\r\n");
-    shell_puts("\r\n");
-    shell_printf("  Status:       %s\r\n", info->valid ? "parsed from DTB" : "using defaults");
-    shell_puts("\r\n");
+        dtb_memreserve_t res[DTB_MAX_MEMRESERVES];
+        int n = dtb_get_memreserves(res, DTB_MAX_MEMRESERVES);
+        shell_printf("  Reservations: %d\r\n", n);
+        for (int i = 0; i < n; i++) {
+            shell_printf("    0x%lx + 0x%lx\r\n",
+                         (unsigned long)res[i].addr, (unsigned long)res[i].size);
+        }
+        const dtb_chosen_t *ch = dtb_get_chosen();
+        /* shell_puts: the arguments can be longer than shell_printf's line. */
+        shell_puts("  Boot args:    ");
+        shell_puts(ch->bootargs[0] != '\0' ? ch->bootargs : "(none)");
+        shell_puts("\r\n");
+        shell_printf("  Seeds:        rng-seed %u bytes, kaslr-seed %u bytes\r\n",
+                     (unsigned)ch->rng_seed_len, (unsigned)ch->kaslr_seed_len);
+        if (ch->bootloader_version[0] != '\0') {
+            shell_printf("  Bootloader:   %s\r\n", ch->bootloader_version);
+        }
+        shell_puts("\r\n");
+    }
 
-    shell_puts("  Memory:\r\n");
-    shell_printf("    Base:       0x%lx\r\n", (unsigned long)info->ram_base);
-    shell_printf("    Size:       %lu MB\r\n", (unsigned long)(info->ram_size / (1024 * 1024)));
-    shell_puts("\r\n");
-
-    shell_puts("  UART:\r\n");
-    shell_printf("    Base:       0x%lx\r\n", (unsigned long)info->uart_base);
-    shell_printf("    IRQ:        %lu\r\n", (unsigned long)info->uart_irq);
-    shell_puts("\r\n");
-
-    shell_puts("  GIC:\r\n");
-    shell_printf("    Dist base:  0x%lx\r\n", (unsigned long)info->gic_dist_base);
-    shell_printf("    CPU base:   0x%lx\r\n", (unsigned long)info->gic_cpu_base);
-    shell_puts("\r\n");
-
-    shell_puts("  CPUs:\r\n");
-    shell_printf("    Count:      %lu\r\n", (unsigned long)info->cpu_count);
-    shell_puts("\r\n");
-
-    shell_puts("  Timer:\r\n");
-    shell_printf("    IRQ:        %lu\r\n", (unsigned long)info->timer_irq);
-    shell_puts("\r\n");
+    shell_puts("Platform constants (platform.h, not the device tree):\r\n");
+    shell_printf("  RAM:          0x%lx, %lu MB\r\n", (unsigned long)RAM_BASE,
+                 (unsigned long)(RAM_SIZE / (1024 * 1024)));
+    shell_printf("  UART:         0x%lx, IRQ %u\r\n",
+                 (unsigned long)UART_BASE, (unsigned)UART_IRQ);
+    shell_printf("  GIC dist:     0x%lx\r\n", (unsigned long)GIC_DIST_BASE);
+#if defined(GIC_VERSION) && GIC_VERSION == 3
+    shell_printf("  GIC redist:   0x%lx\r\n", (unsigned long)GIC_REDIST_BASE);
+#else
+    shell_printf("  GIC CPU if:   0x%lx\r\n", (unsigned long)GIC_CPU_BASE);
+#endif
+    shell_printf("  CPUs:         %u\r\n", (unsigned)CPU_MAX);
+    shell_printf("  Timer IRQ:    %u\r\n", (unsigned)TIMER_IRQ);
+#endif
 
     return 0;
 }

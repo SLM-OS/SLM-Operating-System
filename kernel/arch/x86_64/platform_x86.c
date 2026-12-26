@@ -657,30 +657,14 @@ void vmm_init(void)
 
 /* ---- DTB stubs ---- */
 
-static fdt_info_t dummy_fdt_info;
-
-int dtb_parse(const void *dtb, fdt_info_t *info)
+int dtb_parse(const void *dtb)
 {
     (void)dtb;
-    if (info) {
-        /* Zero out — main.c checks fields. The hardcoded [0] index was a
-         * typo: only byte 0 was being cleared on every iteration, leaving
-         * the rest of *info as uninitialized stack memory for callers. */
-        for (unsigned i = 0; i < sizeof(*info); i++) {
-            ((uint8_t *)info)[i] = 0;
-        }
-    }
     return FDT_ERR_BADPTR;  /* No DTB on x86-64 */
 }
 
-void dtb_print_info(const fdt_info_t *info)
+void dtb_print_info(void)
 {
-    (void)info;
-}
-
-const fdt_info_t *dtb_get_info(void)
-{
-    return &dummy_fdt_info;
 }
 
 const void *dtb_get_blob(void)

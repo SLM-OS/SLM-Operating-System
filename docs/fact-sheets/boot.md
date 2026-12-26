@@ -12,7 +12,7 @@ How SLM-OS enters execution on each platform and reaches a running shell.
 | Entry address | `0x40000000` | `0x80000` | UEFI loads the PE image anywhere; the stub copies it to the link address `0x80000000` | multiboot2 header |
 | Kernel format | ELF | raw binary (`slmos.bin`) | PE32+ EFI application (`slmos.bin`) | multiboot2 ELF (ISO) + UEFI disk image |
 | Bootloader → kernel hand-off | `-kernel` arg | config.txt `kernel=kernel_2712.img` | UEFI boot entry for `\EFI\SLMOS\SLMOS.efi` on the NVMe ESP, staged by `scripts/jetson-uefi-deploy.sh` (BootNext) | GRUB `grub.cfg` entry with `multiboot2` |
-| Platform descriptor source | None for an ELF load (`x0` is NULL): the defaults in `platform.h` | DTB from Pi firmware | DTB from UEFI's configuration table (mapped read-only by `vmm_map_firmware_dtb()`) | ACPI RSDP + MADT |
+| Platform descriptor source (reservations, seeds, boot arguments; on ARM64 the RAM, UART, GIC, timer and CPU-count values are `platform.h` constants) | QEMU's DTB, found at address 0 (`x0` is NULL for an ELF load, #1788) | DTB from Pi firmware | DTB from UEFI's configuration table (mapped read-only by `vmm_map_firmware_dtb()`) | ACPI RSDP + MADT |
 | DTB / ACPI parser | `kernel/src/dtb.c` | same | same | `kernel/arch/x86_64/acpi.c` |
 | First-stage UART | PL011 @ `0x09000000` | RP1 UART0 (a PL011) @ `0x1F00030000`, `uart_rp1.c` | UARTC @ `0x0C280000` for output; input through the TCU mailbox | 16550 @ `0x3F8` COM1 |
 | Exception vectors | `VBAR_EL1` | `VBAR_EL2` (under VHE, `_EL1` accesses redirect to `_EL2`) | `VBAR_EL2` (aliased to EL1 under VHE) | IDT |

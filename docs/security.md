@@ -209,10 +209,9 @@ was not absorbed (`kernel/tests/test_dtb.c`, which also feeds the
 checks broken headers and trees and runs `dtb_find_blob` over test
 buffers: found, not found, too big, cleared after a failed walk).
 
-The DTB's other values now apply on QEMU too. They match the platform
-defaults under the Makefile's QEMU command line, with one difference on
-a hand-run QEMU: the CPU count follows `-smp` (it was `CPU_MAX`, 4,
-whatever `-smp` said). The Jetson's UEFI firmware offers
+The DTB's reservations and boot arguments now apply on QEMU too. The
+RAM window and CPU count do not come from it: they are `platform.h`
+constants (#1867). The Jetson's UEFI firmware offers
 EFI_RNG_PROTOCOL: jetson-nano-2 (firmware 36.4.7) booted with
 `efi_rng=32B` on 2026-12-02 (#1308). The CNTPCT-jitter samples
 are the lower-bound source; on QEMU TCG they are quasi-deterministic

@@ -13,6 +13,8 @@
 #include "../include/vfs.h"
 #include "../include/task.h"
 #include "../include/vmm.h"
+#include "../include/dtb.h"
+#include "../include/smp.h"
 #include "../include/littlefs_slm.h"
 #include "../include/string.h"
 #include "../include/uart.h"
@@ -791,6 +793,42 @@ static int capture_shell_output(const char *cmd)
     s->io = NULL;
     shell_session_free(s);
     return rc;
+}
+
+/*
+ * Test (#1867): `dtb` names the source of every value it prints. It used to
+ * head the platform.h constants with "parsed from DTB".
+ */
+static void test_shell_dtb_names_each_source(void)
+{
+    char want[48];
+
+    TEST_ASSERT_EQUAL_INT(0, capture_shell_output("dtb"));
+    TEST_ASSERT_NULL(strstr(shell_out_buf, "parsed from DTB"));
+    const char *constants = strstr(shell_out_buf, "Platform constants (platform.h");
+    TEST_ASSERT_NOT_NULL(constants);
+
+#if defined(PLATFORM_X86_64)
+    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "Device tree: none"));
+    snprintf(want, sizeof(want), "CPUs:         %u (ACPI MADT)", (unsigned)cpu_count);
+    const char *cpus = strstr(shell_out_buf, want);
+    TEST_ASSERT_NOT_NULL(cpus);
+    TEST_ASSERT_TRUE(cpus < constants);
+#else
+    const char *tree = strstr(shell_out_buf, "Device tree: ");
+    TEST_ASSERT_NOT_NULL(tree);
+    TEST_ASSERT_TRUE(tree < constants);
+    if (dtb_get_blob() != NULL) {
+        const char *seeds = strstr(shell_out_buf, "Seeds:");
+        TEST_ASSERT_NOT_NULL(seeds);
+        TEST_ASSERT_TRUE(seeds < constants);
+    }
+    TEST_ASSERT_NOT_NULL(strstr(constants, "RAM:"));
+    TEST_ASSERT_NOT_NULL(strstr(constants, "UART:"));
+    TEST_ASSERT_NOT_NULL(strstr(constants, "Timer IRQ:"));
+    snprintf(want, sizeof(want), "CPUs:         %u\r\n", (unsigned)cpu_count);
+    TEST_ASSERT_NOT_NULL(strstr(constants, want));
+#endif
 }
 
 /*
@@ -4495,6 +4533,7 @@ int test_suite_shell(void)
     /* Cross-platform `gpu` builtin shape (x86-64 strips it; everyone
      * else keeps it for Jetson `gpu read`). */
     RUN_TEST(test_shell_gpu_cmd_platform_correctness);
+    RUN_TEST(test_shell_dtb_names_each_source);
 
     /* Jetson BPMP + PCIe shell cmds registered iff on Jetson. */
     RUN_TEST(test_shell_jetson_bpmp_pcie_cmds_correct_platform);

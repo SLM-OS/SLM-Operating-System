@@ -196,7 +196,7 @@ empty again after one
 | `cpu` | All | Per-CPU state; on Jetson also the clock each core asks for and the speed measured |
 | `cpu ndiv <9-135>` | Jetson | Diagnostic: set every core's clock multiplier (MHz = 12.8 × NDIV) and switch to manual [clock mode](#clocks-jetson). Lasts until `clocks auto`, `clocks fixed` or a reboot |
 | `cpu resurrect <n>` | Pi 5 | Restart a secondary CPU that stopped. A supervisor does this on its own (`kernel/sched/cpu_supervisor.c`) |
-| `dtb` | All | Device tree values in use |
+| `dtb` | All | What was read from the device tree, and the `platform.h` constants in use, each labelled with its source |
 | `ipc` | All | Message queue and shared buffer counters |
 | `mem [buddy [order] \| heapmax-reset]` | All | Page allocator and Rust heap; `buddy` shows the free lists, `heapmax-reset` clears the longest recorded heap-lock hold (recorded in `HEAP_STATS=ON` and test images only) |
 | `rng [status \| stats \| selftest \| read [n]]` | All | Random number generator state, self-test, or up to 1024 bytes |

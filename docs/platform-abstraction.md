@@ -129,19 +129,38 @@ passes to the kernel.
 
 | Data | Source in the tree | Used by |
 |------|--------------------|---------|
-| CPU count | `/cpus/cpu@*` nodes | `init_cpu_map()` in `kernel/sched/smp.c` |
 | Memory reservations | FDT reserve map and root `memreserve` property | `pmm_collect_reserves()` |
 | Random seeds | `/chosen/rng-seed`, `/chosen/kaslr-seed` | `rng_init()`, `lwip_rand_seed()` |
 | Boot arguments | `/chosen/bootargs` | Hailo trace options |
 | MAC address | The Ethernet node, from the raw blob | `kernel/drivers/macb.c` |
 | PCIe C8 settings | The controller node, from the raw blob | `kernel/drivers/pcie/pcie_tegra194.c` |
 
-RAM, UART, GIC and timer values are also parsed into `fdt_info_t`, but only for display:
-drivers and the page allocator use `platform.h`. Bootloader version details from
-`/chosen/bootloader` are likewise only printed.
+Bootloader version details from `/chosen/bootloader` are only printed.
 
-If parsing fails (NULL pointer, bad magic, unsupported version), `fdt_info_t` holds the
-`platform.h` values and the boot continues. This is the normal case for a QEMU ELF load.
+If parsing fails (NULL pointer, bad magic, unsupported version), the boot continues without
+reservations, seeds or boot arguments from the tree. A QEMU ELF load enters with `x0` = 0;
+the kernel then finds QEMU's blob itself (`dtb_qemu_find_boot_blob()`, #1788).
+
+### What it does not take from it
+
+These are constants in `kernel/include/platform.h`, chosen when the kernel is built. The
+kernel does not look for them in the device tree (#1867):
+
+| Constant | QEMU virt | Pi 5 | Jetson |
+|----------|-----------|------|--------|
+| `RAM_BASE`, `RAM_SIZE` | `0x40000000`, 1 GB | `0x0`, 4 GB | `0x80000000`, 8 GB |
+| `UART_BASE`, `UART_IRQ` | `0x09000000`, 33 | `0x1F00030000`, 185 | `0x0C280000`, 146 |
+| `GIC_DIST_BASE` | `0x08000000` | `0x107FFF9000` | `0x0F400000` |
+| `GIC_CPU_BASE` (GICv3: `GIC_REDIST_BASE`) | `0x08010000` | `0x107FFFA000` | `0x0F440000` |
+| `TIMER_IRQ` | 30 | 26 | 26 (30 with `JETSON_HW_TICK=OFF`) |
+| `CPU_MAX` | 4 | 4 | 6 |
+
+A QEMU started by hand with another `-smp` or `-m` therefore still gets 4 configured CPUs
+and a 1 GB RAM window. An earlier parser was meant to read these values from the tree, but
+it never matched a node, so every boot used the constants; it was removed.
+
+x86-64 has no device tree: its RAM end comes from the boot loader's memory map and its CPU
+count from the ACPI MADT.
 
 ### Memory reservations
 
@@ -206,20 +225,20 @@ Declared in `kernel/include/dtb.h`:
 
 | Function | Purpose |
 |----------|---------|
-| `dtb_parse()` | Parse a blob and fill an `fdt_info_t` |
+| `dtb_parse()` | Check a blob's header and read its reservations and `/chosen` |
 | `dtb_validate()` | Check the header only |
-| `dtb_get_info()` | The parsed values, after boot |
 | `dtb_get_memreserves()` | The reservation list |
 | `dtb_get_chosen()` | Seeds, boot arguments, bootloader details |
 | `dtb_get_blob()` | The raw blob, for a driver's own lookups |
 | `dtb_get_blob_range()` | Address and size of the blob |
-| `dtb_print_info()` | Print everything to the console, as at boot |
+| `dtb_print_info()` | Print the `platform.h` constants and the tree's data to the console, as at boot |
 
 ### Shell commands
 
-`dtb` prints the parsed memory, UART, GIC, CPU and timer values, and whether they came from
-a device tree or the defaults. The boot log also lists the reservations, the bootloader
-version and the seed lengths.
+`dtb` prints two groups: what was read from the device tree (the blob's address and size,
+reservations, boot arguments, seed lengths, bootloader version) and the `platform.h`
+constants. The boot log prints the same two groups, without the boot arguments. On x86-64
+the first group is the RAM end and the CPU count, with their sources.
 
 `dtb-dump` prints the blob as hex between `DTB-START` and `DTB-END` markers. It shows the
 tree after the firmware's own changes. To decode a captured serial log on the host:
