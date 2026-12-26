@@ -13,6 +13,7 @@
  */
 
 #include "component.h"
+#include "model_preload.h"
 #include "task.h"
 #include "sched.h"
 #include "slm_ffi.h"
@@ -66,6 +67,16 @@ struct component_task_ctx {
  * destroyed, whether it returned or was killed. */
 static uint32_t g_component_task[COMPONENT_MAX_COUNT];
 
+/* The task that serves the echo mailbox, 0 for none. Ended by the task itself
+ * when it stops listening, or by its cleanup when it was killed (#1871). */
+static uint32_t echo_task;
+
+static void echo_task_end(uint32_t task_id)
+{
+    __atomic_compare_exchange_n(&echo_task, &task_id, 0u, false, __ATOMIC_RELEASE,
+                                __ATOMIC_RELAXED);
+}
+
 extern void msg_router_unsubscribe_all(int component_idx);
 
 /*
@@ -84,6 +95,7 @@ static void component_task_cleanup(void *arg)
      * unload below covers only RUNNING and TERMINATING (#1563). Compares the
      * id under the registry lock, so a replacement's link is safe. */
     component_clear_task((uint32_t)ctx->component_idx, ctx->task_id);
+    echo_task_end(ctx->task_id);
 
     /* Released first, so a waiter that sees UNLOADED can run the next one.
      * If the slot is someone else's now (a hot swap reused the index), its
@@ -177,16 +189,12 @@ static struct {
     char data[64];
 } echo_mailbox;
 
-/* Echo service running flag */
-static volatile int echo_running;
-
 static void echo_service_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
     extern void sleep_ms(uint32_t ms);
 
     component_set_state((uint32_t)comp_idx, COMPONENT_RUNNING);
-    echo_running = 1;
     uart_printf("[echo] Started (component %d), listening for messages...\n", comp_idx);
 
     int msgs_received = 0;
@@ -216,7 +224,7 @@ static void echo_service_entry(void *arg)
 
     uart_printf("[echo] Done (%d messages)\n", msgs_received);
     component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
-    echo_running = 0;
+    echo_task_end(task_current()->id);
 }
 
 /* ============================================================================
@@ -659,15 +667,19 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
              * model before falling back to synchronous loading. If a
              * Lua script or shell command already kicked off `model
              * preload <name>`, waiting is cheaper than re-loading. */
-            extern int model_preload_wait(const char *name, uint32_t timeout_ms);
             int wait_idx = model_preload_wait(bc->model_name, 2000);
             if (wait_idx >= 0) {
                 model_idx = wait_idx;
                 uart_printf("[component] Model '%s' ready via async preload "
                             "(idx %d) for %s\n",
                             bc->model_name, model_idx, bc->name);
+            } else if (wait_idx == MODEL_PRELOAD_WAIT_TIMEOUT) {
+                /* Still loading: a load here would make a second copy
+                 * (#1869). The component reports the missing model. */
+                uart_printf("[WARN] Model '%s' is still loading; starting %s "
+                            "without it\n", bc->model_name, bc->name);
             } else {
-                /* Not in-flight — fall back to synchronous load. */
+                /* Not in-flight, or its preload failed: load it here. */
                 const char *mn = bc->model_name;
                 bool is_mnist = (mn[0]=='m' && mn[1]=='n' && mn[2]=='i' &&
                                  mn[3]=='s' && mn[4]=='t' && mn[5]=='\0');
@@ -700,15 +712,6 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
         return -1;
     }
 
-    /* Pre-initialize echo service state (before task starts). Use atomics
-     * so the new task sees `echo_running == 1` via an acquire pairing with
-     * the release store below, and so any later `__atomic_load_n(&ready)`
-     * on the sender side is guaranteed to observe the zero init. */
-    if (bc->entry == echo_service_entry) {
-        __atomic_store_n(&echo_mailbox.ready, 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&echo_mailbox.ack, 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&echo_running, 1, __ATOMIC_RELEASE);
-    }
     if (bc->entry == digit_classifier_entry) {
         __atomic_store_n(&digit_classifier_exit_requested, 0u, __ATOMIC_RELEASE);
     }
@@ -736,6 +739,14 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
         __atomic_store_n(&g_component_task[comp_idx], task->id, __ATOMIC_RELEASE);
     }
 
+    /* Echo state before the task starts, now that its cleanup is set. A sender
+     * that reads the id with acquire sees the empty mailbox. */
+    if (bc->entry == echo_service_entry) {
+        __atomic_store_n(&echo_mailbox.ready, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&echo_mailbox.ack, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&echo_task, task->id, __ATOMIC_RELEASE);
+    }
+
     (void)component_set_task((uint32_t)comp_idx, task->id);
 
     /* Add to scheduler — don't yield here, timer preemption will start the task */
@@ -752,7 +763,7 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
  */
 int component_send_echo(const char *message)
 {
-    if (!echo_running) {
+    if (__atomic_load_n(&echo_task, __ATOMIC_ACQUIRE) == 0u) {
         uart_printf("Echo service not running\n");
         return -1;
     }

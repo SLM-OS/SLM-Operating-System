@@ -21,6 +21,8 @@
 #include "net.h"
 #endif
 #include "model_engine.h"
+#include "model_preload.h"
+#include "bg_task.h"
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(ENABLE_NETWORKING)
 #include "cdc_ecm.h"
 #endif
@@ -4029,178 +4031,35 @@ static void model_show_pools(void)
                 (unsigned long)free_blocks, (unsigned long)free_mb);
 }
 
-/* ============================================================================
- * Async model preloading (#64)
- *
- * model preload <name> launches a background task that loads the model
- * asynchronously. The shell returns immediately; `model list` shows the
- * model once loading completes. A simple status word tracks progress.
- * ============================================================================ */
-
-enum { MODEL_PRELOAD_MAX = 4 };
-enum { PRELOAD_NAME_LEN = 32 };
-
-/* Per-slot state for the async preload infrastructure. */
-static volatile int preload_status[MODEL_PRELOAD_MAX]; /* 0=free, 1=loading, 2=done, -1=fail */
-static volatile int preload_result[MODEL_PRELOAD_MAX]; /* model index or a negative code */
-static char preload_name[MODEL_PRELOAD_MAX][PRELOAD_NAME_LEN]; /* model name being loaded */
-/* VFS path (empty for built-in models). When non-empty the preload
- * task reads the file into a PMM buffer and passes it to
- * rust_model_load. */
-static char preload_path[MODEL_PRELOAD_MAX][VFS_MAX_PATH];
-/* Why the loader refused the file; empty for any other outcome. */
-static char preload_why[MODEL_PRELOAD_MAX][MODEL_LOAD_FAILURE_LEN];
-
-static void preload_task_entry(void *arg)
+/* `model preload <name>` (#64): start loading in a background task
+ * (model_preload.h) and return at once. */
+static int model_preload_cmd(const char *name)
 {
-    int slot = (int)(uintptr_t)arg;
-
-    int idx;
-    if (preload_path[slot][0] == '\0') {
-        /* Built-in model (currently MNIST only). */
-        idx = rust_model_load_builtin_mnist();
-    } else {
-        /* VFS-backed model: read file into PMM buffer, load, free. */
-        struct vfs_entry_info finfo;
-        if (vfs_stat_path(preload_path[slot], &finfo) != 0 || finfo.size == 0) {
-            preload_result[slot] = -1;
-            preload_status[slot] = -1;
-            return;
-        }
-        size_t pages = (finfo.size + 4095) / 4096;
-        uint8_t *buf = (uint8_t *)pmm_alloc_pages(pages);
-        if (!buf) {
-            preload_result[slot] = -1;
-            preload_status[slot] = -1;
-            return;
-        }
-        int bytes = vfs_read_path(preload_path[slot], (char *)buf, finfo.size, 0);
-        if (bytes <= 0) {
-            pmm_free_pages(buf, pages);
-            preload_result[slot] = -1;
-            preload_status[slot] = -1;
-            return;
-        }
-        /* Use the slot's name if non-empty, else filename. */
-        const char *mname = preload_name[slot][0] ? preload_name[slot] : "model";
-        idx = rust_model_load(mname, buf, (size_t)bytes);
-        if (idx < 0) {
-            rust_model_load_failure(buf, (size_t)bytes, preload_why[slot],
-                                    sizeof(preload_why[slot]));
-        }
-        pmm_free_pages(buf, pages);
-    }
-
-    preload_result[slot] = idx;
-    preload_status[slot] = (idx >= 0) ? 2 : -1;
-}
-
-/*
- * Wait for an in-progress preload of `name` to complete. Returns the
- * model index (>=0) on success, -1 if no preload is in-flight for that
- * name, -2 on timeout, -3 on preload failure.
- *
- * Yields while waiting so other tasks can run. Timeout is in ms.
- */
-int model_preload_wait(const char *name, uint32_t timeout_ms)
-{
-    /* Find the slot loading this name. */
-    int slot = -1;
-    for (int i = 0; i < MODEL_PRELOAD_MAX; i++) {
-        if (preload_status[i] == 1 &&
-            strcmp(preload_name[i], name) == 0) {
-            slot = i;
-            break;
-        }
-    }
-    if (slot < 0) {
-        /* Not in-flight — check if already loaded. */
-        int idx = rust_model_find(name);
-        return idx >= 0 ? idx : -1;
-    }
-
-    uint64_t deadline = slm_get_time_ns() + (uint64_t)timeout_ms * 1000000ULL;
-    while (preload_status[slot] == 1) {
-        if (slm_get_time_ns() >= deadline) {
-            return -2;
-        }
-        yield();
-    }
-    if (preload_status[slot] == 2) {
-        return preload_result[slot];
-    }
-    return -3;
-}
-
-static int model_preload_start(const char *name)
-{
-    /* Find a free slot. */
-    int slot = -1;
-    for (int i = 0; i < MODEL_PRELOAD_MAX; i++) {
-        if (preload_status[i] == 0 || preload_status[i] == 2 ||
-            preload_status[i] == -1) {
-            slot = i;
-            break;
-        }
-    }
-    if (slot < 0) {
-        shell_puts("model preload: all preload slots busy\r\n");
-        return -1;
-    }
-
-    /* Check if already loaded. */
-    if (rust_model_find(name) >= 0) {
+    uint64_t ticket;
+    switch (model_preload_start(name, &ticket)) {
+    case MODEL_PRELOAD_STARTED:
+        shell_printf("Preloading '%s' in background (see 'model preload-status')\r\n", name);
+        return 0;
+    case MODEL_PRELOAD_JOINED:
+        shell_printf("model preload: '%s' is loading already\r\n", name);
+        return 0;
+    case MODEL_PRELOAD_LOADED:
         shell_printf("model preload: '%s' already loaded\r\n", name);
         return 0;
-    }
-
-    /* Store the model name for wait/status queries. */
-    size_t nlen = 0;
-    while (name[nlen] && nlen < PRELOAD_NAME_LEN - 1) nlen++;
-    for (size_t i = 0; i < nlen; i++) preload_name[slot][i] = name[i];
-    preload_name[slot][nlen] = '\0';
-    preload_path[slot][0] = '\0';
-    preload_why[slot][0] = '\0';
-
-    /* Determine load method: built-in shortcut or VFS path. */
-    bool is_mnist = (name[0]=='m' && name[1]=='n' && name[2]=='i' &&
-                     name[3]=='s' && name[4]=='t' && name[5]=='\0');
-    if (!is_mnist) {
-        /* Treat the name as a VFS path for general model preloading. */
-        char resolved[VFS_MAX_PATH];
-        if (shell_resolve_path(name, resolved, sizeof(resolved)) < 0) {
-            shell_printf("model preload: path too long: '%s'\r\n", name);
-            return -1;
-        }
-        struct vfs_entry_info finfo;
-        if (vfs_stat_path(resolved, &finfo) != 0) {
-            shell_printf("model preload: '%s' not found (not a built-in "
-                        "or VFS path)\r\n", name);
-            return -1;
-        }
-        /* Copy resolved path for the background task. */
-        size_t plen = 0;
-        while (resolved[plen] && plen < VFS_MAX_PATH - 1) plen++;
-        for (size_t i = 0; i < plen; i++) preload_path[slot][i] = resolved[i];
-        preload_path[slot][plen] = '\0';
-    }
-
-    preload_status[slot] = 1;
-    preload_result[slot] = -1;
-
-    char task_name[16];
-    uart_snprintf(task_name, sizeof(task_name), "preload_%d", slot);
-    struct task *t = task_create(task_name, preload_task_entry,
-                                 (void *)(uintptr_t)slot);
-    if (!t) {
-        preload_status[slot] = -1;
+    case MODEL_PRELOAD_ERR_BUSY:
+        shell_puts("model preload: all preload slots busy\r\n");
+        return -1;
+    case MODEL_PRELOAD_ERR_PATH:
+        shell_printf("model preload: path too long: '%s'\r\n", name);
+        return -1;
+    case MODEL_PRELOAD_ERR_MISSING:
+        shell_printf("model preload: '%s' not found (not a built-in "
+                    "or VFS path)\r\n", name);
+        return -1;
+    default:
         shell_puts("model preload: failed to create background task\r\n");
         return -1;
     }
-    scheduler_add_task(t);
-    shell_printf("Preloading '%s' in background (slot %d, task '%s')\r\n",
-                preload_name[slot], slot, task_name);
-    return 0;
 }
 
 /*
@@ -4249,7 +4108,7 @@ void model_boot_preload(void)
                 end--;
             }
             if (*p != '\0') {
-                model_preload_start(p);
+                (void)model_preload_cmd(p);
                 started++;
             }
         }
@@ -5160,7 +5019,7 @@ int cmd_model(int argc, char *argv[])
             shell_puts("  Check progress with 'model preload-status'.\r\n");
             return -1;
         }
-        return model_preload_start(argv[2]);
+        return model_preload_cmd(argv[2]);
     }
     if (strcmp(subcmd, "preload-wait") == 0) {
         if (argc < 3) {
@@ -5177,9 +5036,9 @@ int cmd_model(int argc, char *argv[])
         int rc = model_preload_wait(argv[2], timeout);
         if (rc >= 0) {
             shell_printf("Model '%s' ready (slot %d)\r\n", argv[2], rc);
-        } else if (rc == -1) {
+        } else if (rc == MODEL_PRELOAD_WAIT_NONE) {
             shell_printf("No preload in-flight for '%s'\r\n", argv[2]);
-        } else if (rc == -2) {
+        } else if (rc == MODEL_PRELOAD_WAIT_TIMEOUT) {
             shell_printf("Timeout waiting for '%s'\r\n", argv[2]);
         } else {
             shell_printf("Preload of '%s' failed (see 'model preload-status')\r\n",
@@ -5191,14 +5050,17 @@ int cmd_model(int argc, char *argv[])
         shell_puts("Preload slots:\r\n");
         shell_puts("  Slot  Status    Result\r\n");
         shell_puts("  ----  --------  ------\r\n");
-        for (int i = 0; i < MODEL_PRELOAD_MAX; i++) {
-            int st = preload_status[i];
-            const char *label = st == 0 ? "free" :
-                                st == 1 ? "loading" :
-                                st == 2 ? "done" : "failed";
-            shell_printf("  %4d  %-8s  %d\r\n", i, label, preload_result[i]);
-            if (st == -1 && preload_why[i][0] != '\0') {
-                shell_printf("        %s: %s\r\n", preload_name[i], preload_why[i]);
+        static const char *const label[] = {
+            [MODEL_PRELOAD_FREE] = "free",
+            [MODEL_PRELOAD_LOADING] = "loading",
+            [MODEL_PRELOAD_DONE] = "done",
+            [MODEL_PRELOAD_FAILED] = "failed",
+        };
+        struct model_preload_info info;
+        for (int i = 0; model_preload_get(i, &info); i++) {
+            shell_printf("  %4d  %-8s  %d\r\n", i, label[info.state], info.result);
+            if (info.state == MODEL_PRELOAD_FAILED && info.why[0] != '\0') {
+                shell_printf("        %s: %s\r\n", info.name, info.why);
             }
         }
         return 0;
@@ -6918,10 +6780,8 @@ static int nvgpu_cold_check(void)
  * failure each consumer was correct again. `nvgpu cold race stop` ends it.
  *
  * One at a time: the buffers below are shared, so two runs at once would
- * report each other's results as wrong. Set from the command until the task
- * ends; a task killed from outside leaves it set until reboot. */
-static uint32_t g_race_running;
-static uint32_t g_race_stop;
+ * report each other's results as wrong. */
+static struct bg_task g_race_task;
 
 enum { RACE_SCHED, RACE_EVICT, RACE_MNIST, RACE_OPLIB, RACE_N };
 static const char *const race_names[RACE_N] = { "sched", "eviction", "mnist", "oplib" };
@@ -7079,10 +6939,17 @@ static int race_one(int c)
     }
 }
 
+static void nvgpu_cold_race_reset(void)
+{
+    memset(&g_race, 0, sizeof(g_race));
+    race_mnist_have_base = false;
+    race_sched_have_base = false;
+}
+
 static void nvgpu_cold_race_task(void *arg)
 {
     const uint32_t n = (uint32_t)(uintptr_t)arg;
-    for (uint32_t i = 0; i < n && !__atomic_load_n(&g_race_stop, __ATOMIC_ACQUIRE); i++) {
+    for (uint32_t i = 0; i < n && !bg_task_stopping(&g_race_task); i++) {
         uint64_t t0 = slm_get_time_ns();
         for (int c = 0; c < RACE_N; c++) {
             uint32_t e0 = slm_gpu_channel_epoch();
@@ -7123,7 +6990,7 @@ static void nvgpu_cold_race_task(void *arg)
     }
     uart_printf("[race] done after %u rounds: `nvgpu cold race status` for the results\n",
                 (unsigned)g_race.iters);
-    __atomic_store_n(&g_race_running, 0u, __ATOMIC_RELEASE);
+    bg_task_end(&g_race_task);
 }
 
 /* The totals, then one line per recovery: per consumer, ms from the
@@ -7133,7 +7000,7 @@ static void nvgpu_cold_race_task(void *arg)
 static int nvgpu_cold_race_status(void)
 {
     shell_printf("race: %s, %u rounds, slowest round %llu us, channel %s epoch %u\r\n",
-                 __atomic_load_n(&g_race_running, __ATOMIC_ACQUIRE) ? "running" : "idle",
+                 bg_task_active(&g_race_task) ? "running" : "idle",
                  (unsigned)g_race.iters, (unsigned long long)(g_race.worst_ns / 1000u),
                  slm_gpu_channel_mode() == 0u ? "up" :
                  slm_gpu_channel_mode() == 1u ? "recovering" : "DEAD",
@@ -7348,18 +7215,22 @@ static int nvgpu_cold_cg(int argc, char *argv[])
  * nothing (on Jetson only CPU 0 prints). */
 #define VMRACE_MAX_ROUNDS 200000u
 static struct oplib_cold_vmrace_stats g_vmrace;
-static uint32_t g_vmrace_running;
-static uint32_t g_vmrace_stop;
+static struct bg_task g_vmrace_task;
+
+static void nvgpu_vmrace_reset(void)
+{
+    memset(&g_vmrace, 0, sizeof(g_vmrace));
+}
 
 static void nvgpu_vmrace_task(void *arg)
 {
     const uint32_t n = (uint32_t)(uintptr_t)arg;
-    for (uint32_t i = 0; i < n && !__atomic_load_n(&g_vmrace_stop, __ATOMIC_ACQUIRE); i++) {
+    for (uint32_t i = 0; i < n && !bg_task_stopping(&g_vmrace_task); i++) {
         (void)oplib_cold_vmrace_round(&g_vmrace);
         timer_busy_wait_us(1000u);
         yield();
     }
-    __atomic_store_n(&g_vmrace_running, 0u, __ATOMIC_RELEASE);
+    bg_task_end(&g_vmrace_task);
 }
 
 static void nvgpu_vmrace_print(void)
@@ -7368,7 +7239,7 @@ static void nvgpu_vmrace_print(void)
     slm_prog_vm_lock_stats(&ls);
     shell_printf("vmrace: %s, rounds %u, busy %u, map errors %u, bad walks %u, "
                  "stale after unmap %u\r\n",
-                 __atomic_load_n(&g_vmrace_running, __ATOMIC_ACQUIRE) ? "running" : "idle",
+                 bg_task_active(&g_vmrace_task) ? "running" : "idle",
                  (unsigned)__atomic_load_n(&g_vmrace.rounds, __ATOMIC_RELAXED),
                  (unsigned)__atomic_load_n(&g_vmrace.busy, __ATOMIC_RELAXED),
                  (unsigned)__atomic_load_n(&g_vmrace.map_err, __ATOMIC_RELAXED),
@@ -7390,7 +7261,7 @@ static int nvgpu_vmrace_cmd(int argc, char *argv[])
         return 0;
     }
     if (strcmp(argv[3], "stop") == 0) {
-        __atomic_store_n(&g_vmrace_stop, 1u, __ATOMIC_RELEASE);
+        bg_task_stop(&g_vmrace_task);
         return 0;
     }
     uint32_t n = 0, cpu = 2u;
@@ -7405,28 +7276,21 @@ static int nvgpu_vmrace_cmd(int argc, char *argv[])
                    "(UEFI-direct boot, after `nvgpu cold`)\r\n");
         return -1;
     }
-    if (__atomic_exchange_n(&g_vmrace_running, 1u, __ATOMIC_ACQUIRE) != 0u) {
+    switch (bg_task_launch(&g_vmrace_task, "vm_race", nvgpu_vmrace_task,
+                           (void *)(uintptr_t)n, cpu, nvgpu_vmrace_reset)) {
+    case BG_OK:
+        shell_printf("oplib vmrace: %u rounds on CPU %u\r\n", (unsigned)n, (unsigned)cpu);
+        return 0;
+    case BG_BUSY:
         shell_puts("oplib vmrace: one is already running\r\n");
         return -1;
-    }
-    memset(&g_vmrace, 0, sizeof(g_vmrace));
-    __atomic_store_n(&g_vmrace_stop, 0u, __ATOMIC_RELEASE);
-    struct task *t = task_create("vm_race", (task_entry_t)nvgpu_vmrace_task,
-                                 (void *)(uintptr_t)n);
-    if (!t) {
-        __atomic_store_n(&g_vmrace_running, 0u, __ATOMIC_RELEASE);
-        return -1;
-    }
-    t->cpu_affinity = cpu;
-    if (scheduler_add_task_to_cpu(t, cpu) != 0) {
-        scheduler_terminate_task(t);
-        task_destroy(t);
-        __atomic_store_n(&g_vmrace_running, 0u, __ATOMIC_RELEASE);
+    case BG_NO_CPU:
         shell_printf("oplib vmrace: CPU %u is not running\r\n", (unsigned)cpu);
         return -1;
+    default:
+        shell_puts("oplib vmrace: task create failed\r\n");
+        return -1;
     }
-    shell_printf("oplib vmrace: %u rounds on CPU %u\r\n", (unsigned)n, (unsigned)cpu);
-    return 0;
 }
 
 /* `nvgpu oplib vmhold <ms> [cpu]` (#1159, test only): a task on <cpu>
@@ -7565,29 +7429,20 @@ int cmd_nvgpu(int argc, char *argv[])
             return nvgpu_cold_race_status();
         }
         if (argc >= 4 && strcmp(argv[2], "race") == 0 && strcmp(argv[3], "stop") == 0) {
-            __atomic_store_n(&g_race_stop, 1u, __ATOMIC_RELEASE);
+            bg_task_stop(&g_race_task);
             return 0;
         }
         if (argc >= 4 && strcmp(argv[2], "race") == 0) {
             uint32_t n = 0;
             if (shell_parse_uint(argv[3], &n) != 0 || n == 0u) return -1;
-            if (__atomic_exchange_n(&g_race_running, 1u, __ATOMIC_ACQUIRE) != 0u) {
-                shell_puts("nvgpu cold race: one is already running\r\n");
-                return -1;
-            }
-            memset(&g_race, 0, sizeof(g_race));
-            race_mnist_have_base = false;
-            race_sched_have_base = false;
-            __atomic_store_n(&g_race_stop, 0u, __ATOMIC_RELEASE);
-            struct task *t = task_create("gpu_race", (task_entry_t)nvgpu_cold_race_task,
-                                         (void *)(uintptr_t)n);
-            if (!t) {
-                __atomic_store_n(&g_race_running, 0u, __ATOMIC_RELEASE);
-                return -1;
-            }
             /* On CPU 0, next to the shell: it ends with a UART line. */
-            t->cpu_affinity = 0;
-            scheduler_add_task_to_cpu(t, 0);
+            int rc = bg_task_launch(&g_race_task, "gpu_race", nvgpu_cold_race_task,
+                                    (void *)(uintptr_t)n, 0, nvgpu_cold_race_reset);
+            if (rc != BG_OK) {
+                shell_puts(rc == BG_BUSY ? "nvgpu cold race: one is already running\r\n"
+                                         : "nvgpu cold race: could not start its task\r\n");
+                return -1;
+            }
             return 0;
         }
         if (argc >= 3 && strcmp(argv[2], "check") == 0) {
@@ -12647,9 +12502,9 @@ static int thermal_print_all(void)
 
 #if defined(PLATFORM_JETSON_ORIN_NANO) || defined(PLATFORM_RASPI5)
 /* Background logger: one line per period on the UART, so a serial
- * capture keeps the last reading before a stop. 0 = stopped. */
-static _Atomic uint32_t g_thermal_log_ms;
-static _Atomic bool g_thermal_log_running;
+ * capture keeps the last reading before a stop. */
+static _Atomic uint32_t g_thermal_log_ms;       /* the period, never 0 while it runs */
+static struct bg_task g_thermal_log_task;
 
 static int thermal_uart_out(const char *fmt, ...)
 {
@@ -12689,25 +12544,15 @@ static void thermal_print_cpus(void)
 static void thermal_log_task(void *arg)
 {
     (void)arg;
-    for (;;) {
-        uint32_t ms;
-        while ((ms = atomic_load(&g_thermal_log_ms)) != 0) {
-            char prefix[40];
-            uart_snprintf(prefix, sizeof(prefix), "[thermal t=%llus]",
-                          (unsigned long long)(timer_get_count() / timer_get_frequency()));
-            thermal_print_line(thermal_uart_out, prefix);
-            thermal_print_cpus();
-            task_sleep_ms(ms);
-        }
-        atomic_store(&g_thermal_log_running, false);
-        /* A `thermal log <ms>` that ran after the period went to 0 but
-         * before the store above saw running=true and started nothing:
-         * pick its period up instead of exiting. */
-        bool expected = false;
-        if (atomic_load(&g_thermal_log_ms) == 0 ||
-            !atomic_compare_exchange_strong(&g_thermal_log_running, &expected, true)) {
-            return;
-        }
+    /* A `thermal log <ms>` after a `thermal log 0` takes the stop back if it
+     * comes before this ends, and starts a new task if it comes after. */
+    while (!bg_task_end_if_stopping(&g_thermal_log_task)) {
+        char prefix[40];
+        uart_snprintf(prefix, sizeof(prefix), "[thermal t=%llus]",
+                      (unsigned long long)(timer_get_count() / timer_get_frequency()));
+        thermal_print_line(thermal_uart_out, prefix);
+        thermal_print_cpus();
+        task_sleep_ms(atomic_load(&g_thermal_log_ms));
     }
 }
 
@@ -12741,25 +12586,24 @@ int cmd_thermal(int argc, char *argv[])
         if (ms != 0 && ms < 100) {
             ms = 100;
         }
-        atomic_store(&g_thermal_log_ms, ms);
         if (ms == 0) {
+            bg_task_stop(&g_thermal_log_task);
             shell_puts("thermal log: stopping\r\n");
             return 0;
         }
-        if (!atomic_exchange(&g_thermal_log_running, true)) {
-            struct task *t = task_create("thermal_log", thermal_log_task, NULL);
-            if (t == NULL) {
-                atomic_store(&g_thermal_log_running, false);
+        atomic_store(&g_thermal_log_ms, ms);
+        /* A log that runs takes the new period; one about to stop goes on.
+         * Else start one, off CPU 0, where net_pump and the shells run: the
+         * log is how a wedged CPU 0 shows up (#1093). */
+        if (!bg_task_resume(&g_thermal_log_task)) {
+            int rc = bg_task_launch(&g_thermal_log_task, "thermal_log", thermal_log_task,
+                                    NULL, cpu_last_online(), NULL);
+            /* BG_BUSY: another shell started it since. It reads the period. */
+            if (rc == BG_NO_TASK) {
                 shell_puts("thermal log: task create failed\r\n");
                 return -1;
             }
-            /* Off CPU 0, where net_pump and the shells run: the log is
-             * how a wedged CPU 0 shows up (#1093). */
-            t->cpu_affinity = cpu_last_online();
-            if (scheduler_add_task(t) != 0) {   /* it stopped just now */
-                scheduler_terminate_task(t);
-                task_destroy(t);
-                atomic_store(&g_thermal_log_running, false);
+            if (rc == BG_NO_CPU) {              /* it stopped just now */
                 shell_puts("thermal log: its CPU stopped; try again\r\n");
                 return -1;
             }
