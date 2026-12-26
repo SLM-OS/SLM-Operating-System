@@ -1501,7 +1501,10 @@ static int l_msg_subscribe(lua_State *L) {
 /**
  * slm.msg_unsubscribe(handle) - Remove a Lua subscription.
  *
- * Returns true on success, false if the handle is unknown. The router-side
+ * Returns true on success, false if this script has no subscription with
+ * that handle: handles are small integers shared by all states, and another
+ * state may be running on another CPU, so its registry must not be touched
+ * (#1873). The router-side
  * subscription is left in place — msg_router does not expose per-topic
  * unsubscribe — but once no Lua sub matches, the drain loop stops
  * delivering the message to Lua (and ack discards it from the mailbox).
@@ -1509,11 +1512,15 @@ static int l_msg_subscribe(lua_State *L) {
 static int l_msg_unsubscribe(lua_State *L) {
     if (!L) return 0;
     lua_Integer handle = luaL_checkinteger(L, 1);
+    /* The owner is the state's slot, not `L`: a coroutine has its own
+     * lua_State but shares the slot and the registry. */
+    const int component_idx = lua_state_component_idx(L);
     irq_flags_t flags = spin_lock_irqsave(&lua_msg_subs_lock);
     for (int i = 0; i < LUA_MSG_MAX_SUBS; i++) {
         struct lua_msg_sub *s = &lua_msg_subs[i];
-        if (s->active && s->handle == (int)handle) {
-            luaL_unref(s->L, LUA_REGISTRYINDEX, s->ref);
+        if (s->active && s->handle == handle &&
+            s->component_idx == component_idx) {
+            luaL_unref(L, LUA_REGISTRYINDEX, s->ref);
             s->active = 0;
             spin_unlock_irqrestore(&lua_msg_subs_lock, flags);
             lua_pushboolean(L, 1);
@@ -1570,14 +1577,15 @@ static void lua_msg_subs_drop(int component_idx)
 
 /* Teardown helper — release all Lua refs belonging to this state and
  * ask the router to drop the Lua mailbox if no Lua sub remains. Called
- * from lua_slm_close. */
+ * from lua_slm_close. Matches by slot, so that a coroutine's subscriptions
+ * go too: one left behind would belong to the next state in the slot. */
 static void lua_msg_subs_cleanup(lua_State *L) {
     int component_idx = lua_state_component_idx(L);
     irq_flags_t flags = spin_lock_irqsave(&lua_msg_subs_lock);
     for (int i = 0; i < LUA_MSG_MAX_SUBS; i++) {
         struct lua_msg_sub *s = &lua_msg_subs[i];
         if (!s->active) continue;
-        if (s->L == L) {
+        if (s->component_idx == component_idx) {
             luaL_unref(L, LUA_REGISTRYINDEX, s->ref);
             s->active = 0;
         }
