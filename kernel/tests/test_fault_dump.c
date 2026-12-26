@@ -248,7 +248,8 @@ static void test_fault_dump_nested_halts_with_one_line(void)
         fault_dump_selftest_reset_nest(c->limit, c->panics);
         struct task *t = task_create("fd_nest", nest_fault_task, (void *)(uintptr_t)c);
         TEST_ASSERT_NOT_NULL(t);
-        scheduler_add_task_to_cpu(t, cpu);
+        task_set_affinity(t, cpu);      /* an idle CPU must not steal it */
+        scheduler_add_task(t);
 
         /* The dump ends, and nothing follows it: a kernel that starts a new
          * dump for each fault is still printing or has ended several. */
