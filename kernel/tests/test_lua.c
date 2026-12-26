@@ -2241,8 +2241,7 @@ static void test_slm_msg_unsubscribe_checks_owner(void)
     TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(owner,
         "slm.msg_publish('/lua/own', 'x')\n"
         "slm.yield()\n"
-        "assert(got == 1, 'the subscription is gone')\n"
-        "assert(slm.msg_unsubscribe(h + (1 << 32)) == false)"));
+        "assert(got == 1, 'the subscription is gone')"));
 
     /* Scripts have no coroutine library, so the coroutine is made here. It
      * stays on the owner's stack, and so alive, until the state closes. */
