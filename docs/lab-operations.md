@@ -298,8 +298,10 @@ claimed; a claimed board is not touched.
 | Component | Details |
 |-----------|---------|
 | Board | Raspberry Pi 5 (BCM2712), 4 GB RAM |
-| Power supply | 27 W on both boards since 2026-12-24, as the owner reported; before that both ran on generic 5 V / 3 A (15 W) chargers, on which SLM prompts need `--threads 2` ([why](pi5-baremetal-status.md#threads-and-power-supply)). The supply can't be read from the board |
-| Cooling | `pi-5-2`: active cooler since 2026-12-25; before that none (no heatsink, no fan). SLM-OS never sets up the fan's control pin (GPIO45), so the fan runs at full speed, about 8,600 to 8,800 rpm, and adds about 1 W at the wall. Raspberry Pi OS as it comes keeps it off below 50 °C and slower above ([measured](evidence/pi5-cpu-cooler/METHOD.md#the-fan-comes-first)). `pi-5-1`: not recorded. A speed or energy figure states the cooling it was taken with |
+| Power supply | Official 27 W supplies on both boards, swapped by the owner about 2026-12-23 (reported done on 2026-12-24 at 04:38 UTC); before that both ran on generic 5 V / 3 A (15 W) chargers, on which SLM prompts need `--threads 2` ([why](pi5-baremetal-status.md#threads-and-power-supply)). The supply can't be read from the board |
+| Cooling | `pi-5-2`: active cooler, fitted by the owner on 2026-12-24 (first boots with it on 2026-12-25 UTC); before that none (no heatsink, no fan). `pi-5-1`: no active cooler (owner, 2026-12-25) |
+| Fan | SLM-OS has no Pi 5 fan control ([#1859](https://github.com/SLM-OS/SLM-Operating-System/issues/1859)): it never sets up the control pin (GPIO45), so the fan of `pi-5-2` runs at full speed, about 8,500 rpm (readings from 8,324 to 8,836), and adds about 1 W at the wall. Raspberry Pi OS as it comes keeps it off below 50 °C and slower above ([measured](evidence/pi5-cpu-cooler/METHOD.md#the-fan-comes-first)) |
+| Benchmarks | A speed or energy figure states the cooling and the fan's state for both sides, as [`evidence/pi5-cpu-final/METHOD.md`](evidence/pi5-cpu-final/METHOD.md) does (there: bare chip, no fan, on both) |
 | EEPROM | The September 2024 bootloader build only. Do NOT update it: builds after January 2025 break bare-metal RP1 UART access ([`pi5-baremetal-status.md`](pi5-baremetal-status.md)) |
 | Deploy | SDWire on both boards (`sd-wire-2` on `pi-5-1`, `sd-wire-3` on `pi-5-2` as labctl assigned them on 2026-12-08; check `lab://sdwire-devices`): [`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md) |
 | Console | CP2102 USB-to-UART adapter on the lab host, wired to GPIO 14/15 (pins 8/10), 115200 8N1 ([Hardware reference](#hardware-reference)) |
@@ -350,8 +352,9 @@ how SD Linux is reached are in
 (labctl, 2026-12-08: `jetson-nano-1` on `port-2-3`, `jetson-nano-2` on
 `port-2-1`, both Silicon Labs CP2102, 115200 baud). SLM-OS writes UARTC and
 reads the TCU mailbox ([`jetson-boot.md`](jetson-boot.md#serial-console)).
-The board's USB-C port is not the console: it is a device-mode port connected
-to the lab host for USB Force Recovery. labctl records the adapter, not the
+The board's USB-C port is not the console: it is a device-mode port, used for
+USB Force Recovery. `jetson-nano-1`'s is cabled to the lab host for that,
+`jetson-nano-2`'s is not (owner, 2026-12-25). labctl records the adapter, not the
 board-side pins. The 40-pin header UART (UARTA) is blocked by the CBB firewall
 and unused.
 
@@ -382,7 +385,7 @@ relay), so its `last_changed_at` in `actuation_status` moves on every
 | Power-on default | UEFI-direct SLM-OS since 2026-11-30 (#25): BootOrder `0009,0001,0008,...` with `0009` "SLM-OS Direct". SD Linux (hostname `gradient-desktop`) is reached with F11 → "UEFI SD Device" ([path A](deploy/jetson-uefi-direct.md#ways-back-to-sd-linux)) |
 | NVMe | SPCC, 119.2 GiB: `p1` ext4 `APP` 115.2 GiB (spare L4T rootfs), `p2` `SLMOS-ESP` 4.0 GiB (grown 2026-12-07, FAT volume ID `CD0A-3B5C`, `Boot0009` and `Boot000E` "SLM-OS NVMe" recreated with the same numbers; backups in `~/slmos-ref/derivatives/nano2-esp/`). The ESP holds `\EFI\SLMOS\SLMOS.efi`, `\EFI\L4T\l4t.efi`, and the Qwen2.5-1.5B and Llama-3.2-1B GGUFs under `\slmos\models` (as recorded 2026-12-07/08; not re-read for this document) |
 | microSD | 238 GiB, JetPack layout, `root=/dev/mmcblk0p1`. extlinux offers only "primary" |
-| Network | SLM-OS leases `eth0` on the onboard RJ45 (RTL8168, #25; the default route) and `usb0` on the USB RTL8153 dongle; SD Linux brings up both. Each has its own DHCP reservation; labctl lists the RJ45 address as the primary IP |
+| Network | Onboard RJ45 only (RTL8168, #25), SLM-OS `eth0`; labctl lists its address as the primary IP. The USB RTL8153 dongle was removed in December 2026 (owner, [#1852](https://github.com/SLM-OS/SLM-Operating-System/issues/1852)), so there is no `usb0` |
 | Power | labctl power-cycle delay 15 s (threshold not measured separately). The #1329 silent boots were all on this board |
 
 **Board-side kexec leftovers.** The kexec path was removed in ADR 0018.
@@ -487,11 +490,14 @@ pi-5-2's card had no `slmstore` directory on 2026-12-16.
 
 ### Jetson networking smoke test
 
-The skill's `--net-smoke` mode checks both Jetson NICs after a UEFI-direct
-boot (DHCP, ping, ARP, the TCP shell on 2323, SSH on 2222 in a `NET_SSHD=ON`
-build, iperf3), with the board side over labctl serial and the host side in
+The skill's `--net-smoke` mode checks a Jetson's onboard RJ45 (`eth0`) after a
+UEFI-direct boot (DHCP, ping, ARP, the TCP shell on 2323, SSH on 2222 in a
+`NET_SSHD=ON` build, iperf3), with the board side over labctl serial and the host side in
 `scripts/tests/jetson-uefi-net-smoke.sh` (SKILL.md, "Networking smoke mode").
-Measured on jetson-nano-2 on 2026-12-02: 3 boots, 12/12 checks each; iperf3
+Pass `--require eth0`: the script still asks for `usb0` too by default
+([#1860](https://github.com/SLM-OS/SLM-Operating-System/issues/1860)), which the
+lab boards no longer have.
+Measured on jetson-nano-2 on 2026-12-02, when it still had its USB dongle: 3 boots, 12/12 checks each; iperf3
 from a Wi-Fi host gave eth0 185-251 Mbit/s and usb0 15-18 Mbit/s (the gap is
 on the board side, #1318). The SSH
 check waits `SSH_CMD_WAIT` (3 s) after sending `net status` and `SSH_EXIT_WAIT`
@@ -587,7 +593,7 @@ power button.
 ---
 
 *Created: 25 December 2025*
-*Last updated: 25 December 2026 (cooling of pi-5-2; 23 December: claim names, Jetson power mode)*
+*Last updated: 25 December 2026 (Pi 5 supplies, cooling and fan; no USB network dongles on the Jetsons; 23 December: claim names, Jetson power mode)*
 *Updated: 17 December 2026 (D2 batch 11c: `shutdown` before a power-off,
 powered off or hung, reverts declared, two-board order; 16 December: `sync` and
 `shutdown`, #1561)*

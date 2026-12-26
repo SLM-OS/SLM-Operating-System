@@ -275,7 +275,7 @@ took the prompt (`slm.msg_publish` returns how many subscribers received it).
 Pi 5 keeps it on the SD card. Upload from the host with
 [`slm-put.py`](../deploy/slm-put.md), to SLM-OS's own address, which
 `ifconfig` at the `slmos>` prompt prints (`inet ...` under the interface marked
-`DEFAULT`; on the Jetson `eth0` is the RJ45, `usb0` the USB network adapter):
+`DEFAULT`; on the Jetson that is `eth0`, the onboard RJ45):
 
 ```
 $ python3 scripts/tools/slm-put.py <slmos-ip> ask.lua /mnt/files/ask.lua
@@ -368,4 +368,4 @@ M8 for the delivery context.
 
 ---
 
-*Last updated: 8 December 2026*
+*Last updated: 25 December 2026*

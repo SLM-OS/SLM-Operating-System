@@ -1443,7 +1443,8 @@ and one prompt per model. On-board power sensors under SLM-OS are
 
 ## Network
 
-jetson-nano-1's RJ45 has no cable, so both OSes were measured on usb0: the same
+jetson-nano-1's RJ45 had no cable then, so both OSes were measured on usb0 (the board
+now uses the RJ45 and has no USB adapter): the same
 RTL8153 USB gigabit adapter behind a USB 2.0 hub. The client is an x86-64 PC on
 the same switch running iperf 3.16; each mode ran 6 × 20 s, first run
 discarded. Manifests: SLM-OS under each [Jetson boot][m-js1] (`iperf-usb0/`),

@@ -48,8 +48,10 @@ evidence index `docs/evidence/nic-25/README.md`.
 ## Jetson networking smoke test
 
 `scripts/tests/jetson-uefi-net-smoke.sh` (the deploy skill's `--net-smoke`)
-checks DHCP, ping, ARP, the telnet shell, SSH and iperf3 on both
-interfaces. Three runs after #1333 passed 12 of 12 checks each
+checks DHCP, ping, ARP, the telnet shell, SSH and iperf3 on the interfaces
+it is given. The lab boards have only `eth0` since their USB adapters were
+removed in December 2026. Before that, three runs on `eth0` and `usb0` after
+#1333 passed 12 of 12 checks each
 (`docs/evidence/usb0-1318/raw/smoke-run{1,2,3}.txt`).
 
 ## Skipped / Blocked
@@ -79,4 +81,4 @@ interfaces. Three runs after #1333 passed 12 of 12 checks each
 - [`design/admin-telemetry-suite.md`](../design/admin-telemetry-suite.md) §7 (telemetry wire format)
 - [`archive/plans/networking-expansion-plan.md`](../archive/plans/networking-expansion-plan.md), [`archive/plans/usb-host-generalization-plan.md`](../archive/plans/usb-host-generalization-plan.md)
 
-*Last updated: 14 December 2026*
+*Last updated: 25 December 2026*

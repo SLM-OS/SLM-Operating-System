@@ -68,6 +68,7 @@ which still lists several items that have shipped since, is archived at
 ## Power and hardware
 
 - ⏸️🎫 Power management beyond the Jetson [clock governor](jetson-bringup.md#clock-governor-39): core power gating, thermal policy — #39
+- ☐🎫 Fan control on the Pi 5: an active cooler runs at full speed all the time, about 1 W — #1859
 - ⏸️🎫 Selectable Jetson power mode after a UEFI-direct boot — #1316
 - ☐🎫 Power telemetry from the Jetson INA3221 and the Pi 5 PMIC — #1465 (no milestone yet)
 - ☐🎫 xHCI interrupt-driven completions — #1337
