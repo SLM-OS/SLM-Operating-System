@@ -608,6 +608,7 @@ mod irq {
 
         std::thread_local! {
             static WAITS: RefCell<Option<Sender<Wait>>> = const { RefCell::new(None) };
+            static NEXT_SAVE: RefCell<Option<Sender<()>>> = const { RefCell::new(None) };
             static IRQS_ON: Cell<bool> = const { Cell::new(true) };
             static TASK: Cell<u32> = const { Cell::new(1) };
             static YIELDS: Cell<u32> = const { Cell::new(0) };
@@ -632,7 +633,15 @@ mod irq {
         pub const NO_TASK: u32 = super::NO_TASK;
         pub fn save() -> u64 {
             let was = IRQS_ON.with(|c| c.replace(false));
+            if let Some(tx) = NEXT_SAVE.with(|n| n.borrow_mut().take()) {
+                let _ = tx.send(());
+            }
             if was { 0 } else { 1 }
+        }
+        /// Send to `tx` when this thread next masks IRQs, once: a
+        /// `lock_irqsave` does that before it tries for the lock.
+        pub fn report_next_save(tx: Sender<()>) {
+            NEXT_SAVE.with(|n| *n.borrow_mut() = Some(tx));
         }
         pub fn restore(flags: u64) {
             IRQS_ON.with(|c| c.set(flags == 0));
