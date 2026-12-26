@@ -254,20 +254,23 @@ static void dump_release(uint32_t me, bool nested)
     if (!(fault_dump_cpus & bit)) {
         return;
     }
-    uart_lock_release_mine();
-
     const bool hw = spinlock_hw_enabled != 0;
-    if (dump_entry[me] == FAULT_DUMP_ACQUIRED) {
-        fault_dump_lock_release(&dump_lock, me);
-    }
     if (hw) {
         /* Every caller halts this CPU next, so its task never continues: a
-         * loop that waits for this CPU's worker need not wait (#1170). */
+         * loop that waits for this CPU's worker need not wait (#1170).
+         * Before the locks go: if reading the task slot faults, the nested
+         * line still has the console to itself. */
         if (nested) {
             cpu_par_cpu_lost_unread();
         } else {
             cpu_par_cpu_lost();
         }
+    }
+    uart_lock_release_mine();
+    if (dump_entry[me] == FAULT_DUMP_ACQUIRED) {
+        fault_dump_lock_release(&dump_lock, me);
+    }
+    if (hw) {
         __atomic_fetch_and(&fault_dump_cpus, ~bit, __ATOMIC_ACQ_REL);
         __atomic_fetch_add(&dumps_completed, 1u, __ATOMIC_RELEASE);
     } else {
