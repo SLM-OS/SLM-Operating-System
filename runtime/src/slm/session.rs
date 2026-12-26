@@ -1327,26 +1327,20 @@ mod tests {
     #[test]
     fn a_stop_as_the_lease_ends_is_gone_with_it() {
         extern crate std;
-        use std::time::{Duration, Instant};
         let _serial = TestSerialGuard::new();
         reset_registry();
         reset_for_tests();
         let idx = insert(make_session()).expect("insert");
         let lease = checkout(idx).expect("checkout");
-        lease.request_stop();
 
-        let flag = lease.stop_flag.clone();
         let (locked, wait_locked) = std::sync::mpsc::channel();
+        let (dropping, wait_dropping) = std::sync::mpsc::channel();
         let stopper = std::thread::spawn(move || {
             let _g = SESSION_LOCK.lock_irqsave();
             locked.send(()).expect("send");
-            // The drop below is now on its way to the lock. The old code
-            // clears the flag first, which ends this wait; the fixed code
-            // can't clear it while the lock is held here.
-            let t0 = Instant::now();
-            while flag.load(Ordering::Acquire) && t0.elapsed() < Duration::from_millis(300) {
-                std::thread::yield_now();
-            }
+            // The drop below is at the lock: whatever it does before the
+            // lock is done, and it can't go on while the lock is held here.
+            wait_dropping.recv().expect("recv");
             // SAFETY: lock held.
             let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
             match &slots[idx] {
@@ -1355,6 +1349,7 @@ mod tests {
             }
         });
         wait_locked.recv().expect("recv");
+        crate::sync::irq_sim_for_tests::report_next_save(dropping);
         drop(lease);
         stopper.join().expect("join");
         assert_eq!(
@@ -1363,6 +1358,37 @@ mod tests {
             "the stop was for the prompt that ended",
         );
         remove(idx).expect("remove");
+    }
+
+    /// #1865: a session checked out while an unload waits for the registry
+    /// lock keeps its model. A check made before that wait misses it.
+    #[test]
+    fn an_unload_sees_a_checkout_made_while_it_waits() {
+        extern crate std;
+        use crate::sync::irq_sim_for_tests as sim;
+        let _serial = TestSerialGuard::new();
+        reset_registry();
+        reset_for_tests();
+        let idx = insert(make_session()).expect("insert");
+        let model = snapshot(idx).expect("snapshot").model;
+        let slot = model.index() as usize;
+        // The closure runs under the registry lock.
+        let (unload, lease) = registry::with_loaded_slm(slot, |_| {
+            let (tx, waits) = std::sync::mpsc::channel();
+            let unload = std::thread::spawn(move || {
+                sim::report_waits(tx);
+                registry::unload_slm(slot)
+            });
+            waits.recv().expect("the unload waits for the lock");
+            (unload, checkout(idx).expect("checkout"))
+        })
+        .expect("loaded");
+        assert!(matches!(unload.join().expect("join"), Err(LoadError::InUse)));
+        assert!(model.is_loaded());
+        drop(lease);
+        assert!(registry::unload_slm(slot).is_ok(), "the prompt is over");
+        remove(idx).expect("remove");
+        reset_registry();
     }
 
     /// #1159: a session is bound to one load of its model. After an unload
