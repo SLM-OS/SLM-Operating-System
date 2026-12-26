@@ -23,6 +23,13 @@
  *
  * #199b (this sub-ticket). #199c will replace the ephemeral key in
  * sshd_start with a call to host_key_load_or_generate.
+ *
+ * UEFI-direct boots (Jetson, #1400): /mnt/files is a RAM disk there, so
+ * none of the files above exist. The key comes from the record the EFI
+ * stub filled from the boot partition (boot_ssh.h) and stays in kernel
+ * memory; a key generated or regenerated on the board lasts until the
+ * next reboot; a refused file is never replaced (HOST_KEY_E_LOAD).
+ * host_key_origin() says which of these holds.
  */
 
 #ifndef SLMOS_HOST_KEY_H

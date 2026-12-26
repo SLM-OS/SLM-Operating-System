@@ -102,6 +102,7 @@ What the ESP holds, on both boards:
 | `\EFI\SLMOS\SLMOS.efi.prev`, `SLMOS.efi.none` | The backup a replacing deploy leaves until `--restore` or `--clear-prev`. Never present between runs |
 | `\EFI\L4T\l4t.efi` | A copy of L4TLauncher, for the UEFI Shell recovery ([path B](#ways-back-to-sd-linux)) |
 | `\slmos\models\*.gguf` | Models the EFI stub reads at boot; SLM-OS lists them under `/boot/models` ([Models on the ESP](#models-on-the-esp)) |
+| `\slmos\ssh\host_ed25519_key`, `\slmos\ssh\passwd` | sshd's host key and users, read by the EFI stub of a `NET_SSHD=ON` image and kept in kernel memory, never under a path ([SSH host key and users on the ESP](#ssh-host-key-and-users-on-the-esp)). Present only on a board they were installed on |
 
 Never put `\EFI\BOOT\BOOTAA64.efi` on the NVMe ESP except for a deliberate
 cold-boot run ([To test cold boots](#to-test-cold-boots)). The firmware's own
@@ -175,6 +176,7 @@ later, and the stale directory entry later cross-linked with `SLMOS.efi`.
 | `--clear-prev <ip>` | Deletes `SLMOS.efi.prev` and the marker, after a deliberate keep |
 | `--bootnext <ip>` / `--clear-bootnext <ip>` | BootNext to "SLM-OS NVMe" and reboot, or delete a pending BootNext. No ESP write |
 | `--put <ip> <file> <esp-path>` / `--rm <ip> <esp-path>` | Any other ESP write or delete, with the same transaction. `--put` creates directories; `--rm` removes one empty parent directory |
+| `--ssh-state <ip> <dir>` / `--ssh-state-clear <ip>` | Make `\slmos\ssh` hold the `host_ed25519_key` and `passwd` of `<dir>` (made by `scripts/slmos-ssh-state.py`), or remove both (#1400). Same transaction; no BootNext, no reboot. Each file is checked on the host first and a file the boot would refuse is not copied (exit 7); a file `<dir>` lacks is removed from the ESP. Staged in the board's `/dev/shm` and deleted on every exit. `--check` lists the directory: size, sha256 prefix, the key's public fingerprint, the user names, no contents |
 
 `PREV` controls an existing backup in a replacing deploy: `refuse` (default)
 stops with `PREV_EXISTS`; `replace` makes the current image the new backup;
@@ -191,6 +193,7 @@ Exit status:
 | 4 | `NOTHING_TO_RESTORE` (`--restore` with neither a backup nor a marker) | The deploy never got as far as the backup: compare `--check` with the before record |
 | 5 | `ESP_NOT_PRESENT` ("ESP device not present"): the ESP device node was not there 30 s after SSH answered. Nothing read or written; not a FAT error | Right after SD Linux boots, SSH can answer before udev has probed the NVMe (#1328; the link appeared about 6 s later). Rerun the same command once after 10 s. A second exit 5 means the disk or its partition table is missing: stop and report it |
 | 6 | `NOT_PE`: `jetson-uefi-deploy: NOT_PE: <file> is not a PE image (<reason>); nothing was copied`. The image (or an `.efi` given to `--put`) has no MZ header or no PE signature; refused on the host before any SSH | Fix the build or the path (`build/kernel/slmos.bin` from a Jetson build, not the ELF or a Pi 5 image) |
+| 7 | `SSH_STATE_REFUSED` (`--ssh-state`): a file in the directory would be refused at boot. Refused on the host before any SSH; nothing copied | `scripts/slmos-ssh-state.py check <file>` names the reason; make the file again with that tool |
 
 `make test` runs `scripts/tests/test-jetson-uefi-deploy.sh`, which checks the
 transaction order and the failure paths (dirty FAT before or after, a lost
@@ -327,6 +330,40 @@ as the board's power-on default in the release statement.
 outlet. To measure a run, bracket it with two reads and use their
 `server_time` values as the window; the method is in
 [lab-operations.md, "Measuring power"](../lab-operations.md#measuring-power).
+
+---
+
+## SSH host key and users on the ESP
+
+A `NET_SSHD=ON` image reads sshd's host key and user file from
+`\slmos\ssh` at boot (#1400). Without them it makes a host key for that
+boot only and has no users, and its boot log says so. The files are made on
+the host and installed with the board at SD Linux:
+
+```bash
+scripts/slmos-ssh-state.py keygen  <dir>          # once per board; prints the fingerprint
+scripts/slmos-ssh-state.py adduser <dir> <name>   # asks for the password twice
+scripts/jetson-uefi-deploy.sh --ssh-state <ip> <dir>
+scripts/jetson-uefi-deploy.sh --check <ip>        # lists slmos/ssh, no contents
+```
+
+`<dir>` holds a private key and password hashes (mode 0700, files 0600):
+it stays outside the repository, one directory per board. The next SLM-OS
+boot then prints `[SSHD] host key: from the boot partition (...), SHA256:...`
+with the fingerprint `keygen` printed, and `[SSHD] users: <n> from the boot
+partition (...)`. A damaged file is refused at boot with its name and the
+reason, and sshd does not start with a refused key. Changes made on the
+board (`adduser`, `passwd`, `deluser`, `sshd regenerate-host-key`) last
+until the next reboot; a lasting change is made in `<dir>` and installed
+again. The boot lines, the file format and the refusals are in
+[`ssh.md`](../ssh.md#the-host-key-and-users-on-a-jetson); who can read or
+replace the files is in
+[`security.md`](../security.md#ssh-host-key-and-user-file-on-the-jetson).
+`--ssh-state-clear <ip>` removes both files.
+
+The files are a board change like any other ESP write: an agent records
+them with `record_change`, and its release statement says whether they
+stay.
 
 ---
 

@@ -38,9 +38,10 @@
 # (`slmos-ssh-state.py check`); one that would be refused stops the run
 # before the board is contacted (exit 7, SSH_STATE_REFUSED). A file that
 # <dir> does not have is removed from the ESP; a <dir> with neither is a
-# usage error. The staged copies in the board's /tmp are deleted on
-# every exit. --ssh-state-clear removes both files: the next boot then
-# makes a host key for that boot only and has no users. Neither mode
+# usage error. The copies are staged in the board's /dev/shm (RAM, not
+# the SD card) and deleted on every exit. --ssh-state-clear removes
+# both files: the next boot then makes a host key for that boot only
+# and has no users. Neither mode
 # sets BootNext or reboots. These files hold a private key and password
 # hashes: who can read or replace them is in docs/security.md.
 #
@@ -230,6 +231,9 @@ else SSH=(ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$BOARD"); fi
 if [ -n "${JUD_SCP:-}" ]; then read -r -a SCP <<< "$JUD_SCP"
 else SCP=(scp -q -o BatchMode=yes); fi
 RTMP="${JUD_RTMP:-/tmp}"   # remote staging directory
+# sshd's host key and user file are staged in RAM (/dev/shm is a tmpfs),
+# so a deleted staged copy leaves nothing on the SD card.
+RTMP_SECRET="${JUD_RTMP:-/dev/shm}"
 
 die() { echo "jetson-uefi-deploy: $*" >&2; exit 2; }
 
@@ -351,8 +355,8 @@ case "$MODE" in
         python3 -I "$ROOT/scripts/slmos-ssh-state.py" show "$SRC_DIR" | sed 's/^/ssh-state: /'
         for f in host_ed25519_key passwd; do
             if [ -f "$SRC_DIR/$f" ]; then
-                UPLOAD+=("$SRC_DIR/$f" "$RTMP/slmos-ssh-$f")
-                OPS+=("cp:$RTMP/slmos-ssh-$f:$SSH_DIR/$f:$(sha256sum "$SRC_DIR/$f" | cut -d' ' -f1)")
+                UPLOAD+=("$SRC_DIR/$f" "$RTMP_SECRET/slmos-ssh-$f")
+                OPS+=("cp:$RTMP_SECRET/slmos-ssh-$f:$SSH_DIR/$f:$(sha256sum "$SRC_DIR/$f" | cut -d' ' -f1)")
             else
                 echo "ssh-state: no $f in $SRC_DIR: removing it from the ESP"
                 OPS+=("rm:$SSH_DIR/$f")

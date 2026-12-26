@@ -231,7 +231,8 @@ the ordered list; in short:
 4. **`make runtime-test`** (ARM64 by default): the Rust runtime's host
    `cargo test`, twice, then `check-runtime-test-wiring`.
 5. **Deploy- and lab-script tests** with stub boards
-   (`test-jetson-uefi-deploy`, `test-jetson-uefi-net-smoke`,
+   (`test-jetson-uefi-deploy`, `test-slmos-ssh-state`,
+   `test-jetson-uefi-net-smoke`,
    `test-jetson-uefi-loop`, `test-slm-xload`, `test-fetch-slm`), then
    `check-rust-locks`, `check-c8-guard`, `test-check-tools`,
    `check-deploy-skill`, `check-lua-admin-usage`, `check-wolfcrypt-harden`
@@ -721,6 +722,22 @@ no-channel state. The
 Jetson UEFI-direct suite therefore needs a test kernel built with the
 operator library's SASS (nvcc, `make oplib-shaders`). Without it the cold
 bring-up stops at MNIST and those tests fail with `SLM_PROG_WHY_NO_SASS`.
+**SSH host key and user file from the boot partition (#1400).** Four tests
+share one set of known answers (the RFC 8032 test-1 key pair's envelope
+checksum and fingerprint, and the passwd line of user `tester` with a fixed
+salt), so a change of the file format on one side only fails:
+
+| Test | Where it runs | What it covers |
+|---|---|---|
+| `kernel/tests/test_boot_ssh.c` (31 cases; the 10 store cases only in `NET_SSHD=ON` test kernels) | `make test`, QEMU ARM64 and the Jetson suite | The envelope check and its bounds, the take-once record and its wipe, the EFI stub against a fake firmware (short reads, read errors, sizes, NVMe first, no second volume), and `host_key.c` / `passwd.c` on a boot with a record: used, missing, damaged, bad content, run-time changes in memory only, `/mnt/files` untouched; then the `/mnt/files` path with no record |
+| `scripts/tests/test-slmos-ssh-state.sh` | `make test` (`test-slmos-ssh-state`) | The host tool: known answers, file modes, no key or hash material printed, every refusal |
+| `scripts/tests/test-jetson-uefi-deploy.sh` | `make test` | `--ssh-state`, `--ssh-state-clear`, the `--check` listing, refusal on the host, staged copies deleted |
+| `scripts/test-qemu-uefi-ssh.sh` | `make test-qemu-uefi` (`test-qemu-uefi-ssh`; not in CI, which has no AAVMF) | Seven boots of a `NET_SSHD=ON` PE image under QEMU's UEFI firmware with `\slmos\ssh` good, absent, damaged, truncated and oversized; `ssh-keyscan` and password logins from the host |
+
+`test_boot_ssh.c` saves the boot's own record before its fixtures replace it
+and restores it afterwards. Its test kernel hashes at scrypt N=2^4
+(`passwd_test_log2_n`); the verify path uses the cost stored in each line.
+
 `test_boot_models.c` asserts the real `/boot/models` mount after a UEFI-direct
 boot that read models. It saves the boot's model table and mount before its
 fixtures replace them and restores both afterwards, so the shell keeps its

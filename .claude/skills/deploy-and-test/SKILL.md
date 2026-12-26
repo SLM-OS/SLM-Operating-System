@@ -386,6 +386,6 @@ Checks the onboard RJ45 (`eth0`, RTL8168) after a UEFI-direct boot. The lab Jets
 3. Make a random password for this run, then `adduser root <pw>` (the reply must say `adduser root: ok`) and `iperf3d start`.
 4. `scripts/tests/jetson-uefi-net-smoke.sh --ifconfig <file> --require eth0 --password <pw>` (set `IPERF3=` if iperf3 is not on PATH; without `--require eth0` the script also asks for `usb0` and fails, #1860). It prints one line per check and `net-smoke: PASS` or `net-smoke: FAIL (<n> checks failed)`. The SSH check logs in with the password and sends `net status` on stdin (SLM-OS's sshd starts its shell for an exec request too, so `ssh host <cmd>` does not run `<cmd>`).
 5. On a failure, `net status` on the serial shell, and report it with the script's output.
-6. Clean up: `iperf3d stop`. The user stays until the next boot: `deluser` refuses to remove the last user, and `/mnt/files` is RAM-backed on Jetson, so Step 5's power cycle or shutdown clears it.
+6. Clean up: `iperf3d stop`. The user stays until the next boot: `deluser` refuses to remove the last user, and a user added on a Jetson is in kernel memory only (#1400; the reply to `adduser` says so), so Step 5's power cycle or shutdown clears it. Users in the board's `\slmos\ssh\passwd` on the NVMe ESP, if that file was installed (`--check` lists it), are there again at the next boot.
 
 Report the per-check lines and the iperf3 numbers in the Step 5 report.

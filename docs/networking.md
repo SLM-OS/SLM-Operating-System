@@ -315,11 +315,15 @@ and the session.
    Then `ssh -p 2222 root@<board-ip>` and compare the host-key fingerprint
    OpenSSH shows with `sshd fingerprint`. The details, including what does not
    work, are in [`ssh.md`](ssh.md#operator-guide). Two facts to know first:
-   - **Every reboot forgets the user and makes a new host key** (#1400):
-     `/mnt/files` is RAM-backed. Run `adduser` again after each
-     boot, and expect OpenSSH's "REMOTE HOST IDENTIFICATION HAS CHANGED"
-     warning; remove the old key with `ssh-keygen -R "[<board-ip>]:2222"`
-     after checking the new fingerprint on the console.
+   - **A user added on the board and a key made on the board last until
+     the next reboot** (#1400): `/mnt/files` is RAM-backed, and the board
+     says so when `adduser` runs. For a key and users that are there at
+     every boot, install the two `\slmos\ssh` files from the host
+     ([`ssh.md`](ssh.md#the-host-key-and-users-on-a-jetson)). Without them,
+     run `adduser` again after each boot, and expect OpenSSH's "REMOTE HOST
+     IDENTIFICATION HAS CHANGED" warning; remove the old key with
+     `ssh-keygen -R "[<board-ip>]:2222"` after checking the new fingerprint
+     on the console.
    - `adduser` also works from a telnet session, so anyone who can reach port
      2323 can create an SSH user (#1518). The SSH password gate protects
      nothing while the telnet shell is running.
@@ -1917,8 +1921,8 @@ the Jetson interfaces it is given; on the lab boards that is `eth0` ([`lab-opera
 ## SSH
 
 The SSH daemon (wolfSSH, port 2222, `NET_SSHD=ON` builds only) is described
-in [`ssh.md`](ssh.md): build, first login, the Jetson's per-boot host key
-(#1400), what does not work yet, and the tests.
+in [`ssh.md`](ssh.md): build, first login, the Jetson's host key and users
+on the boot partition (#1400), what does not work yet, and the tests.
 
 ---
 
