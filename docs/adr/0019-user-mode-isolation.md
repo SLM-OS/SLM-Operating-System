@@ -479,8 +479,12 @@ until stage 3. An uploaded model loses the GPU for the time between the two stag
   ([evidence](../evidence/pi5-cpu-cooler/README.md)). The change from 43.8 is not a
   speed-up that was measured: board, cooling, supply and commit differ. **The rule's outcome
   does not change,** because stage 2 has not started and nothing has been measured against it.
-  With 45.08 as the base, the 1 % limit would lie at 44.6 tok/s instead of 43.4; which base
-  stage 2 is judged against is for the owner to settle before it starts.
+  With 45.08 as the base, the 1 % limit would lie at 44.6 tok/s instead of 43.4; the next
+  note settles which base stage 2 is judged against.
+- *Note, 2026-12-25: the baseline (owner's decision).* The baseline is `main` measured in the
+  same session, on the same board, with the same cooling, fan state and clock mode, and the
+  1 % limit applies to that figure; 43.8 tok/s and 45.08 tok/s are reference figures, not the
+  threshold.
 
 **Stage 3: GPU inference from the model process** ([#1675](https://github.com/SLM-OS/SLM-Operating-System/issues/1675), not started). Section 3.5. The
 parser, tokenizer and sampler leave the Jetson kernel, and uploaded models may use the
