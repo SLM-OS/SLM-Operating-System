@@ -54,10 +54,12 @@
  * entries for L1[USER_L1_FIRST..USER_L1_LIMIT-1] (per-task user
  * mappings, populated by task_create_user in PR-3).
  *
- * USER_L1_FIRST = 256 was chosen because every current platform's
- * kernel mappings stay below L1[256] (Pi 5 uses up to L1[124] for
- * MMIO; QEMU/Jetson use the low 8). 256 GB of user VA is far more
- * than any user task needs.
+ * USER_L1_FIRST = 256 keeps the kernel's low-VA mappings below the user
+ * window: Pi 5 uses up to L1[124] for MMIO, Jetson the low entries. The
+ * one exception is QEMU's PCIe ECAM at L1[256] (setup in vmm.c): a
+ * per-task L1 does not have it, so PCI config space can't be reached
+ * through TTBR0 while a user task's L1 is loaded. 256 GB of user VA is far
+ * more than any user task needs.
  */
 #define USER_L1_FIRST       256                  /* First L1 index for user mappings */
 #define USER_L1_LIMIT       512                  /* One past last L1 index for user */
@@ -390,14 +392,12 @@ bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len);
  * propagate. This invariant is documented in
  * docs/archive/plans/pi5-el0-execution-plan.md "Risks" section.
  *
- * Concurrency precondition: caller must hold the kernel's VMM
- * serialisation contract. SLM-OS does not maintain a vmm-wide lock;
- * the existing convention is that mutations of l1_table happen
- * single-threaded (boot, or under per-subsystem locks for runtime
- * mappings like PCIe BAR setup). vmm_create_user_l1 reads l1_table,
- * so it inherits that contract — torn reads if a concurrent writer
- * mutates l1_table mid-copy. PR-3 callers must respect this when
- * deciding when to call task_create_user.
+ * Concurrency: takes no lock. After boot, kernel mappings change under
+ * vmm_lock (vmm.c), and the only change to the boot L1 itself is a table
+ * entry that vmm_ensure_kernel_l2_table installs. The copy does not take
+ * vmm_lock: each entry is one aligned 64-bit load, so it is seen whole, but
+ * an entry installed during or after the copy is missing from the new L1
+ * (see the invariant above).
  *
  * @out_pa: Output — physical address of the new L1 page (caller-owned).
  *          Pass to vmm_destroy_user_l1 when done.
@@ -407,20 +407,23 @@ bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len);
 int vmm_create_user_l1(uint64_t *out_pa);
 
 /*
- * Free a per-task L1 table previously returned by vmm_create_user_l1.
+ * Free a per-task L1 table previously returned by vmm_create_user_l1, with
+ * everything it owns:
+ *   - the L1 page and the L2 / L3 tables under the user-region entries
+ *     (USER_L1_FIRST..USER_L1_LIMIT-1). Kernel-region entries point to
+ *     shared L2 tables and are not touched;
+ *   - every data page still mapped with VMM_FLAG_PMM_OWNED (the EL0 stack,
+ *     ELF segments, mmap pages).
  *
- * Frees only the page-table STRUCTURE — the L1 page itself plus any
- * per-task L2 / L3 sub-tables hanging off user-region L1 entries
- * (USER_L1_FIRST..USER_L1_LIMIT-1). Kernel-region L1 entries point
- * to shared L2s and are NOT freed.
+ * The caller must NOT free those data pages: a page freed before this call
+ * while its L3 entry is still valid is freed twice. To give one back
+ * earlier, use vmm_user_unmap_page / vmm_user_unmap_range, which clear the
+ * entry and free the page. A page mapped without the flag (e.g. .text.user,
+ * part of the kernel image) is left alone and stays the caller's.
  *
- * Caller responsibility: free user backing pages BEFORE calling this.
- * The data pages mapped by 2 MB block / 4 KB page descriptors are
- * NOT freed automatically — destroy doesn't know whether a backing
- * PA is a PMM-allocated user page (needs free) or an alias of a
- * kernel page (e.g. .text.user in PR-4, must NOT be freed). The
- * caller (PR-3+ task_destroy path) tracks page lifetime separately
- * and frees backings before invoking this.
+ * Does not invalidate the TLB or check who uses the table: no CPU may have
+ * this L1 in TTBR0_EL1, and the task's ASID is freed only after this call
+ * (vmm_alloc_asid flushes a recycled ASID).
  *
  * Safe to call with l1_pa == 0 (no-op).
  *
