@@ -120,7 +120,8 @@ swap or unload both are freed when the inference ends. Two limits:
   also refuse while an ONNX model is loaded
   ([#1868](https://github.com/SLM-OS/SLM-Operating-System/issues/1868)). The
   blocks a killed inference left pinned (#1500) keep it refused until a
-  reboot.
+  reboot. Of two resizes at once, the first to finish wins, and the other
+  returns `InUse` with that one's pools in place.
 - A slot's generation goes up at each free and at each `model_mem_reinit`,
   and never restarts. It has 32 bits, so a stale handle validates again only
   after 2^32 reuses of its slot (256 before
@@ -151,7 +152,7 @@ pub enum AllocError {
     NotInitialized,
     PmmFailed,        // the PMM could not supply the pool
     Oversized,        // pool larger than MAX_BLOCKS_PER_POOL blocks
-    InUse,            // reinit refused: a block is still allocated
+    InUse,            // reinit: a block is still allocated; init: the pools exist
 }
 ```
 

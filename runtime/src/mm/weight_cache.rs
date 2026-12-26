@@ -341,7 +341,11 @@ fn access(st: &mut CacheState, model_id: u8, layer_idx: i16, pool: u8, ap: u8) -
     let _ = model_mem::set_access_pattern(h, ap);
     let _ = model_mem::set_eviction_times(h, now_ns, now_ns, 1);
     if st.do_read {
-        if let Some(ptr) = model_mem::get_ptr(h) {
+        // Pinned while the read fills it: a model that another task loads
+        // could otherwise evict the block, get its slot, and have its
+        // weights overwritten by the rest of the read.
+        let pin = model_mem::BlockPin::new(h);
+        if let (Ok(_), Some(ptr)) = (&pin, model_mem::get_ptr(h)) {
             // Cycle offsets through the file's first 16 block-slots so
             // reads stay in-bounds for a modest staged file while still
             // hitting storage (the bytes are irrelevant to fault rate).
@@ -567,6 +571,47 @@ mod tests {
         assert!(model_mem::get_ptr(weights).is_none());
         model_mem::free(new).expect("free");
         assert_eq!(crate::rust_model_mem_reinit(blocks as u32 * 2, 8), 0);
+    }
+
+    /// A replay with `--read` writes the file through a raw pointer. While it
+    /// does, another task's allocation from the full pool must not evict the
+    /// block and get its memory.
+    #[test]
+    fn a_block_is_not_evicted_while_the_replay_reads_into_it() {
+        use core::sync::atomic::{AtomicU32, Ordering};
+        static READS: AtomicU32 = AtomicU32::new(0);
+        static TAKEN: AtomicU32 = AtomicU32::new(0);
+        fn other_task(dst: *mut u8) {
+            READS.fetch_add(1, Ordering::SeqCst);
+            // One of the pools is the one read into. The other may give up
+            // its block.
+            for h in [model_mem::alloc_weights(BLOCK_SIZE), model_mem::alloc_workspace(BLOCK_SIZE)]
+                .into_iter()
+                .flatten()
+            {
+                if model_mem::get_ptr(h) == Some(dst) {
+                    TAKEN.fetch_add(1, Ordering::SeqCst);
+                }
+                model_mem::free(h).expect("free");
+            }
+        }
+        model_mem::ensure_pools_for_tests();
+        model_mem::free_all_blocks_for_tests();
+        let blocks = |s: model_mem::PoolStats| s.total_blocks as u32;
+        let home = (blocks(model_mem::weight_pool_stats()), blocks(model_mem::workspace_pool_stats()));
+
+        // One block in each pool, so every allocation has one candidate.
+        assert_eq!(reset(2, 2, b"x\0", 2048, true), 0);
+        crate::test_ffi_stubs::on_vfs_pread(Some(other_task));
+        let r = run_scenario(0);
+        crate::test_ffi_stubs::on_vfs_pread(None);
+        assert_eq!(u64::from(READS.load(Ordering::SeqCst)), r.unwrap().faults);
+        assert!(READS.load(Ordering::SeqCst) > 0);
+        assert_eq!(TAKEN.load(Ordering::SeqCst), 0);
+        // Every pin was given back.
+        assert_eq!(model_mem::weight_pool_stats().free_blocks, 1);
+        assert_eq!(model_mem::workspace_pool_stats().free_blocks, 1);
+        assert_eq!(crate::rust_model_mem_reinit(home.0 * 2, home.1 * 2), 0);
     }
 
     /// #1442: a replay must not depend on how fast the board runs it.

@@ -786,9 +786,25 @@ mod test_ffi_stubs {
     #[cfg(feature = "ai_eviction")]
     #[no_mangle]
     pub extern "C" fn slm_vfs_pread(
-        _path: *const core::ffi::c_char, _offset: u64, _dst: *mut u8, _len: usize,
+        _path: *const core::ffi::c_char, _offset: u64, dst: *mut u8, _len: usize,
     ) -> i32 {
+        let hook = VFS_PREAD_HOOK.load(Ordering::SeqCst);
+        if hook != 0 {
+            // SAFETY: only `on_vfs_pread` stores a non-zero value, the
+            // address of a `fn(*mut u8)`.
+            unsafe { core::mem::transmute::<usize, fn(*mut u8)>(hook)(dst) };
+        }
         0
+    }
+
+    /// A function each `slm_vfs_pread` calls with its destination (as an
+    /// address; 0: none), to run something in the middle of a read.
+    #[cfg(feature = "ai_eviction")]
+    static VFS_PREAD_HOOK: AtomicUsize = AtomicUsize::new(0);
+
+    #[cfg(feature = "ai_eviction")]
+    pub fn on_vfs_pread(f: Option<fn(*mut u8)>) {
+        VFS_PREAD_HOOK.store(f.map_or(0, |f| f as usize), Ordering::SeqCst);
     }
 }
 

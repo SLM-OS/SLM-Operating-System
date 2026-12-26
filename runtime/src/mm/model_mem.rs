@@ -63,8 +63,8 @@ pub enum AllocError {
     /// `MODEL_MEM_WEIGHT_MB` past `MAX_BLOCKS_PER_POOL × BLOCK_SIZE`
     /// requires bumping `MAX_BLOCKS_PER_POOL` in lockstep.
     Oversized,
-    /// `model_mem_reinit` found an allocated block. The pools are as they
-    /// were (#1868).
+    /// `model_mem_reinit` found an allocated block, or `model_mem_init` found
+    /// pools already there. Those pools are as they were (#1868).
     InUse,
 }
 
@@ -678,11 +678,6 @@ static LOCK: RtLock = RtLock::new("mm::model_mem");
 /// Initialization state.
 static INITIALIZED: AtomicU8 = AtomicU8::new(0);
 
-/// A `model_mem_reinit` is between taking the old pools down and publishing
-/// the new ones. Set under `LOCK`; the page allocation in between runs without
-/// it.
-static RESIZING: AtomicU8 = AtomicU8::new(0);
-
 /// Global allocator instance.
 /// SAFETY: Only accessed while holding LOCK.
 static mut WEIGHT_POOL: MemoryPool = MemoryPool::new();
@@ -713,7 +708,7 @@ fn is_initialized() -> bool {
 }
 
 /// Public view of `is_initialized` for callers that must avoid a
-/// double `model_mem_init` (which would leak the prior pools). The
+/// double `model_mem_init` (which is refused). The
 /// weight-cache harness (#979) uses this to size the pool only when
 /// no model has been loaded yet.
 pub fn is_pool_initialized() -> bool {
@@ -726,9 +721,7 @@ pub fn is_pool_initialized() -> bool {
 
 /// Host tests: initialise the model memory pools exactly once per test
 /// process (64 MB weights, 8 MB workspace), however many tests and
-/// threads ask. model_mem_init itself re-creates the pools on every
-/// call, which would pull memory out from under a model another test
-/// has loaded.
+/// threads ask. Pools a test has already set up stay as they are.
 #[cfg(test)]
 pub(crate) fn ensure_pools_for_tests() {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -767,6 +760,9 @@ pub(crate) fn free_all_blocks_for_tests() {
 ///   than silently truncate; callers must keep the C-side
 ///   `MODEL_MEM_*_MB` knobs in lockstep with `MAX_BLOCKS_PER_POOL`.
 /// * `AllocError::PmmFailed` — underlying PMM allocation failed.
+/// * `AllocError::InUse` — the pools exist already, also when another task
+///   created them during this call. They are left alone: writing over them
+///   would lose their pages and any block in use (#1868).
 pub fn model_mem_init(weight_mb: usize, workspace_mb: usize) -> Result<(), AllocError> {
     // Validate sizes are 2MB aligned
     if weight_mb % 2 != 0 || workspace_mb % 2 != 0 {
@@ -806,22 +802,35 @@ pub fn model_mem_init(weight_mb: usize, workspace_mb: usize) -> Result<(), Alloc
     #[cfg(feature = "ai_eviction")]
     let tracker = super::eviction::EvictedContentTracker::new();
     #[cfg(feature = "ai_eviction")]
-    let old_tracker: Option<super::eviction::EvictedContentTracker>;
-    {
+    let mut old_tracker: Option<super::eviction::EvictedContentTracker> = None;
+    let exists = {
         let _g = LOCK.lock_irqsave();
-        // SAFETY: LOCK held — exclusive access to the pool statics.
-        // `addr_of_mut!` avoids creating a reference to the mutable static.
-        unsafe {
-            (*addr_of_mut!(WEIGHT_POOL)).init(weight_base, weight_blocks, true);
-            (*addr_of_mut!(WORKSPACE_POOL)).init(workspace_base, workspace_blocks, false);
+        let exists = is_initialized();
+        if !exists {
+            // SAFETY: LOCK held — exclusive access to the pool statics.
+            // `addr_of_mut!` avoids creating a reference to the mutable static.
+            unsafe {
+                (*addr_of_mut!(WEIGHT_POOL)).init(weight_base, weight_blocks, true);
+                (*addr_of_mut!(WORKSPACE_POOL)).init(workspace_base, workspace_blocks, false);
 
-            // Install the eviction-feedback tracker once the heap is up.
-            #[cfg(feature = "ai_eviction")]
-            {
-                old_tracker = (*addr_of_mut!(EVICTED_CONTENT_TRACKER)).replace(tracker);
+                // Install the eviction-feedback tracker once the heap is up.
+                #[cfg(feature = "ai_eviction")]
+                {
+                    old_tracker = (*addr_of_mut!(EVICTED_CONTENT_TRACKER)).replace(tracker);
+                }
             }
+            INITIALIZED.store(1, Ordering::Release);
         }
-        INITIALIZED.store(1, Ordering::Release);
+        exists
+    };
+    if exists {
+        // SAFETY: both ranges were allocated above with these page counts,
+        // and no pool got them.
+        unsafe {
+            kernel_ffi::free_pages(weight_base_ptr, weight_pages);
+            kernel_ffi::free_pages(workspace_base_ptr, workspace_pages);
+        }
+        return Err(AllocError::InUse);
     }
     // After LOCK: freeing a previous tracker takes the heap lock, and
     // eviction::init() takes the registry lock (held across policy
@@ -871,9 +880,9 @@ unsafe fn free_pool_backing(pool: *mut MemoryPool) {
 /// `loader::registry::count()` is not 0. That check is theirs, because the
 /// registry's lock must not be taken under theirs.
 ///
-/// Also refused with `InUse` while another reinit runs. Two of them would
-/// both find the pools gone and both publish new ones, and the second would
-/// overwrite a pool that already has blocks in use.
+/// Of two reinits at once, the first to publish its pools wins, and the
+/// other one returns `InUse` (see `model_mem_init`). No claim is held in
+/// between, so a task killed there does not block later calls.
 ///
 /// No handle from before the call validates after it: every slot gets a new
 /// generation.
@@ -894,13 +903,9 @@ pub fn model_mem_reinit(weight_mb: usize, workspace_mb: usize) -> Result<(), All
         // set up have no blocks and no backing, so all this does nothing
         // to them.
         unsafe {
-            if RESIZING.load(Ordering::Relaxed) != 0
-                || (*addr_of_mut!(WEIGHT_POOL)).in_use()
-                || (*addr_of_mut!(WORKSPACE_POOL)).in_use()
-            {
+            if (*addr_of_mut!(WEIGHT_POOL)).in_use() || (*addr_of_mut!(WORKSPACE_POOL)).in_use() {
                 return Err(AllocError::InUse);
             }
-            RESIZING.store(1, Ordering::Relaxed);
             free_pool_backing(addr_of_mut!(WEIGHT_POOL));
             free_pool_backing(addr_of_mut!(WORKSPACE_POOL));
             (*addr_of_mut!(WEIGHT_POOL)).clear();
@@ -914,9 +919,7 @@ pub fn model_mem_reinit(weight_mb: usize, workspace_mb: usize) -> Result<(), All
     }
     #[cfg(feature = "ai_eviction")]
     drop(stale_tracker);
-    let result = model_mem_init(weight_mb, workspace_mb);
-    RESIZING.store(0, Ordering::Release);
-    result
+    model_mem_init(weight_mb, workspace_mb)
 }
 
 /// Allocate model memory from the weight pool.
@@ -2249,24 +2252,33 @@ mod eviction_tests {
         assert_eq!(sizes(), (1, 1));
     }
 
-    /// #1868: a second reinit that starts while the first one gets its pages
-    /// is refused, so the first one's pools are the ones that stay.
+    /// #1868: a second reinit runs while the first one gets its pages, and a
+    /// block of the new pools is taken. The first one must not write its own
+    /// pools over those. It gives its pages back.
     #[test]
-    fn a_reinit_is_refused_while_another_one_runs() {
-        static NESTED_REFUSED: AtomicBool = AtomicBool::new(false);
+    fn a_reinit_leaves_the_pools_of_another_one_alone() {
+        static BLOCK: AtomicU64 = AtomicU64::new(0);
         fn second_reinit() {
-            let refused = model_mem_reinit(2, 2) == Err(AllocError::InUse);
-            NESTED_REFUSED.store(refused, Ordering::SeqCst);
+            model_mem_reinit(2, 2).expect("the second reinit");
+            let p = get_ptr(alloc_weights(BLOCK_SIZE).expect("alloc")).expect("ptr");
+            BLOCK.store(p as u64, Ordering::SeqCst);
         }
         let _s = TestSerialGuard::new();
         let _p = TestPools::new(4, 4);
+        let freed = crate::test_ffi_stubs::free_page_calls();
         crate::test_ffi_stubs::on_next_alloc_pages(second_reinit);
-        assert_eq!(model_mem_reinit(8, 8), Ok(()));
-        assert!(NESTED_REFUSED.load(Ordering::SeqCst));
-        assert_eq!(weight_pool_stats().total_blocks, 4);
-        // The first one is over, so the next is not refused, also after one
-        // that failed.
-        assert!(model_mem_reinit(3, 2).is_err());
+        assert_eq!(model_mem_reinit(8, 8), Err(AllocError::InUse));
+        // The old pools, and what the first one had allocated. Other tests
+        // may free pages at the same time.
+        assert!(crate::test_ffi_stubs::free_page_calls() >= freed + 4);
+        let s = weight_pool_stats();
+        assert_eq!((s.total_blocks, s.allocated_blocks), (1, 1));
+        // SAFETY: LOCK is not needed: this test has the pools to itself.
+        let base = unsafe { (*addr_of_mut!(WEIGHT_POOL)).base_addr };
+        assert_eq!(base as u64, BLOCK.load(Ordering::SeqCst));
+
+        // Nothing of the lost race is left behind.
+        free_all_blocks_for_tests();
         assert_eq!(model_mem_reinit(4, 4), Ok(()));
     }
 
