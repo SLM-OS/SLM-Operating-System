@@ -182,8 +182,8 @@ impl Chat {
 
     /// The logits after `token`, as bits.
     fn step(&mut self, token: u32) -> Option<Vec<u32>> {
-        let slot = self.session.model_handle as usize;
-        with_loaded_slm(slot, |slm| forward_one(&mut self.session, slm, token, &mut self.scratch)).unwrap()?;
+        let model = self.session.model;
+        model.with(|slm| forward_one(&mut self.session, slm, token, &mut self.scratch)).unwrap()?;
         let n = self.session.vocab_size as usize;
         Some(self.scratch.logits[..n].iter().map(|l| l.to_bits()).collect())
     }
