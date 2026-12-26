@@ -2389,14 +2389,39 @@ extern uint32_t acpi_get_enabled_cpu_count(void);
 extern uint32_t acpi_get_lapic_address(void);
 extern uint32_t acpi_get_ioapic_address(void);
 
+/* QEMU's fw_cfg device: select an item, then read its bytes. */
+#define FW_CFG_PORT_SEL     0x510
+#define FW_CFG_PORT_DATA    0x511
+#define FW_CFG_SIGNATURE    0x00    /* "QEMU" */
+#define FW_CFG_NB_CPUS      0x05    /* -smp, 16 bits, little-endian */
+
+static void fw_cfg_select(uint16_t item)
+{
+    __asm__ volatile("outw %0, %1" : : "a"(item), "Nd"((uint16_t)FW_CFG_PORT_SEL));
+}
+
 /*
- * Test: ACPI detected at least 1 CPU.
+ * Test: the MADT lists exactly the CPUs the guest has, and smp_init() uses
+ * that count (#1867). QEMU's fw_cfg gives the number independently of ACPI.
  */
 static void test_acpi_discovered_cpus(void)
 {
     uint32_t count = acpi_get_enabled_cpu_count();
-    TEST_ASSERT_TRUE(count >= 1);
-    TEST_ASSERT_TRUE(count <= 64);  /* Sanity: no more than 64 logical CPUs */
+    TEST_ASSERT_TRUE(x86_cpu_count_from_madt);
+    TEST_ASSERT_EQUAL_UINT32(count < MAX_CPUS ? count : MAX_CPUS, cpu_count);
+
+    static const char sig[4] = { 'Q', 'E', 'M', 'U' };
+    fw_cfg_select(FW_CFG_SIGNATURE);
+    for (int i = 0; i < 4; i++) {
+        if (inb(FW_CFG_PORT_DATA) != (uint8_t)sig[i]) {
+            TEST_IGNORE_MESSAGE("not QEMU: no second source for the CPU count");
+            return;
+        }
+    }
+    fw_cfg_select(FW_CFG_NB_CPUS);
+    uint32_t guest_cpus = inb(FW_CFG_PORT_DATA);
+    guest_cpus |= (uint32_t)inb(FW_CFG_PORT_DATA) << 8;
+    TEST_ASSERT_EQUAL_UINT32(guest_cpus, count);
 }
 
 /*

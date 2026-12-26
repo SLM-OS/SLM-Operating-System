@@ -8,7 +8,12 @@
 
 #if defined(PLATFORM_X86_64)
 
+#include <stdbool.h>
 #include <stdint.h>
+
+/* smp_init() took cpu_count from the ACPI MADT; false: no usable MADT, and
+ * it assumed 1. */
+extern bool x86_cpu_count_from_madt;
 
 /* Number of APs that entered ap_entry_64 with RSP % 16 != 8 (the SysV
  * function-entry alignment). Defined in platform_x86.c and checked by

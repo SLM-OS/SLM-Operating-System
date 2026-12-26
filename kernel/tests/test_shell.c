@@ -15,6 +15,10 @@
 #include "../include/vmm.h"
 #include "../include/dtb.h"
 #include "../include/smp.h"
+#if defined(PLATFORM_X86_64)
+#include "x86_memmap.h"
+#include "x86_smp.h"
+#endif
 #include "../include/littlefs_slm.h"
 #include "../include/string.h"
 #include "../include/uart.h"
@@ -814,6 +818,20 @@ static void test_shell_dtb_names_each_source(void)
     const char *cpus = strstr(shell_out_buf, want);
     TEST_ASSERT_NOT_NULL(cpus);
     TEST_ASSERT_TRUE(cpus < constants);
+    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "(boot loader's memory map)"));
+    /* The vector timer_init() programs, not the legacy TIMER_IRQ (32). */
+    TEST_ASSERT_NOT_NULL(strstr(constants, "LAPIC timer:  vector 48\r\n"));
+    /* Without a map or an MADT it says that the values are assumed. */
+    const bool from_map = x86_ram_end_from_map;
+    const bool from_madt = x86_cpu_count_from_madt;
+    x86_ram_end_from_map = false;
+    x86_cpu_count_from_madt = false;
+    int rc = capture_shell_output("dtb");
+    x86_ram_end_from_map = from_map;
+    x86_cpu_count_from_madt = from_madt;
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "(assumed: the loader gave no memory map)"));
+    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "(assumed: no usable ACPI MADT)"));
 #else
     const char *tree = strstr(shell_out_buf, "Device tree: ");
     TEST_ASSERT_NOT_NULL(tree);

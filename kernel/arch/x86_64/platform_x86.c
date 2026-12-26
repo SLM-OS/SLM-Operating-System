@@ -217,6 +217,7 @@ extern struct {
 struct per_cpu cpu_data[MAX_CPUS];
 uint64_t cpu_logical_map[MAX_CPUS];
 uint32_t cpu_count = 1;
+bool x86_cpu_count_from_madt;
 volatile uint32_t cpus_online = 1;
 
 /*
@@ -465,6 +466,7 @@ void smp_init(void)
 {
     /* Discover CPUs via ACPI MADT */
     if (acpi_init() == 0) {
+        x86_cpu_count_from_madt = true;
         cpu_count = acpi_get_enabled_cpu_count();
         if (cpu_count > MAX_CPUS) cpu_count = MAX_CPUS;
     } else {
@@ -611,6 +613,7 @@ volatile int spinlock_hw_enabled = 1;  /* x86-64 coherency always works */
 
 /* Detected RAM end address — used by PMM instead of hardcoded RAM_SIZE */
 uintptr_t x86_detected_ram_end = 0;
+bool x86_ram_end_from_map;
 
 /* Assumed end of RAM when the loader gave no memory map (bzImage entry):
  * about 1 GB, well inside the 4 GB boot mapping. */
@@ -621,6 +624,7 @@ void vmm_init(void)
     /* Detect total RAM from Multiboot2 memory map */
     uintptr_t ram_end =
         x86_memmap_ram_end((const void *)(uintptr_t)multiboot_info_addr);
+    x86_ram_end_from_map = ram_end != 0;
     if (ram_end == 0) {
         ram_end = X86_RAM_END_FALLBACK;
     }
