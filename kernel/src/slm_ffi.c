@@ -874,6 +874,13 @@ bool slm_gpu_dispatch_breaker_test_dispatch(int rc)
     return in;
 }
 
+void slm_gpu_dispatch_breaker_test_open_locked(void)
+{
+    for (int i = 0; i < GPU_DISPATCH_BREAKER_THRESHOLD; i++) {
+        (void)breaker_leave_locked(-1);
+    }
+}
+
 void slm_gpu_dispatch_breaker_test_end_backoff(void)
 {
     irq_flags_t irq = dispatch_lock_take();
@@ -1107,14 +1114,19 @@ static int dispatch_lock_try(irq_flags_t *irq)
 /* Take the lock for a pipeline call that breaker_admits let through.
  * 0: held. SLM_GPU_ERR_CHANNEL_DOWN or -1: not held, use the CPU.
  *
- * With the breaker not closed a probe is due, and callers may race for
- * it. The one that loses must not spin with IRQs masked behind a probe
- * that may poll a hung GPU for 2 s, so it only tries the lock (#1870). */
+ * With the breaker not closed a probe may be running, which can poll a
+ * hung GPU for 2 s, so nobody waits for the lock then. The breaker can
+ * open while a caller waits, or between its breaker_admits and its first
+ * try, so each round asks again; the wait itself runs with the caller's
+ * IRQ state (#1870). */
 static int pipeline_lock_acquire(irq_flags_t *irq)
 {
-    if (slm_gpu_dispatch_breaker_is_tripped()) return dispatch_lock_try(irq);
-    /* Down: CPU fallback, not a dispatch failure (#1171). */
-    return dispatch_lock_acquire(irq) ? 0 : SLM_GPU_ERR_CHANNEL_DOWN;
+    for (;;) {
+        int rc = dispatch_lock_try(irq);
+        if (rc != -1) return rc;    /* held, or down: not a failure (#1171) */
+        if (slm_gpu_dispatch_breaker_is_tripped()) return -1;
+        __asm__ volatile("yield");
+    }
 }
 
 /* Per-kind bringup state. One slot per `enum ga10b_pipeline_kind`
@@ -1269,6 +1281,59 @@ static int ensure_bringup(uint32_t kind)
     return 0;
 }
 
+#ifdef ENABLE_BOOT_TESTS
+/* Test seams (slm_ffi_test.h). Written under g_gpu_dispatch_lock. */
+static uint32_t g_test_launches;        /* launches asked for */
+static uint32_t g_test_fail_launches;   /* the next ones fail, unsubmitted */
+static bool g_test_ring_stuck;          /* PBDMA left entries unread */
+
+void slm_gpu_launch_test_arm(uint32_t kind, uint32_t throwaways, uint32_t fail_next,
+                             bool ring_stuck)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    g_throwaways_pending[kind] = throwaways;
+    g_test_launches = 0u;
+    g_test_fail_launches = fail_next;
+    g_test_ring_stuck = ring_stuck;
+    dispatch_lock_release(irq);
+}
+
+uint32_t slm_gpu_launch_test_count(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    uint32_t n = g_test_launches;
+    dispatch_lock_release(irq);
+    return n;
+}
+#endif
+
+static int launch_once_locked(struct ga10b_bringup *b)
+{
+#ifdef ENABLE_BOOT_TESTS
+    g_test_launches++;
+    if (g_test_fail_launches > 0u) {
+        g_test_fail_launches--;
+        return -1;
+    }
+#endif
+    return ga10b_bringup_launch_kernel(b);
+}
+
+/* May this dispatch submit? A probe may not while PBDMA has not read all
+ * that was queued before: the channel is still stopped, so the probe has
+ * its answer without a 2 s poll, and automatic probes can never pile up
+ * until they overwrite unread GPFIFO entries (#1870). With the breaker
+ * closed at most GPU_DISPATCH_BREAKER_THRESHOLD dispatches can go unread,
+ * far less than the ring holds. */
+static bool probe_may_submit_locked(void)
+{
+    if (g_breaker.mode != GPU_BREAKER_HALF_OPEN) return true;
+#ifdef ENABLE_BOOT_TESTS
+    if (g_test_ring_stuck) return false;
+#endif
+    return ga10b_bringup_gpfifo_unread() == 0u;
+}
+
 /* Launch the installed pipeline for a user, after any throwaway launches
  * still owed. Every GPU launch of the pipeline dispatches goes through
  * here, inside a dispatch the breaker admitted, and the first failure
@@ -1278,9 +1343,10 @@ static int ensure_bringup(uint32_t kind)
 static int launch_warmed_locked(uint32_t kind)
 {
     struct ga10b_bringup *b = &g_bringups[kind];
+    if (!probe_may_submit_locked()) return -1;
     while (g_throwaways_pending[kind] > 0u) {
         uint64_t t0 = slm_get_time_ns();
-        int rc = ga10b_bringup_launch_kernel(b);
+        int rc = launch_once_locked(b);
         if (g_throwaways_pending[kind] == GPU_FIRST_INSTALL_THROWAWAYS) {
             uint64_t dt = slm_get_time_ns() - t0;
             atomic_store_explicit(&g_bringup_warmup_ns[kind], dt, memory_order_relaxed);
@@ -1289,7 +1355,7 @@ static int launch_warmed_locked(uint32_t kind)
         if (rc < 0) return rc;
         g_throwaways_pending[kind]--;
     }
-    return ga10b_bringup_launch_kernel(b);
+    return launch_once_locked(b);
 }
 
 /* ---- Generic kind-parameterized GPU dispatch FFI ----

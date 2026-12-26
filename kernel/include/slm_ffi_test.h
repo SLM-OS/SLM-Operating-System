@@ -38,6 +38,18 @@ void slm_gpu_dispatch_breaker_test_record(int rc);
  * recorded (the entry point would have returned -1). */
 bool slm_gpu_dispatch_breaker_test_dispatch(int rc);
 
+/* Open the breaker, unreported. The caller holds the dispatch lock
+ * (slm_gpu_dispatch_lock_test_run). */
+void slm_gpu_dispatch_breaker_test_open_locked(void);
+
+/* Jetson test kernels only (ENABLE_BOOT_TESTS). Count the pipeline
+ * launches from now on; `kind` owes `throwaways` before its next user
+ * launch; the next `fail_next` launches fail without reaching the GPU;
+ * with `ring_stuck` a probe finds unread GPFIFO entries. */
+void slm_gpu_launch_test_arm(uint32_t kind, uint32_t throwaways, uint32_t fail_next,
+                             bool ring_stuck);
+uint32_t slm_gpu_launch_test_count(void);
+
 /* Let an open breaker's back-off end now. */
 void slm_gpu_dispatch_breaker_test_end_backoff(void);
 

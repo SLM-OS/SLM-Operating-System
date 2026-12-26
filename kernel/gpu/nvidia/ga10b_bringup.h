@@ -205,6 +205,14 @@ bool ga10b_bringup_handoff_is_local(void);
 uint32_t ga10b_bringup_qmd_pool_cursor(void);
 void ga10b_bringup_qmd_pool_cursor_set(uint32_t next_slot);
 
+/* GPFIFO entries of the active handoff's channel that PBDMA has not read
+ * yet; 0 without a handoff. Nothing in the submit path checks this, so
+ * whoever submits to a channel that may have stopped has to: the ring,
+ * the pushbuffer area and the QMD pool are reused in turn, and entries
+ * PBDMA has yet to read would be overwritten (#1870). Call with the GPU
+ * dispatch lock held. */
+uint32_t ga10b_bringup_gpfifo_unread(void);
+
 /* Per-op dispatch tracing toggle. Default OFF. When ON, every
  * `ga10b_submit_and_poll` call and every pipeline op emits ~7
  * lines of qmd / GPFIFO / doorbell / poll / payload state — useful

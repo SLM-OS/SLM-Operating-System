@@ -39,7 +39,9 @@
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #include "../gpu/nvidia/ga10b_bringup.h"   /* slm_gpu_call_locked */
 #include "../gpu/nvidia/ga10b_cold_pipelines.h"   /* the pipeline store */
-#include "task.h"   /* task_sleep_ms */
+#include "sched.h"
+#include "smp.h"
+#include "task.h"
 #endif
 
 /* ---- The state machine on its own (#1870) ---- */
@@ -452,6 +454,130 @@ static void test_nobody_waits_behind_a_probe(void)
     slm_gpu_dispatch_breaker_reset();
 }
 
+/* The same for a caller that was already waiting when the breaker opened:
+ * it read "closed", so only a check inside the wait lets it go (#1870).
+ * The holder is this task; the waiter runs on another CPU. */
+#define WAITER_CPU 1u
+static volatile uint32_t g_waiter_go, g_waiter_in, g_waiter_done;
+static volatile int g_waiter_rc;
+static uint32_t g_waiter_out[10];
+
+static void waiter_entry(void *arg)
+{
+    (void)arg;
+    while (!__atomic_load_n(&g_waiter_go, __ATOMIC_ACQUIRE)) {
+        task_sleep_ms(1);
+    }
+    __atomic_store_n(&g_waiter_in, 1u, __ATOMIC_RELEASE);
+    g_waiter_rc = slm_gpu_run(GA10B_PIPELINE_KIND_MNIST, g_waiter_out, sizeof(g_waiter_out));
+    __atomic_store_n(&g_waiter_done, 1u, __ATOMIC_RELEASE);
+}
+
+static bool waiter_flag(const volatile uint32_t *flag, uint64_t ms)
+{
+    uint64_t t0 = slm_get_time_ns();
+    while (!__atomic_load_n(flag, __ATOMIC_ACQUIRE)) {
+        if (slm_get_time_ns() - t0 > ms * 1000000ull) return false;
+    }
+    return true;
+}
+
+/* Runs with the dispatch lock held. Bits: 1 the waiter called in, 2 it
+ * waited while the breaker was closed, 4 it left once that opened. */
+static int open_while_a_caller_waits(void *arg)
+{
+    (void)arg;
+    int seen = 0;
+    __atomic_store_n(&g_waiter_go, 1u, __ATOMIC_RELEASE);
+    if (waiter_flag(&g_waiter_in, 500u)) seen |= 1;
+    if (!waiter_flag(&g_waiter_done, 5u)) seen |= 2;
+    slm_gpu_dispatch_breaker_test_open_locked();
+    if (waiter_flag(&g_waiter_done, 500u)) seen |= 4;
+    return seen;
+}
+
+static void test_waiters_leave_when_the_breaker_opens(void)
+{
+    if (cpu_count <= WAITER_CPU || cpu_id() == WAITER_CPU) {
+        TEST_IGNORE_MESSAGE("needs another CPU for the waiter");
+    }
+    breaker_setup();
+    g_waiter_go = g_waiter_in = g_waiter_done = 0u;
+    g_waiter_rc = 1;
+    struct task *t = task_create_with_priority("gpu-waiter", waiter_entry, NULL,
+                                               TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(t);
+    task_set_affinity(t, WAITER_CPU);
+    scheduler_add_task_to_cpu(t, WAITER_CPU);
+
+    int seen = slm_gpu_dispatch_lock_test_run(open_while_a_caller_waits, NULL, false);
+    for (int i = 0; i < 2000 && t->state != TASK_TERMINATED; i++) {
+        task_sleep_ms(1);
+    }
+    if (t->state != TASK_TERMINATED) {
+        scheduler_terminate_task(t);
+    }
+    task_destroy(t);
+    slm_gpu_dispatch_breaker_reset();
+    TEST_ASSERT_EQUAL_INT(7, seen);
+    TEST_ASSERT_EQUAL_INT(-1, g_waiter_rc);
+}
+
+/* The throwaway launches run in the user's dispatch, not when the input
+ * is staged, and the first launch that fails ends it: a hung GPU costs
+ * one poll per dispatch (#1870). */
+static void test_failed_throwaway_ends_the_dispatch(void)
+{
+    const uint32_t kind = GA10B_PIPELINE_KIND_MNIST;
+    uint32_t logits[10];
+    if (!mnist_ready()) TEST_IGNORE_MESSAGE("no MNIST pipeline on this boot");
+
+    slm_gpu_launch_test_arm(kind, 2u, 1u, false);
+    TEST_ASSERT_EQUAL_INT(0, stage_mnist(true));
+    TEST_ASSERT_EQUAL_INT(0, stage_mnist(false));
+    TEST_ASSERT_EQUAL_UINT32(0u, slm_gpu_launch_test_count());
+
+    TEST_ASSERT_EQUAL_INT(-1, slm_gpu_run(kind, logits, sizeof(logits)));
+    TEST_ASSERT_EQUAL_UINT32(1u, slm_gpu_launch_test_count());
+    TEST_ASSERT_EQUAL_INT(1, slm_gpu_dispatch_breaker_test_count());
+
+    /* It is still owed: two throwaways and the user's own. */
+    TEST_ASSERT_EQUAL_INT(0, slm_gpu_run(kind, logits, sizeof(logits)));
+    TEST_ASSERT_EQUAL_UINT32(1u + 3u, slm_gpu_launch_test_count());
+    TEST_ASSERT_EQUAL_INT(0, slm_gpu_run(kind, logits, sizeof(logits)));
+    TEST_ASSERT_EQUAL_UINT32(1u + 3u + 1u, slm_gpu_launch_test_count());
+    TEST_ASSERT_EQUAL_INT(0, slm_gpu_dispatch_breaker_test_count());
+}
+
+/* A probe that finds the channel stopped fails without submitting, so
+ * probes can't overwrite unread GPFIFO entries (#1870). With the ring
+ * read, the next one closes the breaker. */
+static void test_probe_does_not_submit_to_a_stopped_channel(void)
+{
+    const uint32_t kind = GA10B_PIPELINE_KIND_MNIST;
+    uint32_t logits[10];
+    if (!mnist_ready()) TEST_IGNORE_MESSAGE("no MNIST pipeline on this boot");
+    for (int i = 0; i < GPU_DISPATCH_BREAKER_THRESHOLD; i++) {
+        TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
+    }
+    slm_gpu_launch_test_arm(kind, 0u, 0u, true);
+    slm_gpu_dispatch_breaker_test_end_backoff();
+    int stuck = slm_gpu_run(kind, logits, sizeof(logits));
+    uint32_t launches = slm_gpu_launch_test_count();
+    int count = slm_gpu_dispatch_breaker_test_count();
+    slm_gpu_launch_test_arm(kind, 0u, 0u, false);
+    slm_gpu_dispatch_breaker_test_end_backoff();
+    int healthy = slm_gpu_run(kind, logits, sizeof(logits));
+    bool tripped = slm_gpu_dispatch_breaker_is_tripped();
+    slm_gpu_dispatch_breaker_reset();
+
+    TEST_ASSERT_EQUAL_INT(-1, stuck);
+    TEST_ASSERT_EQUAL_UINT32(0u, launches);
+    TEST_ASSERT_EQUAL_INT(GPU_DISPATCH_BREAKER_THRESHOLD + 1, count);
+    TEST_ASSERT_EQUAL_INT(0, healthy);
+    TEST_ASSERT_FALSE(tripped);
+}
+
 /* A valid kind that the cold bring-up did not build, through the real
  * entry points: hide the scheduler's stored pipeline. (An AI_SCHED=OFF
  * build has none to begin with.) */
@@ -776,6 +902,9 @@ int test_suite_gpu_dispatch_breaker(void)
     RUN_TEST(test_staging_input_does_not_hide_failures);
     RUN_TEST(test_real_launch_is_the_probe);
     RUN_TEST(test_nobody_waits_behind_a_probe);
+    RUN_TEST(test_waiters_leave_when_the_breaker_opens);
+    RUN_TEST(test_failed_throwaway_ends_the_dispatch);
+    RUN_TEST(test_probe_does_not_submit_to_a_stopped_channel);
     RUN_TEST(test_unbuilt_pipeline_is_not_a_failure);
     RUN_TEST(test_entry_points_report_no_pipeline);
     RUN_TEST(test_call_locked_runs_callback);

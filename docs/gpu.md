@@ -362,8 +362,12 @@ GR, PBDMA and MMU fault registers are read and printed after it.
   After a back-off of 10 s it lets one probe dispatch through: if that
   succeeds the breaker closes, if not the back-off doubles, up to 10 minutes
   (#1870). A probe on a GPU that is still hung costs one more 2 s poll with
-  IRQs masked. A successful channel recovery and `gpu use inference on` close
-  the breaker at once. Each change prints one `gpu-dispatch:` line.
+  IRQs masked, unless the channel has not even read the earlier submits: then
+  the probe fails at once and submits nothing, so probes cannot overwrite
+  unread GPFIFO entries. While the breaker is not closed, no other pipeline
+  call waits for the dispatch lock. A successful channel recovery and
+  `gpu use inference on` close the breaker at once. Each change prints one
+  `gpu-dispatch:` line.
   A dispatch that never reached the GPU does not count: no pipeline for that
   consumer in this build, an input larger than the pipeline's buffer, or the
   channel down.
