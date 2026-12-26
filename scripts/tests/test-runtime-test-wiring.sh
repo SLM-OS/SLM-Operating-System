@@ -120,7 +120,7 @@ fi
 #    build/ path.
 HOST_TESTS="test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup test-falcon
             test-gsp-platform test-rpc test-gsp-extract test-check-braces test-ci-apt
-            test-ci-cells test-bcm-mailbox test-ga10b-cg"
+            test-ci-cells test-bcm-mailbox test-ga10b-cg test-camrtc"
 for args in "" "PLATFORM=X86_64" "RUNTIME_TEST=OFF" "NET_SSHD=ON RUNTIME_TEST=OFF"; do
     # shellcheck disable=SC2086
     prereqs=$(test_prereqs $args)
@@ -156,7 +156,8 @@ for tb in test-event-wait:test_event_wait \
           test-ga10b-bringup:test_ga10b_bringup test-vbios:test_nvidia_vbios \
           test-nvfw:test_nvfw test-bringup:test_bringup test-falcon:test_falcon \
           test-gsp-platform:test_nvidia_gsp_platform test-rpc:test_rpc \
-          test-bcm-mailbox:test_bcm_mailbox_call test-ga10b-cg:test_ga10b_cg; do
+          test-bcm-mailbox:test_bcm_mailbox_call test-ga10b-cg:test_ga10b_cg \
+          test-camrtc:test_camrtc_late_reply; do
     t=${tb%%:*}; b=${tb#*:}
     recipe=$("${MK[@]}" -n "$t" BUILD_DIR=/tmp/slmos-wiring-check 2>&1)
     if printf '%s\n' "$recipe" | grep -q -- "-o /tmp/slmos-wiring-check/host-tools/$b " \

@@ -24,7 +24,7 @@
  * Locking: struct imx219_session carries a sleeping, priority-
  * inheriting mutex (pi_mutex). Every caller that reads or changes the
  * session, or talks to the sensor, holds it: a capture can block for
- * up to ~2 s on the RCE, so it must not be an IRQs-off spinlock. The
+ * seconds on the RCE, so it must not be an IRQs-off spinlock. The
  * runner refuses to run unless the calling task holds the lock.
  * pi_mutex has no owner-death recovery: a task killed while it holds
  * the lock (scheduler_terminate_task mid-capture, for example) leaves
