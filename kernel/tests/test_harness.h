@@ -282,6 +282,10 @@ int test_suite_wolf_aes_gcm(void);
 /* /etc/sshd.conf parser (#199c/#199e sshd_autostart.c) — decimal /
  * bool / line parsers in isolation. */
 int test_suite_sshd_autostart(void);
+
+/* sshd autostart tries a failed read of the stored host key again, and
+ * nothing else (#1719); the RAM disk under /mnt/files fails its reads. */
+int test_suite_sshd_hostkey_retry(void);
 #endif
 
 /* General-purpose FDT reader tests (kernel/lib/fdt) */

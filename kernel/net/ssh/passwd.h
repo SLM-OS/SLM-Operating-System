@@ -60,6 +60,14 @@ enum passwd_result {
                                        what this build supports */
     PASSWD_E_TOO_BIG       = -11,   /* the file is larger than one read:
                                        a change would drop the rest */
+    PASSWD_E_BAD_NAME      = -12,   /* adduser / passwd: a name the file
+                                       cannot hold as a login: empty, starts
+                                       with '#', or contains ':' or a control
+                                       character (review-2 NET-7) */
+    PASSWD_E_NOT_CONSOLE   = -13,   /* the adduser / passwd / deluser
+                                       commands outside the serial console
+                                       session (#1518); from passwd_shell.c,
+                                       the functions below never return it */
 };
 
 /* True iff at least one user is provisioned in /mnt/files/etc/passwd.

@@ -320,9 +320,11 @@ and the session.
      boot, and expect OpenSSH's "REMOTE HOST IDENTIFICATION HAS CHANGED"
      warning; remove the old key with `ssh-keygen -R "[<board-ip>]:2222"`
      after checking the new fingerprint on the console.
-   - `adduser` also works from a telnet session, so anyone who can reach port
-     2323 can create an SSH user (#1518). The SSH password gate protects
-     nothing while the telnet shell is running.
+   - `adduser`, `passwd` and `deluser` run on the serial console only; a
+     telnet or SSH session is refused (#1518). A telnet session can still
+     read and replace `/mnt/files/etc/passwd` with the file commands, so the
+     SSH password gate protects little while the telnet shell is running
+     ([`ssh.md`](ssh.md#user-management-on-the-console-only)).
 6. **Lab boards.** The lab's addresses, consoles and the scripted check of
    the RJ45 (`--net-smoke`: DHCP, ping, ARP, the telnet shell, SSH,
    iperf3) are in [`lab-operations.md`](lab-operations.md#jetson-networking-smoke-test).
@@ -1900,7 +1902,7 @@ as a pass are in [`testing.md`](testing.md).
 | iperf3, bulk transfer, HTTP client, TCP PAWS | `test_iperf3.c`, `test_bulk_xfer.c`, `test_net_http.c`, `test_tcp_paws.c` |
 | RTL8168 chip core and rings (host-independent) | `test_rtl8168_hw.c`, `test_rtl8168_ring.c` |
 | USB core, CDC-ECM, xHCI (mock HCDs) | `test_usb_core.c`, `test_cdc_ecm.c`, `test_xhci_*.c` |
-| SSH (`NET_SSHD=ON` only; not on x86-64) | `test_sshd.c`, `test_host_key.c`, `test_passwd.c`, `test_wolf_heap.c`, `test_rng.c`, `test_sshd_autostart.c` ([`ssh.md`](ssh.md#tests)) |
+| SSH (`NET_SSHD=ON` only; not on x86-64) | `test_sshd.c`, `test_host_key.c`, `test_passwd.c`, `test_wolf_heap.c`, `test_rng.c`, `test_sshd_autostart.c`, `test_sshd_hostkey_retry.c` ([`ssh.md`](ssh.md#tests)) |
 
 A test that needs hardware the board lacks skips with
 `TEST_IGNORE_MESSAGE`, never a silent pass; the network requirement may

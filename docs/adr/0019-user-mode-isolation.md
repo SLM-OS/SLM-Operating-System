@@ -387,12 +387,13 @@ nothing a user sees; (d) is the visible step.
   - [#1400](https://github.com/SLM-OS/SLM-Operating-System/issues/1400): the host key and
     the users survive a reboot on the Jetson;
   - [#1518](https://github.com/SLM-OS/SLM-Operating-System/issues/1518): `adduser`, `passwd`
-    and `deluser` run on the serial console only;
+    and `deluser` run on the serial console only (done);
   - [#1668](https://github.com/SLM-OS/SLM-Operating-System/issues/1668): `telnetd kick`
     closes the session it names, not a dead one with the same id (done, #1810);
   - the retry of [#1719](https://github.com/SLM-OS/SLM-Operating-System/issues/1719): a host
     key that exists but cannot be read is tried again a few times before sshd stays
-    down. The other findings of #1719 are not part of stage 1.
+    down (done: 3 attempts, 200 ms apart). The other findings of #1719 are not part
+    of stage 1.
 - *Lab access.* Upload and benchmark scripts (`slm-xload.py`, `slmos_shell.py` and
   others) use the kernel shell over telnet today. They move to SSH. As a stopgap, a
   build option, `NET_KERNEL_SHELL=ON`, keeps the kernel shell for network sessions of

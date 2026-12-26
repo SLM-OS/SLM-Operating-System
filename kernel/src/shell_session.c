@@ -188,6 +188,20 @@ struct shell_session *shell_session_current(void)
     return &console_session;
 }
 
+bool shell_session_on_console(void)
+{
+    struct task *t = task_current();
+    uint32_t idx = shell_session_task_slot(t);
+    if (idx >= MAX_TASKS) {
+        return false;
+    }
+    /* The binding itself, not shell_session_current(): that returns the
+     * console session for every task without one, and a task that a
+     * network session started (slm.task_create) has none. */
+    return sessions_by_task[idx] == &console_session &&
+           sessions_gen[idx] == t->generation;
+}
+
 bool shell_session_closed(void)
 {
     struct shell_session *s = shell_session_current();

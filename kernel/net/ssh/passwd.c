@@ -648,11 +648,35 @@ static int rebuild_and_persist(const char *target,
     return rc;
 }
 
+/*
+ * A name the file cannot hold as a login (review-2 NET-7). The file is one
+ * `name:hash` line per user: an empty name is a malformed line, a line that
+ * starts with '#' is a comment, a ':' ends the name early, and a control
+ * character (a line feed above all) ends or splits the line. adduser and
+ * passwd wrote such a line and reported ok, and the account could never
+ * log in. The length is checked by the callers (PASSWD_E_BAD_ARG, before
+ * the copy into the entry).
+ */
+static bool username_storable(const char *username)
+{
+    if (username[0] == '\0' || username[0] == '#') {
+        return false;
+    }
+    for (const char *p = username; *p != '\0'; p++) {
+        const unsigned char c = (unsigned char)*p;
+        if (c == ':' || c < 0x20u || c == 0x7Fu) {
+            return false;
+        }
+    }
+    return true;
+}
+
 int passwd_adduser(const char *username, const char *password)
 {
     if (!username || !password) return PASSWD_E_BAD_ARG;
     size_t un_len = strlen(username);
     if (un_len > PASSWD_MAX_USERNAME_LEN) return PASSWD_E_BAD_ARG;
+    if (!username_storable(username)) return PASSWD_E_BAD_NAME;
     if (strlen(password) > PASSWD_MAX_PASSWORD_LEN) return PASSWD_E_BAD_ARG;
 
     struct passwd_entry e;
@@ -676,6 +700,8 @@ int passwd_set(const char *username, const char *new_password)
      * console / telnet). */
     size_t un_len = strlen(username);
     if (un_len > PASSWD_MAX_USERNAME_LEN) return PASSWD_E_BAD_ARG;
+    /* passwd appends a name that is not in the file, as adduser does. */
+    if (!username_storable(username)) return PASSWD_E_BAD_NAME;
     if (strlen(new_password) > PASSWD_MAX_PASSWORD_LEN) return PASSWD_E_BAD_ARG;
 
     struct passwd_entry e;

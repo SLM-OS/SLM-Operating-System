@@ -45,13 +45,18 @@ enum host_key_result {
     HOST_KEY_E_NO_MOUNT      = -1,   /* /mnt/files not available */
     HOST_KEY_E_GENERATE      = -2,   /* wc_ed25519_make_key failed */
     HOST_KEY_E_PERSIST       = -3,   /* file write / rename failed */
-    HOST_KEY_E_LOAD          = -4,   /* file present but unreadable or
-                                        the wrong size (#1609) */
+    HOST_KEY_E_LOAD          = -4,   /* file present, but the read failed
+                                        (#1609). The only result that a
+                                        later attempt can change: sshd's
+                                        autostart tries again (#1719) */
     HOST_KEY_E_BAD_ARG       = -5,
     HOST_KEY_E_PUB_FILE      = -6,   /* key saved, but not its .pub file */
     HOST_KEY_E_ENTROPY       = -7,   /* a new key was needed, and the boot's
                                         entropy is jitter-only (#1648):
                                         nothing generated, nothing written */
+    HOST_KEY_E_DAMAGED       = -8,   /* file present and read, but not
+                                        HOST_KEY_RAW_BUF_LEN bytes (#1609):
+                                        reading it again gives the same */
 };
 
 /*
@@ -61,10 +66,15 @@ enum host_key_result {
  * line: sshd works, but the next boot generates another key.
  *
  * Only a missing file (LFS_ERR_NOENT) counts as absent. A key file that
- * is there but cannot be read, or is not HOST_KEY_RAW_BUF_LEN bytes,
- * gives HOST_KEY_E_LOAD with a console line and is left as it is: a new
- * key would change the server's fingerprint (#1609). sshd then does not
- * start; `sshd regenerate-host-key` replaces the key on purpose.
+ * is there but cannot be read gives HOST_KEY_E_LOAD, and one that is not
+ * HOST_KEY_RAW_BUF_LEN bytes gives HOST_KEY_E_DAMAGED; both print a console
+ * line and leave the file as it is: a new key would change the server's
+ * fingerprint (#1609). sshd then does not start; `sshd regenerate-host-key`
+ * replaces the key on purpose. The two differ in what a second attempt can
+ * do: a failed read may succeed next time (one bad card read, or all of the
+ * mount's file handles in use), a file of the wrong size stays that size.
+ * sshd's autostart therefore retries HOST_KEY_E_LOAD and nothing else
+ * (#1719, sshd_autostart.c).
  *
  * Entropy (#1648): a new key is generated only on a seeded boot
  * (rng_boot_entropy_ok: hardware TRNG or firmware seed). On a

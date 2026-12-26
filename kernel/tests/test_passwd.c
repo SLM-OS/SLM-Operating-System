@@ -30,6 +30,8 @@
 
 #include "passwd.h"
 #include "littlefs_slm.h"
+#include "lfs.h"
+#include "uart.h"
 #include "unity.h"
 #include "vfs.h"
 
@@ -168,6 +170,57 @@ static void test_null_inputs_return_BAD_ARG(void)
     TEST_ASSERT_EQUAL_INT(PASSWD_E_BAD_ARG, passwd_deluser(NULL));
 }
 
+/* review-2 NET-7: a name the file cannot hold as a login is refused by
+ * passwd_adduser and passwd_set with PASSWD_E_BAD_NAME, and nothing is
+ * written. Both returned PASSWD_OK and wrote a line that the reader skips
+ * as malformed (empty name), takes for a comment ('#') or splits at the
+ * wrong ':' or at the line feed, so the account could never log in. */
+static void test_bad_names_are_refused_and_not_written(void)
+{
+    static const char *const bad[] = {
+        "", "#root", "#", "ro:ot", ":root", "root:", "ro\not", "ro\rot", "ro\tot",
+    };
+    prepare_fs_or_skip();
+    struct lfs_mount *mnt = resolve_passwd_mount();
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        const int add = passwd_adduser(bad[i], "pw");
+        const int set = passwd_set(bad[i], "pw");
+        if (add != PASSWD_E_BAD_NAME || set != PASSWD_E_BAD_NAME) {
+            uart_printf("  bad name %u: adduser %d, passwd %d, expected %d for both\n",
+                        (unsigned)i, add, set, (int)PASSWD_E_BAD_NAME);
+        }
+        TEST_ASSERT_EQUAL_INT(PASSWD_E_BAD_NAME, add);
+        TEST_ASSERT_EQUAL_INT(PASSWD_E_BAD_NAME, set);
+    }
+    /* Nothing was written: no user, and no file at all. */
+    TEST_ASSERT_FALSE(passwd_any_users());
+    int fd = littlefs_file_open(mnt, PASSWD_LFS_PATH, LFS_O_RDONLY);
+    if (fd >= 0) {
+        (void)littlefs_file_close(mnt, fd);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(fd < 0, "a refused name left a passwd file");
+
+    /* A name with '#' after its first character still works, and no bad
+     * name above became a user under a shorter name. Cheap hashes: the
+     * name check is what is tested, not the scrypt cost. */
+#if defined(ENABLE_BOOT_TESTS)
+    passwd_test_log2_n = 10;
+#endif
+    const int add = passwd_adduser("ro#ot", "pw-a");
+    const int set = passwd_set("ro#ot", "pw-b");
+    const int login = passwd_verify("ro#ot", "pw-b");
+    const int hash_name = passwd_verify("#root", "pw");
+    const int cut_name = passwd_verify("ro", "pw");
+#if defined(ENABLE_BOOT_TESTS)
+    passwd_test_log2_n = PASSWD_SCRYPT_LOG2_N;
+#endif
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, set);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, login);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_NOT_FOUND, hash_name);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_NOT_FOUND, cut_name);
+}
+
 int test_suite_passwd(void)
 {
     UnityBegin("passwd (scrypt + /mnt/files/etc/passwd)");
@@ -186,6 +239,7 @@ int test_suite_passwd(void)
     RUN_TEST(test_verify_unknown_user_returns_E_NOT_FOUND);
     RUN_TEST(test_adduser_refuses_duplicate);
     RUN_TEST(test_deluser_refuses_last_user);
+    RUN_TEST(test_bad_names_are_refused_and_not_written);
 
     return UnityEnd();
 }

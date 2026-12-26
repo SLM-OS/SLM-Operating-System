@@ -437,6 +437,12 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_iperf3);       /* #25 iperf3 wire protocol */
     RUN_SUITE(test_suite_bulk_xfer);    /* #25 1 GiB bulk protocol */
     RUN_SUITE(test_suite_tcp_paws);     /* #25 RFC 7323 PAWS + window profile */
+#if defined(NET_SSHD)
+    /* sshd autostart retries a failed host-key read (#1719). Starts sshd,
+     * so it runs with the network suites; it brings the stack up itself
+     * in a filtered run and leaves it as found. */
+    RUN_SUITE(test_suite_sshd_hostkey_retry);
+#endif
 #endif
 
     /* USB core tests (platform-neutral; mock HCD only). */

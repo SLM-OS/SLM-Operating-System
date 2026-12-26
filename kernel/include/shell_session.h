@@ -224,6 +224,16 @@ void shell_session_unbind(struct task *t);
  * session. Never returns NULL. */
 struct shell_session *shell_session_current(void);
 
+/* True only when the running task is bound to the console session by
+ * shell_session_bind(): the serial console's shell task, and code it calls
+ * in that task (a Lua script it runs, `slm.shell_exec`). False for a telnet
+ * or SSH session, and for every task without a binding, although
+ * shell_session_current() gives such a task the console session: a task
+ * started from a network session (`slm.task_create`) has no binding, and
+ * must not pass for the console. Commands reserved for the console check
+ * this (#1518: adduser, passwd, deluser). */
+bool shell_session_on_console(void);
+
 /* True if the current session has a pending interrupt request that
  * hasn't been cleared yet. Long-running commands should poll this
  * at convenient yield points and bail out early when set. */

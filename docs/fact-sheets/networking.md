@@ -6,8 +6,9 @@ Narrative and commands: [`networking.md`](../networking.md); SSH:
 
 **Security first.** The telnet shell (TCP 2323) has no authentication and
 no encryption, and it starts at boot on the Pi 5 and the Jetson. SSH is not
-in a default build, and while the telnet shell runs it protects nothing: a
-telnet session can create SSH users (#1518). There is no user/kernel
+in a default build, and while the telnet shell runs it protects little: the
+user commands are refused outside the serial console (#1518), but a telnet
+session can still read and replace the user file. There is no user/kernel
 isolation (#29). Trusted networks only.
 
 ## Matrix
@@ -65,8 +66,9 @@ removed in December 2026. Before that, three runs on `eth0` and `usb0` after
 - **#1400 — SSH host key and users do not persist on the Jetson.**
 - **#1319 — sshd ignores the command on the `ssh` command line** and
   starts the interactive shell.
-- **#1518 — `adduser` / `passwd` run from any session**, the
-  unauthenticated telnet shell included.
+- **#1673 — a telnet or SSH session can read and replace
+  `/mnt/files/etc/passwd`** with the file commands; `adduser`, `passwd` and
+  `deluser` themselves run on the serial console only (#1518).
 - **#1399 — `/etc/telnetd.conf` cannot be used** (no mount provides `/etc`).
 - **#384 — USB host beyond the one-tier CDC-ECM path.**
 - **RJ45 follow-ups:** PHY RAM code (#1301), scatter-gather TX (#1302), TCP

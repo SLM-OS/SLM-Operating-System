@@ -1345,6 +1345,9 @@ set(TEST_SOURCES
     # /etc/sshd.conf parser tests (sshd_autostart.c) — decimal / bool
     # / line parsers exercised in isolation via the test-hook header.
     kernel/tests/test_sshd_autostart.c
+    # sshd autostart retries a failed host-key read (#1719): the RAM
+    # disk under /mnt/files fails its reads. Same TU-level NET_SSHD gate.
+    kernel/tests/test_sshd_hostkey_retry.c
     # DTB is ARM64 only (x86-64 doesn't build kernel/src/dtb.c)
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_dtb.c>
     # FDT general-purpose reader (kernel/lib/fdt) — ARM64 only for

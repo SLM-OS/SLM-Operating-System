@@ -42,4 +42,14 @@ bool sshd_autostart_test_parse_bool(const char *s);
 void sshd_autostart_test_parse_config(struct sshd_autostart_cfg_view *cfg,
                                       char *buf, size_t len);
 
+/* Autostart's start step (#1719): sshd_start(port), tried again after a
+ * failed read of the stored host key, up to 3 attempts. Returns sshd_start's
+ * last result and, in `attempts`, how many times it was called. */
+int  sshd_autostart_test_start(uint16_t port, uint32_t *attempts);
+
+/* Replaces the wait between two attempts (called with its length in ms), so
+ * a test can count the waits and end a fault during one. NULL restores the
+ * real sleep. */
+void sshd_autostart_test_set_retry_sleep(void (*fn)(uint32_t ms));
+
 #endif /* SSHD_AUTOSTART_TEST_H */
