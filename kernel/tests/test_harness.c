@@ -621,6 +621,28 @@ static int harness_filter_from_boot(void)
  * tests, each pass entering the selected suites in the usual order, so
  * "a,b" with repeat 3 runs a b a b a b. Returns the failure count:
  * failed iterations plus one for each name that never ran. */
+/*
+ * `ktest` runs the tests in the task that typed it, and several tests bind
+ * that task to a session and unbind it again. The session binding decides
+ * who counts as the serial console (#1518), so the caller gets back exactly
+ * the binding it had, whatever the tests left:
+ *   - the console's shell task is bound to the console session again (left
+ *     unbound, `adduser` / `passwd` / `deluser` would be refused on the
+ *     console until the next boot);
+ *   - a telnet or SSH session's task is bound to its own session again
+ *     (left unbound, its output and input would move to the serial console);
+ *   - a task that had no binding has none afterwards (left bound to the
+ *     console session, it would pass for the console).
+ */
+int test_harness_run_keeping_session(int (*run)(void))
+{
+    struct task *self = task_current();
+    struct shell_session *was = shell_session_bound(self);
+    const int failures = run();
+    shell_session_rebind(self, was);
+    return failures;
+}
+
 static int harness_run_filtered(void)
 {
     test_filter_t *f = &g_test_filter;
@@ -732,16 +754,7 @@ static int cmd_ktest(int argc, char *argv[])
     f.active = true;
     f.source = "shell";
     g_test_filter = f;
-    /* The tests run in this task, and several of them bind it to a session
-     * and unbind it again (shell_session_unbind). Without the binding the
-     * console's own shell task no longer counts as the console, and
-     * `adduser` / `passwd` / `deluser` would be refused there until the next
-     * boot (#1518). Put the binding back as it was. */
-    bool on_console = shell_session_on_console();
-    int failures = harness_run_filtered();
-    if (on_console && !shell_session_on_console()) {
-        shell_session_bind(task_current(), shell_session_console());
-    }
+    int failures = test_harness_run_keeping_session(harness_run_filtered);
     failures += harness_pd_witness_gate("end of ktest");
     g_test_filter.active = false;
     uart_puts("\n[FILTER] ");

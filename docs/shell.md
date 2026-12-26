@@ -819,4 +819,4 @@ the current session through its `struct shell_io`.
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 26 December 2026*

@@ -129,10 +129,22 @@ int host_key_fingerprint(const uint8_t pub[HOST_KEY_PUB_LEN],
  * read failure during key generation does). NULL clears it.
  */
 void host_key_test_set_after_generate_hook(void (*fn)(void));
+
+/*
+ * Test hook (test kernels only, #1719): `fn` gets the result of the read
+ * of a stored key whose size was right (the byte count, or a negative
+ * LittleFS error) and returns what the loader is to see in its place, so
+ * a test can make that one read fail or come back short. NULL clears it.
+ */
+void host_key_test_set_read_result_hook(int (*fn)(int n));
 #else
-/* Production kernels compile the test files too (the linker drops them):
- * there the hook does nothing. */
+/* Production kernels compile the test files too, but have no hook:
+ * there the setters do nothing. */
 static inline void host_key_test_set_after_generate_hook(void (*fn)(void))
+{
+    (void)fn;
+}
+static inline void host_key_test_set_read_result_hook(int (*fn)(int n))
 {
     (void)fn;
 }

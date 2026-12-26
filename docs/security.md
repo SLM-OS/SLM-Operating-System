@@ -719,6 +719,12 @@ telnet shell could create an SSH account or reset any password.
   (structural review 2, NET-7); such a name used to be written and reported
   as `ok`, and could never log in.
 
+`ktest` (boot-test kernels) runs its tests in the task that typed it, and
+tests bind and unbind that task. It gives the caller back exactly the
+binding it had, no binding included, so a telnet session that runs `ktest`
+is not the console afterwards and the console still is
+(`test_ktest_keeps_*` in `kernel/tests/test_shell_session.c`).
+
 Tests: `test_user_mgmt_*` in `kernel/tests/test_sshd.c` and
 `test_bad_names_are_refused_and_not_written` in `kernel/tests/test_passwd.c`
 ([`ssh.md`](ssh.md#tests)); board runs in
@@ -835,4 +841,4 @@ clients.
 
 ---
 
-*Last updated: 25 December 2026*
+*Last updated: 26 December 2026*

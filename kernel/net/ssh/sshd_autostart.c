@@ -24,6 +24,7 @@
 
 #include "net.h"
 #include "rng.h"
+#include "shell.h"
 #include "string.h"
 #include "timer.h"
 #include "uart.h"
@@ -134,18 +135,41 @@ static void parse_config(struct sshd_autostart_cfg *cfg, char *buf, size_t len)
  * shell_init), which may sleep. The worst case adds
  * (ATTEMPTS - 1) * WAIT_MS = 400 ms before the console prompt, and only on a
  * boot whose key read fails.
+ *
+ * telnetd is already listening by then, so during a wait a telnet session
+ * can run `sshd start`, `sshd stop` or `sshd regenerate-host-key`. Those are
+ * `mutates` commands and run under the shell mutation lock; each attempt
+ * here takes the same lock, so an attempt and such a command never overlap,
+ * and the lock is released before the wait, so the wait holds nobody up. An
+ * attempt that follows such a command sees what it left: a running sshd on
+ * this port is SSHD_OK, one on another port SSHD_E_ALREADY_UP.
  */
 #define SSHD_AUTOSTART_HOSTKEY_ATTEMPTS  3u
 #define SSHD_AUTOSTART_HOSTKEY_WAIT_MS   200u
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only: a test replaces the wait and watches each attempt.
+ * A production image calls sleep_ms() directly and has neither pointer. */
 static void (*g_retry_sleep)(uint32_t ms) = sleep_ms;
+static void (*g_attempt_hook)(void);
+#define retry_sleep(ms)  g_retry_sleep(ms)
+#else
+#define retry_sleep(ms)  sleep_ms(ms)
+#endif
 
 static int start_with_hostkey_retry(uint16_t port, uint32_t *attempts_out)
 {
     int rc = SSHD_E_HOSTKEY_READ;
     uint32_t attempts = 0;
     while (attempts < SSHD_AUTOSTART_HOSTKEY_ATTEMPTS) {
+        const bool locked = shell_mutation_lock();
+#if defined(ENABLE_BOOT_TESTS)
+        if (g_attempt_hook != NULL) {
+            g_attempt_hook();
+        }
+#endif
         rc = sshd_start(port);
+        shell_mutation_unlock(locked);      /* never held across the wait */
         attempts++;
         if (rc != SSHD_E_HOSTKEY_READ) {
             break;
@@ -155,7 +179,7 @@ static int start_with_hostkey_retry(uint16_t port, uint32_t *attempts_out)
                         "%u); trying again in %u ms\r\n", (unsigned)attempts,
                         (unsigned)SSHD_AUTOSTART_HOSTKEY_ATTEMPTS,
                         (unsigned)SSHD_AUTOSTART_HOSTKEY_WAIT_MS);
-            g_retry_sleep(SSHD_AUTOSTART_HOSTKEY_WAIT_MS);
+            retry_sleep(SSHD_AUTOSTART_HOSTKEY_WAIT_MS);
         }
     }
     if (attempts_out != NULL) {
@@ -197,12 +221,15 @@ void sshd_autostart(void)
         return;
     }
 
-    /* Bring lwIP up if it isn't already (same pattern as telnetd). */
-    if (!net_is_up()) {
-        if (net_init() != 0) {
-            uart_printf("[SSHD] autostart: net_init failed — skipping\r\n");
-            return;
-        }
+    /* Bring lwIP up if it isn't already (same pattern as telnetd). Under
+     * the shell mutation lock, as each start attempt below: net_init()
+     * restarts the listeners a `net down` stopped, sshd among them. */
+    const bool locked = shell_mutation_lock();
+    const int net_rc = net_is_up() ? 0 : net_init();
+    shell_mutation_unlock(locked);
+    if (net_rc != 0) {
+        uart_printf("[SSHD] autostart: net_init failed — skipping\r\n");
+        return;
     }
 
     uint32_t attempts = 0;
@@ -240,8 +267,11 @@ void sshd_autostart(void)
  * Declared in `sshd_autostart_test.h` and consumed only by the tests
  * (`test_sshd_autostart.c`, `test_sshd_hostkey_retry.c`). As sshd_test.h:
  * thin pass-through wrappers around the file-local parsers so the
- * unit tests can exercise them in isolation, dead-stripped from
- * production kernels via --gc-sections.
+ * unit tests can exercise them in isolation. The wrappers are linked into
+ * production kernels too (the test files that call them are, and nothing
+ * strips them); they change no state. The two hooks that do change what
+ * autostart does (the retry wait and the attempt hook) exist in test
+ * kernels only.
  */
 
 #include "sshd_autostart_test.h"
@@ -266,10 +296,17 @@ int sshd_autostart_test_start(uint16_t port, uint32_t *attempts)
     return start_with_hostkey_retry(port, attempts);
 }
 
+#if defined(ENABLE_BOOT_TESTS)
 void sshd_autostart_test_set_retry_sleep(void (*fn)(uint32_t ms))
 {
     g_retry_sleep = (fn != NULL) ? fn : sleep_ms;
 }
+
+void sshd_autostart_test_set_attempt_hook(void (*fn)(void))
+{
+    g_attempt_hook = fn;
+}
+#endif
 
 /* Drift detector: if `struct sshd_autostart_cfg` ever grows (or
  * `struct sshd_autostart_cfg_view` falls behind), this assertion

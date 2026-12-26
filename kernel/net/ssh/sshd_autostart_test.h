@@ -2,11 +2,12 @@
  * sshd_autostart_test.h - Test-only hooks into sshd_autostart.c's
  *                        parser internals.
  *
- * Consumed only by kernel/tests/test_sshd_autostart.c. The parsers
- * are file-local statics in production; the test build exposes them
- * via this header by way of a small wrapper block at the bottom of
- * sshd_autostart.c (compiled whenever NET_SSHD is on, dead-stripped
- * from production kernels via --gc-sections).
+ * Consumed only by kernel/tests/test_sshd_autostart.c and
+ * test_sshd_hostkey_retry.c. The parsers are file-local statics; this
+ * header exposes them by way of a small wrapper block at the bottom of
+ * sshd_autostart.c (compiled whenever NET_SSHD is on, and linked into
+ * production kernels as well: the wrappers change no state). The hooks
+ * that change autostart's behaviour are test-kernel only, see below.
  *
  * Mirrors the sshd_test.h pattern from #199a.
  */
@@ -47,9 +48,26 @@ void sshd_autostart_test_parse_config(struct sshd_autostart_cfg_view *cfg,
  * last result and, in `attempts`, how many times it was called. */
 int  sshd_autostart_test_start(uint16_t port, uint32_t *attempts);
 
+#if defined(ENABLE_BOOT_TESTS)
 /* Replaces the wait between two attempts (called with its length in ms), so
  * a test can count the waits and end a fault during one. NULL restores the
  * real sleep. */
 void sshd_autostart_test_set_retry_sleep(void (*fn)(uint32_t ms));
+
+/* `fn` runs at the start of every attempt, after the attempt has taken the
+ * shell mutation lock and before sshd_start(). NULL clears it. */
+void sshd_autostart_test_set_attempt_hook(void (*fn)(void));
+#else
+/* Production kernels compile the test files too, but have neither hook:
+ * autostart there calls sleep_ms() directly. */
+static inline void sshd_autostart_test_set_retry_sleep(void (*fn)(uint32_t ms))
+{
+    (void)fn;
+}
+static inline void sshd_autostart_test_set_attempt_hook(void (*fn)(void))
+{
+    (void)fn;
+}
+#endif
 
 #endif /* SSHD_AUTOSTART_TEST_H */

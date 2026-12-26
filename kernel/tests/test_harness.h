@@ -21,6 +21,11 @@ void test_harness_init(void);
  */
 int test_harness_run_all(void);
 
+/* Calls `run` and returns its result, with the calling task's shell-session
+ * binding afterwards exactly as it was before (no binding included). What
+ * `ktest` runs its tests through (#1518). */
+int test_harness_run_keeping_session(int (*run)(void));
+
 /* ============================================================================
  * Test Suite Declarations
  * ============================================================================ */

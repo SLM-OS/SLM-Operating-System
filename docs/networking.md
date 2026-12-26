@@ -1939,4 +1939,4 @@ The original hardware-driver roadmap is archived in
 
 ---
 
-*Last updated: 25 December 2026*
+*Last updated: 26 December 2026*

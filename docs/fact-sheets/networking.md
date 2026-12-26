@@ -83,4 +83,4 @@ removed in December 2026. Before that, three runs on `eth0` and `usb0` after
 - [`design/admin-telemetry-suite.md`](../design/admin-telemetry-suite.md) §7 (telemetry wire format)
 - [`archive/plans/networking-expansion-plan.md`](../archive/plans/networking-expansion-plan.md), [`archive/plans/usb-host-generalization-plan.md`](../archive/plans/usb-host-generalization-plan.md)
 
-*Last updated: 25 December 2026*
+*Last updated: 26 December 2026*

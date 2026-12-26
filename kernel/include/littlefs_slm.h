@@ -91,6 +91,9 @@ struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format);
 struct lfs_mount *littlefs_mount_err(struct blkdev *dev, bool format,
                                      int *err_out);
 
+/* The block device a mount is on (NULL for a NULL mount). */
+struct blkdev *littlefs_mount_device(const struct lfs_mount *mnt);
+
 /*
  * Unmount a LittleFS filesystem.
  *
