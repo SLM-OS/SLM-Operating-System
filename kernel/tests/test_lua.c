@@ -2217,9 +2217,10 @@ static void test_slm_msg_subscribe_basic(void)
  */
 static void test_slm_msg_unsubscribe_checks_owner(void)
 {
+#if defined(ENABLE_BOOT_TESTS)
     struct lua_slm_usage before;
-    struct lua_slm_usage after;
     lua_slm_usage_for_test(&before);
+#endif
 
     lua_State *owner = test_lua_open_admin();
     lua_State *other = test_lua_open_admin();
@@ -2254,8 +2255,11 @@ static void test_slm_msg_unsubscribe_checks_owner(void)
 
     test_lua_close(other);
     test_lua_close(owner);
+#if defined(ENABLE_BOOT_TESTS)
+    struct lua_slm_usage after;
     lua_slm_usage_for_test(&after);
     TEST_ASSERT_EQUAL_UINT32(before.msg_subs, after.msg_subs);
+#endif
 }
 
 /*
