@@ -31,6 +31,12 @@ enum sshd_status_code {
     SSHD_E_LISTEN_FAIL  = -4,
     SSHD_E_WOLF_INIT    = -5,
     SSHD_E_ENTROPY      = -6,   /* jitter-only boot entropy: refused (#1648) */
+    SSHD_E_HOSTKEY_READ = -7,   /* the stored host key is there, but reading
+                                   it failed (HOST_KEY_E_LOAD). The one start
+                                   failure another attempt can cure: autostart
+                                   retries it and no other code (#1719). A
+                                   damaged key, a key that could not be made
+                                   or imported: SSHD_E_NO_HOSTKEY */
 };
 
 struct sshd_stats {

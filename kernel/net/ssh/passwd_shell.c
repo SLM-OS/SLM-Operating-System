@@ -12,8 +12,10 @@
  * That's a deliberate simplification — proper no-echo prompting
  * requires shell_io changes (#199e candidate) that don't belong in
  * the auth-correctness sub-ticket. Operators on the console see
- * what they type; on SSH (#199c) the line is encrypted in transit
- * but visible in the local terminal history.
+ * what they type.
+ *
+ * adduser, passwd and deluser run on the serial console only (#1518,
+ * refused_off_console below); whoami runs in every session.
  */
 
 #include "passwd.h"
@@ -41,12 +43,40 @@ static const char *result_str(int rc)
     case PASSWD_E_KDF:        return "kdf failure";
     case PASSWD_E_COST:       return "passwd entry cost factor too high (corrupt /etc/passwd?)";
     case PASSWD_E_TOO_BIG:    return "/mnt/files/etc/passwd is too large to change; nothing changed";
+    case PASSWD_E_BAD_NAME:   return "bad user name (empty, starts with '#', or has a ':' "
+                                     "or a control character); nothing changed";
     default:                  return "unknown";
     }
 }
 
+/*
+ * #1518: the three commands that change the user list run on the serial
+ * console only. A telnet session needs no login, so with them open to every
+ * session anyone who reached port 2323 could add an SSH user or reset any
+ * password; and a logged-in SSH user could do the same to every other user.
+ * Checked here, in each handler, before the arguments are looked at: the
+ * command table and the help text decide nothing. shell_session_on_console()
+ * is false for telnet and SSH sessions and for a task without a session of
+ * its own, such as one a network session starts with slm.task_create.
+ * The user file itself is still an ordinary file to the other shell commands
+ * of a network session (docs/security.md, "User management on the console
+ * only").
+ */
+static bool refused_off_console(const char *verb)
+{
+    if (shell_session_on_console()) {
+        return false;
+    }
+    shell_printf("%s: refused: user management runs on the serial console "
+                 "only (#1518)\r\n", verb);
+    return true;
+}
+
 int cmd_adduser(int argc, char **argv)
 {
+    if (refused_off_console("adduser")) {
+        return PASSWD_E_NOT_CONSOLE;
+    }
     if (argc < 3) {
         shell_printf("usage: adduser <name> <password>\r\n");
         return -1;
@@ -57,16 +87,14 @@ int cmd_adduser(int argc, char **argv)
 }
 
 /*
- * No privilege model: any authenticated shell user can change any
- * other user's password. The whoami / per-session-identity plumbing
- * lands later in the phase (cited in the file header), and the
- * "only the current user OR an admin can call passwd" gate goes on
- * top of that. Until then, treat the shell as a single trust domain
- * — appropriate for SLM-OS's threat model where reaching the shell
- * already implies physical or authenticated access.
+ * Console only (#1518), so whoever runs this has the serial console: the
+ * old password is not asked for, and any user's password can be set.
  */
 int cmd_passwd(int argc, char **argv)
 {
+    if (refused_off_console("passwd")) {
+        return PASSWD_E_NOT_CONSOLE;
+    }
     if (argc < 3) {
         shell_printf("usage: passwd <name> <new-password>\r\n");
         return -1;
@@ -78,6 +106,9 @@ int cmd_passwd(int argc, char **argv)
 
 int cmd_deluser(int argc, char **argv)
 {
+    if (refused_off_console("deluser")) {
+        return PASSWD_E_NOT_CONSOLE;
+    }
     if (argc < 2) {
         shell_printf("usage: deluser <name>\r\n");
         return -1;

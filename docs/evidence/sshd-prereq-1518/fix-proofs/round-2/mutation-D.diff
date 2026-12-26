@@ -1,0 +1,20 @@
+--- a/kernel/net/ssh/host_key.c
++++ b/kernel/net/ssh/host_key.c
+@@ -166,8 +166,6 @@
+     const int size = littlefs_file_size(mnt, fd);
+     if (size < 0) {
+         rc = (size == LFS_ERR_NOENT) ? LFS_ERR_IO : size;
+-    } else if ((size_t)size != want) {
+-        rc = READ_WRONG_SIZE;
+     } else {
+         int n = littlefs_file_read(mnt, fd, buf, want);
+ #if defined(ENABLE_BOOT_TESTS)
+@@ -178,7 +176,7 @@
+         if (n < 0) {
+             rc = (n == LFS_ERR_NOENT) ? LFS_ERR_IO : n;
+         } else {
+-            rc = ((size_t)n == want) ? 0 : LFS_ERR_IO;     /* short read */
++            rc = ((size_t)size == want && (size_t)n == want) ? 0 : READ_WRONG_SIZE;
+         }
+     }
+     (void)littlefs_file_close(mnt, fd);     /* read only: nothing to write */

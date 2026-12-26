@@ -257,9 +257,9 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `ping <host> [count]` † | Networking | ICMP echo |
 | `telnetd start\|stop\|status\|sessions\|kick` † | Networking | Control the telnet shell |
 | `tcpsh ...` † | Networking | Old name of `telnetd` |
-| `adduser <name> <password>` † | `NET_SSHD=ON` | Add an SSH user |
-| `deluser <name>` † | `NET_SSHD=ON` | Remove an SSH user |
-| `passwd <name> <new-password>` † | `NET_SSHD=ON` | Change an SSH password |
+| `adduser <name> <password>` † | `NET_SSHD=ON` | Add an SSH user. Serial console only: refused in a telnet or SSH session (#1518, [`ssh.md`](ssh.md#user-management-on-the-console-only)) |
+| `deluser <name>` † | `NET_SSHD=ON` | Remove an SSH user. Serial console only |
+| `passwd <name> <new-password>` † | `NET_SSHD=ON` | Change an SSH password. Serial console only |
 | `sshd start\|stop\|status\|fingerprint\|regenerate-host-key` † | `NET_SSHD=ON` | Control the SSH server ([`ssh.md`](ssh.md#commands)) |
 | `whoami` | `NET_SSHD=ON` | `console` on the serial console, `ssh` in any network session, telnet included (#1401) |
 
@@ -819,4 +819,4 @@ the current session through its `struct shell_io`.
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 26 December 2026*

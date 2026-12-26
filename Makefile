@@ -227,7 +227,8 @@ EMBED_DEMO_SCRIPTS ?= ON
 
 # NET_SSHD=ON builds the SSH daemon (wolfSSH + wolfCrypt) and, for
 # `make test`, its suites (test_sshd, test_passwd, test_host_key,
-# test_wolf_heap, test_sshd_autostart). NET_SSHD_AUTOSTART and
+# test_wolf_heap, test_sshd_autostart, test_sshd_hostkey_retry).
+# NET_SSHD_AUTOSTART and
 # NET_SSHD_DEMO_ALLOW_ALL (docs/building.md) refine it. Unset leaves
 # CMake's defaults. Like every configure option they are part of the
 # build signatures, so toggling one reconfigures (#1068, #1072).

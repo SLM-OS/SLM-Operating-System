@@ -20,6 +20,9 @@
 
 #include "sshd.h"
 #include "sshd_test.h"
+#include "littlefs_slm.h"
+#include "lfs.h"
+#include "net.h"
 #include "passwd.h"
 #include "sched.h"
 #include "shell.h"
@@ -29,7 +32,9 @@
 #include "slm_ffi.h"
 #include "task.h"
 #include "timer.h"
+#include "uart.h"
 #include "unity.h"
+#include "vfs.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -116,6 +121,7 @@ static struct {
     bool             lock;      /* write with the shell command lock held */
     bool             read;      /* wait for input, as at the prompt */
     const char      *command;   /* run this in a shell session instead */
+    int              command_rc; /* what that command returned */
     volatile bool    stay;      /* the task lives on after `done` */
     volatile bool    writing;
     volatile bool    other_done;
@@ -130,7 +136,7 @@ static void sw_run_command(void)
     }
     s->io = sw.io;
     shell_session_bind(task_current(), s);
-    (void)shell_execute(sw.command);
+    sw.command_rc = shell_execute(sw.command);
     shell_session_unbind(task_current());
     s->io = NULL;
     shell_session_free(s);
@@ -970,31 +976,94 @@ static bool verb_cap_is_open(struct shell_io *io)
     return true;
 }
 
-/* Run one verb with its output captured from the current session. */
+static void verb_cap_io(struct shell_io *io, struct verb_cap *cap)
+{
+    memset(io, 0, sizeof(*io));
+    io->read_char     = verb_cap_read;
+    io->try_read_char = verb_cap_read;
+    io->write         = verb_cap_write;
+    io->flush         = verb_cap_flush;
+    io->close         = verb_cap_close;
+    io->is_open       = verb_cap_is_open;
+    io->ctx           = cap;
+    cap->len = 0;
+    cap->buf[0] = '\0';
+}
+
+/* Run one verb, or with `verb` NULL one command line through the shell's
+ * dispatcher, in a session from the pool, bound to the running task: all
+ * that tcp_shell_server.c (telnet) and sshd.c (SSH) do for theirs, so
+ * without `as_console` this is a network session. With `as_console` the
+ * session stands in for the serial console (test kernels only). The output
+ * is captured; returns what the command returned. The session is this
+ * task's alone, so nothing else reads its `io` while the command sleeps
+ * (#1638), and the task's own binding is put back as it was afterwards, no
+ * binding included. */
+static int run_in_pool_session(bool as_console, int (*verb)(int, char **), int argc,
+                               char **argv, const char *line, struct verb_cap *cap)
+{
+    struct shell_io io;
+    verb_cap_io(&io, cap);
+
+    struct shell_session *s = shell_session_alloc();
+    if (s == NULL) {
+        unity_fail(__FILE__, __LINE__, "no free shell session");
+        return -100;            /* no command returns this */
+    }
+    s->io = &io;
+    struct task *t = task_current();
+    struct shell_session *was = shell_session_bound(t);
+    shell_session_bind(t, s);
+    if (as_console) {
+        shell_session_test_set_console_stand_in(s);
+    }
+    const int rc = verb ? verb(argc, argv) : shell_execute(line);
+    shell_session_test_set_console_stand_in(NULL);
+    shell_session_unbind(t);
+    shell_session_rebind(t, was);
+    s->io = NULL;
+    shell_session_free(s);
+    return rc;
+}
+
+static int run_in_net_session(int (*verb)(int, char **), int argc, char **argv,
+                              const char *line, struct verb_cap *cap)
+{
+    return run_in_pool_session(false, verb, argc, argv, line, cap);
+}
+
 static void run_captured(int (*verb)(int, char **), int argc, char **argv,
                          struct verb_cap *cap)
 {
-    struct shell_io io;
-    memset(&io, 0, sizeof(io));
-    io.read_char     = verb_cap_read;
-    io.try_read_char = verb_cap_read;
-    io.write         = verb_cap_write;
-    io.flush         = verb_cap_flush;
-    io.close         = verb_cap_close;
-    io.is_open       = verb_cap_is_open;
-    io.ctx           = cap;
-    cap->len = 0;
-    cap->buf[0] = '\0';
+    (void)run_in_net_session(verb, argc, argv, NULL, cap);
+}
 
-    struct shell_session *s = shell_session_alloc();
-    TEST_ASSERT_NOT_NULL(s);
-    s->io = &io;
+/* The same as the serial console, with the output captured: a pool session
+ * that stands in for the console session. The live console session is not
+ * touched: the console's shell task and every task without a session use
+ * its `io` whenever the command sleeps, and it has an owner (#1638). */
+static int run_on_console(int (*verb)(int, char **), int argc, char **argv,
+                          const char *line, struct verb_cap *cap)
+{
+    return run_in_pool_session(true, verb, argc, argv, line, cap);
+}
+
+/* One command line with the running task bound to the live console session,
+ * as the console's shell task is (shell_run): the binding the handlers
+ * check on a board. Only the binding changes; the output goes to the UART
+ * and the session's owner is put back. */
+static int run_on_live_console(const char *line)
+{
+    struct shell_session *con = shell_session_console();
     struct task *t = task_current();
-    shell_session_bind(t, s);
-    (void)verb(argc, argv);
+    struct task *owner = con->owner_task;
+    struct shell_session *was = shell_session_bound(t);
+    shell_session_bind(t, con);
+    const int rc = shell_execute(line);
     shell_session_unbind(t);
-    s->io = NULL;
-    shell_session_free(s);
+    shell_session_rebind(t, was);
+    con->owner_task = owner;
+    return rc;
 }
 
 static void test_sshd_status_writes_to_session(void)
@@ -1024,15 +1093,368 @@ static void test_adduser_writes_to_session(void)
     char name[PASSWD_MAX_USERNAME_LEN + 8u + 1u];
     memset(name, 'u', sizeof(name) - 1u);
     name[sizeof(name) - 1u] = '\0';
+    /* On the console session, the only one where adduser runs (#1518). */
     struct verb_cap cap;
     char *argv[] = { "adduser", name, "pw", NULL };
-    run_captured(cmd_adduser, 3, argv, &cap);
+    (void)run_on_console(cmd_adduser, 3, argv, NULL, &cap);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap.buf, "adduser "), cap.buf);
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, ": bad argument"));
 
     char *usage[] = { "adduser", NULL };
-    run_captured(cmd_adduser, 1, usage, &cap);
+    (void)run_on_console(cmd_adduser, 1, usage, NULL, &cap);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap.buf, "usage: adduser"), cap.buf);
+
+    /* A network session gets the refusal in its own output too. */
+    run_captured(cmd_adduser, 3, argv, &cap);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap.buf, "adduser: refused"), cap.buf);
+}
+
+/* ============================================================================
+ * #1518: adduser, passwd and deluser run on the serial console only.
+ *
+ * They ran in every session. A telnet session needs no login, so anyone who
+ * reached port 2323 could add an SSH user or reset any password and then log
+ * in over SSH. Each test starts from two users made through the library
+ * (alice, bob) and checks the user file afterwards, not only the reply.
+ * review-2 NET-7 (names the file cannot hold) is checked through the same
+ * verbs at the end.
+ * ============================================================================ */
+
+#define UM_FILE "/etc/passwd"
+
+extern shell_cmd_t external_commands[];
+extern int num_external_commands;
+
+/* The commands are registered by shell_init() in the shell task, which a
+ * filtered run can get ahead of: give that task time, and register them
+ * here only if it never ran (as test_net_http.c does). */
+static void um_commands_registered(void)
+{
+    for (uint32_t t = 0; t <= 3000u; t += 10u) {
+        for (int i = 0; i < num_external_commands; i++) {
+            if (strcmp(external_commands[i].name, "adduser") == 0) {
+                return;
+            }
+        }
+        sleep_ms(10);
+    }
+    net_shell_init();
+}
+
+/* The session the test task was bound to before um_begin(): the tests run
+ * from a task without one, and under `ktest` the task is the caller's. */
+static struct shell_session *um_was_bound;
+
+static void um_end(struct lfs_mount *m);
+
+static struct lfs_mount *um_begin(void)
+{
+    um_commands_registered();
+    const char *sub = NULL;
+    struct lfs_mount *m = (struct lfs_mount *)vfs_get_mount_ctx("/mnt/files", &sub);
+    if (!m) {
+        unity_fail(__FILE__, __LINE__, "/mnt/files is not mounted");
+        return NULL;
+    }
+#if defined(ENABLE_BOOT_TESTS)
+    passwd_test_log2_n = 10;    /* a hash at the real cost takes ~10 s here */
+#endif
+    um_was_bound = shell_session_bound(task_current());
+    (void)shell_session_unbind(task_current());
+    (void)littlefs_remove(m, UM_FILE);
+    if (passwd_adduser("alice", "alice-pw") != PASSWD_OK ||
+        passwd_adduser("bob", "bob-pw") != PASSWD_OK) {
+        um_end(m);
+        unity_fail(__FILE__, __LINE__, "could not make the two test users");
+        return NULL;
+    }
+    return m;
+}
+
+static int um_read(struct lfs_mount *m, char *buf, size_t cap)
+{
+    int fd = littlefs_file_open(m, UM_FILE, LFS_O_RDONLY);
+    if (fd < 0) {
+        return -1;
+    }
+    int n = littlefs_file_read(m, fd, buf, cap);
+    (void)littlefs_file_close(m, fd);
+    return n;
+}
+
+static void um_end(struct lfs_mount *m)
+{
+    (void)littlefs_remove(m, UM_FILE);
+    shell_session_rebind(task_current(), um_was_bound);
+    um_was_bound = NULL;
+#if defined(ENABLE_BOOT_TESTS)
+    passwd_test_log2_n = PASSWD_SCRYPT_LOG2_N;
+#endif
+}
+
+struct um_result {
+    int  rc[3];                 /* adduser, passwd, deluser */
+    bool said_refused[3];
+    bool file_same;
+    int  mallory, alice_old, alice_new, bob;
+};
+
+static const char *const um_lines[3] = {
+    "adduser mallory mallory-pw",
+    "passwd alice changed",
+    "deluser bob",
+};
+static const char *const um_refusals[3] = {
+    "adduser: refused: user management runs on the serial console only",
+    "passwd: refused: user management runs on the serial console only",
+    "deluser: refused: user management runs on the serial console only",
+};
+
+static void um_check_refused(const struct um_result *r)
+{
+    for (int i = 0; i < 3; i++) {
+        if (r->rc[i] != PASSWD_E_NOT_CONSOLE) {
+            uart_printf("  %s: returned %d, expected %d (refused)\n", um_lines[i],
+                        r->rc[i], (int)PASSWD_E_NOT_CONSOLE);
+        }
+        TEST_ASSERT_TRUE_MESSAGE(r->rc[i] == PASSWD_E_NOT_CONSOLE, um_lines[i]);
+        TEST_ASSERT_TRUE_MESSAGE(r->said_refused[i], um_lines[i]);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(r->file_same, "the user file changed");
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_NOT_FOUND, r->mallory);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, r->alice_old);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_WRONG, r->alice_new);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, r->bob);
+}
+
+static void um_logins(struct um_result *r)
+{
+    r->mallory   = passwd_verify("mallory", "mallory-pw");
+    r->alice_old = passwd_verify("alice", "alice-pw");
+    r->alice_new = passwd_verify("alice", "changed");
+    r->bob       = passwd_verify("bob", "bob-pw");
+}
+
+/* A telnet or SSH session (a pool session bound to its task): the three
+ * commands, typed as command lines, are refused and change nothing. */
+static void test_user_mgmt_refused_in_network_session(void)
+{
+    static char before[1024], after[1024];
+    struct um_result r;
+    struct verb_cap cap;
+    struct lfs_mount *m = um_begin();
+    if (!m) {
+        return;
+    }
+    const int blen = um_read(m, before, sizeof(before));
+    for (int i = 0; i < 3; i++) {
+        r.rc[i] = run_in_net_session(NULL, 0, NULL, um_lines[i], &cap);
+        r.said_refused[i] = strstr(cap.buf, um_refusals[i]) != NULL;
+    }
+    const int alen = um_read(m, after, sizeof(after));
+    r.file_same = blen > 0 && alen == blen && memcmp(before, after, (size_t)blen) == 0;
+    um_logins(&r);
+    um_end(m);
+    um_check_refused(&r);
+}
+
+/* The same in a session whose I/O is sshd's own (a slot with a wolfSSH
+ * object and one open channel, as after a login), each command run by the
+ * shell's dispatcher in a session task. The client is gone, so the replies
+ * are not read here: the return value and the user file are. */
+static void um_ssh_session_refused(bool hold_shell_lock)
+{
+    static char before[1024], after[1024];
+    struct um_result r;
+    struct lfs_mount *m = um_begin();
+    if (!m) {
+        return;
+    }
+    memset(&r, 0, sizeof(r));
+    const int blen = um_read(m, before, sizeof(before));
+    /* False when the task holds it already (under `ktest`). */
+    const bool locked = hold_shell_lock && shell_mutation_lock();
+    bool ran = true;
+    for (int i = 0; i < 3 && ran; i++) {
+        sw.command = um_lines[i];
+        sw.command_rc = 0;
+        ran = sw_start(64u * 1024u, false, false);
+        if (ran) {
+            /* The session task runs a `mutates` command, which takes the
+             * shell mutation lock. Under `ktest` this task holds that lock
+             * (ktest is a `mutates` command too): give it up for the wait,
+             * as a command that blocks on input does (#1103). */
+            const bool paused = shell_mutation_pause();
+            ran = sw_done_within(5000u);
+            r.rc[i] = sw.command_rc;
+            sw_finish();
+            shell_mutation_resume(paused);
+        }
+        r.said_refused[i] = true;       /* not read, see above */
+    }
+    sw.command = NULL;
+    shell_mutation_unlock(locked);
+    const int alen = um_read(m, after, sizeof(after));
+    r.file_same = blen > 0 && alen == blen && memcmp(before, after, (size_t)blen) == 0;
+    um_logins(&r);
+    um_end(m);
+    TEST_ASSERT_TRUE_MESSAGE(ran, "the SSH session task did not run the command");
+    um_check_refused(&r);
+}
+
+static void test_user_mgmt_refused_in_ssh_session(void)
+{
+    um_ssh_session_refused(false);
+}
+
+/* The same with the shell mutation lock held by the test's task, as it is
+ * when `ktest` runs the test above: the session task's command needs that
+ * lock, and the test waited for it while holding it (5 s, then a failure). */
+static void test_user_mgmt_refused_in_ssh_session_under_shell_lock(void)
+{
+    um_ssh_session_refused(true);
+}
+
+/* A task with no session of its own, such as one a telnet session starts
+ * with slm.task_create: shell_session_current() gives it the console
+ * session, and it must still be refused. */
+static void test_user_mgmt_refused_for_task_without_session(void)
+{
+    static char before[1024], after[1024];
+    struct um_result r;
+    struct lfs_mount *m = um_begin();
+    if (!m) {
+        return;
+    }
+    const int blen = um_read(m, before, sizeof(before));
+    const bool looks_like_console = shell_session_current() == shell_session_console();
+    for (int i = 0; i < 3; i++) {
+        r.rc[i] = shell_execute(um_lines[i]);
+        r.said_refused[i] = true;       /* goes to the UART */
+    }
+    const int alen = um_read(m, after, sizeof(after));
+    r.file_same = blen > 0 && alen == blen && memcmp(before, after, (size_t)blen) == 0;
+    um_logins(&r);
+    um_end(m);
+    TEST_ASSERT_TRUE_MESSAGE(looks_like_console,
+                             "the test task has a session; this proves nothing");
+    um_check_refused(&r);
+}
+
+/* On the serial console's session the three commands work. */
+static void test_user_mgmt_runs_on_console(void)
+{
+    struct verb_cap cap;
+    struct lfs_mount *m = um_begin();
+    if (!m) {
+        return;
+    }
+    int rc[3];
+    bool said_ok[3];
+    static const char *const ok[3] = {
+        "adduser mallory: ok", "passwd alice: ok", "deluser bob: ok",
+    };
+    for (int i = 0; i < 3; i++) {
+        rc[i] = run_on_console(NULL, 0, NULL, um_lines[i], &cap);
+        said_ok[i] = strstr(cap.buf, ok[i]) != NULL;
+    }
+    struct um_result r;
+    um_logins(&r);
+    um_end(m);
+    for (int i = 0; i < 3; i++) {
+        if (rc[i] != PASSWD_OK) {
+            uart_printf("  %s: returned %d on the console\n", um_lines[i], rc[i]);
+        }
+        TEST_ASSERT_TRUE_MESSAGE(rc[i] == PASSWD_OK, um_lines[i]);
+        TEST_ASSERT_TRUE_MESSAGE(said_ok[i], um_lines[i]);
+    }
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, r.mallory);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_WRONG, r.alice_old);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, r.alice_new);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_NOT_FOUND, r.bob);
+}
+
+/* The same with the task bound to the live console session, the binding the
+ * console's shell task has on a board (the test above uses a stand-in so
+ * that it can read the replies). The replies go to the UART here; the
+ * return values and the logins are checked. The task has its own binding
+ * back afterwards and is not the console any more. */
+static void test_user_mgmt_runs_on_live_console_binding(void)
+{
+    struct lfs_mount *m = um_begin();
+    if (!m) {
+        return;
+    }
+    int rc[3];
+    for (int i = 0; i < 3; i++) {
+        rc[i] = run_on_live_console(um_lines[i]);
+    }
+    const bool still_console = shell_session_on_console();
+    const int after = shell_execute("adduser mallory2 pw");
+    struct um_result r;
+    um_logins(&r);
+    um_end(m);
+    for (int i = 0; i < 3; i++) {
+        TEST_ASSERT_TRUE_MESSAGE(rc[i] == PASSWD_OK, um_lines[i]);
+    }
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, r.mallory);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_WRONG, r.alice_old);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, r.alice_new);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_NOT_FOUND, r.bob);
+    TEST_ASSERT_FALSE_MESSAGE(still_console, "the test task is still the console");
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_NOT_CONSOLE, after);
+}
+
+/* review-2 NET-7, through the verbs on the console: a name that is empty,
+ * starts with '#' or contains ':' is refused by adduser and by passwd with
+ * an error (they printed "ok" and wrote a line no login could match), and
+ * the user file is unchanged. A valid name still works with both. */
+static void test_user_mgmt_bad_names_refused(void)
+{
+    static char before[1024], after[1024];
+    static char msg[160];
+    struct verb_cap cap;
+    struct lfs_mount *m = um_begin();
+    if (!m) {
+        return;
+    }
+    static char empty[] = "", hash[] = "#carol", colon[] = "ca:rol", pw[] = "pw";
+    char *const bad[3] = { empty, hash, colon };
+    static char add[] = "adduser", set[] = "passwd";
+    const int blen = um_read(m, before, sizeof(before));
+    if (blen <= 0) {
+        /* Nothing to compare with, and no length to hand to memcmp. */
+        um_end(m);
+        TEST_FAIL_MESSAGE("the user file could not be read before the commands");
+        return;
+    }
+    const char *failed = NULL;
+    for (int v = 0; v < 2 && !failed; v++) {
+        for (int i = 0; i < 3 && !failed; i++) {
+            char *argv[] = { v ? set : add, bad[i], pw, NULL };
+            const int rc = run_on_console(v ? cmd_passwd : cmd_adduser, 3, argv, NULL, &cap);
+            const int alen = um_read(m, after, sizeof(after));
+            if (rc != PASSWD_E_BAD_NAME || strstr(cap.buf, ": bad user name") == NULL ||
+                strstr(cap.buf, ": ok") != NULL || alen != blen ||
+                memcmp(before, after, (size_t)blen) != 0) {
+                uart_snprintf(msg, sizeof(msg), "%s \"%s\": rc=%d, file %d bytes (was %d): %s",
+                              argv[0], bad[i], rc, alen, blen, cap.buf);
+                failed = msg;
+            }
+        }
+    }
+    static char carol[] = "carol", pw2[] = "pw2";
+    char *good_add[] = { add, carol, pw, NULL };
+    char *good_set[] = { set, carol, pw2, NULL };
+    const int add_rc = run_on_console(cmd_adduser, 3, good_add, NULL, &cap);
+    const int set_rc = run_on_console(cmd_passwd, 3, good_set, NULL, &cap);
+    const int carol_login = passwd_verify("carol", "pw2");
+    um_end(m);
+
+    TEST_ASSERT_TRUE_MESSAGE(failed == NULL, failed);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_rc);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, set_rc);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, carol_login);
 }
 
 int test_suite_sshd(void)
@@ -1066,6 +1488,13 @@ int test_suite_sshd(void)
     RUN_TEST(test_sshd_status_writes_to_session);
     RUN_TEST(test_sshd_fingerprint_writes_to_session);
     RUN_TEST(test_adduser_writes_to_session);
+    RUN_TEST(test_user_mgmt_refused_in_network_session);
+    RUN_TEST(test_user_mgmt_refused_in_ssh_session);
+    RUN_TEST(test_user_mgmt_refused_in_ssh_session_under_shell_lock);
+    RUN_TEST(test_user_mgmt_refused_for_task_without_session);
+    RUN_TEST(test_user_mgmt_runs_on_console);
+    RUN_TEST(test_user_mgmt_runs_on_live_console_binding);
+    RUN_TEST(test_user_mgmt_bad_names_refused);
 
     return UnityEnd();
 }

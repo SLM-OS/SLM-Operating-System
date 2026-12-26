@@ -13,6 +13,7 @@
  */
 
 #include "unity.h"
+#include "test_harness.h"
 #include "../include/shell.h"
 #include "../include/shell_session.h"
 #include "../include/shell_io.h"
@@ -951,9 +952,115 @@ static void test_help_show_unknown_command_routes_to_bound_session(void)
  * Entry point
  * ============================================================================ */
 
+/* ============================================================================
+ * #1518: `ktest` gives its caller back the session binding it had.
+ *
+ * The tests run in the caller's task and bind and unbind it. The binding
+ * decides who is the serial console (shell_session_on_console), so each of
+ * the three callers below must come out as it went in, whatever the tests
+ * did in between. The runs stand in for a test run: one leaves the task
+ * unbound, the other leaves it bound to the console session.
+ * ============================================================================ */
+
+static int ks_leave_unbound(void)
+{
+    shell_session_unbind(task_current());
+    return 0;
+}
+
+static int ks_leave_on_console(void)
+{
+    shell_session_bind(task_current(), shell_session_console());
+    return 0;
+}
+
+/* What the test task and the console session had before a ks_ test. */
+struct ks_saved {
+    struct shell_session *bound;
+    struct task *console_owner;
+};
+
+static struct ks_saved ks_save(void)
+{
+    struct ks_saved s = {
+        .bound = shell_session_bound(task_current()),
+        .console_owner = shell_session_console()->owner_task,
+    };
+    return s;
+}
+
+static void ks_restore(struct ks_saved s)
+{
+    shell_session_rebind(task_current(), s.bound);
+    shell_session_console()->owner_task = s.console_owner;
+}
+
+/* A telnet or SSH session that runs ktest stays on its own session. */
+static void test_ktest_keeps_network_session_binding(void)
+{
+    const struct ks_saved saved = ks_save();
+    struct task *self = task_current();
+    struct shell_session *net = shell_session_alloc();
+    if (net == NULL) {
+        ks_restore(saved);
+        TEST_FAIL_MESSAGE("no free shell session");
+        return;
+    }
+    shell_session_bind(self, net);
+    (void)test_harness_run_keeping_session(ks_leave_unbound);
+    struct shell_session *after_unbind = shell_session_bound(self);
+    (void)test_harness_run_keeping_session(ks_leave_on_console);
+    struct shell_session *after_console = shell_session_bound(self);
+    const bool passes_for_console = shell_session_on_console();
+    shell_session_unbind(self);
+    shell_session_free(net);
+    ks_restore(saved);
+
+    TEST_ASSERT_TRUE_MESSAGE(after_unbind == net,
+                             "a network session's task was left without its session");
+    TEST_ASSERT_TRUE_MESSAGE(after_console == net,
+                             "a network session's task was left on the console session");
+    TEST_ASSERT_FALSE_MESSAGE(passes_for_console,
+                              "a network session's task passes for the console");
+}
+
+/* A task with no session of its own has none afterwards: bound to the
+ * console session it would pass for the console. */
+static void test_ktest_keeps_unbound_task_unbound(void)
+{
+    const struct ks_saved saved = ks_save();
+    struct task *self = task_current();
+    shell_session_unbind(self);
+    (void)test_harness_run_keeping_session(ks_leave_on_console);
+    struct shell_session *after = shell_session_bound(self);
+    const bool passes_for_console = shell_session_on_console();
+    ks_restore(saved);
+
+    TEST_ASSERT_TRUE_MESSAGE(after == NULL, "a task without a session was given one");
+    TEST_ASSERT_FALSE_MESSAGE(passes_for_console,
+                              "a task without a session passes for the console");
+}
+
+/* The console's shell task is the console again. */
+static void test_ktest_keeps_console_binding(void)
+{
+    const struct ks_saved saved = ks_save();
+    struct task *self = task_current();
+    shell_session_bind(self, shell_session_console());
+    (void)test_harness_run_keeping_session(ks_leave_unbound);
+    const bool on_console = shell_session_on_console();
+    ks_restore(saved);
+
+    TEST_ASSERT_TRUE_MESSAGE(on_console, "the console lost its binding");
+}
+
 int test_suite_shell_session(void)
 {
     UNITY_BEGIN();
+
+    RUN_TEST(test_ktest_keeps_network_session_binding);
+    RUN_TEST(test_ktest_keeps_unbound_task_unbound);
+    RUN_TEST(test_ktest_keeps_console_binding);
 
     RUN_TEST(test_console_session_is_singleton);
     RUN_TEST(test_console_session_has_defaults);

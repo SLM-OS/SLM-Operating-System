@@ -1,0 +1,14 @@
+--- a/kernel/tests/test_sshd_hostkey_retry.c
++++ b/kernel/tests/test_sshd_hostkey_retry.c
+@@ -279,8 +279,9 @@
+         (void)sshd_stop();
+     }
+     if (rt.files) {
+-        const bool key = put_back(rt.files, &rt.key);
+-        const bool pub = put_back(rt.files, &rt.pub);
++        uint8_t made[HOST_KEY_RAW_BUF_LEN];
++        const bool key = host_key_regenerate(made) == HOST_KEY_OK;
++        const bool pub = true;
+         const bool conf = put_back(rt.files, &rt.conf);
+         e.restored = key && pub && conf;
+         rt.files = NULL;

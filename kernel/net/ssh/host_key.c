@@ -138,19 +138,51 @@ static int ensure_dirs(struct lfs_mount *mnt)
 
 #define READ_WRONG_SIZE  1
 
+#if defined(ENABLE_BOOT_TESTS)
+static int (*g_read_result_hook)(int n);
+
+void host_key_test_set_read_result_hook(int (*fn)(int n))
+{
+    g_read_result_hook = fn;
+}
+#endif
+
 /* 0: `want` bytes read. LFS_ERR_NOENT: no such file, the only result that
  * means "no key yet" (#1609). Any other negative value: the file is there but
- * could not be read. READ_WRONG_SIZE: it does not hold exactly `want` bytes. */
+ * could not be read. READ_WRONG_SIZE: it does not hold exactly `want` bytes.
+ *
+ * "Wrong size" comes from the size query alone, and only when that query
+ * succeeded: such a file reads the same next time, so the caller does not
+ * retry it (#1719), and it is not read at all. Everything that goes wrong
+ * with a file of the right size is a read failure, which a later attempt
+ * may not see: a failed size query, a failed read, and a read that returns
+ * fewer bytes than the size the file has. */
 static int read_full(struct lfs_mount *mnt, const char *path,
                      uint8_t *buf, size_t want)
 {
     int fd = littlefs_file_open(mnt, path, LFS_O_RDONLY);
     if (fd < 0) return fd;
-    int size = littlefs_file_size(mnt, fd);
-    int n = (size < 0) ? size : littlefs_file_read(mnt, fd, buf, want);
+    int rc;
+    const int size = littlefs_file_size(mnt, fd);
+    if (size < 0) {
+        rc = (size == LFS_ERR_NOENT) ? LFS_ERR_IO : size;
+    } else if ((size_t)size != want) {
+        rc = READ_WRONG_SIZE;
+    } else {
+        int n = littlefs_file_read(mnt, fd, buf, want);
+#if defined(ENABLE_BOOT_TESTS)
+        if (g_read_result_hook != NULL) {
+            n = g_read_result_hook(n);
+        }
+#endif
+        if (n < 0) {
+            rc = (n == LFS_ERR_NOENT) ? LFS_ERR_IO : n;
+        } else {
+            rc = ((size_t)n == want) ? 0 : LFS_ERR_IO;     /* short read */
+        }
+    }
     (void)littlefs_file_close(mnt, fd);     /* read only: nothing to write */
-    if (n < 0) return (n == LFS_ERR_NOENT) ? LFS_ERR_IO : n;
-    return ((size_t)size == want && (size_t)n == want) ? 0 : READ_WRONG_SIZE;
+    return rc;
 }
 
 static int write_atomic(struct lfs_mount *mnt,
@@ -365,6 +397,9 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
                         "(`sshd regenerate-host-key` makes a new key)\r\n",
                         HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS,
                         (unsigned)HOST_KEY_RAW_BUF_LEN);
+            /* Its own code: the file was read, so reading it again
+             * changes nothing and the caller must not retry (#1719). */
+            return HOST_KEY_E_DAMAGED;
         } else {
             uart_printf("[SSHD] host key: cannot read %s%s (%d); not replacing it "
                         "(`sshd regenerate-host-key` makes a new key)\r\n",

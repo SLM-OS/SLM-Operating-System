@@ -224,6 +224,42 @@ void shell_session_unbind(struct task *t);
  * session. Never returns NULL. */
 struct shell_session *shell_session_current(void);
 
+/* True only when the running task is bound to the console session by
+ * shell_session_bind(): the serial console's shell task, and code it calls
+ * in that task (a Lua script it runs, `slm.shell_exec`). False for a telnet
+ * or SSH session, and for every task without a binding, although
+ * shell_session_current() gives such a task the console session: a task
+ * started from a network session (`slm.task_create`) has no binding, and
+ * must not pass for the console. Commands reserved for the console check
+ * this (#1518: adduser, passwd, deluser). */
+bool shell_session_on_console(void);
+
+/* The session `t` is bound to by shell_session_bind(), or NULL when it has
+ * none (shell_session_current() gives such a task the console session).
+ * For code that changes a task's binding and must put back exactly what
+ * was there, "none" included (`ktest`, test helpers). */
+struct shell_session *shell_session_bound(struct task *t);
+
+/* Puts back a binding read with shell_session_bound(): binds `t` to `was`,
+ * or unbinds it when `was` is NULL. Nothing changes when the binding is
+ * already `was`; otherwise owner_task follows as in shell_session_bind()
+ * and shell_session_unbind(). */
+void shell_session_rebind(struct task *t, struct shell_session *was);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only: while `s` is set, a task bound to that pool session
+ * counts as the serial console for shell_session_on_console(), so a test
+ * can run a console-only command with its output captured without touching
+ * the live console session. NULL clears it. */
+void shell_session_test_set_console_stand_in(struct shell_session *s);
+#else
+/* Production kernels compile the test files too, but have no stand-in. */
+static inline void shell_session_test_set_console_stand_in(struct shell_session *s)
+{
+    (void)s;
+}
+#endif
+
 /* True if the current session has a pending interrupt request that
  * hasn't been cleared yet. Long-running commands should poll this
  * at convenient yield points and bail out early when set. */

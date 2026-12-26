@@ -38,11 +38,15 @@ SSH adds:
 - **A bootstrap gate**: sshd refuses every login until at least one user
   exists.
 
-**SSH protects nothing while the telnet shell is running.** Anyone who can
-reach port 2323 gets the same shell with no login, and from it can run
-`adduser` or `passwd` to create or reset an SSH account (#1518). Pi 5 and
-Jetson images start the telnet shell at boot; an image meant to rely on SSH
-is built with `-DNET_TELNETD_AUTOSTART=OFF` (below).
+**SSH protects little while the telnet shell is running.** Anyone who can
+reach port 2323 gets the same shell with no login. `adduser`, `passwd` and
+`deluser` are refused there, as in every session but the serial console
+(#1518, [User management on the console only](#user-management-on-the-console-only)),
+but the rest of the shell is not: a telnet session can still read and write
+any file, `/mnt/files/etc/passwd` and the host key included, with `cat`,
+`write`, `cp` and `rm`. Pi 5 and Jetson images start the telnet shell at
+boot; an image meant to rely on SSH is built with
+`-DNET_TELNETD_AUTOSTART=OFF` (below).
 
 ## Operator guide
 
@@ -58,7 +62,9 @@ make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON \
 On the Pi 5 and the Jetson, sshd then starts at boot on port 2222
 (`NET_SSHD_AUTOSTART`, default ON there), and the console prints
 `[SSHD] autostart: listening on port 2222`. On QEMU it waits for
-`sshd start`. On a boot whose entropy is jitter-only (fewer than 32 usable
+`sshd start`. If the stored host key cannot be read at that moment, autostart
+tries again, 3 attempts in all
+([Host key read at boot](#host-key-read-at-boot)). On a boot whose entropy is jitter-only (fewer than 32 usable
 firmware seed bytes and no working hardware TRNG) sshd does not start at
 all, by autostart or by hand, and the console names the missing seed
 source: see
@@ -107,9 +113,9 @@ the Pi 5 it is on the SD card (#1551).
 
 | Command | Does |
 |---|---|
-| `adduser <name> <password>` | Add a user (writes `/mnt/files/etc/passwd`) |
-| `passwd <name> <new-password>` | Set a user's password; the old one is not asked for. Open sessions are not ended |
-| `deluser <name>` | Remove a user; refuses to remove the last one. Open sessions of that user are not ended (`sshd stop` ends all) |
+| `adduser <name> <password>` | Add a user (writes `/mnt/files/etc/passwd`). Serial console only |
+| `passwd <name> <new-password>` | Set a user's password; the old one is not asked for. A name that is not in the file is added. Open sessions are not ended. Serial console only |
+| `deluser <name>` | Remove a user; refuses to remove the last one. Open sessions of that user are not ended (`sshd stop` ends all). Serial console only |
 | `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
 | `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also closes every open SSH session. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
 | `sshd fingerprint` | The host key's SHA-256 fingerprint |
@@ -143,7 +149,9 @@ there counts as "no users yet" or "no host key yet":
   left as it is: sshd does not start, and the console prints `[SSHD] host key:
   cannot read ...` (or `... is not 64 bytes`). Before #1609 sshd made a new
   key and saved it over the old one, so clients saw a changed fingerprint.
-  `sshd regenerate-host-key` replaces the key on purpose.
+  `sshd regenerate-host-key` replaces the key on purpose. At boot a failed
+  read is tried again before sshd stays down
+  ([Host key read at boot](#host-key-read-at-boot)).
 - `cp` writes `<dst>.cp-tmp` and renames it over the destination once the
   whole source is copied; a read error used to end the copy like the end of
   the file, with `Copied N bytes` and a short destination.
@@ -159,10 +167,101 @@ RAM disk as it was after each card write of a `passwd`; a cut inside one write
 is left to LittleFS's commit checksums, which make a half-written commit count
 as not written.
 
-The password is typed on the command line, so it shows in the session that
-typed it and in any capture of that session. These commands run in any
-session, including an unauthenticated telnet session (#1518); `help passwd`
-says otherwise (#1520).
+The password is typed on the command line, so it shows on the serial console
+and in any capture of it.
+
+### User management on the console only
+
+`adduser`, `passwd` and `deluser` run on the serial console only (#1518). In
+a telnet or an SSH session each of them prints
+
+```
+slmos> adduser eve fromtelnet
+adduser: refused: user management runs on the serial console only (#1518)
+```
+
+returns an error and changes nothing; the arguments are not looked at. Before
+#1518 they ran in every session, so anyone who reached the unauthenticated
+telnet port could add an SSH user or reset any password and then log in over
+SSH, and a logged-in SSH user could do the same to every other user.
+
+- The check is in the three handlers (`refused_off_console`,
+  `kernel/net/ssh/passwd_shell.c`), not in the command table or the help text.
+- "On the console" means that the running task is bound to the console
+  session (`shell_session_on_console()`, `kernel/src/shell_session.c`): the
+  console's shell task, and a Lua script or `slm.shell_exec` that it runs in
+  that task. A task with no session of its own is refused too, although
+  `shell_session_current()` gives it the console session; that covers a task
+  that a telnet session starts with `slm.task_create`. The cost: a Lua task
+  started from the console cannot manage users either.
+- **What it does not cover.** The restriction is on the three commands, not
+  on the file. A telnet or SSH session still has the kernel shell's file
+  commands and can read, replace or remove `/mnt/files/etc/passwd` with them.
+  That ends when network sessions lose the kernel shell (ADR 0019 stage 1,
+  #1673: the user-mode `rshell` for network sessions); until then an image
+  that relies on SSH runs without the telnet shell.
+
+`adduser` and `passwd` refuse a name that the file cannot hold as a login:
+an empty name, one that starts with `#`, and one that contains `:` or a
+control character. They print `bad user name (...); nothing changed` and
+write nothing. Before this (structural review 2, NET-7) both printed `ok` and
+wrote a line that no login could match: the reader skips a line with an empty
+name, takes a line that starts with `#` for a comment and ends the name at the
+first `:`. Other accounts were not affected. `deluser` does not check the
+name: for an empty name, one that starts with `#` and one with a `:` it
+answers `user not found`, because the reader can never produce such a name.
+A name with another control character (a tab, an escape) is different: a
+file written before this change can hold such a line, the reader takes it as
+a user, and `deluser` given the same bytes removes it. `passwd` refuses that
+name, so its password cannot be changed; removing the line is the way out.
+
+### Host key read at boot
+
+At boot, `sshd_autostart()` starts sshd up to 3 times, 200 ms apart, when the
+stored host key is there but the read fails (#1719, item 1). Such a failure
+can pass: one card read error, or all four file handles of `/mnt/files` in
+use at that moment. Before, one failed read left sshd down until someone ran
+`sshd start` on the serial console.
+
+| At autostart | Attempts | Result |
+|---|---|---|
+| The key loads | 1 | sshd starts |
+| No key file | 1 | A new key is made and saved, sshd starts (as before) |
+| The read fails once or twice, then works | 2 or 3 | sshd starts with the stored key; the console prints `[SSHD] autostart: host key read on attempt N` |
+| The read fails 3 times | 3 | sshd stays down: `[SSHD] autostart: not started: the host key could not be read in 3 attempts (-7); the key file is unchanged, ...` |
+| The key file is not 64 bytes (damaged) | 1 | sshd stays down, `sshd_start failed (-3)`; reading it again would give the same. The size alone decides this, and only when the size query worked: the bytes of such a file are not read |
+| The key file is 64 bytes and the read returns an error or fewer bytes | as a failed read | A read failure, tried again like the row above: nothing says the file is damaged |
+| Jitter-only boot entropy (#1648) | 0 or 1 | Refused, never retried: waiting adds no seed. Autostart checks it before the first attempt; if the class drops while a new key is made, that attempt is the only one |
+
+Only that one failure is retried, by its own codes: `HOST_KEY_E_LOAD` (the
+read failed) became distinct from `HOST_KEY_E_DAMAGED` (wrong size) in
+`host_key.c`, and `sshd_start()` returns `SSHD_E_HOSTKEY_READ` (-7) for the
+first and `SSHD_E_NO_HOSTKEY` (-3) for the second. The key file is never
+replaced on any of these paths. The waits run in the console's shell task
+during `shell_init`, so a boot whose reads keep failing reaches the prompt
+400 ms later; a boot whose key loads is not delayed. `sshd start` typed on the
+console makes one attempt, and prints which of the two failures it met.
+
+telnetd is listening before sshd's autostart runs, so a telnet session can
+type `sshd start`, `sshd stop` or `sshd regenerate-host-key` during a wait.
+Those commands run under the shell mutation lock, and each autostart attempt
+(and its `net_init()`) takes the same lock, so an attempt and such a command
+never run at once; the lock is released before each wait. The other side of
+that: autostart waits for a `mutates` command that a telnet session is
+running at that moment, so the 400 ms above is the retry's own share, and the
+console prompt can come later than that. An attempt that
+follows such a command sees its result: sshd already listening on the same
+port counts as started, on another port autostart reports
+`sshd_start failed (-2)`, and a key regenerated in between is the key that
+loads. Two callers of `net_init()` are outside that lock and are tracked in
+#1893: Lua's `slm.telnetd_start()` and `slm.telemetryd_start()` from the
+non-admin `lua` command, and `iperf3d_autostart()` in an image built with
+`NET_IPERF3D_AUTOSTART`. `net_init()` restarts the listeners that `net down`
+stopped, sshd among them, so these can start sshd without the lock. The production image has no trace of the two
+test hooks of this path (the replaced wait and the attempt hook): they are
+compiled in test kernels only (`ENABLE_BOOT_TESTS`). The
+other items of #1719 (the `cp` temp-file cases and two smaller ones) are not
+done.
 
 ### What does not work yet
 
@@ -384,9 +483,10 @@ The gate's truth table:
 
 A boot with `NET_SSHD_AUTOSTART=ON` and an empty `/mnt/files/etc/passwd`
 exposes only a listening port that rejects every login. The gate keeps
-sshd closed until a user exists; it does not decide who may create one:
-any shell session can run `adduser`, the unauthenticated telnet shell
-included (#1518).
+sshd closed until a user exists. Who may create one is decided by the
+commands: `adduser`, `passwd` and `deluser` run on the serial console only
+(#1518, [User management on the console only](#user-management-on-the-console-only),
+which also says what a network session can still do to the file).
 
 ## Jitter-only boots
 
@@ -442,13 +542,14 @@ host-key fingerprint.
 | Test | Suite size | Scope |
 |---|---|---|
 | `kernel/tests/test_rng.c` | 19 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test; boot entropy class (all-zero and short seeds jitter-only, the 32 B threshold, TRNG failure demotion), the refusal lines and the forced jitter-only class (#1648) |
-| `kernel/tests/test_sshd.c` | 25 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
+| `kernel/tests/test_sshd.c` | 32 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355); `adduser`, `passwd` and `deluser` are refused in a network session, in a session with sshd's own I/O and in a task without a session, change nothing there, and work on the console session (once with a pool session standing in for the console so that the replies can be read, once with the task bound to the live console session); the sshd-I/O case also passes with the shell mutation lock held by the test's task, as under `ktest`; both verbs refuse the three bad name forms and take a valid name (#1518, NET-7) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
-| `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
+| `kernel/tests/test_passwd.c` | 11 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour; `passwd_adduser` and `passwd_set` refuse a name that is empty, starts with `#` or has a `:` or a control character, and write nothing (NET-7) |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
+| `kernel/tests/test_sshd_hostkey_retry.c` | 15 cases | Autostart's start step with the block device under `/mnt/files` failing every read (#1719): the read works after one or two failed attempts and sshd starts with the stored key; three failures leave sshd down after 3 attempts and 2 waits of 200 ms; a missing key, a damaged key and both entropy refusals get one attempt and no wait; the key file is never replaced. A 64-byte key whose read comes back short is a read failure and is retried; a key of the wrong size is damaged without its bytes being read. Each attempt holds the shell mutation lock and each wait does not. `sshd_autostart()` itself, enabled by `sshd.conf`, listens with the stored key after two failed reads (two waits) and after none. The fixture puts the key, its `.pub` and `sshd.conf` back byte for byte (checked by its own test); the tests are skipped by name without a NIC driver, without carrier or with sshd already running. Runs after the network suites, since it starts sshd |
 
-91 cases. They are built only with `NET_SSHD=ON`: run them with
+114 cases. They are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
 CMake; the suite takes longer than the default one, since real scrypt is slow under
 TCG, and has the same 600 s limit). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and
@@ -533,4 +634,4 @@ removed in ADR 0018) and `pi-5-2`:
 
 ---
 
-*Last updated: 14 December 2026*
+*Last updated: 26 December 2026*

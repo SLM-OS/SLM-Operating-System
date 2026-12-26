@@ -21,6 +21,11 @@ void test_harness_init(void);
  */
 int test_harness_run_all(void);
 
+/* Calls `run` and returns its result, with the calling task's shell-session
+ * binding afterwards exactly as it was before (no binding included). What
+ * `ktest` runs its tests through (#1518). */
+int test_harness_run_keeping_session(int (*run)(void));
+
 /* ============================================================================
  * Test Suite Declarations
  * ============================================================================ */
@@ -282,6 +287,10 @@ int test_suite_wolf_aes_gcm(void);
 /* /etc/sshd.conf parser (#199c/#199e sshd_autostart.c) — decimal /
  * bool / line parsers in isolation. */
 int test_suite_sshd_autostart(void);
+
+/* sshd autostart tries a failed read of the stored host key again, and
+ * nothing else (#1719); the RAM disk under /mnt/files fails its reads. */
+int test_suite_sshd_hostkey_retry(void);
 #endif
 
 /* General-purpose FDT reader tests (kernel/lib/fdt) */

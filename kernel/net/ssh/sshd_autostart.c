@@ -24,7 +24,9 @@
 
 #include "net.h"
 #include "rng.h"
+#include "shell.h"
 #include "string.h"
+#include "timer.h"
 #include "uart.h"
 #include "vfs.h"
 
@@ -115,6 +117,80 @@ static void parse_config(struct sshd_autostart_cfg *cfg, char *buf, size_t len)
     }
 }
 
+/*
+ * #1719: start sshd, and try again when the stored host key could not be
+ * read. One failed card read at boot, or all of the mount's file handles in
+ * use at that moment, left sshd down until someone ran `sshd start` on the
+ * serial console: with sshd as the remote shell that is no remote access.
+ *
+ * Only SSHD_E_HOSTKEY_READ is retried: the key file is there and the read
+ * failed. Every other result is final on the first attempt:
+ *   - a missing key is generated inside sshd_start (SSHD_OK);
+ *   - a damaged key (wrong size) reads the same next time (SSHD_E_NO_HOSTKEY);
+ *   - jitter-only boot entropy is refused (SSHD_E_ENTROPY, #1648): waiting
+ *     adds no seed, and a retry must never turn that refusal into a start.
+ * The key file is never replaced on any of these paths (#1609).
+ *
+ * Runs in the task that calls sshd_autostart() (the console shell task, in
+ * shell_init), which may sleep. The worst case adds
+ * (ATTEMPTS - 1) * WAIT_MS = 400 ms before the console prompt, and only on a
+ * boot whose key read fails.
+ *
+ * telnetd is already listening by then, so during a wait a telnet session
+ * can run `sshd start`, `sshd stop` or `sshd regenerate-host-key`. Those are
+ * `mutates` commands and run under the shell mutation lock; each attempt
+ * here takes the same lock, so an attempt and such a command never overlap,
+ * and the lock is released before the wait, so the wait holds nobody up.
+ * The other side of that: net_init() and each attempt wait for a `mutates`
+ * command that a telnet session is running at that moment, however long it
+ * takes, before the console prompt appears. An
+ * attempt that follows such a command sees what it left: a running sshd on
+ * this port is SSHD_OK, one on another port SSHD_E_ALREADY_UP.
+ */
+#define SSHD_AUTOSTART_HOSTKEY_ATTEMPTS  3u
+#define SSHD_AUTOSTART_HOSTKEY_WAIT_MS   200u
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only: a test replaces the wait and watches each attempt.
+ * A production image calls sleep_ms() directly and has neither pointer. */
+static void (*g_retry_sleep)(uint32_t ms) = sleep_ms;
+static void (*g_attempt_hook)(void);
+#define retry_sleep(ms)  g_retry_sleep(ms)
+#else
+#define retry_sleep(ms)  sleep_ms(ms)
+#endif
+
+static int start_with_hostkey_retry(uint16_t port, uint32_t *attempts_out)
+{
+    int rc = SSHD_E_HOSTKEY_READ;
+    uint32_t attempts = 0;
+    while (attempts < SSHD_AUTOSTART_HOSTKEY_ATTEMPTS) {
+        const bool locked = shell_mutation_lock();
+#if defined(ENABLE_BOOT_TESTS)
+        if (g_attempt_hook != NULL) {
+            g_attempt_hook();
+        }
+#endif
+        rc = sshd_start(port);
+        shell_mutation_unlock(locked);      /* never held across the wait */
+        attempts++;
+        if (rc != SSHD_E_HOSTKEY_READ) {
+            break;
+        }
+        if (attempts < SSHD_AUTOSTART_HOSTKEY_ATTEMPTS) {
+            uart_printf("[SSHD] autostart: host key read failed (attempt %u of "
+                        "%u); trying again in %u ms\r\n", (unsigned)attempts,
+                        (unsigned)SSHD_AUTOSTART_HOSTKEY_ATTEMPTS,
+                        (unsigned)SSHD_AUTOSTART_HOSTKEY_WAIT_MS);
+            retry_sleep(SSHD_AUTOSTART_HOSTKEY_WAIT_MS);
+        }
+    }
+    if (attempts_out != NULL) {
+        *attempts_out = attempts;
+    }
+    return rc;
+}
+
 void sshd_autostart(void)
 {
     struct sshd_autostart_cfg cfg;
@@ -148,16 +224,24 @@ void sshd_autostart(void)
         return;
     }
 
-    /* Bring lwIP up if it isn't already (same pattern as telnetd). */
-    if (!net_is_up()) {
-        if (net_init() != 0) {
-            uart_printf("[SSHD] autostart: net_init failed — skipping\r\n");
-            return;
-        }
+    /* Bring lwIP up if it isn't already (same pattern as telnetd). Under
+     * the shell mutation lock, as each start attempt below: net_init()
+     * restarts the listeners a `net down` stopped, sshd among them. */
+    const bool locked = shell_mutation_lock();
+    const int net_rc = net_is_up() ? 0 : net_init();
+    shell_mutation_unlock(locked);
+    if (net_rc != 0) {
+        uart_printf("[SSHD] autostart: net_init failed — skipping\r\n");
+        return;
     }
 
-    int rc = sshd_start(cfg.port);
+    uint32_t attempts = 0;
+    int rc = start_with_hostkey_retry(cfg.port, &attempts);
     if (rc == SSHD_OK) {
+        if (attempts > 1u) {
+            uart_printf("[SSHD] autostart: host key read on attempt %u\r\n",
+                        (unsigned)attempts);
+        }
         uart_printf("[SSHD] autostart: listening on port %u\r\n",
                     (unsigned)cfg.port);
 #if defined(NET_SSHD_DEMO_ALLOW_ALL) && NET_SSHD_DEMO_ALLOW_ALL
@@ -169,6 +253,11 @@ void sshd_autostart(void)
                     "(#199c demo stub) — do not enable on a "
                     "production network until #199d lands\r\n");
 #endif
+    } else if (rc == SSHD_E_HOSTKEY_READ) {
+        uart_printf("[SSHD] autostart: not started: the host key could not be "
+                    "read in %u attempts (%d); the key file is unchanged, "
+                    "`sshd start` on the console tries again\r\n",
+                    (unsigned)attempts, rc);
     } else {
         uart_printf("[SSHD] autostart: sshd_start failed (%d)\r\n", rc);
     }
@@ -178,11 +267,14 @@ void sshd_autostart(void)
 /* Test hooks                                                        */
 /* ---------------------------------------------------------------- */
 /*
- * Declared in `sshd_autostart_test.h` and consumed only by
- * `kernel/tests/test_sshd_autostart.c`. Same shape as sshd_test.h —
+ * Declared in `sshd_autostart_test.h` and consumed only by the tests
+ * (`test_sshd_autostart.c`, `test_sshd_hostkey_retry.c`). As sshd_test.h:
  * thin pass-through wrappers around the file-local parsers so the
- * unit tests can exercise them in isolation, dead-stripped from
- * production kernels via --gc-sections.
+ * unit tests can exercise them in isolation. The wrappers are linked into
+ * production kernels too (the test files that call them are, and nothing
+ * strips them); they change no state. The two hooks that do change what
+ * autostart does (the retry wait and the attempt hook) exist in test
+ * kernels only.
  */
 
 #include "sshd_autostart_test.h"
@@ -201,6 +293,23 @@ bool sshd_autostart_test_parse_bool(const char *s)
 {
     return parse_bool(s);
 }
+
+int sshd_autostart_test_start(uint16_t port, uint32_t *attempts)
+{
+    return start_with_hostkey_retry(port, attempts);
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+void sshd_autostart_test_set_retry_sleep(void (*fn)(uint32_t ms))
+{
+    g_retry_sleep = (fn != NULL) ? fn : sleep_ms;
+}
+
+void sshd_autostart_test_set_attempt_hook(void (*fn)(void))
+{
+    g_attempt_hook = fn;
+}
+#endif
 
 /* Drift detector: if `struct sshd_autostart_cfg` ever grows (or
  * `struct sshd_autostart_cfg_view` falls behind), this assertion

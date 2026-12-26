@@ -1,0 +1,14 @@
+--- a/kernel/tests/test_sshd.c
++++ b/kernel/tests/test_sshd.c
+@@ -1283,11 +1283,9 @@
+              * shell mutation lock. Under `ktest` this task holds that lock
+              * (ktest is a `mutates` command too): give it up for the wait,
+              * as a command that blocks on input does (#1103). */
+-            const bool paused = shell_mutation_pause();
+             ran = sw_done_within(5000u);
+             r.rc[i] = sw.command_rc;
+             sw_finish();
+-            shell_mutation_resume(paused);
+         }
+         r.said_refused[i] = true;       /* not read, see above */
+     }

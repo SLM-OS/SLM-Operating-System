@@ -12,6 +12,8 @@
 #include "../include/slm_ffi_test.h"
 #include "../include/timer.h"
 #include "../include/shell.h"
+#include "../include/shell_session.h"
+#include "../include/task.h"
 #if !defined(PLATFORM_X86_64)
 #include "../include/dtb.h"
 #endif
@@ -437,6 +439,12 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_iperf3);       /* #25 iperf3 wire protocol */
     RUN_SUITE(test_suite_bulk_xfer);    /* #25 1 GiB bulk protocol */
     RUN_SUITE(test_suite_tcp_paws);     /* #25 RFC 7323 PAWS + window profile */
+#if defined(NET_SSHD)
+    /* sshd autostart retries a failed host-key read (#1719). Starts sshd,
+     * so it runs with the network suites; it brings the stack up itself
+     * in a filtered run and leaves it as found. */
+    RUN_SUITE(test_suite_sshd_hostkey_retry);
+#endif
 #endif
 
     /* USB core tests (platform-neutral; mock HCD only). */
@@ -609,6 +617,28 @@ static int harness_filter_from_boot(void)
     return 1;
 }
 
+/*
+ * `ktest` runs the tests in the task that typed it, and several tests bind
+ * that task to a session and unbind it again. The session binding decides
+ * who counts as the serial console (#1518), so the caller gets back exactly
+ * the binding it had, whatever the tests left:
+ *   - the console's shell task is bound to the console session again (left
+ *     unbound, `adduser` / `passwd` / `deluser` would be refused on the
+ *     console until the next boot);
+ *   - a telnet or SSH session's task is bound to its own session again
+ *     (left unbound, its output and input would move to the serial console);
+ *   - a task that had no binding has none afterwards (left bound to the
+ *     console session, it would pass for the console).
+ */
+int test_harness_run_keeping_session(int (*run)(void))
+{
+    struct task *self = task_current();
+    struct shell_session *was = shell_session_bound(self);
+    const int failures = run();
+    shell_session_rebind(self, was);
+    return failures;
+}
+
 /* Run the active filter: g_test_filter.repeat passes over the named
  * tests, each pass entering the selected suites in the usual order, so
  * "a,b" with repeat 3 runs a b a b a b. Returns the failure count:
@@ -724,7 +754,7 @@ static int cmd_ktest(int argc, char *argv[])
     f.active = true;
     f.source = "shell";
     g_test_filter = f;
-    int failures = harness_run_filtered();
+    int failures = test_harness_run_keeping_session(harness_run_filtered);
     failures += harness_pd_witness_gate("end of ktest");
     g_test_filter.active = false;
     uart_puts("\n[FILTER] ");

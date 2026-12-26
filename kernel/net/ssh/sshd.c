@@ -767,6 +767,7 @@ int sshd_start(uint16_t port)
     if (g_hostkey_raw_len == 0u) {
         int rc = host_key_load_or_generate(g_hostkey_raw);
         if (rc == HOST_KEY_E_ENTROPY) return SSHD_E_ENTROPY;   /* #1648 */
+        if (rc == HOST_KEY_E_LOAD) return SSHD_E_HOSTKEY_READ; /* #1719 */
         if (rc != HOST_KEY_OK) return SSHD_E_NO_HOSTKEY;
         g_hostkey_raw_len = HOST_KEY_RAW_BUF_LEN;
     }
@@ -936,9 +937,9 @@ void sshd_get_stats(struct sshd_stats *out)
  * only by kernel/tests/ (test_sshd.c, test_net.c). Kept always-on rather than
  * #ifdef-gated because the SSH module itself is already
  * `NET_SSHD`-gated at the CMake level — these few hundred bytes of
- * code only exist in builds that ship the daemon, and `--gc-sections`
- * removes them from production kernels that don't link the test
- * harness. The hooks rent a slot from `g_conns[]` (the same pool the
+ * code only exist in builds that ship the daemon. They are in production
+ * kernels of such builds too: the test files that call them are linked
+ * into every image, and the build uses no `--gc-sections`. The hooks rent a slot from `g_conns[]` (the same pool the
  * real listener uses), so tests must `sshd_test_release_slot` before
  * the real listener starts, or vice versa.
  */

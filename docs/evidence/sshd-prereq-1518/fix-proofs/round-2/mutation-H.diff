@@ -1,0 +1,11 @@
+--- a/kernel/net/ssh/sshd_autostart.c
++++ b/kernel/net/ssh/sshd_autostart.c
+@@ -233,7 +233,7 @@
+     }
+ 
+     uint32_t attempts = 0;
+-    int rc = start_with_hostkey_retry(cfg.port, &attempts);
++    int rc = sshd_start(cfg.port);
+     if (rc == SSHD_OK) {
+         if (attempts > 1u) {
+             uart_printf("[SSHD] autostart: host key read on attempt %u\r\n",

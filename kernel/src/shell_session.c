@@ -77,6 +77,10 @@ uint32_t shell_session_bind_refused(void)
 /* Singleton console session (UART-backed). */
 static struct shell_session console_session;
 static bool                  console_session_ready;
+#if defined(ENABLE_BOOT_TESTS)
+/* shell_session_test_set_console_stand_in(); test kernels only. */
+static struct shell_session *console_stand_in;
+#endif
 
 /* Pool for non-console (currently TCP) sessions. id field is the slot
  * index + 1 so 0 stays reserved for the console. Alloc walks the pool
@@ -187,6 +191,56 @@ struct shell_session *shell_session_current(void)
     }
     return &console_session;
 }
+
+bool shell_session_on_console(void)
+{
+    struct task *t = task_current();
+    uint32_t idx = shell_session_task_slot(t);
+    if (idx >= MAX_TASKS) {
+        return false;
+    }
+    /* The binding itself, not shell_session_current(): that returns the
+     * console session for every task without one, and a task that a
+     * network session started (slm.task_create) has none. */
+    if (sessions_gen[idx] != t->generation) {
+        return false;
+    }
+    struct shell_session *s = sessions_by_task[idx];
+#if defined(ENABLE_BOOT_TESTS)
+    if (s != NULL && s == console_stand_in) {
+        return true;
+    }
+#endif
+    return s == &console_session;
+}
+
+struct shell_session *shell_session_bound(struct task *t)
+{
+    uint32_t idx = shell_session_task_slot(t);
+    if (idx >= MAX_TASKS || sessions_gen[idx] != t->generation) {
+        return NULL;
+    }
+    return sessions_by_task[idx];
+}
+
+void shell_session_rebind(struct task *t, struct shell_session *was)
+{
+    if (shell_session_bound(t) == was) {
+        return;
+    }
+    if (was != NULL) {
+        shell_session_bind(t, was);
+    } else {
+        shell_session_unbind(t);
+    }
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+void shell_session_test_set_console_stand_in(struct shell_session *s)
+{
+    console_stand_in = s;
+}
+#endif
 
 bool shell_session_closed(void)
 {
