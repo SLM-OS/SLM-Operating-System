@@ -86,6 +86,7 @@ static struct {
     uint32_t exit_requested;
     uint32_t busy;
     volatile int32_t  comp_idx;
+    volatile uint32_t task_id;
     volatile int32_t  session;
     volatile int32_t  model;
     volatile uint32_t prompts;
@@ -118,16 +119,15 @@ const char *slm_stop_reason_name(uint32_t reason)
 }
 
 /* The flag says the task got started. A task killed from outside never clears
- * it, but its cleanup does move the component on from RUNNING. */
+ * it, but its cleanup does move the component on from RUNNING. The task is
+ * checked too: another component may run at that index since (#1876). */
 static bool slm_runner_alive(void)
 {
     if (!__atomic_load_n(&g_runner.running, __ATOMIC_ACQUIRE)) {
         return false;
     }
-    component_info_t info;
     int32_t idx = g_runner.comp_idx;
-    return idx >= 0 && component_get_info((uint32_t)idx, &info) == 0 &&
-           info.state == COMPONENT_RUNNING;
+    return idx >= 0 && component_is_running((uint32_t)idx, g_runner.task_id) != 0;
 }
 
 /* ============================================================================
@@ -650,6 +650,7 @@ void slm_runner_entry(void *arg)
     g_runner.prompts = 0;
     g_runner.dropped = 0;
     g_runner.comp_idx = comp_idx;
+    g_runner.task_id = task_current()->id;
     __atomic_store_n(&g_runner.busy, 0u, __ATOMIC_RELEASE);
     __atomic_store_n(&g_runner.exit_requested, 0u, __ATOMIC_RELEASE);
 

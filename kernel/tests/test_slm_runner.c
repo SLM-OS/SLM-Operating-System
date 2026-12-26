@@ -972,6 +972,37 @@ static void test_component_swap_leaves_one_runner(void)
     bus_end();
 }
 
+/* #1876: a killed runner leaves its flag set. The component that gets its
+ * index next is not a runner, and can be swapped for one. */
+static void test_killed_runner_is_not_its_successor(void)
+{
+    bus_begin();
+    SCRIPT(1, 'k');
+    TEST_ASSERT_EQUAL_INT(0, shell_execute(
+        "slm runner start --sampler greedy --ctx 256 --max 2"));
+    slm_runner_status_t st;
+    slm_runner_get_status(&st);
+    const int runner_idx = st.component_idx;
+    component_info_t info;
+    TEST_ASSERT_GREATER_OR_EQUAL(0, runner_idx);
+    TEST_ASSERT_EQUAL_INT(0, component_get_info((uint32_t)runner_idx, &info));
+    struct task *t = task_get(info.task_id);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(t, t->generation));
+
+    TEST_ASSERT_EQUAL_INT(runner_idx, component_run("counter"));
+    task_sleep_ms(20);
+    TEST_ASSERT_EQUAL_INT(0, component_get_info((uint32_t)runner_idx, &info));
+    TEST_ASSERT_EQUAL_INT(COMPONENT_RUNNING, info.state);
+    slm_runner_get_status(&st);
+    TEST_ASSERT_MESSAGE(st.running == 0u, "another component was taken for the runner");
+
+    TEST_ASSERT_GREATER_OR_EQUAL(0, component_hot_swap("counter", "slm-runner"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm ask hi"));
+    ASSERT_OUTPUT("tokens_out=2 msgs=2");
+    bus_end();
+}
+
 #if defined(ENABLE_BOOT_TESTS)
 /* #1174: another shell's `slm runner start` in the middle of a swap to the
  * runner. It took the runner's flag and waited for the swap, whose own start
@@ -1779,6 +1810,7 @@ int test_suite_slm_runner(void)
     RUN_BUS_TEST(test_runner_start_is_serialized);
     RUN_BUS_TEST(test_component_run_refused_while_runner_stops);
     RUN_BUS_TEST(test_component_swap_leaves_one_runner);
+    RUN_BUS_TEST(test_killed_runner_is_not_its_successor);
 #if defined(ENABLE_BOOT_TESTS)
     RUN_BUS_TEST(test_component_swap_to_runner_beats_a_start);
 #endif
