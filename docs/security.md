@@ -52,9 +52,14 @@ no stage of it has shipped.
   was reachable by anyone untrusted, run `sshd regenerate-host-key` (it
   stops the listener; `sshd start` brings it back) and change every
   password. If the new key cannot be saved, the command fails and the listener
-  stays up with the old key. On the Jetson a reboot also discards both; on a Pi 5 it does not
-  (#1551; see
-  [Host-key persistence](#host-key-persistence)).
+  stays up with the old key. That is the Pi 5 (#1551; see
+  [Host-key persistence](#host-key-persistence)). On the Jetson the key and
+  the hashes are not files, so `cat` does not reach them, but they are in
+  kernel memory, which `peek` reads, and `adduser` and `passwd` work there
+  too. A change made on a Jetson lasts until the next reboot, which reads the
+  boot partition's files again: after such an exposure the key and the
+  passwords are replaced in those files, from the host
+  ([SSH host key and user file on the Jetson](#ssh-host-key-and-user-file-on-the-jetson)).
 - **A debugging build accepts every SSH login.** `NET_SSHD_DEMO_ALLOW_ALL=ON`
   turns password checking off. The only sign is the line
   `[SSHD] WARNING: user-auth is allow-all ...`, which `sshd_autostart`
@@ -70,9 +75,15 @@ no stage of it has shipped.
 - **The HTTP client has no TLS.** `http get` speaks plain `http://`; the
   optional SHA-256 argument is the only protection against a modified
   download.
-- **The SSH host key and users do not persist across a reboot** on the
-  Jetson (#1400). Every reboot makes a new host key, so a client cannot pin
-  it, and every user must be added again.
+- **On a Jetson the SSH host key and the password hashes are on the NVMe
+  boot partition, unencrypted** (#1400), when the two `\slmos\ssh` files have
+  been installed there. Whoever has the drive, or root on the board's SD
+  Linux, can read and replace them; the files carry a checksum, not a
+  signature. Accepted for lab boards by the owner; protecting them at rest
+  is #1817. Without the files every reboot makes a new host key, so a client
+  cannot pin it, and no user exists until an `adduser` on the console.
+  Details:
+  [SSH host key and user file on the Jetson](#ssh-host-key-and-user-file-on-the-jetson).
 - **On a Pi 5 the SSH host key and the password hashes are on the SD card,
   unencrypted** (#1551). `/mnt/files` is stored in `0:/slmstore/files.lfs` on
   the card's FAT partition, as plain LittleFS. Whoever has the card can read
@@ -417,11 +428,14 @@ In-scope:
 - Confidentiality + integrity of the SSH session against a passive
   network observer.
 - Resistance to first-connection MITM via host-key pinning (operator
-  records the SLM-OS-side fingerprint via `sshd fingerprint`). On the
-  Jetson the key changes at every boot (#1400), so every connection
-  after a reboot is a first connection, verifiable only against `sshd
-  fingerprint` on the serial console. On the Pi 5 the key is kept on the
-  SD card (#1551; [Host key persistence](#host-key-persistence)).
+  records the SLM-OS-side fingerprint via `sshd fingerprint`). On the Pi 5
+  the key is kept on the SD card (#1551;
+  [Host key persistence](#host-key-persistence)). On the Jetson it is read
+  from the boot partition at each boot (#1400), and the fingerprint is also
+  known on the host that made the file (`scripts/slmos-ssh-state.py show`).
+  A Jetson without that file makes a key per boot, so every connection after
+  a reboot is a first connection, verifiable only against `sshd fingerprint`
+  on the serial console; its boot log says so at every boot.
 - Refusal to permit shell access over SSH without a credential. (This does
   not cover the telnet shell, which gives shell access without one; see
   [What is not protected](#what-is-not-protected).)
@@ -669,7 +683,8 @@ that prints more than about 1 MiB is closed by the board, on main as well
 `sshd_userauth_passwd` (`kernel/net/ssh/sshd.c`) returns
 `WOLFSSH_USERAUTH_FAILURE` for every authentication attempt unless
 `passwd_any_users()` returns true. That predicate is true iff at
-least one entry exists in `/mnt/files/etc/passwd`. On a fresh boot
+least one entry exists in `/mnt/files/etc/passwd` (on a Jetson: in the user
+list read from the boot partition, plus that boot's `adduser`s). On a fresh boot
 with `NET_SSHD_AUTOSTART=ON`, the listener accepts connections but
 every login attempt fails. The gate does not control who creates the
 first user: any shell session can, including an unauthenticated telnet
@@ -687,9 +702,11 @@ before any `adduser` is the gate at work.
 
 ### Host-key persistence
 
-Stored under `/mnt/files/etc/ssh/`. On the Jetson `/mnt/files` is a RAM disk,
-so the key and `/mnt/files/etc/passwd` are lost at reboot and a new key is
-generated (#1400). On the Pi 5 `/mnt/files` is a file on the SD card
+Stored under `/mnt/files/etc/ssh/`, except on the Jetson, where `/mnt/files`
+is a RAM disk and the key and the users come from the boot partition instead
+(#1400, [next section](#ssh-host-key-and-user-file-on-the-jetson)); nothing
+below about files under `/mnt/files/etc` applies there. On the Pi 5
+`/mnt/files` is a file on the SD card
 ([`filesystem.md`](filesystem.md#the-store-on-the-sd-card)), so both stay,
 unencrypted (see [What is not protected](#what-is-not-protected)); on a
 board this is checked for files in `/mnt/files`, not for the key and the users
@@ -720,6 +737,86 @@ power cut or kill during `passwd` leaves the old list or the new one, whole
 The fingerprint (`sshd fingerprint`) is the SHA-256 of the RFC 4253 ssh-ed25519
 blob, base64-encoded without padding, prefixed with `SHA256:` —
 matches what OpenSSH 6.8+ prompts for on first connection.
+
+### SSH host key and user file on the Jetson
+
+A Jetson has no storage driver at run time (ADR 0002), so since #1400 a
+`NET_SSHD=ON` image takes its host key and users from two files that the
+EFI stub reads from the boot partition, `\slmos\ssh\host_ed25519_key` and
+`\slmos\ssh\passwd` ([`ssh.md`](ssh.md#the-host-key-and-users-on-a-jetson)
+has the format, the boot lines and the tools). That partition is the FAT
+ESP on the board's NVMe drive. It is not encrypted and FAT has no
+permissions. Keeping the files there is the owner's decision for lab
+boards; protecting them at rest is #1817.
+
+**What the files hold.** The key file holds the Ed25519 seed (the private
+key) and the public key. The user file holds, per user, the name, a
+16-byte salt and a scrypt hash (N=2^15, r=8, p=1) of the password. No
+password is stored.
+
+**Someone with the drive** (the NVMe module out of the board, or the board
+booted into anything that reads it) can:
+
+- read the seed and impersonate the board to every client that has pinned
+  its fingerprint. The seed does not open recorded sessions: session keys
+  come from an ephemeral Curve25519 exchange;
+- try passwords offline against the scrypt hashes, at the attacker's own
+  speed (the 60 s login limit and the cost of one guess on the board do not
+  apply offline), so a weak password is recovered;
+- replace either file. The 48-byte header's SHA-256 finds damage and is not
+  a signature: a replaced file with a recomputed SHA-256 is accepted at the
+  next boot. A replaced key makes clients see a changed fingerprint; a
+  replaced user file gives the attacker a login, with the fingerprint
+  unchanged;
+- replace the SLM-OS image itself, which sits on the same partition, and
+  with it everything above. The two files add no exposure of the boot
+  chain that the unsigned image did not already have.
+
+**Root on the board's SD Linux** can do all of the above without touching
+the hardware: the ESP is a block device there
+(`/dev/disk/by-partlabel/SLMOS-ESP`), and `scripts/jetson-uefi-deploy.sh`
+writes these files through exactly that access. So can anyone who has the
+lab host's SSH key for that Linux. While `--ssh-state` runs, copies of both
+files are in SD Linux's `/dev/shm` (RAM, so nothing is left on the SD
+card); the script deletes them on every exit, a failed run included.
+
+**The host directory** that `scripts/slmos-ssh-state.py` writes holds the
+same two files (mode 0600 in a 0700 directory). Whoever can read it has
+what the drive gives. It is kept out of the repository; the repository's
+tests make their own throw-away files.
+
+**On the running board** neither file is in the VFS: not under
+`/mnt/files`, `/boot` or `/sys`, so `ls`, `cat`, `hexdump` and file
+download do not reach them, and the stub's copy is zeroed once sshd has
+taken it. (On the fallback boot path, where `boot.S` copies the image with
+the caches off, the firmware-loaded image the copy was made from keeps its
+record: that memory is free RAM afterwards and is not wiped, `boot_ssh.h`.) The key and the hashes are in kernel memory, as they are on every
+platform while sshd runs. Every shell, the unauthenticated telnet shell
+included, runs in the kernel and has `peek`, so a shell session can still
+read them ([What is not protected](#what-is-not-protected), #29, #1518).
+A session can also `adduser` an account for itself; that account, like any
+change made on the board, is gone at the next reboot.
+
+**What a boot refuses.** A file that is oversized, cut short, of the other
+kind, or whose SHA-256 does not match is refused with its name and the
+reason in the boot log; so is a key whose public half does not belong to
+its seed, and a user file with any unusable line. A refused file is neither
+replaced nor partly used: with a refused key sshd does not start (no new
+key appears behind the operator's back, which a client could not tell from
+an impostor), and with a refused user file nobody can log in. This protects
+against damage and mistakes, not against the attacker above.
+
+**After the drive, the SD card or the host directory was out of the
+owner's hands:** make a new key and new passwords on the host
+(`slmos-ssh-state.py keygen --force`, `passwd`) and install them with
+`--ssh-state`. `sshd regenerate-host-key` on the board does not do this:
+its key lasts until the next reboot, and the old file is read again.
+Overwriting the files does not erase the old bytes from the drive's flash.
+
+**A board with no files** makes a host key at each boot and has no users.
+Its boot log says at every boot that the fingerprint changes at every boot.
+A client can then check a fingerprint only against `sshd fingerprint` on
+the serial console.
 
 ### Hardening
 

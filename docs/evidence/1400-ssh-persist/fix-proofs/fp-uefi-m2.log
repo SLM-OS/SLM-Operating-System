@@ -1,0 +1,114 @@
+Building runtime... (cargo features: ai_eviction)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction    
+    Finished `release` profile [optimized] target(s) in 0.02s
+Building kernel...
+cmake --build build/kernel-sshd-jitter-only
+[  1%] Built target nanopb
+[  1%] Built target kprintf_float
+[  1%] Generating build_info.h
+[  1%] Built target generate_build_info
+[  1%] Built target slm_kernels_header
+[  2%] Building C object CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+<scratch>/fp/kernel/src/lua_slm.c:924:66: warning: "/*" within comment [-Wcomment]
+  924 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+<scratch>/fp/kernel/src/lua_slm.c:1286:44: warning: "/*" within comment [-Wcomment]
+ 1286 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+<scratch>/fp/kernel/src/lua_slm.c:1403:32: warning: "/*" within comment [-Wcomment]
+ 1403 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+[  3%] Linking C static library liblua.a
+[  9%] Built target lua
+[ 10%] Built target slm_shell
+[ 10%] Built target slm_runner
+[ 16%] Built target wolfcrypt
+[ 18%] Built target wolfssh
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/arch/arm64/efi_stub.c.obj
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/arch/arm64/efi_ssh.c.obj
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/boot_ssh.c.obj
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/net/ssh/host_key.c.obj
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/net/ssh/passwd.c.obj
+[ 19%] Linking C executable slmos.elf
+Checking wolfCrypt AES table alignment (#1559)
+check-wolfcrypt-harden: AES table Te at 0x00000000405cb9c0, 64-byte aligned
+check-wolfcrypt-harden: AES table Td at 0x00000000405ca9c0, 64-byte aligned
+check-wolfcrypt-harden: AES table Td4 at 0x00000000405ca880, 64-byte aligned
+Creating slmos.bin
+[100%] Built target slmos.elf
+flock: getting lock took 0.000002 seconds
+flock: executing make
+qemu-uefi-boot: PASS ('slmos>' seen) — log: build/qemu-uefi-ssh/good-1/console.log
+lete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: qemu-gpex backend, 3 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] /mnt/files: no SD card with a FAT partition
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] Task 'main' (id=5) exiting
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing VirtIO-Net driver...
+[INFO] VirtIO-Net found at 0xa003e00 (mmio version=2)
+[INFO] Device features: 0x10130bf8024
+[INFO] VirtIO queue 0 initialized: size=256
+[INFO] VirtIO queue 1 initialized: size=256
+[INFO] MAC address: <mac>
+[INFO] Link status: UP
+[INFO] VirtIO-Net IRQ 79 registered
+[INFO] VirtIO-Net driver initialized
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[INFO] DHCP bound on eth0: IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> sshd fingerprint
+SHA256:ufAWYZM3SdPSpB4ZRME5wdgaY/i+AgL7A8Dgn0El/2E
+slmos> ls /mnt/files/etc
+/mnt/files/etc:
+  ssh/
+slmos> ls /boot
+ls: /boot: No such file or directory
+Command returned error: -1
+slmos> [SSHD] conn 1: peer disconnected during KEX
+[INFO] Task 'sshd-1' (id=9) exiting
+[SSHD] conn 2: peer disconnected during KEX
+[INFO] Task 'sshd-2' (id=10) exiting
+[SSHD] conn 3: peer disconnected during KEX
+[INFO] Task 'sshd-3' (id=11) exiting
+[SSHD] conn 4: peer disconnected during KEX
+[INFO] Task 'sshd-4' (id=12) exiting
+qemu-system-aarch64: terminating on signal 15 from pid 1321624 (/usr/bin/timeout)
+test-qemu-uefi-ssh: good-1: '\[slmos\] ssh host key: read 112 bytes' not in build/qemu-uefi-ssh/good-1/console.log
+make: *** [Makefile:1186: test-qemu-uefi-ssh] Error 1

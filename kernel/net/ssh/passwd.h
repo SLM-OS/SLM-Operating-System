@@ -60,9 +60,34 @@ enum passwd_result {
                                        what this build supports */
     PASSWD_E_TOO_BIG       = -11,   /* the file is larger than one read:
                                        a change would drop the rest */
+    PASSWD_E_REFUSED       = -12,   /* #1400: the boot partition's user file
+                                       was refused at boot; nothing is used
+                                       from it and nothing changed */
 };
 
-/* True iff at least one user is provisioned in /mnt/files/etc/passwd.
+/*
+ * Boot-partition store (#1400, boot_ssh.h). On a UEFI-direct boot
+ * (Jetson) /mnt/files is a RAM disk, so the user file is not kept there:
+ * the EFI stub read \slmos\ssh\passwd from the boot partition and
+ * passwd.c keeps its text in kernel memory. On such a boot adduser,
+ * passwd and deluser change that copy and their effect lasts until the
+ * next reboot (passwd_changes_last_until_reboot()). A file that is there
+ * and fails a check is refused as a whole: passwd_any_users() is false,
+ * passwd_verify() and every change return PASSWD_E_REFUSED. Everywhere
+ * else (Pi 5, a direct QEMU boot) the file is /mnt/files/etc/passwd and
+ * none of this applies.
+ */
+bool passwd_changes_last_until_reboot(void);
+
+/*
+ * Print where the users come from, once, in the boot log
+ * (sshd_autostart() calls it on every boot of an sshd image). A no-op
+ * where the file is on /mnt/files.
+ */
+void passwd_boot_report(void);
+
+/* True iff at least one user is provisioned: in /mnt/files/etc/passwd,
+ * or after a UEFI-direct boot in the in-memory store (#1400).
  * Used by the SSH auth callback to enforce the bootstrap gate. */
 bool passwd_any_users(void);
 
@@ -104,6 +129,11 @@ extern void (*passwd_test_tmp_open_hook)(void);
  * that changes a password once per failing read takes ~10 s per hash at
  * N=2^15 under QEMU TCG. Verify uses the N stored in each line. */
 extern int passwd_test_log2_n;
+#if !defined(PLATFORM_RASPI5) && !defined(PLATFORM_X86_64)
+/* Tests: forget the boot-partition store's state, so a test can put a
+ * record in slmos_boot_ssh and have it taken again (#1400). */
+void passwd_test_boot_store_reset(void);
+#endif
 #endif
 
 #endif /* SLMOS_SSH_PASSWD_H */

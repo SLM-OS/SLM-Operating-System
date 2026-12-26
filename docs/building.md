@@ -231,7 +231,7 @@ Any other CMake option is passed with
 | `WEIGHT_PAGER` | OFF | OFF | OFF | OFF | `slm pager`: SLM weights paged through the 2 MB weight pool, for measuring eviction policies; test kernels default to ON ([`eviction.md`](eviction.md#slm-weight-pager-1534)) |
 | `EMBED_DEMO_SCRIPTS` | ON | ON | ON | ON | Embed `scripts/*.lua` into `/mnt/files` |
 | `NET_SSHD` | OFF | OFF | OFF | – | SSH daemon (vendored wolfSSH 1.4.18 and wolfCrypt, port 2222); not built for x86-64 |
-| `NET_SSHD_AUTOSTART` | OFF | ON | ON | – | Start sshd at boot (only with `NET_SSHD=ON`); it refuses every login until a console `adduser` |
+| `NET_SSHD_AUTOSTART` | OFF | ON | ON | – | Start sshd at boot (only with `NET_SSHD=ON`); it refuses every login until a console `adduser` (on a Jetson: or a user file on the boot partition, [`ssh.md`](ssh.md#the-host-key-and-users-on-a-jetson)) |
 | `NET_SSHD_DEMO_ALLOW_ALL` | OFF | OFF | OFF | – | Debugging only: accept every SSH login, with a boot warning |
 | `PMM_CHECK`, `SLOT_TRACE`, `SWITCH_CHECK`, `SWO_DIAG` | OFF | OFF | OFF | OFF | Debug checks and traces ([`testing.md`](testing.md)) |
 | `HAILO_FW_BLOB`, `SCHEDULER_HEF_BLOB`, `USER_HEF_BLOB` | – | unset | – | – | Hailo firmware and compiled models to embed ([shelved](hailo.md)) |

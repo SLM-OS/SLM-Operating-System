@@ -41,6 +41,14 @@
 #                           offers EFI_RNG_PROTOCOL (VirtioRngDxe) and
 #                           the stub hands a seed to rng_init (#1308).
 #                           Unset: no RNG device, no protocol.
+#   SSH_FILES="a b"         files to put in \\slmos\\ssh on the ESP (sshd's
+#                           host key and user file, #1400).
+#   QEMU_SSH_FWD=port       add a virtio-net device on QEMU's user network
+#                           with 127.0.0.1:<port> forwarded to the guest's
+#                           port 2222 (sshd's default port).
+#   HOST_HOOK=path          run on the host after the shell commands, with
+#                           QEMU still up (an SSH client, for example). A
+#                           non-zero exit fails the run.
 #
 # Exit status: 0 if the pattern appeared, 1 otherwise. The console log
 # is left in $OUT_DIR (default: build/qemu-uefi) for inspection.
@@ -124,6 +132,13 @@ if [ -n "${MODEL_FILES:-}" ]; then
         mcopy -i "$ESP" "$f" "::/slmos/models/$(basename "$f")"
     done
 fi
+if [ -n "${SSH_FILES:-}" ]; then
+    [ -n "${MODEL_FILES:-}" ] || mmd -i "$ESP" ::/slmos
+    mmd -i "$ESP" ::/slmos/ssh
+    for f in $SSH_FILES; do
+        mcopy -i "$ESP" "$f" "::/slmos/ssh/$(basename "$f")"
+    done
+fi
 if [ -n "${ESP_HOOK:-}" ]; then
     "$ESP_HOOK" "$ESP"
 fi
@@ -138,6 +153,12 @@ RNG=()
 if [ "${QEMU_RNG:-}" = "on" ]; then
     RNG=(-object rng-random,id=rng0,filename=/dev/urandom
          -device virtio-rng-pci,rng=rng0)
+fi
+NET=()
+if [ -n "${QEMU_SSH_FWD:-}" ]; then
+    NET=(-global virtio-mmio.force-legacy=false
+         -device virtio-net-device,netdev=net0
+         -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${QEMU_SSH_FWD}-:2222")
 fi
 
 # With shell commands, QEMU's stdin stays open on a FIFO. The writer runs
@@ -155,7 +176,7 @@ systemd-run --user --scope -q -p MemoryMax=3G -p CPUQuota=200% \
         -nographic -accel tcg,tb-size=128 -no-reboot \
         -drive if=pflash,format=raw,readonly=on,file="$FW_CODE" \
         -drive if=pflash,format=raw,file="$VARS" \
-        "${DISK[@]}" ${RNG[@]+"${RNG[@]}"} \
+        "${DISK[@]}" ${RNG[@]+"${RNG[@]}"} ${NET[@]+"${NET[@]}"} \
     >"$LOG" 2>&1 <&9 &
 QEMU_PID=$!
 set -e
@@ -182,12 +203,21 @@ if wait_prompts 1 && [ -n "${SHELL_CMDS:-}" ]; then
         wait_prompts $((before + 1)) || break
     done
 fi
+HOOK_RC=0
+if [ -n "${HOST_HOOK:-}" ] && kill -0 "$QEMU_PID" 2>/dev/null; then
+    "$HOST_HOOK" || HOOK_RC=$?
+fi
 sleep 0.2
 kill "$QEMU_PID" 2>/dev/null || true
 wait "$QEMU_PID" 2>/dev/null || true
 exec 9>&-
 rm -f "$FIFO"
 
+if [ "$HOOK_RC" -ne 0 ]; then
+    echo "qemu-uefi-boot: FAIL (HOST_HOOK $HOST_HOOK exited $HOOK_RC) — log: $LOG" >&2
+    tail -c 3000 "$LOG" >&2
+    exit 1
+fi
 if grep -a -q -E "$EXPECT" "$LOG"; then
     echo "qemu-uefi-boot: PASS ('$EXPECT' seen) — log: $LOG"
     exit 0

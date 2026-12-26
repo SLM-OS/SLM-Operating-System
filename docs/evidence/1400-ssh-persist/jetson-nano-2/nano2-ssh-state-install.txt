@@ -1,0 +1,8 @@
+<scratch>/board-state/host_ed25519_key: ok, host key, fingerprint SHA256:dZZQh+lwvnzDxnNhpQKQjVkRGK3+6OxElTcOe/dfpaU
+<scratch>/board-state/passwd: ok, user file, 1 user(s): persist1400
+ssh-state: host_ed25519_key host key, fingerprint SHA256:dZZQh+lwvnzDxnNhpQKQjVkRGK3+6OxElTcOe/dfpaU
+ssh-state: passwd           user file, 1 user(s): persist1400
+esp: slmos/ssh/host_ed25519_key sha256=cb09febe1bb8cdab (fresh mount, caches dropped)
+esp: slmos/ssh/passwd sha256=bb89dc0219d81266 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle

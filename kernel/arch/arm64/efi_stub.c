@@ -25,6 +25,7 @@
 #include "boot_source.h"
 #include "boot_models.h"
 #include "boot_entropy.h"
+#include "boot_ssh.h"
 #include "ncmem.h"
 #include <stddef.h>
 
@@ -612,6 +613,8 @@ static uint64_t efi_fdt_size(const void *fdt)
 static void *efi_stub_abort_wipe(void)
 {
     boot_entropy_wipe(&slmos_boot_entropy);
+    /* #1400: nor the SSH host key and user file read from the ESP. */
+    boot_ssh_wipe(&slmos_boot_ssh);
     return EFI_STUB_ABORT;
 }
 
@@ -746,6 +749,17 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
         .excl_len = { image_size, image_size, fdt ? (fdt_size ? fdt_size : 1) : 0 },
     };
     efi_models_load(sys_table, &model_cfg, &slmos_boot_models, &model_stats);
+
+#if defined(NET_SSHD)
+    /*
+     * #1400: the SSH host key and user file, from \slmos\ssh on the boot
+     * partition into slmos_boot_ssh (.data, no allocation). Only images
+     * with sshd read them. Before the map is read again below, like the
+     * models, in case the firmware's file driver allocated for the reads.
+     * Nothing in it can stop the boot (efi_ssh.c).
+     */
+    efi_ssh_load(sys_table, &slmos_boot_ssh);
+#endif
 
     bs->free_pool(map);
     status = efi_read_map(bs, &map, &buf_size, &map_size, &map_key,
@@ -972,6 +986,9 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
          * the boot.S fallback the loaded image is the copy source, so
          * its seed stays in that memory (boot_entropy.h). */
         boot_entropy_wipe(&slmos_boot_entropy);
+        /* #1400: the same for the SSH host key and user file; the copy
+         * at link_base is the one host_key.c and passwd.c take. */
+        boot_ssh_wipe(&slmos_boot_ssh);
     }
 
     efi_dcache_clean_inval(load_base, image_size);

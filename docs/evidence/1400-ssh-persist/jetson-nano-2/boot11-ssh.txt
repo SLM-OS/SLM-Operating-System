@@ -1,0 +1,5 @@
+== ssh-keyscan fingerprint (boot 11)
+<scratch>/hw/ks.tmp is a
+== login as persist1400
+ssh: connect to host 192.168.4.5 port 2222: Connection refused
+== login exit 0

@@ -257,7 +257,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `ping <host> [count]` † | Networking | ICMP echo |
 | `telnetd start\|stop\|status\|sessions\|kick` † | Networking | Control the telnet shell |
 | `tcpsh ...` † | Networking | Old name of `telnetd` |
-| `adduser <name> <password>` † | `NET_SSHD=ON` | Add an SSH user |
+| `adduser <name> <password>` † | `NET_SSHD=ON` | Add an SSH user. On a Jetson this, `deluser` and `passwd` last until the next reboot, and say so ([`ssh.md`](ssh.md#the-host-key-and-users-on-a-jetson)) |
 | `deluser <name>` † | `NET_SSHD=ON` | Remove an SSH user |
 | `passwd <name> <new-password>` † | `NET_SSHD=ON` | Change an SSH password |
 | `sshd start\|stop\|status\|fingerprint\|regenerate-host-key` † | `NET_SSHD=ON` | Control the SSH server ([`ssh.md`](ssh.md#commands)) |

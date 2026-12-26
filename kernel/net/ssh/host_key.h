@@ -23,6 +23,13 @@
  *
  * #199b (this sub-ticket). #199c will replace the ephemeral key in
  * sshd_start with a call to host_key_load_or_generate.
+ *
+ * UEFI-direct boots (Jetson, #1400): /mnt/files is a RAM disk there, so
+ * none of the files above exist. The key comes from the record the EFI
+ * stub filled from the boot partition (boot_ssh.h) and stays in kernel
+ * memory; a key generated or regenerated on the board lasts until the
+ * next reboot; a refused file is never replaced (HOST_KEY_E_LOAD).
+ * host_key_origin() says which of these holds.
  */
 
 #ifndef SLMOS_HOST_KEY_H
@@ -110,6 +117,47 @@ int host_key_regenerate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN]);
  */
 int host_key_fingerprint(const uint8_t pub[HOST_KEY_PUB_LEN],
                          char *out, size_t cap);
+
+/*
+ * Boot-partition store (#1400, boot_ssh.h). On a UEFI-direct boot
+ * (Jetson) /mnt/files is a RAM disk, so the key is not kept there: the
+ * EFI stub read \slmos\ssh\host_ed25519_key from the boot partition and
+ * host_key.c keeps it in kernel memory. On such a boot:
+ *
+ *   host_key_load_or_generate()  returns the boot partition's key. With no
+ *       file there it generates one that lasts until the next reboot and
+ *       says so on the console at every boot. A file that is there and
+ *       fails a check gives HOST_KEY_E_LOAD: refused, never replaced.
+ *   host_key_regenerate()        makes a key that lasts until the next
+ *       reboot; the boot partition's file is not changed (SLM-OS cannot
+ *       write it) and is read again at the next boot.
+ *
+ * host_key_origin() says which of these the current key is, for `sshd
+ * fingerprint` and the shell's notes. Everywhere else (Pi 5, a direct
+ * QEMU boot) it is HOST_KEY_ORIGIN_FILES and nothing above applies.
+ */
+enum host_key_origin {
+    HOST_KEY_ORIGIN_FILES = 0,      /* /mnt/files/etc/ssh, as before #1400 */
+    HOST_KEY_ORIGIN_BOOT_PARTITION, /* read from the ESP at boot */
+    HOST_KEY_ORIGIN_THIS_BOOT,      /* made on this boot; gone at reboot */
+    HOST_KEY_ORIGIN_REFUSED,        /* the ESP's file was refused; no key */
+    HOST_KEY_ORIGIN_NONE,           /* no file on the ESP, none made yet */
+};
+enum host_key_origin host_key_origin(void);
+
+/*
+ * Print where the host key comes from, once, in the boot log
+ * (sshd_autostart() calls it on every boot of an sshd image, whether or
+ * not sshd then starts). Takes the stub's record; generates nothing. A
+ * no-op where the key is on /mnt/files.
+ */
+void host_key_boot_report(void);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels: forget the boot-partition store's state, so a test can
+ * put a record in slmos_boot_ssh and have it taken again. */
+void host_key_test_boot_store_reset(void);
+#endif
 
 #if defined(ENABLE_BOOT_TESTS)
 /*

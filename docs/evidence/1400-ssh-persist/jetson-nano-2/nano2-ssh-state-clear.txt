@@ -1,0 +1,4 @@
+esp: slmos/ssh/host_ed25519_key absent (fresh mount, caches dropped)
+esp: slmos/ssh/passwd absent (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle

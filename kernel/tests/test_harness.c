@@ -97,6 +97,13 @@ void test_harness_init(void)
     uart_puts("########################################\n");
     uart_puts("\n");
 
+#if !defined(PLATFORM_X86_64) && !defined(PLATFORM_RASPI5)
+    /* A test kernel does not use the boot partition's SSH files (#1400):
+     * the sshd suites, and this boot's shell, use /mnt/files as they do
+     * under QEMU. Before any suite and before the shell starts. */
+    test_boot_ssh_detach_live_record();
+#endif
+
 #if defined(PLATFORM_X86_64)
     /* Production builds wire `pci`, `gpu` and the Lua commands from
      * shell_init() inside shell_task_entry. The test build does spawn
@@ -366,6 +373,15 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_wolf_heap);
     /* AES-GCM known answers through the hardened wolfCrypt (#1559). */
     RUN_SUITE(test_suite_wolf_aes_gcm);
+#endif
+#if !defined(PLATFORM_X86_64) && !defined(PLATFORM_RASPI5)
+    /* SSH host key and user file from the boot partition (#1400): the
+     * envelope, record and stub cases run in every such kernel, the
+     * host_key.c / passwd.c cases where NET_SSHD builds them. After the
+     * sshd suites, which use /mnt/files. */
+    RUN_SUITE(test_suite_boot_ssh);
+#endif
+#if defined(NET_SSHD)
     /* /etc/sshd.conf parser (sshd_autostart.c). */
     RUN_SUITE(test_suite_sshd_autostart);
 #endif
