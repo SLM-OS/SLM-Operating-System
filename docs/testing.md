@@ -549,8 +549,9 @@ Every `qemu-test` job goes through `scripts/ci/make_test_quarantine.sh`,
 whose quarantine list is empty, so any failing test fails the job. Each
 job's check name is the `id` written in the workflow's matrix, so it stays
 the same when other entries change and can be made a required check
-(making `qemu-test-board-config` and `qemu-test-el0-preempt` required is the
-owner's step, once they have run stably). CI does not run any hardware; a pull
+(`main` requires all six `qemu-test` jobs, `qemu-test-board-config` and
+`qemu-test-el0-preempt` since 2026-12-25, as well as `summary`, `host-test` and
+the two `test-sched-wake` jobs). CI does not run any hardware; a pull
 request into a branch other than `main` gets no CI run unless one is
 dispatched by hand. The local sweep of every target and both QEMU suites is the `/ci` command
 (`.claude/commands/ci.md`).
