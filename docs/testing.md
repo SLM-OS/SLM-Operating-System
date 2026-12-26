@@ -1020,8 +1020,8 @@ it clears the block's header, and then panics (the blocks left behind
 would still point at a block that is about to be handed out). The "count
 without a list" panic prints every order's count against its walked
 length first. The dump reads only free pages inside the heap: the heap
-range has unmapped holes on Jetson, which are marked allocated like pages
-in use (`test_verify_dump_reads_only_free_heap_pages`).
+range has unmapped holes on Jetson, which are marked reserved
+(`test_verify_dump_reads_only_free_heap_pages`).
 `test_verify_reports_a_cleared_link` clears a link under the lock, checks
 that it is reported exactly once, and restores it; the `FINDING` block
 labelled `verifier self-test` in every suite log is that test's.
@@ -1067,8 +1067,10 @@ suite to look in.
 with the Multiboot2 memory map of the running boot: no free block may overlap
 a range that is not usable RAM, and there may not be more free pages than
 usable ones. It can fail only in a guest with a hole between the kernel and
-the end of RAM, and the plain 1 GB guest has none. `make test-x86-memmap
-PLATFORM=X86_64` runs the test alone in two guests that do: 1 GB with half of
+the end of RAM, and the plain 1 GB guest has none.
+`test_free_in_memory_hole_rejected` frees a page of such a hole, which must be
+refused (#1574); it is ignored where there is no hole. `make test-x86-memmap
+PLATFORM=X86_64` runs these two alone in two guests that have one: 1 GB with half of
 it above the 4 GB device window (`max-ram-below-4g=512M`), and 8 GB. An
 unfiltered `make test PLATFORM=X86_64` runs that target first.
 

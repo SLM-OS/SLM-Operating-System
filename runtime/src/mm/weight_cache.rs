@@ -146,11 +146,10 @@ struct CacheState {
     residency: BTreeMap<(u8, i16, u8), Resident>,
     /// Which residency key owns each pool slot `(pool_id, block_index)`.
     /// An allocation that lands in a slot evicts its previous owner from
-    /// `residency`. The handle generation alone cannot show that: it is
-    /// 8 bits, so after 256 reuses of one slot an evicted block's handle
-    /// validates again and its next access counted as a hit. Policies
-    /// that keep evicting from one slot (first_candidate, load-MRU) were
-    /// credited with those false hits.
+    /// `residency`, so the map holds only blocks that are in the pools.
+    /// (It was added when the handle generation had 8 bits and an evicted
+    /// block's handle validated again after 256 reuses of its slot, a false
+    /// hit: #1524.)
     slot_owner: BTreeMap<(u8, u16), (u8, i16, u8)>,
     path: [u8; PATH_MAX],
     block_len: usize,
@@ -209,13 +208,26 @@ pub struct RunResult {
     pub mean_ns: u64,
 }
 
+/// Free every block the harness still holds. Handles of evicted blocks are
+/// stale, so freeing those does nothing.
+fn free_residents(st: &mut CacheState) {
+    for (_, res) in st.residency.iter() {
+        let _ = model_mem::free(res.handle);
+    }
+    st.residency.clear();
+    st.slot_owner.clear();
+}
+
+/// `reset` refused: an ONNX model is loaded, or something other than the
+/// harness holds a block of the pools (#1868).
+pub const RESET_IN_USE: i32 = -4;
+
 /// (Re)size the pools to match the simulator's cache (weight 64 +
 /// workspace 32 blocks by default) and clear harness state for a fresh
-/// run. DESTRUCTIVE: reinit frees the backing pages, invalidating any
-/// loaded model — acceptable for this diagnostic bench. Only reinit
-/// when the current weight-pool size differs, so a sweep reinits once.
+/// run. The reinit frees the pools' backing pages, so it is refused, with
+/// the pools left alone, while a model is loaded or a block is in use.
 ///
-/// Returns 0 on success, negative on failure.
+/// Returns 0 on success, `RESET_IN_USE` if refused, -1 on another failure.
 pub fn reset(
     weight_mb: u32,
     workspace_mb: u32,
@@ -237,20 +249,21 @@ pub fn reset(
     // 6%->93% across back-to-back runs). The per-scenario policy reset in
     // `run_scenario` handles within-row cross-scenario policy state; this
     // handles the pool + tracker.
-    if model_mem::model_mem_reinit(want_w, want_ws).is_err() {
-        return -1;
-    }
-
     let _g = LOCK.lock_yielding();
     // SAFETY: LOCK held.
     let st = unsafe { state_mut() };
-    // Free any blocks we still own (stale handles no-op on generation
-    // mismatch after a reinit).
-    for (_, res) in st.residency.iter() {
-        let _ = model_mem::free(res.handle);
+    // A run frees its blocks when it ends; this is for one that did not.
+    free_residents(st);
+    // The registry is asked as well as the pools: a loaded model whose
+    // blocks were evicted holds none.
+    if crate::loader::registry::count() != 0 {
+        return RESET_IN_USE;
     }
-    st.residency.clear();
-    st.slot_owner.clear();
+    match model_mem::model_mem_reinit(want_w, want_ws) {
+        Ok(()) => {}
+        Err(model_mem::AllocError::InUse) => return RESET_IN_USE,
+        Err(_) => return -1,
+    }
     st.path = [0u8; PATH_MAX];
     let n = core::cmp::min(path.len(), PATH_MAX - 1);
     st.path[..n].copy_from_slice(&path[..n]);
@@ -328,7 +341,11 @@ fn access(st: &mut CacheState, model_id: u8, layer_idx: i16, pool: u8, ap: u8) -
     let _ = model_mem::set_access_pattern(h, ap);
     let _ = model_mem::set_eviction_times(h, now_ns, now_ns, 1);
     if st.do_read {
-        if let Some(ptr) = model_mem::get_ptr(h) {
+        // Pinned while the read fills it: a model that another task loads
+        // could otherwise evict the block, get its slot, and have its
+        // weights overwritten by the rest of the read.
+        let pin = model_mem::BlockPin::new(h);
+        if let (Ok(_), Some(ptr)) = (&pin, model_mem::get_ptr(h)) {
             // Cycle offsets through the file's first 16 block-slots so
             // reads stay in-bounds for a modest staged file while still
             // hitting storage (the bytes are irrelevant to fault rate).
@@ -391,11 +408,7 @@ fn run_scenario_in(blob: &[u8], idx: u32) -> Option<RunResult> {
         // SAFETY: LOCK held.
         let st = unsafe { state_mut() };
         // Fresh counters/residency for this scenario (pools already sized).
-        for (_, res) in st.residency.iter() {
-            let _ = model_mem::free(res.handle);
-        }
-        st.residency.clear();
-        st.slot_owner.clear();
+        free_residents(st);
         st.tick = 0;
         st.accesses = 0;
         st.hits = 0;
@@ -415,6 +428,9 @@ fn run_scenario_in(blob: &[u8], idx: u32) -> Option<RunResult> {
             let layer_idx = rd_i32(blob, r + 4) as i16;
             access(st, model_id, layer_idx, pool, ap);
         }
+        // The harness is done with the blocks. Left allocated, they would
+        // keep every later reinit from resizing the pools.
+        free_residents(st);
     }
 
     // Revert the clock override so production feature extraction uses
@@ -502,6 +518,108 @@ mod tests {
             assert_eq!(got, want, "{} fault% row changed", name);
         }
         eviction::reset_to_default();
+    }
+
+    /// #1868: the replay resizes the pools, which would take the memory of a
+    /// loaded model away, and its first block would get the model's slot and
+    /// generation. It is refused, and the model stays as it is.
+    #[test]
+    fn a_replay_is_refused_while_a_model_is_loaded() {
+        use crate::loader::registry;
+        model_mem::ensure_pools_for_tests();
+        for i in 0..registry::MAX_MODELS {
+            let _ = registry::unload_model(i);
+        }
+        model_mem::free_all_blocks_for_tests();
+        let mnist = include_bytes!("../../../models/test/mnist.onnx");
+        let idx = registry::load_model(b"mnist", mnist).expect("load");
+        let weights = registry::get_weights(idx).expect("weights");
+        let p = model_mem::get_ptr(weights).expect("ptr");
+        // SAFETY: the block is 2 MB and stays allocated while loaded.
+        let head = |p: *mut u8| unsafe { core::slice::from_raw_parts(p, 4096) }.to_vec();
+        let before = head(p);
+        let blocks = model_mem::weight_pool_stats().total_blocks;
+
+        assert_eq!(reset(8, 8, b"x\0", 2048, false), RESET_IN_USE);
+        assert_eq!(crate::rust_model_mem_reinit(8, 8), -2);
+        assert_eq!(model_mem::weight_pool_stats().total_blocks, blocks);
+        assert_eq!(model_mem::get_ptr(weights), Some(p));
+        assert!(head(p) == before);
+
+        // Evicted blocks (#1763) don't count as a free pool: the model is
+        // still in the registry.
+        model_mem::free_all_blocks_for_tests();
+        assert_eq!(reset(8, 8, b"x\0", 2048, false), RESET_IN_USE);
+        assert_eq!(crate::rust_model_mem_reinit(8, 8), -2);
+
+        registry::unload_model(idx).expect("unload");
+        // An inference that outlives the unload: only its pin is left.
+        let h = model_mem::alloc_weights(BLOCK_SIZE).expect("alloc");
+        assert_eq!(crate::rust_eviction_e2e_check(), -4);
+        let pin = model_mem::BlockPin::new(h).expect("pin");
+        // Two references, as while a load fills the block: "shared" in the
+        // statistics, not "allocated".
+        assert_eq!(model_mem::weight_pool_stats().allocated_blocks, 0);
+        assert_eq!(crate::rust_eviction_e2e_check(), -4);
+        assert_eq!(reset(8, 8, b"x\0", 2048, false), RESET_IN_USE);
+        model_mem::free(h).expect("free");
+        assert_eq!(crate::rust_eviction_e2e_check(), -4);
+        assert_eq!(reset(8, 8, b"x\0", 2048, false), RESET_IN_USE);
+        drop(pin);
+        assert_eq!(crate::rust_eviction_e2e_check(), 0);
+
+        // Free again. A run leaves nothing allocated behind it, and the
+        // model's old handle is stale in the new pool.
+        assert_eq!(reset(8, 8, b"x\0", 2048, false), 0);
+        assert!(run_scenario(0).unwrap().faults > 0);
+        assert_eq!(model_mem::weight_pool_stats().free_blocks, 4);
+        assert_eq!(model_mem::workspace_pool_stats().free_blocks, 4);
+        let new = model_mem::alloc_weights(BLOCK_SIZE).expect("alloc");
+        assert_eq!(new.slot(), weights.slot());
+        assert!(model_mem::get_ptr(weights).is_none());
+        model_mem::free(new).expect("free");
+        assert_eq!(crate::rust_model_mem_reinit(blocks as u32 * 2, 8), 0);
+    }
+
+    /// A replay with `--read` writes the file through a raw pointer. While it
+    /// does, another task's allocation from the full pool must not evict the
+    /// block and get its memory.
+    #[test]
+    fn a_block_is_not_evicted_while_the_replay_reads_into_it() {
+        use core::sync::atomic::{AtomicU32, Ordering};
+        static READS: AtomicU32 = AtomicU32::new(0);
+        static TAKEN: AtomicU32 = AtomicU32::new(0);
+        fn other_task(dst: *mut u8) {
+            READS.fetch_add(1, Ordering::SeqCst);
+            // One of the pools is the one read into. The other may give up
+            // its block.
+            for h in [model_mem::alloc_weights(BLOCK_SIZE), model_mem::alloc_workspace(BLOCK_SIZE)]
+                .into_iter()
+                .flatten()
+            {
+                if model_mem::get_ptr(h) == Some(dst) {
+                    TAKEN.fetch_add(1, Ordering::SeqCst);
+                }
+                model_mem::free(h).expect("free");
+            }
+        }
+        model_mem::ensure_pools_for_tests();
+        model_mem::free_all_blocks_for_tests();
+        let blocks = |s: model_mem::PoolStats| s.total_blocks as u32;
+        let home = (blocks(model_mem::weight_pool_stats()), blocks(model_mem::workspace_pool_stats()));
+
+        // One block in each pool, so every allocation has one candidate.
+        assert_eq!(reset(2, 2, b"x\0", 2048, true), 0);
+        crate::test_ffi_stubs::on_vfs_pread(Some(other_task));
+        let r = run_scenario(0);
+        crate::test_ffi_stubs::on_vfs_pread(None);
+        assert_eq!(u64::from(READS.load(Ordering::SeqCst)), r.unwrap().faults);
+        assert!(READS.load(Ordering::SeqCst) > 0);
+        assert_eq!(TAKEN.load(Ordering::SeqCst), 0);
+        // Every pin was given back.
+        assert_eq!(model_mem::weight_pool_stats().free_blocks, 1);
+        assert_eq!(model_mem::workspace_pool_stats().free_blocks, 1);
+        assert_eq!(crate::rust_model_mem_reinit(home.0 * 2, home.1 * 2), 0);
     }
 
     /// #1442: a replay must not depend on how fast the board runs it.

@@ -337,6 +337,12 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
     let total_weight_size = parsed.total_weight_size_expanded();
 
     let weights = mm::alloc_weights(total_weight_size)?;
+    // Pinned while this function writes the weights through `weight_ptr`.
+    // Another task's allocation from a full pool could otherwise evict the
+    // block, get its slot, and have it overwritten by the rest of the copy.
+    // An error path frees the block with the pin: it goes back when the pin
+    // drops.
+    let _pin = mm::model_mem::BlockPin::new(weights)?;
     let weight_ptr = match mm::get_ptr(weights) {
         Some(ptr) => ptr,
         None => {
@@ -518,7 +524,20 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
 /// Load an ONNX model from a buffer.
 ///
 /// Returns the registry slot index on success.
+///
+/// A `kill` of the task (a `model preload`) waits until the model is in the
+/// registry or its blocks are free again: a block that no entry names stays
+/// allocated, and here also pinned, until a reboot, and no pool resize would
+/// be possible.
 pub fn load_model(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
+    // None: the task is about to end.
+    crate::kernel_ffi::kill_deferred(|| load_in_kill_section(name, data))
+        .unwrap_or(Err(LoadError::AllocFailed))
+}
+
+fn load_in_kill_section(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
+    // Also for `kill <pid> <ms>` with a shorter wait.
+    crate::kernel_ffi::set_kill_bound_ms(crate::kernel_ffi::KILL_BOUND_LONG_MS);
     let payload = prepare_onnx_payload(name, data)?;
     // Save handles up-front so the install-failure cleanup path
     // doesn't need to keep payload alive after partial moves.
@@ -615,7 +634,15 @@ pub fn load_model(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
 /// `LoadError::SwapNotSupported` if the slot's backend is not
 /// `BackendKind::CpuOnnx` (Hailo CCW re-upload swap is tracked in
 /// #532), and the parser's error for malformed payloads.
+///
+/// A `kill` of the task waits for the end of the swap, as in `load_model`.
 pub fn swap_model(index: usize, name: &[u8], data: &[u8]) -> Result<(), LoadError> {
+    crate::kernel_ffi::kill_deferred(|| swap_in_kill_section(index, name, data))
+        .unwrap_or(Err(LoadError::AllocFailed))
+}
+
+fn swap_in_kill_section(index: usize, name: &[u8], data: &[u8]) -> Result<(), LoadError> {
+    crate::kernel_ffi::set_kill_bound_ms(crate::kernel_ffi::KILL_BOUND_LONG_MS);
     if index >= MAX_MODELS {
         return Err(LoadError::InvalidIndex);
     }
@@ -1371,6 +1398,63 @@ pub(crate) mod shape_tests {
         }
         assert!(intact);
         assert_eq!(free_after, free, "a refused model keeps no block");
+    }
+
+    /// A load writes the weights through a raw pointer, so nothing may evict
+    /// the block before the load is done with it, and a kill must not leave
+    /// the pin behind. The policy of the full workspace pool runs inside the
+    /// load, after the copy, and looks. The same for a swap.
+    #[cfg(feature = "ai_eviction")]
+    #[test]
+    fn a_load_pins_the_weights_it_writes() {
+        use crate::mm::eviction::{self, BlockMeta, EvictionPolicy, PoolType};
+        use core::sync::atomic::{AtomicUsize, Ordering};
+        use crate::test_ffi_stubs::{kill_section_bound_ms, kill_section_depth};
+        static EVICTABLE: AtomicUsize = AtomicUsize::new(usize::MAX);
+        static KILL_DEPTH: AtomicUsize = AtomicUsize::new(0);
+        struct Look;
+        impl EvictionPolicy for Look {
+            fn select_victim(&mut self, _: &[BlockMeta]) -> usize {
+                let weights = mm::model_mem::snapshot_evictable_blocks().iter()
+                    .filter(|b| b.pool_type == PoolType::Weight).count();
+                EVICTABLE.store(weights, Ordering::SeqCst);
+                // Counted only if the section also has the long bound.
+                let long = kill_section_bound_ms() == crate::kernel_ffi::KILL_BOUND_LONG_MS;
+                KILL_DEPTH.store(if long { kill_section_depth() } else { 0 }, Ordering::SeqCst);
+                0
+            }
+            fn name(&self) -> &'static str { "Look" }
+        }
+
+        mm::model_mem::ensure_pools_for_tests();
+        for i in 0..MAX_MODELS {
+            let _ = unload_model(i);
+        }
+        mm::model_mem::free_all_blocks_for_tests();
+        let blocks: Vec<_> = (0..mm::workspace_pool_stats().total_blocks)
+            .map(|_| mm::alloc_workspace(1).expect("alloc")).collect();
+        eviction::set_eviction_policy_for_pool(PoolType::Workspace, alloc::boxed::Box::new(Look));
+        let one = floats(&[1.0]);
+        let file = model("Flatten", &["x"], &[1, 1], &[init("w", FLOAT, &[1, 1], Some((FLOAT_DATA, &one)))]);
+        let r = load(&file);
+        let in_load = (EVICTABLE.load(Ordering::SeqCst), KILL_DEPTH.swap(0, Ordering::SeqCst));
+        // The model's own old weights are the one evictable block.
+        let swapped = r.and_then(|idx| swap_model(idx, b"swapped", &file));
+        let in_swap = (EVICTABLE.load(Ordering::SeqCst), KILL_DEPTH.load(Ordering::SeqCst));
+        eviction::reset_to_default();
+        let idx = r.expect("load");
+        swapped.expect("swap");
+        assert_eq!((in_load, in_swap), ((0, 1), (1, 1)));
+        assert_eq!(kill_section_depth(), 0);
+        // The pin is gone with the load: an idle model is evictable.
+        let after = mm::model_mem::snapshot_evictable_blocks().iter()
+            .filter(|b| b.pool_type == PoolType::Weight).count();
+        unload_model(idx).expect("unload");
+        for b in blocks {
+            let _ = mm::free(b);
+        }
+        assert_eq!(after, 1);
+        assert_eq!(mm::weight_pool_stats().allocated_blocks, 0);
     }
 
     /// FP16 values of every exponent; those below 0.5 used to overflow a

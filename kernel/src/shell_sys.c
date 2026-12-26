@@ -2574,14 +2574,37 @@ static const char *const EVICT_E2E_POLICIES[] = {
     "first_candidate", "lru", "lfu", "arc", "slm", "xgboost", "mlp", "cacheus"
 };
 
-static void bench_eviction_e2e_row(const char *policy, int nscen,
+/* Whether `rc` is a refusal because something else uses the pools (#1868).
+ * Prints why. */
+static bool bench_eviction_e2e_refused(int rc)
+{
+    if (rc == RUST_EVICTION_E2E_IN_USE) {
+        shell_puts("\r\neviction-e2e: refused, a block of the model "
+                   "memory is in use (a model load or an inference). "
+                   "The pools were not resized.\r\n");
+        return true;
+    }
+    if (rc == RUST_EVICTION_E2E_PAGER_ON) {
+        shell_puts("\r\neviction-e2e: refused, the SLM weight pager uses "
+                   "the model memory. Run `slm pager off` first.\r\n");
+        return true;
+    }
+    return false;
+}
+
+/* False if the replay was refused. */
+static bool bench_eviction_e2e_row(const char *policy, int nscen,
                                    uint32_t weight_mb, uint32_t workspace_mb,
                                    uint32_t block_kb, uint32_t do_read,
                                    const char *path, bool counts)
 {
+    /* Before the policy changes: the pager's evictions use it too. */
+    if (bench_eviction_e2e_refused(rust_eviction_e2e_check())) {
+        return false;
+    }
     if (rust_eviction_policy_set((const uint8_t *)policy) != 0) {
         shell_printf("  %-15s (policy set failed)\r\n", policy);
-        return;
+        return true;
     }
     shell_printf("  %-15s", policy);
     uint64_t lat_sum = 0, lat_n = 0;
@@ -2590,6 +2613,9 @@ static void bench_eviction_e2e_row(const char *policy, int nscen,
         int rc = rust_eviction_e2e_trace((uint32_t)s, weight_mb, workspace_mb,
                                          block_kb, do_read,
                                          (const uint8_t *)path, &r);
+        if (bench_eviction_e2e_refused(rc)) {
+            return false;
+        }
         if (rc != 0) {
             shell_printf("   ERR");
             continue;
@@ -2609,6 +2635,7 @@ static void bench_eviction_e2e_row(const char *policy, int nscen,
         shell_printf("   | reload mean ~%lu ns", (unsigned long)(lat_sum / lat_n));
     }
     shell_puts("\r\n");
+    return true;
 }
 
 static int bench_eviction_e2e_cli(int argc, char *argv[])
@@ -2649,13 +2676,23 @@ static int bench_eviction_e2e_cli(int argc, char *argv[])
         shell_puts("eviction-e2e: no embedded trace (ai_eviction off?)\r\n");
         return 1;
     }
+    /* The replay checks this itself; asked here too, before the policy
+     * changes. */
+    uint32_t loaded = rust_model_count();
+    if (loaded != 0) {
+        shell_printf("eviction-e2e: refused, %u ONNX model(s) loaded; the "
+                     "replay resizes the model memory pools. Run `model "
+                     "unload <name|idx>` first (`model list`).\r\n",
+                     (unsigned)loaded);
+        return 1;
+    }
 
     shell_printf("Eviction E2E trace replay — weight=%uMB workspace=%uMB "
                  "read=%s block=%uKB scenarios=%d\r\n",
                  (unsigned)weight_mb, (unsigned)workspace_mb,
                  do_read ? "on" : "off", (unsigned)block_kb, nscen);
-    shell_puts("  NOTE: resizes the model-memory pool — DESTROYS any loaded "
-               "model. Reboot before inference.\r\n");
+    shell_puts("  NOTE: resizes the model-memory pools; they keep this size "
+               "until a reboot.\r\n");
 
     /* Scenario legend (columns are indices s0..sN in the matrix). */
     for (int s = 0; s < nscen; s++) {
@@ -2671,15 +2708,19 @@ static int bench_eviction_e2e_cli(int argc, char *argv[])
                       : "    (cells = fault%, lower = better)\r\n");
 
     if (policy) {
-        bench_eviction_e2e_row(policy, nscen, weight_mb, workspace_mb,
-                               block_kb, do_read, path, counts);
+        if (!bench_eviction_e2e_row(policy, nscen, weight_mb, workspace_mb,
+                                    block_kb, do_read, path, counts)) {
+            return 1;
+        }
     } else {
         for (size_t i = 0;
              i < sizeof(EVICT_E2E_POLICIES) / sizeof(EVICT_E2E_POLICIES[0]);
              i++) {
-            bench_eviction_e2e_row(EVICT_E2E_POLICIES[i], nscen, weight_mb,
-                                   workspace_mb, block_kb, do_read, path,
-                                   counts);
+            if (!bench_eviction_e2e_row(EVICT_E2E_POLICIES[i], nscen,
+                                        weight_mb, workspace_mb, block_kb,
+                                        do_read, path, counts)) {
+                return 1;
+            }
         }
     }
     shell_puts("\r\nFault rate is real eviction over the embedded simulator "
@@ -9618,8 +9659,8 @@ int cmd_eviction(int argc, char *argv[])
         typedef struct {
             uint16_t block_index;
             uint8_t  pool_id;
-            uint8_t  generation;
-            uint32_t _reserved;
+            uint8_t  _reserved;
+            uint32_t generation;
         } DemoHandle;
         extern DemoHandle rust_model_alloc_weights(size_t size);
         extern int rust_model_free(DemoHandle handle);

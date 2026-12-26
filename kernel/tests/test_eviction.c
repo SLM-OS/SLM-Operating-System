@@ -15,6 +15,7 @@
  */
 
 #include "unity.h"
+#include "../include/config.h"      /* MODEL_MEM_*_MB */
 #include "../include/slm_ffi.h"
 #include "../include/string.h"
 #include "../include/uart.h"
@@ -36,8 +37,8 @@
 typedef struct {
     uint16_t block_index;
     uint8_t  pool_id;
-    uint8_t  generation;
-    uint32_t _reserved;
+    uint8_t  _reserved;
+    uint32_t generation;
 } ModelHandle;
 
 #define MODEL_BLOCK_SIZE (2u * 1024u * 1024u)
@@ -101,7 +102,7 @@ static int handle_is_null(ModelHandle h)
 static ModelHandle null_handle(void)
 {
     ModelHandle h = { .block_index = 0xFFFF, .pool_id = 0xFF,
-                      .generation = 0, ._reserved = 0 };
+                      ._reserved = 0, .generation = 0 };
     return h;
 }
 
@@ -1981,10 +1982,47 @@ static void test_eviction_e2e_harness_accounts_faults(void)
     TEST_ASSERT_EQUAL_INT32(0, rc);
     TEST_ASSERT_EQUAL_UINT64(r.accesses, r.hits + r.faults);
 
-    /* Restore default policy + boot pool sizes (QEMU = 256/128) so later
+    /* Restore default policy + boot pool sizes so later
      * suites that rely on model_mem see the expected pool. */
     (void)rust_eviction_policy_set((const uint8_t *)"lru");
-    (void)rust_model_mem_reinit(256u, 128u);
+    (void)rust_model_mem_reinit(MODEL_MEM_WEIGHT_MB, MODEL_MEM_WORKSPACE_MB);
+}
+
+/* #1868: the replay and the resize refuse while a block is in use, and leave
+ * it alone. Then, with the block freed, its handle stays stale in the resized
+ * pool: slot generations used to restart at 0 there. */
+static void test_eviction_e2e_refused_while_block_in_use(void)
+{
+    if (rust_eviction_e2e_scenario_count() <= 0) {
+        TEST_IGNORE_MESSAGE("e2e harness unavailable (ai_eviction off)");
+        return;
+    }
+    RustEvictionE2EResult r;
+    ModelHandle held = rust_model_alloc_weights(MODEL_BLOCK_SIZE);
+    TEST_ASSERT_FALSE(handle_is_null(held));
+    int replay = rust_eviction_e2e_trace(0u, 16u, 8u, 2u, 0u,
+                                         (const uint8_t *)"", &r);
+    int resize = rust_model_mem_reinit(16u, 8u);
+    int touch = rust_model_touch(held);
+    int freed = rust_model_free(held);
+    TEST_ASSERT_EQUAL_INT(-4, replay);
+    TEST_ASSERT_EQUAL_INT(-2, resize);
+    TEST_ASSERT_EQUAL_INT(0, touch);
+    TEST_ASSERT_EQUAL_INT(0, freed);
+
+    replay = rust_eviction_e2e_trace(0u, 16u, 8u, 2u, 0u,
+                                     (const uint8_t *)"", &r);
+    /* The replay left its blocks free, or this would be refused. */
+    resize = rust_model_mem_reinit(MODEL_MEM_WEIGHT_MB, MODEL_MEM_WORKSPACE_MB);
+    ModelHandle again = rust_model_alloc_weights(MODEL_BLOCK_SIZE);
+    bool same_slot = again.block_index == held.block_index;
+    touch = rust_model_touch(held);
+    freed = rust_model_free(again);
+    TEST_ASSERT_EQUAL_INT(0, replay);
+    TEST_ASSERT_EQUAL_INT(0, resize);
+    TEST_ASSERT_TRUE(same_slot);
+    TEST_ASSERT_EQUAL_INT(-1, touch);
+    TEST_ASSERT_EQUAL_INT(0, freed);
 }
 
 /* #981: a stateful policy must produce identical results when the same
@@ -2020,7 +2058,7 @@ static void test_eviction_e2e_per_scenario_reset_is_deterministic(void)
     }
 
     (void)rust_eviction_policy_set((const uint8_t *)"lru");
-    (void)rust_model_mem_reinit(256u, 128u);
+    (void)rust_model_mem_reinit(MODEL_MEM_WEIGHT_MB, MODEL_MEM_WORKSPACE_MB);
 }
 
 /* ============================================================================
@@ -2095,6 +2133,7 @@ int test_suite_eviction(void)
 
     /* #979: end-to-end storage-backed eviction harness contract. */
     RUN_TEST(test_eviction_e2e_harness_accounts_faults);
+    RUN_TEST(test_eviction_e2e_refused_while_block_in_use);
 
     /* #981: per-scenario policy reset → stateful policies are
      * deterministic across repeated replays. */

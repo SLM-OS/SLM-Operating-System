@@ -16,7 +16,8 @@
 #     e2e      `bench eviction-e2e --policy <p>` for each policy, one per
 #              command (--all hangs Pi 5, #1074); fault rates are a
 #              deterministic replay, so one run per policy per boot. Resizes
-#              the model pool: run it last and reboot before inference.
+#              the model pool until a reboot: run it last. Refused while an
+#              ONNX model is loaded.
 #     gpu      Jetson only: GPU-dispatched ai_mlp and eviction mlp
 #              (gpu use sched on; mixed workload ai_mlp; sched stats;
 #               gpu use eviction on; eviction policy mlp;
