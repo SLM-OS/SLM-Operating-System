@@ -12,6 +12,8 @@
 #include "../include/slm_ffi_test.h"
 #include "../include/timer.h"
 #include "../include/shell.h"
+#include "../include/shell_session.h"
+#include "../include/task.h"
 #if !defined(PLATFORM_X86_64)
 #include "../include/dtb.h"
 #endif
@@ -730,7 +732,16 @@ static int cmd_ktest(int argc, char *argv[])
     f.active = true;
     f.source = "shell";
     g_test_filter = f;
+    /* The tests run in this task, and several of them bind it to a session
+     * and unbind it again (shell_session_unbind). Without the binding the
+     * console's own shell task no longer counts as the console, and
+     * `adduser` / `passwd` / `deluser` would be refused there until the next
+     * boot (#1518). Put the binding back as it was. */
+    bool on_console = shell_session_on_console();
     int failures = harness_run_filtered();
+    if (on_console && !shell_session_on_console()) {
+        shell_session_bind(task_current(), shell_session_console());
+    }
     failures += harness_pd_witness_gate("end of ktest");
     g_test_filter.active = false;
     uart_puts("\n[FILTER] ");

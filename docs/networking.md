@@ -19,9 +19,10 @@ the Pi 5 and the Jetson it **starts at boot by default**. The telemetry feed,
 the iperf3 server and the bulk-transfer listener are also unauthenticated when
 started. SSH is the only authenticated service, and it is **not in a default
 build** (`NET_SSHD=ON` adds it; it is not built for x86-64). **While the
-telnet shell runs, SSH protects nothing:** a telnet session can create or
-reset SSH accounts (#1518) and read the files under `/mnt/files`, the
-password hashes and the host key included. Run SLM-OS only on a network
+telnet shell runs, SSH protects little:** `adduser`, `passwd` and `deluser`
+are refused outside the serial console (#1518), but a telnet session can
+still read and replace the files under `/mnt/files`, the password hashes
+and the host key included (closed with #1673). Run SLM-OS only on a network
 whose every host is trusted. [`security.md`](security.md) has the
 threat model.
 

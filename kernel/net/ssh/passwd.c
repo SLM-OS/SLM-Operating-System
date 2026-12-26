@@ -696,8 +696,8 @@ int passwd_set(const char *username, const char *new_password)
     if (!username || !new_password) return PASSWD_E_BAD_ARG;
     /* Same bounds as passwd_adduser — without these `cmd_passwd` would
      * let a long argv overflow `e.username[33]` and corrupt kernel
-     * stack. Reachable from any authenticated shell user (SSH /
-     * console / telnet). */
+     * stack. `cmd_passwd` runs on the serial console only (#1518);
+     * the bounds stay for every other caller. */
     size_t un_len = strlen(username);
     if (un_len > PASSWD_MAX_USERNAME_LEN) return PASSWD_E_BAD_ARG;
     /* passwd appends a name that is not in the file, as adduser does. */

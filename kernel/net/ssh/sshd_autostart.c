@@ -237,8 +237,8 @@ void sshd_autostart(void)
 /* Test hooks                                                        */
 /* ---------------------------------------------------------------- */
 /*
- * Declared in `sshd_autostart_test.h` and consumed only by
- * `kernel/tests/test_sshd_autostart.c`. Same shape as sshd_test.h —
+ * Declared in `sshd_autostart_test.h` and consumed only by the tests
+ * (`test_sshd_autostart.c`, `test_sshd_hostkey_retry.c`). As sshd_test.h:
  * thin pass-through wrappers around the file-local parsers so the
  * unit tests can exercise them in isolation, dead-stripped from
  * production kernels via --gc-sections.
