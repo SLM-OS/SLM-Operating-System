@@ -749,7 +749,7 @@ and [`ssh.md`](ssh.md), QEMU port forwarding in
   #1543).
 - **Pasted input:** lines sent together with a command go to that command if it
   reads input (`slm stream`, the Lua REPL, `slm.read_line()`, `top`), and to the
-  shell when it ends (#1872). CR LF counts as one Enter.
+  shell when it ends (#1872). CR LF counts as one Enter over telnet and SSH.
 - **Known limit:** the telnet shell stops serving after about 50 sessions in one
   boot (#1107).
 

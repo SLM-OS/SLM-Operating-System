@@ -537,14 +537,43 @@ static int session_wait_buf(struct shell_session *s, char *dst, int max_len)
 }
 
 /*
+ * The console's prefetch has several readers: a task without a session of its
+ * own (a Lua task in slm.try_getc) reads it beside the shell task. Every other
+ * session has one, and takes no lock: a pasted `xput chunk` line is 32 K
+ * calls. Never held across a backend call.
+ */
+static DEFINE_SPINLOCK(console_prefetch_lock);
+
+static irq_flags_t prefetch_lock(const struct shell_session *s)
+{
+    return s->id == 0 ? spin_lock_irqsave(&console_prefetch_lock) : 0;
+}
+
+static void prefetch_unlock(const struct shell_session *s, irq_flags_t flags)
+{
+    if (s->id == 0) {
+        spin_unlock_irqrestore(&console_prefetch_lock, flags);
+    }
+}
+
+/* Move up to `max_len` bytes from the prefetch to `dst`; 0 if it is empty. */
+static int prefetch_take(struct shell_session *s, char *dst, int max_len)
+{
+    irq_flags_t flags = prefetch_lock(s);
+    const int avail = (int)s->read_prefetch_len - (int)s->read_prefetch_pos;
+    const int n = (avail < max_len) ? avail : max_len;
+    if (n > 0) {
+        memcpy(dst, &s->read_prefetch[s->read_prefetch_pos], (size_t)n);
+        s->read_prefetch_pos += (uint16_t)n;
+    }
+    prefetch_unlock(s, flags);
+    return n;
+}
+
+/*
  * The session's next text byte (0..255), or -1: the session closed or, with
- * `wait` false, nothing has arrived. The LF of a CR LF pair is dropped, as the
- * telnet parser does: SSH and the UART deliver it, and behind a pasted command
- * it would read as a blank line.
- *
- * With an empty prefetch one byte comes straight from the backend, and the
- * prefetch is not written: tasks without a session of their own read the
- * console's input beside the shell task.
+ * `wait` false, nothing has arrived. From a backend that delivers CR LF pairs
+ * the LF is dropped: behind a pasted command it would read as a blank line.
  */
 static int session_next_byte(struct shell_session *s, bool wait)
 {
@@ -552,10 +581,9 @@ static int session_next_byte(struct shell_session *s, bool wait)
 
     for (;;) {
         int c;
-        const uint16_t pos = s->read_prefetch_pos;
-        if (pos < s->read_prefetch_len) {
-            c = (int)(uint8_t)s->read_prefetch[pos];
-            s->read_prefetch_pos = (uint16_t)(pos + 1u);
+        char held;
+        if (prefetch_take(s, &held, 1) == 1) {
+            c = (int)(uint8_t)held;
         } else if (wait) {
             bool paused = shell_mutation_pause();
             c = io->read_char(io);
@@ -563,8 +591,8 @@ static int session_next_byte(struct shell_session *s, bool wait)
         } else {
             c = io->try_read_char ? io->try_read_char(io) : -1;
         }
-        if (c < 0) {
-            return -1;
+        if (c < 0 || !io->delivers_crlf) {
+            return c;
         }
         const bool pair = s->read_after_cr && c == '\n';
         s->read_after_cr = (c == '\r');
@@ -697,8 +725,11 @@ int shell_read_command(const char *prompt, char *buf, int max_len)
          * which is the core of the throughput recovery for large
          * `xput chunk` lines. The session-level buffer means
          * unconsumed bytes after a newline (multi-line paste,
-         * pipelined commands) survive the return from this call. */
-        if (s->read_prefetch_pos >= s->read_prefetch_len) {
+         * pipelined commands) survive the return from this call.
+         *
+         * Not on the console: it has no batched read, and its prefetch is
+         * shared (prefetch_lock), so its bytes are taken one at a time. */
+        if (io->read_buf && s->read_prefetch_pos >= s->read_prefetch_len) {
             int got = session_wait_buf(s, s->read_prefetch,
                                        (int)sizeof(s->read_prefetch));
             if (got <= 0) {
@@ -840,11 +871,8 @@ int shell_session_read_raw(char *dst, int max_len)
     /* Raw bytes are never dropped: an LF here is data. */
     s->read_after_cr = false;
 
-    if (s->read_prefetch_pos < s->read_prefetch_len) {
-        int avail = (int)(s->read_prefetch_len - s->read_prefetch_pos);
-        int n = (avail < max_len) ? avail : max_len;
-        memcpy(dst, &s->read_prefetch[s->read_prefetch_pos], (size_t)n);
-        s->read_prefetch_pos += (uint16_t)n;
+    int n = prefetch_take(s, dst, max_len);
+    if (n > 0) {
         return n;
     }
 
@@ -867,6 +895,7 @@ bool shell_session_poll_interrupt(void)
 
     /* Type-ahead the prompt can't use goes in the line reader's prefetch
      * buffer, so a command typed during a long decode runs afterwards. */
+    irq_flags_t flags = prefetch_lock(s);
     if (s->read_prefetch_pos >= s->read_prefetch_len) {
         s->read_prefetch_pos = 0;
         s->read_prefetch_len = 0;
@@ -883,23 +912,33 @@ bool shell_session_poll_interrupt(void)
             interrupted = true;
         }
     }
-    while (!interrupted && io->try_read_char &&
-           s->read_prefetch_len < sizeof(s->read_prefetch)) {
+    bool room = s->read_prefetch_len < sizeof(s->read_prefetch);
+    prefetch_unlock(s, flags);
+
+    while (!interrupted && io->try_read_char && room) {
         int c = io->try_read_char(io);
         if (c < 0) {
             break;
         }
         if (c == 0x03) {
             interrupted = true;
-        } else {
+            break;
+        }
+        flags = prefetch_lock(s);
+        /* Another task polling the console can have taken the last place. */
+        if (s->read_prefetch_len < sizeof(s->read_prefetch)) {
             s->read_prefetch[s->read_prefetch_len++] = (char)c;
         }
+        room = s->read_prefetch_len < sizeof(s->read_prefetch);
+        prefetch_unlock(s, flags);
     }
     if (interrupted) {
         /* Ctrl-C abandons whatever was typed before it. */
+        flags = prefetch_lock(s);
         s->read_prefetch_pos = 0;
         s->read_prefetch_len = 0;
         s->read_after_cr = false;
+        prefetch_unlock(s, flags);
     }
     return interrupted;
 }

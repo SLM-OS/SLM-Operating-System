@@ -207,8 +207,9 @@ int  shell_printf(const char *fmt, ...);
 
 /* Blocking read of one byte (0..255) from the current session's I/O.
  * Returns -1 if the session has closed. Input that arrived with the command
- * line is read first (#1872), and CR LF reads as one CR. While it waits it
- * releases the shell mutation lock, if the caller holds it (#1103). */
+ * line is read first (#1872), and over telnet and SSH CR LF reads as one CR.
+ * While it waits it releases the shell mutation lock, if the caller holds it
+ * (#1103). */
 int  shell_getc(void);
 
 /* Non-blocking read, in the same order. Returns a byte (0..255) or -1 if no

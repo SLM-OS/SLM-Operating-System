@@ -18,11 +18,14 @@
 #include "../include/shell_io.h"
 #include "../include/task.h"
 #include "../include/sched.h"
+#include "../include/smp.h"
 #include "../include/timer.h"
 #include "../include/spinlock.h"
 #include "../include/string.h"
 #include "../include/vfs.h"
 #include "../include/littlefs_slm.h"
+#include "../include/telnet.h"
+#include "test_wait.h"
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -538,6 +541,7 @@ struct paste_fixture {
 };
 
 static struct paste_fixture paste;
+static bool paste_delivers_crlf;    /* as SSH; false: as telnet */
 
 static int paste_try_read_char(struct shell_io *io)
 {
@@ -566,6 +570,7 @@ static int paste_run(const char *input, char *next, int next_len)
     paste.io.read_char = paste_try_read_char;   /* never waits: -1 = closed */
     paste.io.try_read_char = paste_try_read_char;
     paste.io.read_buf = paste_read_buf;
+    paste.io.delivers_crlf = paste_delivers_crlf;
     paste.rx = input;
     paste.s = shell_session_alloc();
     if (paste.s == NULL) {
@@ -625,20 +630,24 @@ static void test_pasted_key_quits_top(void)
     TEST_ASSERT_EQUAL_STRING("version", next);
 }
 
-/* The LF of the command's CR LF is not a blank line for the command, and a
- * raw reader still gets every byte. */
+/* SSH: the LF of the command's CR LF is not a blank line for the command, and
+ * a raw reader still gets every byte. */
 static void test_pasted_crlf_is_one_enter(void)
 {
     char next[32];
-    TEST_ASSERT_EQUAL_INT(0, paste_run(
+    paste_delivers_crlf = true;
+    const int rc = paste_run(
         "lua -e \"assert(slm.read_line()=='abc')\"\r\nabc\r\nversion\r\n",
-        next, (int)sizeof(next)));
+        next, (int)sizeof(next));
+    paste_delivers_crlf = false;
+    TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_EQUAL_STRING("version", next);
 
     struct shell_session *s = shell_session_alloc();
     TEST_ASSERT_NOT_NULL(s);
     capture_init(&paste.io, &paste.cap);
     paste.io.read_buf = paste_read_buf;
+    paste.io.delivers_crlf = true;
     paste.rx = "put\r\nX\n\n";
     s->io = &paste.io;
     shell_session_bind(task_current(), s);
@@ -651,6 +660,126 @@ static void test_pasted_crlf_is_one_enter(void)
     TEST_ASSERT_EQUAL_INT(3, n_line);
     TEST_ASSERT_EQUAL_INT(4, n_raw);
     TEST_ASSERT_EQUAL_INT(0, memcmp(raw, "\nX\n\n", 4));
+}
+
+#if defined(ENABLE_NETWORKING)
+static char   telnet_text[128];
+static size_t telnet_text_len;
+
+static void telnet_text_rx(void *ctx, uint8_t byte)
+{
+    (void)ctx;
+    if (telnet_text_len + 1u < sizeof(telnet_text)) {
+        telnet_text[telnet_text_len++] = (char)byte;
+        telnet_text[telnet_text_len] = '\0';
+    }
+}
+
+/* Telnet: the parser drops the LF of a CR LF, so the bare LF after it is the
+ * blank line that ends the prompt, and is not dropped a second time. */
+static void test_pasted_blank_lf_ends_stream_over_telnet(void)
+{
+    static const char wire[] = "slm stream 99\r\nhello\r\n\nversion\r\n";
+    struct telnet_ops ops = { .inject_rx = telnet_text_rx };
+    struct telnet_parser tp;
+    char next[32];
+
+    telnet_text_len = 0;
+    telnet_init(&tp, &ops);
+    telnet_rx(&tp, (const uint8_t *)wire, sizeof(wire) - 1u);
+    TEST_ASSERT_EQUAL_STRING("slm stream 99\rhello\r\nversion\r", telnet_text);
+
+    (void)paste_run(telnet_text, next, (int)sizeof(next));
+    TEST_ASSERT_EQUAL_STRING("version", next);
+}
+#endif
+
+/* ----------------------------------------------------------------------------
+ * The console's prefetch is read by every task without a session of its own:
+ * each byte must go to exactly one of them.
+ * -------------------------------------------------------------------------- */
+
+#define SHARE_READERS 2u
+#define SHARE_ROUNDS  50u
+
+static uint32_t share_seen[SHARE_READERS][256];
+static volatile uint32_t share_round;
+static volatile uint32_t share_done[SHARE_READERS];
+
+static void share_reader(void *arg)
+{
+    const uint32_t me = (uint32_t)(uintptr_t)arg;
+    for (uint32_t round = 1; round <= SHARE_ROUNDS; round++) {
+        while (__atomic_load_n(&share_round, __ATOMIC_ACQUIRE) < round) {
+            yield();
+        }
+        int c;
+        while ((c = shell_try_getc()) >= 0) {
+            share_seen[me][c]++;
+        }
+        __atomic_store_n(&share_done[me], round, __ATOMIC_RELEASE);
+    }
+    task_exit();
+}
+
+static bool share_all_done(void *ctx)
+{
+    const uint32_t round = *(const uint32_t *)ctx;
+    for (uint32_t i = 0; i < SHARE_READERS; i++) {
+        if (__atomic_load_n(&share_done[i], __ATOMIC_ACQUIRE) < round) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void test_console_prefetch_bytes_go_to_one_reader(void)
+{
+    struct shell_session *con = shell_session_console();
+    struct shell_io *const uart = con->io;
+    struct shell_io io;
+    struct capture_ctx cap;
+    capture_init(&io, &cap);        /* empty: the readers stop there */
+    if (cpu_count <= SHARE_READERS) {
+        TEST_IGNORE_MESSAGE("needs 3 CPUs");
+    }
+
+    memset(share_seen, 0, sizeof(share_seen));
+    share_round = 0;
+    uint32_t started = 0;
+    for (uint32_t i = 0; i < SHARE_READERS; i++) {
+        share_done[i] = 0;
+        struct task *t = task_create("share-reader", share_reader,
+                                     (void *)(uintptr_t)i);
+        if (t != NULL && scheduler_add_task_to_cpu(t, i + 1u) == 0) {
+            started++;
+        }
+    }
+    /* A reader that did not start is not waited for; the other one ends. */
+    bool finished = started == SHARE_READERS;
+    con->io = &io;
+    for (uint32_t round = 1; round <= SHARE_ROUNDS; round++) {
+        for (size_t i = 0; i < sizeof(con->read_prefetch); i++) {
+            con->read_prefetch[i] = (char)i;
+        }
+        con->read_prefetch_pos = 0;
+        con->read_prefetch_len = (uint16_t)sizeof(con->read_prefetch);
+        __atomic_store_n(&share_round, round, __ATOMIC_RELEASE);
+        uint32_t want = round;
+        if (finished) {
+            finished = test_wait_until("console readers", share_all_done, &want,
+                                       TEST_WAIT_S(10)) >= 0;
+        }
+    }
+    con->io = uart;
+    con->read_prefetch_pos = 0;
+    con->read_prefetch_len = 0;
+
+    TEST_ASSERT_TRUE(finished);
+    const uint32_t each = SHARE_ROUNDS * (uint32_t)sizeof(con->read_prefetch) / 256u;
+    for (uint32_t v = 0; v < 256u; v++) {
+        TEST_ASSERT_EQUAL_UINT32(each, share_seen[0][v] + share_seen[1][v]);
+    }
 }
 
 /* ============================================================================
@@ -898,6 +1027,27 @@ static void test_blocking_input_releases_shell_mutex(void)
     TEST_ASSERT_FALSE(held_at_stream);
 }
 
+static void test_getchar_reads_the_prefetch_first(void)
+{
+    char line[16];
+    struct shell_session *s = shell_session_alloc();
+    TEST_ASSERT_NOT_NULL(s);
+    capture_init(&paste.io, &paste.cap);
+    paste.io.read_buf = paste_read_buf;
+    paste.cap.next_rx = 'B';            /* the backend's next byte */
+    paste.rx = "cmd\rP";
+    s->io = &paste.io;
+    shell_session_bind(task_current(), s);
+    (void)shell_read_command("", line, (int)sizeof(line));
+    const int first = input_getchar();
+    const int second = input_getchar();
+    shell_session_unbind(task_current());
+    s->io = NULL;
+    shell_session_free(s);
+    TEST_ASSERT_EQUAL_INT('P', first);
+    TEST_ASSERT_EQUAL_INT('B', second);
+}
+
 /* ============================================================================
  * Lua shell command regressions
  * ============================================================================ */
@@ -1119,6 +1269,10 @@ int test_suite_shell_session(void)
     RUN_TEST(test_pasted_key_quits_top);
     RUN_TEST(test_pasted_text_goes_to_lua_readers);
     RUN_TEST(test_pasted_crlf_is_one_enter);
+#if defined(ENABLE_NETWORKING)
+    RUN_TEST(test_pasted_blank_lf_ends_stream_over_telnet);
+#endif
+    RUN_TEST(test_console_prefetch_bytes_go_to_one_reader);
 
     RUN_TEST(test_help_show_routes_to_bound_session);
     RUN_TEST(test_help_show_unknown_command_routes_to_bound_session);
@@ -1126,6 +1280,7 @@ int test_suite_shell_session(void)
     RUN_TEST(test_nested_mutating_dispatch_no_deadlock);
     RUN_TEST(test_shell_lock_wanted);
     RUN_TEST(test_blocking_input_releases_shell_mutex);
+    RUN_TEST(test_getchar_reads_the_prefetch_first);
     RUN_TEST(test_lua_command_reports_errors_and_runs_quoted_code);
     RUN_TEST(test_lua_command_non_repl_state_does_not_persist_per_session);
     RUN_TEST(test_lua_command_state_does_not_persist_on_console);
