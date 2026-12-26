@@ -563,7 +563,8 @@ int vmm_ensure_kernel_l2_table(uint64_t virt)
 
     /* An empty slot. Once a user table exists it holds a copy of the
      * kernel's slots without this one: the fill would be invisible under
-     * that table (#1673, vmm.h "closed"). vmm_kernel_l1_prepare() fills
+     * that table at its low (TTBR0) address; the high alias, through TTBR1,
+     * always uses the boot table (#1673, vmm.h "closed"). vmm_kernel_l1_prepare() fills
      * every slot that is filled on demand, so reaching this is a bug. */
     if (vmm_l1_closed) {
         spin_unlock_irqrestore(&vmm_lock, flags_save);

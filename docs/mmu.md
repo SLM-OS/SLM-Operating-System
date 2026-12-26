@@ -21,8 +21,9 @@ implementation, described [at the end](#x86-64-paging).
   (#1693).
 - Each EL0 task has its own top-level table and an ASID. Kernel tasks share
   the boot table.
-- There is no demand paging. A fault in the kernel stops the CPU; a fault at
-  EL0 ends the task.
+- There is no demand paging. A fault in the kernel stops the CPU, except in
+  the user-copy routines, where it makes the copy return an error (#1673); a
+  fault at EL0 ends the task.
 
 ### Exception level
 

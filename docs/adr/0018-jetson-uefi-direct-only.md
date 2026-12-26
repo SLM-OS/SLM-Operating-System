@@ -273,6 +273,12 @@ Cost: five instructions on one CPU (`mrs`, `orr`, `msr sctlr_el1`,
 `msr pan`, `isb`; `step0-decisions.md` D3 counted four). The comment states the invariant and
 cites #1079 as history.
 
+*Note, 2026-12-26 (#1673, ADR 0019 stage 1 part (a)):* the values are now the
+opposite ones. Handlers no longer read user pointers directly, so the same
+block clears SCTLR.SPAN and sets PSTATE.PAN, and every CPU does so again in
+`cpu_security_init_this_cpu()`. The decision of D3 stands: the PAN state is
+SLM-OS's own, not the previous firmware's.
+
 **D4. The MPIDR boot-CPU check stays skipped on Jetson.**
 `kernel/arch/arm64/boot.S`: Pi 5 and QEMU send a non-zero MPIDR to
 `secondary_spin`; Jetson continues on whichever CPU entered. Reason: the

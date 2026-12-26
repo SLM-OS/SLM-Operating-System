@@ -17,9 +17,11 @@
  *              fault (Meltdown); the kernel stays mapped in every user table,
  *              so no user process is started then.
  *   SSBS       SCTLR.DSSBS = 0: every exception entry clears PSTATE.SSBS, so
- *              speculative store bypass is off in every handler. Where the
- *              core lets PSTATE.SSBS be written, it is cleared for the
- *              running code too.
+ *              speculative store bypass is off in every handler. The bit is
+ *              cleared for the running code too, by an exception return to
+ *              the next instruction (the boards' cores have no MSR SSBS).
+ *              switch_to does not carry the bit, so it follows the CPU: it
+ *              stays 0 because no saved state of the kernel's has it set.
  *   history    The rounds of the branch-history loop that vectors.S runs on
  *              every entry from EL0 (Spectre-BHB), from the core's MIDR.
  */
@@ -78,6 +80,11 @@ extern uint32_t spectre_bhb_rounds;
 /* Overrides what cpu_security_user_allowed() answers: 0 none, 1 a core
  * reports CSV3 = 0 on a board. For the test of the refusal. */
 extern volatile uint32_t cpu_security_test_csv3_zero;
+
+/* Sets PSTATE.SSBS for the calling code, as a firmware that entered SLM-OS
+ * with store bypass allowed would have left it. For the test that
+ * cpu_security_init_this_cpu() clears it. */
+void cpu_security_test_allow_store_bypass(void);
 #endif
 
 #endif /* !PLATFORM_X86_64 */

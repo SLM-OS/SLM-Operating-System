@@ -776,13 +776,44 @@ struct ua_cpu_seen {
     volatile uint32_t done;
     uint32_t ran_on;
     uint64_t pfr0, mmfr1, pfr1, midr, sctlr, pan;
+    uint64_t spsr_task, spsr_allowed, spsr_init;    /* UA_NO_FAULT: none taken */
 };
 static struct ua_cpu_seen ua_seen[MAX_CPUS];
+static struct task *ua_cpu_tasks[MAX_CPUS];
+
+#define UA_NO_FAULT     (~0ULL)
+#define UA_SPSR_SSBS    (1ULL << 12)
+
+/* The PSTATE of the calling code, from the state saved by a fault it takes:
+ * a copy from a user address that the kernel's own table does not map. No
+ * other way reads PSTATE.SSBS on a core without MRS SSBS (the boards'). */
+static uint64_t ua_live_pstate(void)
+{
+    const uint32_t cpu = cpu_id();
+    uint8_t b = 0;
+
+    __atomic_store_n(&uaccess_test_fault_spsr[cpu], UA_NO_FAULT, __ATOMIC_RELAXED);
+    (void)copy_from_user(&b, (const void *)(uintptr_t)(USER_VA_BASE + 64u * PAGE_SIZE), 1);
+    return __atomic_load_n(&uaccess_test_fault_spsr[cpu], __ATOMIC_RELAXED);
+}
 
 static void ua_cpu_task(void *arg)
 {
     struct ua_cpu_seen *s = &ua_seen[(uint32_t)(uintptr_t)arg];
     s->ran_on = cpu_id();
+
+    /* Store bypass: as this task found it, then as a firmware that allows it
+     * would leave the CPU, then after the CPU's set-up has run again.
+     * Interrupts stay masked in between: a task switched in here would
+     * inherit the allowed state. */
+    const irq_flags_t flags = irq_save();
+    s->spsr_task = ua_live_pstate();
+    cpu_security_test_allow_store_bypass();
+    s->spsr_allowed = ua_live_pstate();
+    cpu_security_init_this_cpu(s->ran_on);
+    s->spsr_init = ua_live_pstate();
+    irq_restore(flags);
+
     __asm__ volatile("mrs %0, id_aa64pfr0_el1" : "=r"(s->pfr0));
     __asm__ volatile("mrs %0, id_aa64mmfr1_el1" : "=r"(s->mmfr1));
     __asm__ volatile("mrs %0, id_aa64pfr1_el1" : "=r"(s->pfr1));
@@ -794,7 +825,10 @@ static void ua_cpu_task(void *arg)
 
 /* Test: every CPU read its own CSV3 field at boot (the record equals what a
  * task pinned there reads now), runs kernel code with PAN set and SPAN
- * clear, and leaves speculative store bypass off in handlers (DSSBS clear).
+ * clear, and leaves speculative store bypass off in handlers (DSSBS clear)
+ * and in tasks: PSTATE.SSBS is 0 in the task, and the CPU's set-up clears it
+ * when a firmware left it set (the test sets it first, as such a firmware
+ * would).
  * On a board every core must report CSV3 other than 0; QEMU's CPU model is
  * reported only. The history loop's rounds are the core's. */
 static void test_cpu_security_on_every_cpu(void)
@@ -803,13 +837,25 @@ static void test_cpu_security_on_every_cpu(void)
         memset(&ua_seen[cpu], 0, sizeof(ua_seen[cpu]));
         struct task *t = task_create("ua_cpu", ua_cpu_task, (void *)(uintptr_t)cpu);
         TEST_ASSERT_NOT_NULL(t);
+        ua_cpu_tasks[cpu] = t;
         task_set_affinity(t, cpu);
         scheduler_add_task_to_cpu(t, cpu);
     }
-    uint32_t rounds_max = 0;
+    /* A task that did not run is taken off its queue before any assertion
+     * can leave the test: left there it would block that CPU's later tests. */
+    bool all_ran = true;
     for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
         (void)test_wait_u32_nonzero("ua_cpu", &ua_seen[cpu].done, TEST_WAIT_S(2));
-        TEST_ASSERT_TRUE_MESSAGE(ua_seen[cpu].done, "the per-CPU task never ran");
+        if (!ua_seen[cpu].done) {
+            all_ran = false;
+            scheduler_terminate_task(ua_cpu_tasks[cpu]);
+            task_destroy(ua_cpu_tasks[cpu]);
+        }
+        ua_cpu_tasks[cpu] = NULL;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(all_ran, "a per-CPU task never ran");
+    uint32_t rounds_max = 0;
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
         const struct ua_cpu_seen *s = &ua_seen[cpu];
         const struct cpu_security rec = cpu_security_get(cpu);
         uart_printf("[uaccess] CPU %u: MIDR 0x%08lx CSV3=%u CSV2=%u PAN=%u SSBS=%u, "
@@ -830,6 +876,24 @@ static void test_cpu_security_on_every_cpu(void)
         TEST_ASSERT_TRUE_MESSAGE((s->pan & PSTATE_PAN) != 0, "PSTATE.PAN is clear in a task");
         UA_EQUAL_MSG(0, (s->sctlr >> 44) & 1u,
                                          "SCTLR.DSSBS is set: handlers would allow store bypass");
+        uart_printf("[uaccess] CPU %u: PSTATE.SSBS in a task %u, after a firmware "
+                    "that allows bypass %u, after the CPU's set-up %u\n", cpu,
+                    (unsigned)((s->spsr_task >> 12) & 1u),
+                    (unsigned)((s->spsr_allowed >> 12) & 1u),
+                    (unsigned)((s->spsr_init >> 12) & 1u));
+        TEST_ASSERT_TRUE_MESSAGE(s->spsr_task != UA_NO_FAULT && s->spsr_allowed != UA_NO_FAULT &&
+                                 s->spsr_init != UA_NO_FAULT,
+                                 "the copy that reads PSTATE took no fault");
+        if (rec.ssbs != 0) {
+            UA_EQUAL_MSG(0, s->spsr_task & UA_SPSR_SSBS,
+                         "a kernel task runs with speculative store bypass allowed");
+            TEST_ASSERT_TRUE_MESSAGE((s->spsr_allowed & UA_SPSR_SSBS) != 0,
+                                     "the test could not set PSTATE.SSBS: it proves nothing");
+            UA_EQUAL_MSG(0, s->spsr_init & UA_SPSR_SSBS,
+                         "the CPU's set-up left speculative store bypass allowed");
+        }
+        TEST_ASSERT_TRUE_MESSAGE((s->spsr_init & PSTATE_PAN) != 0,
+                                 "the CPU's set-up left PSTATE.PAN clear");
         const uint32_t part = (uint32_t)(s->midr >> 4) & 0xFFFu;
         const uint32_t want = part == 0xD0Bu ? BHB_ROUNDS_CORTEX_A76 :
                               part == 0xD42u ? BHB_ROUNDS_CORTEX_A78AE : BHB_ROUNDS_MAX;

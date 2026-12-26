@@ -1303,7 +1303,7 @@ shell reruns it).
 | `test_direct_user_read_faults_under_pan` | a test-only handler that reads its pointer argument without the copy routines takes a permission fault, which the test catches |
 | `test_el0_bad_pointers_return_errors` | an EL0 program makes the same bad calls through `SVC` and reports each result; its last call still works |
 | `test_kernel_l1_is_closed_after_the_first_process` | every user table has all kernel level-1 entries; an attempt to fill an empty one afterwards reaches the panic site (the test replaces the panic with a hook) |
-| `test_cpu_security_on_every_cpu` | each CPU that is up read its `CSV3` field, has `SCTLR.SPAN` = 0 and `DSSBS` = 0, and runs with `PSTATE.PAN` = 1 |
+| `test_cpu_security_on_every_cpu` | each CPU that is up read its `CSV3` field, has `SCTLR.SPAN` = 0 and `DSSBS` = 0, and runs with `PSTATE.PAN` = 1; a task there runs with `PSTATE.SSBS` = 0, and the CPU's set-up clears the bit after the test has set it (the bit is read from the state a fault saves) |
 | `test_no_user_process_when_csv3_is_zero` | with the test switch that stands for a core reporting `CSV3` = 0, `task_create_user()` and `task_create_user_elf()` refuse |
 | `test_el0_vectors_clear_the_branch_history` | the code of each of the four EL0 vectors contains the history loop before its first call |
 

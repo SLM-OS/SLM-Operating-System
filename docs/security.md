@@ -154,16 +154,17 @@ parts stand on and no boundary by itself: see
   `spectre_bhb_k32_list` in Linux's `arch/arm64/kernel/proton-pack.c`). The
   build fails if a vector lacks it.
 - **Speculative store bypass.** `SCTLR.DSSBS` is 0, so `PSTATE.SSBS` is 0 in
-  every exception handler: system calls and interrupt handlers run with
-  speculative store bypass off. A core whose `SSBS` field is 2 also has the
-  `MSR SSBS` instruction, and there the boot code clears the bit for the code
-  that is running. Both boards and QEMU's `cortex-a76` report 1 (the bit, no
-  instruction): kernel code
-  that was not entered through an exception (the boot path, a kernel task
-  between two interrupts) keeps the value the firmware entered SLM-OS with,
-  which cannot be read or written on such a core and is not known.
-  EL0 code runs with the `SSBS` value its saved state carries, which is 0 for
-  every task SLM-OS starts.
+  every exception handler on entry. Code that took no exception (the boot
+  path, and each task switched in from it) would keep the value the firmware
+  entered SLM-OS with, and `switch_to` does not carry the bit: it follows the
+  CPU. So each CPU's set-up also clears it for the running code. Both boards
+  and QEMU's `cortex-a76` report `SSBS` = 1, the bit without the `MSR SSBS`
+  instruction, so the set-up does it with an exception return to the next
+  instruction, which works on every core that has the bit. After that
+  nothing sets it: no saved state the kernel returns to has it set, and EL0
+  code runs with the value its saved state carries, which is 0 for every task
+  SLM-OS starts. The test reads the live bit on every CPU from the state a
+  fault saves (the bit cannot be read otherwise on these cores).
 - **Indexes from a task.** `array_index_nospec()` (`kernel/include/nospec.h`:
   compare, `sbc`, `csdb`) masks an index after its bounds check, so a
   mispredicted check cannot index out of range. The system-call number is
@@ -193,9 +194,9 @@ newer than those two releases is not covered.
 |---|---|---|
 | Spectre v2 (CVE-2017-5715) | neither: both report `CSV2` = 1 | nothing needed |
 | Meltdown (CVE-2017-5754) | neither: both report `CSV3` = 1 | checked at boot on every CPU |
-| Speculative store bypass (CVE-2018-3639) | both | off in every exception handler (`DSSBS` = 0); see the limit above for kernel code outside a handler |
+| Speculative store bypass (CVE-2018-3639) | both | off in the kernel: in handlers by `DSSBS` = 0, in all other kernel code by each CPU's set-up |
 | Spectre-BHB (CVE-2022-23960) | both | loop on entry from EL0, 24 and 32 rounds |
-| Cortex-A76 erratum 3324349 (`MSR SSBS` does not synchronise itself) | Pi 5 | pi-5-2 reports `SSBS` = 1, so the kernel runs no `MSR SSBS` there; on a core that reports 2 it runs one, followed by an `isb` (QEMU's `cortex-a76` also reports 1, so that path has not run in any test). Exception entry, where handlers get `SSBS` = 0, synchronises by itself |
+| Cortex-A76 erratum 3324349 (`MSR SSBS` does not synchronise itself) | Pi 5 | not met: the kernel contains no `MSR SSBS`. It changes the bit only by exception entry and exception return, which synchronise by themselves |
 | Cortex-A76 errata 1188873, 1165522, 1286807, 1463225, 1490853 | r3p0 or earlier | not r4p1 |
 | Cortex-A76 errata 1946160 (r3p0 to r4p1), 2743102 (to r4p1) | Pi 5 | errata that TF-A works around at EL3 (register writes at reset, and a `dsb` in its power-down sequence); SLM-OS cannot make or check those, and whether the board's BL31 has them is not known |
 | Cortex-A78AE errata 1941500, 1951502, 2395408 (to r0p1), 2376748 (to r0p2) | Jetson | errata that TF-A works around with EL3 register writes at reset; whether NVIDIA's BL31 applies them is not known |

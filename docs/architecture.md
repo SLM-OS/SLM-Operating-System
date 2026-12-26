@@ -579,11 +579,13 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   (`kernel/src/syscall.c`; trap side in `kernel/arch/arm64/vectors.S`,
   `exceptions.c`, `user_entry.S`). What is planned is the split itself:
   the kernel moved out of the user tables to a high-VA TTBR1_EL2 mapping,
-  PAN on with checked user copies (#29), and the shell verbs moved to
-  user-space ELF programs (ADR 0012). Today the only EL0 ELF consumers
+  and the shell verbs moved to
+  user-space ELF programs (ADR 0012). PAN is on and system calls reach user
+  memory only through checked copies since stage 1 part (a) of ADR 0019
+  (#1673, [security.md](security.md#user-memory-and-speculation)). Today the only EL0 ELF consumers
   are the verbs `run` (`cmd_run` in `kernel/src/shell_exec.c`) and `userelf`
   (`cmd_userelf` in `kernel/src/shell_sys.c`), both with one small program.
-  [ADR 0019](adr/0019-user-mode-isolation.md) (accepted, no stage shipped yet) gives the
+  [ADR 0019](adr/0019-user-mode-isolation.md) (accepted; of stage 1, part (a) is in) gives the
   staged design; it does not need the TTBR1 move first.
 - **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path
   (ADR 0018, #1252). On x86-64 GRUB Multiboot2 is the supported path, and

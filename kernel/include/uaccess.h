@@ -68,6 +68,9 @@ struct uaccess_stats {
     uint64_t last_esr;          /* of the last such fault */
     uint64_t last_far;
 };
+/* The saved PSTATE of the last fixed fault taken on each CPU: what the code
+ * that called the copy routine was running with (bit 12 is SSBS). */
+extern uint64_t uaccess_test_fault_spsr[];
 struct uaccess_stats uaccess_stats_get(void);
 
 /*

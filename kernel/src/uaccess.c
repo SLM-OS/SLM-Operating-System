@@ -6,12 +6,14 @@
 
 #include "uaccess.h"
 #include "nospec.h"
+#include "smp.h"
 #include "string.h"
 #include "vmm.h"
 #include <stdint.h>
 
 #if defined(ENABLE_BOOT_TESTS)
 static struct uaccess_stats ua_stats;
+uint64_t uaccess_test_fault_spsr[MAX_CPUS];
 #define UA_COUNT(what)  ((void)__atomic_fetch_add(&ua_stats.what, 1u, __ATOMIC_RELAXED))
 
 struct uaccess_stats uaccess_stats_get(void)
@@ -128,6 +130,13 @@ bool user_copy_fixup(struct trap_frame *frame, uint64_t esr, uint64_t far)
 #if defined(ENABLE_BOOT_TESTS)
             __atomic_store_n(&ua_stats.last_esr, esr, __ATOMIC_RELAXED);
             __atomic_store_n(&ua_stats.last_far, far, __ATOMIC_RELAXED);
+            {
+                const uint32_t cpu = cpu_id();
+                if (cpu < MAX_CPUS) {
+                    __atomic_store_n(&uaccess_test_fault_spsr[cpu], frame->spsr,
+                                     __ATOMIC_RELAXED);
+                }
+            }
             UA_COUNT(faults_fixed);
 #else
             (void)far;

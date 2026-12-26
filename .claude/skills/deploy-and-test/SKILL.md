@@ -230,6 +230,7 @@ A boot that reaches `slmos>` may print these and still pass. Compare the message
 | `[gguf] metadata arrays nested too deep, max levels =4`, `[gguf]   at file offset =85`, then `[slm] gguf parse: unknown meta type tag` | test kernel only, once each, before the stack inventory and `[PASS] test_load_rejects_deeply_nested_arrays` | #1623 |
 | `[slm] gguf parse: bad magic`, then `slm load: failed to parse /boot/models/<name>.gguf` | test kernel only, on a board with a model under `/boot/models`, just before `[PASS] test_slm_load_is_zero_copy_and_unload_keeps_pages` | #1623 |
 | `Failed to start DHCP client on eth0` | test kernel only, just before `[PASS] test_net_dhcp_start_failure_clears_pending_state` | #1623 |
+| `task_create_user: refused, a CPU is not fit for user processes (cpu-security)`, then `task_create_user_elf: refused, a CPU is not fit for user processes (cpu-security)` | test kernel only, once each, just before `[PASS] test_no_user_process_when_csv3_is_zero`. In a production image, or anywhere else in a test kernel, the line means a core reported `CSV3` = 0 or has no PAN: a failure | #1623 |
 
 ### Known `[WARN]` lines
 

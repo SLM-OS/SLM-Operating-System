@@ -40,6 +40,56 @@ static uint8_t bhb_rounds_for(uint64_t midr)
     return BHB_ROUNDS_MAX;
 }
 
+#define PSTATE_SSBS_BIT     (1UL << 12)     /* in an SPSR */
+#define PSTATE_PAN_BIT      (1UL << 22)
+
+/*
+ * Gives the running code the PSTATE.SSBS value asked for. MSR SSBS exists
+ * only on a core whose ID field is 2; the Pi 5's and the Jetson's cores
+ * report 1 (the bit, without the instruction), and there the bit changes
+ * only on an exception entry or return. So this is an exception return to
+ * the next instruction, at the level and on the stack pointer in use, with
+ * the interrupt masks as they are. It works on every core that has the bit,
+ * which is why the kernel has no MSR SSBS at all.
+ *
+ * Without it the bit of code that took no exception (the boot path, and
+ * every task switched in from there: switch_to does not carry PSTATE.SSBS)
+ * would be whatever the firmware entered SLM-OS with.
+ *
+ * ELR_EL1 and SPSR_EL1 name the kernel's own registers on every platform:
+ * the boards run at EL2 with E2H, as for SCTLR_EL1 below.
+ */
+static void pstate_set_ssbs(bool allow_bypass, bool pan)
+{
+    uint64_t daif, el, spsel;
+
+    __asm__ volatile("mrs %0, daif" : "=r"(daif));
+    __asm__ volatile("msr daifset, #0xf" ::: "memory");     /* ELR and SPSR are in use */
+    __asm__ volatile("mrs %0, CurrentEL" : "=r"(el));
+    __asm__ volatile("mrs %0, spsel" : "=r"(spsel));
+
+    const uint64_t spsr = (daif & 0x3C0u) | (el & 0xCu) | (spsel & 1u) |
+                          (pan ? PSTATE_PAN_BIT : 0u) |
+                          (allow_bypass ? PSTATE_SSBS_BIT : 0u);
+    __asm__ volatile(
+        "adr    x9, 1f\n\t"
+        "msr    elr_el1, x9\n\t"
+        "msr    spsr_el1, %0\n\t"
+        "eret\n"
+        "1:"
+        :: "r"(spsr) : "x9", "cc", "memory");
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+void cpu_security_test_allow_store_bypass(void)
+{
+    uint64_t mmfr1;
+
+    __asm__ volatile("mrs %0, id_aa64mmfr1_el1" : "=r"(mmfr1));
+    pstate_set_ssbs(true, ((mmfr1 >> 20) & 0xFu) != 0);
+}
+#endif
+
 void cpu_security_init_this_cpu(uint32_t cpu)
 {
     uint64_t pfr0, pfr1, mmfr1, midr, sctlr;
@@ -70,14 +120,13 @@ void cpu_security_init_this_cpu(uint32_t cpu)
          * PAN. From here on a kernel access to user memory faults. */
         __asm__ volatile("msr pan, #1" ::: "memory");
     }
-    if (ssbs >= 2) {
-        /* MSR SSBS, #0: only where the core has the instruction; a core
-         * that reports 1 has the bit without it, and its handlers get
-         * SSBS = 0 from DSSBS above. The ISB follows because on several Arm
-         * cores (Cortex-A76 erratum 3324349 among them) the write does not
-         * synchronise itself: without a barrier the instructions after it
-         * could still run speculatively under the old value. */
-        __asm__ volatile(".inst 0xd503403f\n\tisb" ::: "memory");   /* op1 3, CRm 0, op2 1 */
+    if (ssbs) {
+        /* Handlers get SSBS = 0 from DSSBS above; this clears it for the
+         * code that is running, which every task switched in on this CPU
+         * then inherits (nothing in SLM-OS sets the bit). The exception
+         * return synchronises by itself, so Cortex-A76 erratum 3324349
+         * (MSR SSBS does not) is not met. */
+        pstate_set_ssbs(false, pan != 0);
     }
 
     if (cpu < MAX_CPUS) {
