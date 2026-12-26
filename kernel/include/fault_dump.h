@@ -69,10 +69,11 @@ struct fault_dump_lock {
 [[nodiscard]] fault_dump_entry_t fault_dump_begin(void);
 
 /* The answer to FAULT_DUMP_NESTED: print one line, end this CPU's dump
- * (locks released, CPU offline unless it is CPU 0) and halt. Uses only its
- * arguments and this file's static state, so it reads nothing the first
- * fault can have damaged. A fault in here too ends without a line, and one
- * after that halts at once, so the depth is bounded.
+ * without fault_dump_end()'s line (locks released, CPU reported stopped,
+ * and offline unless it is CPU 0) and halt. It follows no pointer that the
+ * first dump followed: it uses its arguments and per-CPU static state. A
+ * fault in here too ends without a line, and one after that halts at once,
+ * so the depth is bounded.
  *   what      a string literal: what happened inside the dump
  *   pc        ELR / RIP of the nested fault
  *   syndrome  ESR on ARM64, the vector on x86-64
@@ -135,6 +136,9 @@ extern volatile uint32_t fault_dump_selftest_stop_cpu;
 extern volatile uint32_t fault_dump_selftest_nest_cpu;
 extern volatile uint32_t fault_dump_selftest_nest_hits;
 void fault_dump_selftest_reset_nest(uint32_t limit, bool panics);
+/* Selftest only: called where cpu_par_cpu_lost() reads the task slot. On
+ * the CPU above it faults, as a slot that cannot be read would. */
+void fault_dump_selftest_slot_read(uint32_t cpu);
 #define FAULT_DUMP_SELFTEST_NEST_LINES 6u
 #endif
 

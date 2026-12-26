@@ -110,6 +110,7 @@
 #include "arch.h"
 #include "cacheline.h"
 #include "debug.h"
+#include "fault_dump.h"
 #include "kill_defer.h"
 #include "race_points_s3.h"
 #include "sched.h"
@@ -199,6 +200,8 @@ static struct {
 /* CPUs that stopped after a fault, and the task each was running. */
 static uint32_t lost_cpus;
 static par_id_t lost_task[MAX_CPUS];
+/* The same from cpu_par_cpu_lost_unread(): slot number + 1, no generation. */
+static uint32_t lost_slot[MAX_CPUS];
 
 static uint32_t wait_mode;      /* enum cpu_par_wait */
 static bool spawn_failing;      /* owner only: warn when it starts */
@@ -265,13 +268,20 @@ static void hold_at(uint32_t point)
 
 /* ---- Tasks ---- */
 
-static par_id_t id_of(const struct task *t)
+/* Slot number + 1, or 0. Does not read the slot. */
+static uint32_t slot_of(const struct task *t)
 {
     const struct task *base = task_slot(0);
     if (t == NULL || base == NULL || t < base || t >= base + MAX_TASKS) {
         return 0;
     }
-    return ((uint64_t)t->generation << 32) | (uint32_t)(t - base + 1);
+    return (uint32_t)(t - base + 1);
+}
+
+static par_id_t id_of(const struct task *t)
+{
+    const uint32_t slot = slot_of(t);
+    return slot == 0 ? 0 : ((uint64_t)t->generation << 32) | slot;
 }
 
 static struct task *task_of(par_id_t id)
@@ -309,6 +319,15 @@ static bool task_never_runs(par_id_t id)
             if (__atomic_load_n(&lost_task[c], __ATOMIC_ACQUIRE) == id) {
                 return true;
             }
+            /* No generation was recorded, but the one checked above is
+             * current, and a slot is not reused while its task is the one a
+             * stopped CPU was running (on_cpu stays set, so task_destroy
+             * refuses it). assigned_cpu names the CPU a task runs on: it
+             * rules out a slot reused before that CPU had switched to it. */
+            if (__atomic_load_n(&lost_slot[c], __ATOMIC_ACQUIRE) == (uint32_t)id &&
+                __atomic_load_n(&t->assigned_cpu, __ATOMIC_ACQUIRE) == c) {
+                return true;
+            }
         }
     }
     return false;
@@ -334,7 +353,17 @@ static bool worker_never_runs(uint32_t cpu)
 void cpu_par_cpu_lost(void)
 {
     const uint32_t cpu = cpu_id();
+#if defined(FAULT_DUMP_SELFTEST)
+    fault_dump_selftest_slot_read(cpu);
+#endif
     __atomic_store_n(&lost_task[cpu], id_of(task_current()), __ATOMIC_RELEASE);
+    __atomic_fetch_or(&lost_cpus, 1u << cpu, __ATOMIC_ACQ_REL);
+}
+
+void cpu_par_cpu_lost_unread(void)
+{
+    const uint32_t cpu = cpu_id();
+    __atomic_store_n(&lost_slot[cpu], slot_of(task_current_on_cpu(cpu)), __ATOMIC_RELEASE);
     __atomic_fetch_or(&lost_cpus, 1u << cpu, __ATOMIC_ACQ_REL);
 }
 
@@ -930,6 +959,12 @@ void cpu_par_cpu_back_for_test(uint32_t cpu)
 {
     __atomic_fetch_and(&lost_cpus, ~(1u << cpu), __ATOMIC_ACQ_REL);
     __atomic_store_n(&lost_task[cpu], 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&lost_slot[cpu], 0u, __ATOMIC_RELEASE);
+}
+
+bool cpu_par_never_runs_for_test(const struct task *t)
+{
+    return task_never_runs(id_of(t));
 }
 
 size_t cpu_par_percpu_layout(const struct percpu_layout_ent **tab)

@@ -2434,6 +2434,8 @@ else
 	@$(MAKE) --no-print-directory _sched-wake-run SW_TARGET=test-fault-dump SW_NAME=fault-nested \
 	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-fault-dump FAULT_DUMP_SELFTEST=ON \
 	    TEST_FILTER=test_fault_dump_nested_halts_with_one_line TEST_REPEAT=1
+	@python3 scripts/check-nested-dump-log.py \
+	    $(BUILD_DIR)/sched-wake-fault-nested$(if $(filter X86_64,$(PLATFORM)),-x86_64).log
 ifneq ($(PLATFORM),X86_64)
 	@$(MAKE) --no-print-directory _sched-wake-run SW_TARGET=test-fault-dump SW_NAME=fault-two \
 	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-fault-dump FAULT_DUMP_SELFTEST=ON \

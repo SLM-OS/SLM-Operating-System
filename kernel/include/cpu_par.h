@@ -89,6 +89,9 @@ bool cpu_par_stop_dead_loop(uint32_t wait_ms);
  * CPU, IRQs masked, when no path back to the task is left, by
  * fault_dump_end(), which every fatal exception and panic() ends with. */
 void cpu_par_cpu_lost(void);
+/* The same for a CPU that faulted inside its dump (fault_dump_nested_halt,
+ * #1866): reads no task slot, because reading one may be what faulted. */
+void cpu_par_cpu_lost_unread(void);
 
 /* How a worker waits for the next loop of a step. */
 enum cpu_par_wait {
@@ -145,6 +148,8 @@ bool cpu_par_held_for_test(void);
 bool cpu_par_asleep_for_test(uint32_t cpu);
 /* Undo cpu_par_cpu_lost() for a CPU that did not really stop. */
 void cpu_par_cpu_back_for_test(uint32_t cpu);
+/* Whether an owner would stop waiting for this task. */
+bool cpu_par_never_runs_for_test(const struct task *t);
 size_t cpu_par_percpu_layout(const struct percpu_layout_ent **tab);
 #endif
 

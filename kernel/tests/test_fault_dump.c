@@ -18,7 +18,8 @@
  *
  * test_fault_dump_nested_halts_with_one_line (#1866, same option, ARM64 and
  * x86-64) stops CPUs 1 to 3 too, so it needs a boot of its own:
- * `make test-fault-dump` runs both sets.
+ * `make test-fault-dump` runs both sets, and checks the nested lines in the
+ * log (scripts/check-nested-dump-log.py).
  */
 
 #include "unity.h"
@@ -181,6 +182,7 @@ static void test_fault_dump_idle_state(void)
 }
 
 #if defined(FAULT_DUMP_SELFTEST)
+#include "../include/cpu_par.h"
 #include "../include/task.h"
 #include "../include/sched.h"
 #include "../include/uart.h"
@@ -263,7 +265,11 @@ static void test_fault_dump_nested_halts_with_one_line(void)
         TEST_ASSERT_FALSE(fault_dump_holder_silent());
         TEST_ASSERT_FALSE(uart_lock_is_held());
         TEST_ASSERT_FALSE(cpu_data[cpu].online);
+        /* The CPU pool knows that the task is gone, without the slot having
+         * been read: fault_dump_selftest_slot_read() would have faulted. */
+        TEST_ASSERT_TRUE(cpu_par_never_runs_for_test(t));
     }
+    TEST_ASSERT_FALSE(cpu_par_never_runs_for_test(task_current()));
 }
 #endif
 

@@ -57,6 +57,13 @@ void fault_dump_selftest_reset_nest(uint32_t limit, bool panics)
     fault_dump_selftest_nest_hits = 0;
 }
 
+void fault_dump_selftest_slot_read(uint32_t cpu)
+{
+    if (fault_dump_selftest_nest_cpu == cpu + 1u) {
+        (void)*(volatile uint64_t *)(uintptr_t)0x00007F0000000000ULL;
+    }
+}
+
 /* After each line the dumping CPU `me` has printed. */
 static void selftest_line_done(uint32_t me)
 {
@@ -236,8 +243,9 @@ fault_dump_entry_t fault_dump_begin(void)
     return entry;
 }
 
-/* Release what this CPU's dump holds, printing nothing. */
-static void dump_release(uint32_t me)
+/* Release what this CPU's dump holds, printing nothing. `nested`: a fault
+ * inside the dump ended it. */
+static void dump_release(uint32_t me, bool nested)
 {
     const uint32_t bit = 1u << me;
 
@@ -256,7 +264,11 @@ static void dump_release(uint32_t me)
     if (hw) {
         /* Every caller halts this CPU next, so its task never continues: a
          * loop that waits for this CPU's worker need not wait (#1170). */
-        cpu_par_cpu_lost();
+        if (nested) {
+            cpu_par_cpu_lost_unread();
+        } else {
+            cpu_par_cpu_lost();
+        }
         __atomic_fetch_and(&fault_dump_cpus, ~bit, __ATOMIC_ACQ_REL);
         __atomic_fetch_add(&dumps_completed, 1u, __ATOMIC_RELEASE);
     } else {
@@ -278,7 +290,7 @@ void fault_dump_end(void)
         uart_puts_unlocked("\n");
     }
     uart_puts_unlocked("fault_dump: end, releasing the dump lock\n");
-    dump_release(me);
+    dump_release(me, false);
 }
 
 void fault_dump_nested_halt(const char *what, uint64_t pc, uint64_t syndrome,
@@ -312,11 +324,7 @@ void fault_dump_nested_halt(const char *what, uint64_t pc, uint64_t syndrome,
         if (me != 0) {
             smp_set_cpu_online(me, false);
         }
-        if (depth == 0) {
-            fault_dump_end();
-        } else {
-            dump_release(me);
-        }
+        dump_release(me, true);
     }
     for (;;) {
 #if defined(PLATFORM_X86_64)

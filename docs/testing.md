@@ -944,8 +944,8 @@ after it.
   `FAULT_DUMP_NESTED` when this CPU is dumping already, and every caller then
   calls `fault_dump_nested_halt()`: one line with ESR, ELR and FAR (the vector,
   RIP and CR2 on x86-64), the locks released, the CPU offline and halted. It
-  does not start a new dump, so the first one is the last thing in the log and
-  a fault that repeats cannot use up the stack. A `panic()` inside a dump, such
+  does not start a new dump and does not print `fault_dump_end()`'s line, so a
+  fault that repeats cannot use up the stack. A `panic()` inside a dump, such
   as a failed `ASSERT` in a helper, ends the same way. If printing that line
   faults, the CPU releases the locks without printing and halts. The ARM64
   synchronous handler, which begins its dump and then panics for everything but
@@ -1005,7 +1005,9 @@ real faults, and the `test-sched-wake` CI jobs run it on both platforms.
 Its first boot is `test_fault_dump_nested_halts_with_one_line` (#1866): CPUs 1
 to 3 each dump and go wrong inside the dump (one data abort, a data abort at
 the end of every line, one `panic()`), and each must stop after one dump with
-its locks released. On ARM64 a second boot runs the two tests above.
+its locks released and without having read its task slot again.
+`scripts/check-nested-dump-log.py` then checks the log: one line per CPU, with
+the register values of the nested fault, and nothing after it. On ARM64 a second boot runs the two tests above.
 
 ### PMM Free-List Verification (every build)
 
