@@ -119,6 +119,36 @@ rejected() {
     [ "$rc" = 255 ] || [ "$rc" = 5 ] || fail "$1: $2: ssh exit $rc, expected 255 (or sshpass's 5) for a refused password"
     ! grep -a -q -E 'Authenticated to|'"$BANNER" "$f" || fail "$1: $2: a refused login reached a session"
 }
+# The checks above, checked (review C12), before any boot: what a refused
+# connection, a timeout, an empty record or a record without an exit
+# status looks like must count neither as a rejected nor as an accepted
+# login, and an empty file must not prove that a line is absent.
+selfcheck() {
+    local d="$WORK/selfcheck" f
+    mkdir -p "$d"
+    printf 'ssh: connect to host 127.0.0.1 port 1: Connection refused\n' > "$d/refused.out"; echo 255 > "$d/refused.out.rc"
+    printf 'Connection timed out during banner exchange\n' > "$d/timeout.out"; echo 124 > "$d/timeout.out.rc"
+    : > "$d/empty.out"; echo 255 > "$d/empty.out.rc"
+    printf 'tester@127.0.0.1: Permission denied (password).\n' > "$d/denied.out"; echo 255 > "$d/denied.out.rc"
+    printf 'tester@127.0.0.1: Permission denied (password).\n' > "$d/norc.out"
+    printf 'tester@127.0.0.1: Permission denied (password).\n' > "$d/denied-timeout.out"; echo 124 > "$d/denied-timeout.out.rc"
+    printf 'Authenticated to 127.0.0.1 ([127.0.0.1]:1) using "password".\nSLM-OS Debug Shell (ssh)\n' > "$d/ok.out"; echo 0 > "$d/ok.out.rc"
+    printf 'Authenticated to 127.0.0.1 ([127.0.0.1]:1) using "password".\n' > "$d/nobanner.out"; echo 0 > "$d/nobanner.out.rc"
+    for f in refused timeout empty norc denied-timeout ok; do
+        if ( rejected selfcheck "$f.out" ) 2>/dev/null; then fail "selfcheck: '$f' counted as a rejected login"; fi
+    done
+    for f in refused timeout empty denied norc nobanner; do
+        if ( accepted selfcheck "$f.out" ) 2>/dev/null; then fail "selfcheck: '$f' counted as an accepted login"; fi
+    done
+    ( rejected selfcheck denied.out ) || fail "selfcheck: a refused password did not count as rejected"
+    ( accepted selfcheck ok.out ) || fail "selfcheck: a password login did not count as accepted"
+    printf 'a line\n' > "$d/has.log"; : > "$d/none.log"
+    if ( refuse selfcheck 'other' none.log ) 2>/dev/null; then fail "selfcheck: an empty file proved that a line is absent"; fi
+    if ( refuse selfcheck 'other' missing.log ) 2>/dev/null; then fail "selfcheck: a missing file proved that a line is absent"; fi
+    ( refuse selfcheck 'other' has.log ) || fail "selfcheck: refuse failed on a file without the line"
+    if ( refuse selfcheck 'a line' has.log ) 2>/dev/null; then fail "selfcheck: refuse passed a file that has the line"; fi
+}
+selfcheck
 free_port() {
     python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
 }
