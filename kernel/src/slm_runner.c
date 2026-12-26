@@ -421,7 +421,8 @@ static int slm_runner_ensure_session(const char **err)
  * Run a prompt through an open session, streaming tokens to /slm/token and
  * publishing /slm/done on every path. Returns what rust_slm_prompt_ex
  * returned: 0 if it ran, -1 on a decoder error, SLM_ERR_BUSY if a prompt
- * from `slm prompt` was in the way.
+ * from `slm prompt` was in the way, SLM_ERR_STALE_MODEL if the model was
+ * unloaded since slm_runner_ensure_session (the next prompt reopens).
  */
 static int slm_runner_run_prompt(uint32_t session_id, const char *prompt,
                                  size_t prompt_len, int comp_idx,
@@ -455,9 +456,10 @@ static int slm_runner_run_prompt(uint32_t session_id, const char *prompt,
      * tell it got them all. */
     char done[192];
     uart_snprintf(done, sizeof(done),
-                  "rc=%d stop=%s tokens_in=%u tokens_out=%u msgs=%u dropped=%u "
+                  "rc=%d%s stop=%s tokens_in=%u tokens_out=%u msgs=%u dropped=%u "
                   "ttft_ms=%lu decode_ms=%lu session=%u prompts=%u",
                   (int)rc,
+                  rc == SLM_ERR_STALE_MODEL ? " err=stale-model" : "",
                   slm_stop_reason_name(stats.last_stop_reason),
                   stats.tokens_in,
                   cb_ctx.tokens,
