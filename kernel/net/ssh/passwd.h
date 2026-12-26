@@ -60,7 +60,35 @@ enum passwd_result {
                                        what this build supports */
     PASSWD_E_TOO_BIG       = -11,   /* the file is larger than one read:
                                        a change would drop the rest */
+    PASSWD_E_BUSY          = -12,   /* no turn for the scrypt derivation
+                                       within the wait: nothing was checked
+                                       (#1838) */
+    PASSWD_E_NOMEM         = -13,   /* scrypt got no memory: nothing was
+                                       checked (#1838) */
 };
+
+/* How long adduser / passwd / passwd_verify wait for their turn to derive
+ * a hash (one derivation runs at a time, #1838) before PASSWD_E_BUSY. The
+ * time a login may take (sshd's pre-auth deadline). */
+#define PASSWD_KDF_WAIT_MS       60000u
+
+/* True for the results that say the password was not checked at all, as
+ * opposed to checked and wrong. */
+static inline bool passwd_result_not_checked(int rc)
+{
+    return rc == PASSWD_E_BUSY || rc == PASSWD_E_NOMEM;
+}
+
+/* Counters of the one-at-a-time scrypt queue, since boot. */
+struct passwd_kdf_stats {
+    uint32_t runs;      /* derivations started */
+    uint32_t waited;    /* of runs: had to wait for another one */
+    uint32_t busy;      /* PASSWD_E_BUSY results */
+    uint32_t nomem;     /* PASSWD_E_NOMEM results */
+    uint32_t evicted;   /* waiters dropped as dead (killed while waiting) */
+    uint32_t queued;    /* waiting now */
+};
+void passwd_kdf_get_stats(struct passwd_kdf_stats *out);
 
 /* True iff at least one user is provisioned in /mnt/files/etc/passwd.
  * Used by the SSH auth callback to enforce the bootstrap gate. */
@@ -69,8 +97,16 @@ bool passwd_any_users(void);
 /* Verify `password` against the stored hash for `username`. Returns
  * PASSWD_OK on a constant-time match, PASSWD_E_WRONG on mismatch,
  * PASSWD_E_NOT_FOUND if the user doesn't exist, PASSWD_E_IO if the
- * file could not be read. */
+ * file could not be read. One scrypt derivation runs at a time (#1838):
+ * the call sleeps until its turn, first come first served, for at most
+ * PASSWD_KDF_WAIT_MS. PASSWD_E_BUSY (no turn in that time) and
+ * PASSWD_E_NOMEM (scrypt got no memory) mean the password was not checked;
+ * a caller must not report them as a wrong password. Task context only. */
 int passwd_verify(const char *username, const char *password);
+
+/* The same with the caller's own bound on the wait, in ms (0: one try). */
+int passwd_verify_wait(const char *username, const char *password,
+                       uint32_t wait_ms);
 
 /*
  * adduser / passwd / deluser read the whole file, change one line and
@@ -100,6 +136,9 @@ int passwd_deluser(const char *username);
 /* Tests: called by adduser / passwd / deluser right after the new file
  * (/etc/passwd.tmp) is opened, before anything is written to it. */
 extern void (*passwd_test_tmp_open_hook)(void);
+/* Tests: called by the task whose turn it is, right before its scrypt
+ * derivation, with the turn held (#1838). */
+extern void (*passwd_test_kdf_hook)(void);
 /* Tests: the scrypt cost (log2 N) of hashes adduser / passwd make. A sweep
  * that changes a password once per failing read takes ~10 s per hash at
  * N=2^15 under QEMU TCG. Verify uses the N stored in each line. */

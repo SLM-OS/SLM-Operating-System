@@ -1186,6 +1186,26 @@ test-sshd-jitter-only:
 	@bash scripts/test-sshd-jitter-only.sh $(SSHD_JITTER_BUILD_DIR)/slmos.elf \
 	    $(TEST_TIMEOUT) $(BUILD_DIR)/sshd-jitter-only
 
+# Simultaneous SSH logins end to end (#1838, docs/security.md "Password
+# checks run one at a time"): builds a NET_SSHD=ON QEMU_VIRT kernel in its own
+# build directory, boots it with sshd's port forwarded to the host and runs
+# scripts/test-sshd-logins.sh: SSHD_LOGIN_ROUNDS rounds of 2, 3 and 4 logins
+# with the right password at the same moment (all must succeed), then logins
+# beside SSHD_LOGIN_GUESSERS clients that keep sending a wrong password.
+# Needs ssh and sshpass on the host. A password check takes about 10 s under
+# TCG, so the default takes about an hour; `SSHD_LOGIN_ROUNDS=6` is a short
+# run. QEMU ARM64 only; not part of `make test` or CI.
+SSHD_LOGINS_BUILD_DIR := $(BUILD_DIR)/kernel-sshd-logins
+SSHD_LOGIN_ROUNDS ?= 51
+SSHD_LOGIN_GUESSERS ?= 3
+.PHONY: test-sshd-logins
+test-sshd-logins:
+	@test "$(PLATFORM)" = QEMU_VIRT || { echo "test-sshd-logins: QEMU_VIRT only"; exit 2; }
+	@$(MAKE) --no-print-directory kernel KERNEL_BUILD_DIR=$(SSHD_LOGINS_BUILD_DIR) \
+	    NET_SSHD=ON
+	@bash scripts/test-sshd-logins.sh $(SSHD_LOGINS_BUILD_DIR)/slmos.elf \
+	    $(SSHD_LOGIN_ROUNDS) $(SSHD_LOGIN_GUESSERS) $(BUILD_DIR)/sshd-logins
+
 # Host C unit tests: each source is compiled to its own object under
 # <dir>/obj/<binary>/ with -MMD -MP, so a rerun recompiles only what changed
 # (the source or any header it includes, read from the .d files), and links
