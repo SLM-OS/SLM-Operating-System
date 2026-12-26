@@ -1002,8 +1002,12 @@ const DEAD_OP_WAIT_MS: u32 = 2000;
 
 /// Free the slot at `index`. Returns `LoadError::InvalidFormat` if
 /// the slot is empty or the index is out of range, and `LoadError::InUse`
-/// while a GPU program (even an idle session's) maps its weights, or a
-/// closed program's deferred close has not yet removed its mappings.
+/// while a session on it is checked out ([`session::model_busy`]), a GPU
+/// program (even an idle session's) maps its weights, or a closed program's
+/// deferred close has not yet removed its mappings. An idle session without
+/// a program doesn't keep the model: its [`ModelRef`] goes stale (#1159).
+///
+/// [`session::model_busy`]: crate::slm::session::model_busy
 pub fn unload_slm(index: usize) -> Result<(), LoadError> {
     if index >= SLM_MAX_SLOTS {
         return Err(LoadError::InvalidFormat);
@@ -1015,7 +1019,11 @@ pub fn unload_slm(index: usize) -> Result<(), LoadError> {
     // the kernel says no session maps them, none will.
     let taken = {
         let _g = lock_registry();
-        if gpu_pinned(index) {
+        // Under the registry lock (#1865): a prompt checks its session out
+        // first and looks its model up after, so either it is seen here, or
+        // its lookup waits for this lock and finds the model gone. Lock
+        // order: registry, then session table; never the other way round.
+        if crate::slm::session::model_busy(index as u32) || gpu_pinned(index) {
             return Err(LoadError::InUse);
         }
         // SAFETY: lock held — exclusive access to SLOTS.
@@ -1089,6 +1097,15 @@ pub fn with_loaded_slm<F, R>(index: usize, f: F) -> Option<R>
 where
     F: FnOnce(&LoadedSlm) -> R,
 {
+    with_slot(index, None, f)
+}
+
+/// [`with_loaded_slm`], and with `load_seq` only if the slot still holds the
+/// model of that load, checked under the lock `f` runs under.
+fn with_slot<F, R>(index: usize, load_seq: Option<u64>, f: F) -> Option<R>
+where
+    F: FnOnce(&LoadedSlm) -> R,
+{
     if index >= SLM_MAX_SLOTS {
         return None;
     }
@@ -1099,7 +1116,47 @@ where
     // duration of `f`.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     let entry = slot[index].as_ref()?;
+    // SAFETY: lock held.
+    if load_seq.is_some_and(|want| want != unsafe { SLOT_LOAD_SEQ[index] }) {
+        return None;
+    }
     Some(f(entry))
+}
+
+/// One load of a model: its slot and that load's sequence number. A slot
+/// index alone names whatever is loaded there now; this stops matching once
+/// the model is unloaded, also when another one takes the slot (#1159).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelRef {
+    index: u32,
+    load_seq: u64,
+}
+
+impl ModelRef {
+    /// The model loaded in slot `index` now, `None` if there is none.
+    pub fn of(index: u32) -> Option<Self> {
+        load_seq(index as usize).map(|load_seq| Self { index, load_seq })
+    }
+
+    /// Its registry slot, for display and for [`unload_slm`]'s busy check.
+    /// Not a way to reach the model: that is [`Self::with`].
+    pub fn index(self) -> u32 {
+        self.index
+    }
+
+    /// [`with_loaded_slm`] on this load of the model only: `None` once it
+    /// was unloaded, whatever the slot holds now.
+    pub fn with<F, R>(self, f: F) -> Option<R>
+    where
+        F: FnOnce(&LoadedSlm) -> R,
+    {
+        with_slot(self.index as usize, Some(self.load_seq), f)
+    }
+
+    /// Whether the model is still loaded.
+    pub fn is_loaded(self) -> bool {
+        load_seq(self.index as usize) == Some(self.load_seq)
+    }
 }
 
 /// Mutable variant of [`with_loaded_slm`] for callers that need to
@@ -1122,7 +1179,7 @@ where
     Some(f(entry))
 }
 
-/// Number of currently-occupied slots.
+/// Load sequence number of the model in slot `index`, `None` if it is empty.
 pub fn load_seq(index: usize) -> Option<u64> {
     if index >= SLM_MAX_SLOTS {
         return None;
@@ -1153,6 +1210,7 @@ pub fn latest_loaded() -> Option<(usize, u64)> {
     best
 }
 
+/// Number of currently-occupied slots.
 pub fn count() -> usize {
     let _g = lock_registry();
     // SAFETY: lock held.
@@ -1267,7 +1325,7 @@ fn vocab_size_of(g: &Gguf<'_>) -> Result<u32, LoadError> {
     }
 }
 
-fn slm_info_to_c(entry: &LoadedSlm) -> SlmModelInfoC {
+pub(crate) fn slm_info_to_c(entry: &LoadedSlm) -> SlmModelInfoC {
     let mut arch_buf = [0u8; SLM_ARCH_LEN];
     let arch = match entry.info.architecture {
         ArchKind::Qwen2 => b"qwen2".as_ref(),
