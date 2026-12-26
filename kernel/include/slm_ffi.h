@@ -856,9 +856,10 @@ extern int rust_model_get_info(uint32_t index, RustModelInfo *info);
 extern uint32_t rust_model_count(void);
 
 /*
- * Find a model by the whole name it was loaded under (null-terminated, the
- * first 127 characters count). RustModelInfo.name holds 31 of them; a name of
- * exactly that length also finds the first model it is short for.
+ * Find a model by the whole name it was loaded under (null-terminated, at most
+ * 127 characters; rust_model_load() and rust_model_swap() refuse a longer
+ * one). RustModelInfo.name holds 31 of them; a name of exactly that length
+ * also finds the model it is short for, if there is only one.
  * Returns: Registry index (>= 0) if found, -1 if not found.
  */
 extern int rust_model_find(const char *name);

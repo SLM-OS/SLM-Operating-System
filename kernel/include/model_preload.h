@@ -53,8 +53,8 @@ int model_preload_start(const char *name, uint64_t *ticket);
 /* Wait for the load `ticket` names. Yields. Task context. */
 int model_preload_wait_ticket(uint64_t ticket, uint32_t timeout_ms);
 
-/* Wait for the load of `name` in progress, if there is one, else look `name`
- * up in the registry. Never MODEL_PRELOAD_WAIT_REUSED. */
+/* Wait for the load of `name` in progress, if there is one, else look for a
+ * loaded model of that name or path. Never MODEL_PRELOAD_WAIT_REUSED. */
 int model_preload_wait(const char *name, uint32_t timeout_ms);
 
 struct model_preload_info {

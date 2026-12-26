@@ -3,7 +3,7 @@
  * See model_preload.h.
  *
  * What a preload task holds, and who gives it back when it is killed:
- *   - The slot: the task's cleanup callback.
+ *   - The slot: whoever looks at the slots next (preload_reap_locked()).
  *   - The file buffer, and the locks and memory of the file system and the
  *     loader: only the task itself can. So the load runs in a section that a
  *     kill never stops by force (kill_defer.h); it always ends by itself.
@@ -29,14 +29,15 @@ struct preload_slot {
     enum model_preload_state state;
     int result;
     uint64_t ticket;                    /* 0: none */
+    uint64_t owner;                     /* LOADING: its task's token; the starter's at first */
     char key[VFS_MAX_PATH];             /* preload_key() */
     char why[MODEL_LOAD_FAILURE_LEN];
 };
 
 #define BUILTIN_KEY     "mnist"         /* no path: those start with '/' */
 
-/* Everything below is under preload_lock. The cleanup callback takes it in
- * the run-queue reaper, so nothing under it may block or print. */
+/* Everything below is under preload_lock; nothing under it may block or
+ * print. */
 static DEFINE_SPINLOCK(preload_lock);
 static struct preload_slot preload_slots[MODEL_PRELOAD_MAX];
 static uint64_t preload_last_ticket;
@@ -70,8 +71,30 @@ static void preload_test_hold(enum model_preload_hold at)
 }
 #endif
 
+static void preload_end_locked(struct preload_slot *s, int result, const char *why)
+{
+    s->state = result >= 0 ? MODEL_PRELOAD_DONE : MODEL_PRELOAD_FAILED;
+    s->result = result;
+    strncpy(s->why, why, sizeof(s->why) - 1u);
+    s->why[sizeof(s->why) - 1u] = '\0';
+}
+
+/* Ends the loads whose task was killed. Called before every other look at the
+ * slots, so that a killed task needs no code of its own to run, neither in
+ * itself nor in its killer. */
+static void preload_reap_locked(void)
+{
+    for (int i = 0; i < MODEL_PRELOAD_MAX; i++) {
+        struct preload_slot *s = &preload_slots[i];
+        if (s->state == MODEL_PRELOAD_LOADING && kill_defer_task_gone(s->owner)) {
+            preload_end_locked(s, -1, "its task was killed");
+        }
+    }
+}
+
 static struct preload_slot *preload_find_locked(uint64_t ticket)
 {
+    preload_reap_locked();
     for (int i = 0; ticket != 0 && i < MODEL_PRELOAD_MAX; i++) {
         if (preload_slots[i].ticket == ticket) {
             return &preload_slots[i];
@@ -82,6 +105,7 @@ static struct preload_slot *preload_find_locked(uint64_t ticket)
 
 static uint64_t preload_find_loading_locked(const char *key)
 {
+    preload_reap_locked();
     for (int i = 0; i < MODEL_PRELOAD_MAX; i++) {
         if (preload_slots[i].state == MODEL_PRELOAD_LOADING &&
             strcmp(preload_slots[i].key, key) == 0) {
@@ -91,26 +115,35 @@ static uint64_t preload_find_loading_locked(const char *key)
     return 0;
 }
 
-/* End the load `ticket` names, if it has not ended: the first end counts. */
+/* End the load `ticket` names. For its owner: it is LOADING until then. */
 static void preload_end(uint64_t ticket, int result, const char *why)
 {
     irq_flags_t flags = spin_lock_irqsave(&preload_lock);
     struct preload_slot *s = preload_find_locked(ticket);
     if (s && s->state == MODEL_PRELOAD_LOADING) {
-        s->state = result >= 0 ? MODEL_PRELOAD_DONE : MODEL_PRELOAD_FAILED;
-        s->result = result;
-        strncpy(s->why, why, sizeof(s->why) - 1u);
-        s->why[sizeof(s->why) - 1u] = '\0';
+        preload_end_locked(s, result, why);
     }
     spin_unlock_irqrestore(&preload_lock, flags);
 }
 
-/* The task's cleanup callback: runs in task_destroy() once the task is off
- * its CPU. After a normal end the load is over and this changes nothing,
- * also when the slot has another load by then: the ticket differs. */
-static void preload_task_cleanup(void *arg)
+/* The registry's lock keeps no record of a holder that is killed, so every
+ * look at the registry is in a section that no kill stops by force. Returns
+ * -1 also when the caller is being killed. */
+static int preload_registry_find(const char *name)
 {
-    preload_end((uint64_t)(uintptr_t)arg, -1, "its task was killed");
+    if (!kill_defer_enter_unforced()) {
+        return -1;
+    }
+    const int idx = rust_model_find_whole(name);
+    kill_defer_exit_unforced();
+    return idx;
+}
+
+/* A loaded model: by the name it was given (slm.model_load), or by path. */
+static int preload_loaded(const char *name, const char *key)
+{
+    const int idx = preload_registry_find(name);
+    return idx >= 0 ? idx : preload_registry_find(key);
 }
 
 /* Load the file into `buf`. Returns the model's index or an error, with the
@@ -141,7 +174,7 @@ static int preload_load_buf(const char *path, uint8_t *buf, size_t size,
 static int preload_load(const char *key, char why[MODEL_LOAD_FAILURE_LEN])
 {
     /* It may have been loaded since model_preload_start() looked. */
-    int idx = rust_model_find_whole(key);
+    int idx = preload_registry_find(key);
     if (idx >= 0) {
         return idx;
     }
@@ -192,7 +225,7 @@ static void preload_task_entry(void *arg)
     preload_test_hold(MODEL_PRELOAD_HOLD_START);
 #endif
     if (!kill_defer_enter_unforced()) {
-        return;                 /* being killed: the cleanup ends the load */
+        return;                 /* being killed: preload_reap_locked() ends it */
     }
     kill_defer_set_bound_ms(PRELOAD_KILL_BOUND_MS);
     preload_run((uint64_t)(uintptr_t)arg);
@@ -235,6 +268,7 @@ static int preload_claim(const char *key, uint64_t *ticket, int *slot)
         best->state = MODEL_PRELOAD_LOADING;
         best->result = -1;
         best->ticket = *ticket;
+        best->owner = kill_defer_task_token();
         strcpy(best->key, key);         /* fits: preload_key() */
         best->why[0] = '\0';
     } else {
@@ -244,8 +278,13 @@ static int preload_claim(const char *key, uint64_t *ticket, int *slot)
     return rc;
 }
 
-/* From the claim until the task has its cleanup, the slot's only owner is the
- * caller, in a section that no kill stops by force. */
+static void preload_give_to(int slot, const struct task *t)
+{
+    irq_flags_t flags = spin_lock_irqsave(&preload_lock);
+    preload_slots[slot].owner = kill_defer_token_of(t);
+    spin_unlock_irqrestore(&preload_lock, flags);
+}
+
 static int preload_start_section(const char *key, uint64_t *ticket)
 {
     int slot = 0;
@@ -261,7 +300,7 @@ static int preload_start_section(const char *key, uint64_t *ticket)
     uart_snprintf(task_name, sizeof(task_name), "preload_%d", slot);
     struct task *t = task_create(task_name, preload_task_entry, (void *)(uintptr_t)*ticket);
     if (t) {
-        task_set_cleanup(t, preload_task_cleanup, (void *)(uintptr_t)*ticket);
+        preload_give_to(slot, t);       /* before the add: it may end at once */
         if (scheduler_add_task(t) == 0) {
             return MODEL_PRELOAD_STARTED;
         }
@@ -282,15 +321,15 @@ int model_preload_start(const char *name, uint64_t *ticket)
     if (preload_key(name, key) != 0) {
         return MODEL_PRELOAD_ERR_PATH;
     }
-    if (rust_model_find_whole(key) >= 0) {
+    if (preload_loaded(name, key) >= 0) {
         return MODEL_PRELOAD_LOADED;
     }
     struct vfs_entry_info finfo;
     if (strcmp(key, BUILTIN_KEY) != 0 && vfs_stat_path(key, &finfo) != 0) {
         return MODEL_PRELOAD_ERR_MISSING;
     }
-    /* A kill of the caller waits until the slot has a task that can release
-     * it. */
+    /* A kill of the caller waits, or it could leave a task that was created
+     * and never queued. */
     if (!kill_defer_enter_unforced()) {
         return MODEL_PRELOAD_ERR_TASK;
     }
@@ -347,7 +386,7 @@ int model_preload_wait(const char *name, uint32_t timeout_ms)
         const uint64_t ticket = preload_find_loading_locked(key);
         spin_unlock_irqrestore(&preload_lock, flags);
         if (ticket == 0) {
-            const int idx = rust_model_find_whole(key);
+            const int idx = preload_loaded(name, key);
             return idx >= 0 ? idx : MODEL_PRELOAD_WAIT_NONE;
         }
         const int rc = preload_wait_until(ticket, deadline);
@@ -364,6 +403,7 @@ bool model_preload_get(int slot, struct model_preload_info *out)
         return false;
     }
     irq_flags_t flags = spin_lock_irqsave(&preload_lock);
+    preload_reap_locked();
     const struct preload_slot *s = &preload_slots[slot];
     out->state = s->state;
     out->result = s->result;

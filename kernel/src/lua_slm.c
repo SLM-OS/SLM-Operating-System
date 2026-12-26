@@ -3595,6 +3595,17 @@ static int l_model_bench(lua_State *L) {
     return 1;
 }
 
+/* The optional model name in argument `arg`, or NULL. A name longer than the
+ * registry keeps (127 characters) is a Lua error, not a shorter name. Call it
+ * before allocating anything: an error does not return. */
+static const char *model_name_opt(lua_State *L, int arg)
+{
+    size_t len = 0;
+    const char *name = luaL_optlstring(L, arg, NULL, &len);
+    luaL_argcheck(L, len < VFS_MAX_PATH, arg, "model name too long (at most 127 characters)");
+    return name;
+}
+
 /**
  * slm.model_load(path [, name]) - Load an ONNX model from the VFS.
  *
@@ -3614,6 +3625,7 @@ static int l_model_bench(lua_State *L) {
 static int l_model_load(lua_State *L) {
     if (!L) return 0;
     const char *path = luaL_checkstring(L, 1);
+    const char *name = model_name_opt(L, 2);
 
     char resolved[VFS_MAX_PATH];
     if (shell_resolve_path(path, resolved, sizeof(resolved)) < 0) {
@@ -3645,7 +3657,6 @@ static int l_model_load(lua_State *L) {
      * last path component, extension stripped (matches shell's
      * `model load` behavior). */
     char derived[VFS_MAX_PATH];
-    const char *name = luaL_optstring(L, 2, NULL);
     if (!name) {
         const char *base = resolved;
         for (const char *p = resolved; *p; p++) {
@@ -3707,6 +3718,7 @@ static int l_model_swap(lua_State *L) {
     }
     uint32_t idx = (uint32_t)raw_idx;
     const char *path = luaL_checkstring(L, 2);
+    const char *name = model_name_opt(L, 3);
 
     char resolved[VFS_MAX_PATH];
     if (shell_resolve_path(path, resolved, sizeof(resolved)) < 0) {
@@ -3735,7 +3747,6 @@ static int l_model_swap(lua_State *L) {
     }
 
     char derived[VFS_MAX_PATH];
-    const char *name = luaL_optstring(L, 3, NULL);
     if (!name) {
         const char *base = resolved;
         for (const char *p = resolved; *p; p++) {

@@ -13,6 +13,7 @@
  */
 
 #include "component.h"
+#include "kill_defer.h"
 #include "model_preload.h"
 #include "task.h"
 #include "sched.h"
@@ -67,14 +68,15 @@ struct component_task_ctx {
  * destroyed, whether it returned or was killed. */
 static uint32_t g_component_task[COMPONENT_MAX_COUNT];
 
-/* The task that serves the echo mailbox, 0 for none. Ended by the task itself
- * when it stops listening, or by its cleanup when it was killed (#1871). */
-static uint32_t echo_task;
+/* The token (kill_defer.h) of the task that serves the echo mailbox, 0 for
+ * none. The task clears it when it stops listening; a killed one is told by
+ * its token (#1871). */
+static uint64_t echo_task;
 
-static void echo_task_end(uint32_t task_id)
+static bool echo_serves(uint64_t token)
 {
-    __atomic_compare_exchange_n(&echo_task, &task_id, 0u, false, __ATOMIC_RELEASE,
-                                __ATOMIC_RELAXED);
+    return token != 0u && __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE) == token &&
+           !kill_defer_task_gone(token);
 }
 
 extern void msg_router_unsubscribe_all(int component_idx);
@@ -95,7 +97,6 @@ static void component_task_cleanup(void *arg)
      * unload below covers only RUNNING and TERMINATING (#1563). Compares the
      * id under the registry lock, so a replacement's link is safe. */
     component_clear_task((uint32_t)ctx->component_idx, ctx->task_id);
-    echo_task_end(ctx->task_id);
 
     /* Released first, so a waiter that sees UNLOADED can run the next one.
      * If the slot is someone else's now (a hot swap reused the index), its
@@ -184,8 +185,8 @@ static void counter_service_entry(void *arg)
  * are); they are kept solely as visual cues that this struct is
  * touched from multiple contexts. */
 static struct {
-    volatile uint32_t ready;       /* atomic: 1 = message available */
-    volatile uint32_t ack;         /* atomic: 1 = message consumed */
+    volatile uint64_t ready;       /* atomic: message for the echo task of this token */
+    volatile uint64_t ack;         /* atomic: message consumed by the echo task of this token */
     char data[64];
 } echo_mailbox;
 
@@ -193,6 +194,7 @@ static void echo_service_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
     extern void sleep_ms(uint32_t ms);
+    const uint64_t self = kill_defer_task_token();
 
     component_set_state((uint32_t)comp_idx, COMPONENT_RUNNING);
     uart_printf("[echo] Started (component %d), listening for messages...\n", comp_idx);
@@ -204,14 +206,14 @@ static void echo_service_entry(void *arg)
      * Use hardware counter for time-based timeout (60 seconds). */
     uint64_t _hw_start = hw_timeout_start();
     while (!hw_timeout_expired(_hw_start, 60)) {
-        if (__atomic_load_n(&echo_mailbox.ready, __ATOMIC_ACQUIRE)) {
+        if (__atomic_load_n(&echo_mailbox.ready, __ATOMIC_ACQUIRE) == self) {
             echo_mailbox.data[63] = '\0';
             msgs_received++;
             idle_polls = 0;
             uart_printf("[echo] Received: \"%s\" (msg #%d)\n",
                         (const char *)echo_mailbox.data, msgs_received);
             __atomic_store_n(&echo_mailbox.ready, 0, __ATOMIC_RELEASE);
-            __atomic_store_n(&echo_mailbox.ack, 1, __ATOMIC_RELEASE);
+            __atomic_store_n(&echo_mailbox.ack, self, __ATOMIC_RELEASE);
         } else {
             idle_polls++;
             yield();
@@ -224,7 +226,9 @@ static void echo_service_entry(void *arg)
 
     uart_printf("[echo] Done (%d messages)\n", msgs_received);
     component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
-    echo_task_end(task_current()->id);
+    uint64_t mine = self;       /* not the next one's */
+    __atomic_compare_exchange_n(&echo_task, &mine, 0u, false, __ATOMIC_RELEASE,
+                                __ATOMIC_RELAXED);
 }
 
 /* ============================================================================
@@ -741,12 +745,12 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
         __atomic_store_n(&g_component_task[comp_idx], task->id, __ATOMIC_RELEASE);
     }
 
-    /* Echo state before the task starts, now that its cleanup is set. A sender
-     * that reads the id with acquire sees the empty mailbox. */
+    /* Echo state before the task starts. A sender that reads the token with
+     * acquire sees the empty mailbox. */
     if (bc->entry == echo_service_entry) {
         __atomic_store_n(&echo_mailbox.ready, 0, __ATOMIC_RELAXED);
         __atomic_store_n(&echo_mailbox.ack, 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&echo_task, task->id, __ATOMIC_RELEASE);
+        __atomic_store_n(&echo_task, kill_defer_token_of(task), __ATOMIC_RELEASE);
     }
 
     (void)component_set_task((uint32_t)comp_idx, task->id);
@@ -765,8 +769,8 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
  */
 int component_send_echo(const char *message)
 {
-    const uint32_t receiver = __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE);
-    if (receiver == 0u) {
+    const uint64_t receiver = __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE);
+    if (!echo_serves(receiver)) {
         uart_printf("Echo service not running\n");
         return -1;
     }
@@ -791,14 +795,14 @@ int component_send_echo(const char *message)
      * consumer's `__atomic_load_n(&ready, __ATOMIC_ACQUIRE)` in
      * echo_service_entry. */
     __atomic_thread_fence(__ATOMIC_RELEASE);
-    __atomic_store_n(&echo_mailbox.ready, 1, __ATOMIC_RELAXED);
+    __atomic_store_n(&echo_mailbox.ready, receiver, __ATOMIC_RELAXED);
 
     /* Both shell and echo are IDLE priority — yield() round-robins between them */
     uint64_t send_start = hw_timeout_start();
     while (!hw_timeout_expired(send_start, 5)) {
         /* Before the ack: a receiver that is gone answered by now or never. */
-        const bool gone = __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE) != receiver;
-        if (__atomic_load_n(&echo_mailbox.ack, __ATOMIC_ACQUIRE)) {
+        const bool gone = !echo_serves(receiver);
+        if (__atomic_load_n(&echo_mailbox.ack, __ATOMIC_ACQUIRE) == receiver) {
             uart_printf("Message delivered to echo service\n");
             return 0;
         }

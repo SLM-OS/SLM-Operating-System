@@ -52,9 +52,10 @@
  * leaves its task alone and returns TASK_KILL_PENDING. Only for a section
  * that ends by itself.
  *
- * The killer runs the dead task's cleanup callback. task_kill_deferring() does
- * that in such a section, so a killer that is killed meanwhile finishes it
- * first (#1871); a killer already being killed gets TASK_KILL_BUSY.
+ * A "taken" mark that must not outlive its task is better not left to the
+ * task's cleanup callback: a killer or reaper that is itself killed on the
+ * way loses that. Store kill_defer_task_token() in the mark and ask
+ * kill_defer_task_gone() where it is read (bg_task.c, model_preload.c).
  */
 
 #ifndef KILL_DEFER_H
@@ -112,6 +113,9 @@ void kill_defer_set_bound_ms(uint32_t ms);
  * task (early boot). */
 #define KILL_DEFER_NO_TASK  UINT64_MAX
 uint64_t kill_defer_task_token(void);
+
+/* The same for `t`, a task that the caller created and has not queued yet. */
+uint64_t kill_defer_token_of(const struct task *t);
 
 /* Whether the task `token` names never runs again: its slot was reclaimed,
  * or it is terminated and off its CPU. False for 0 and KILL_DEFER_NO_TASK. */

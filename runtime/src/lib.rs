@@ -5470,19 +5470,24 @@ pub extern "C" fn rust_model_load_builtin_mnist() -> i32 {
     }
 }
 
-/// The model name C passes: whole, or its first `MODEL_KEY_LEN` bytes. The
-/// same for load, swap and lookup (#1882).
+/// The model name C passes, or `None` if it is longer than `MODEL_KEY_LEN`:
+/// cut, it could be another model's (#1882).
 ///
 /// # Safety
 /// - `name` must be a valid null-terminated string pointer that outlives `'a`
-unsafe fn model_name_arg<'a>(name: *const u8) -> &'a [u8] {
+unsafe fn model_name_arg<'a>(name: *const u8) -> Option<&'a [u8]> {
     // Bound-check before the dereference: runtime/CLAUDE.md §"C-string
     // bounds-before-deref".
     let mut len = 0;
-    while len < loader::registry::MODEL_KEY_LEN && *name.add(len) != 0 {
+    while len <= loader::registry::MODEL_KEY_LEN {
+        // SAFETY: every byte before this one is not the NUL.
+        if unsafe { *name.add(len) } == 0 {
+            // SAFETY: `len` bytes were just read.
+            return Some(unsafe { core::slice::from_raw_parts(name, len) });
+        }
         len += 1;
     }
-    core::slice::from_raw_parts(name, len)
+    None
 }
 
 /// Load an ONNX model from a buffer.
@@ -5507,7 +5512,9 @@ pub unsafe extern "C" fn rust_model_load(
         return -1;
     }
 
-    let name_slice = model_name_arg(name);
+    let Some(name_slice) = model_name_arg(name) else {
+        return -1;
+    };
     let data_slice = core::slice::from_raw_parts(data, data_len);
 
     match loader::registry::load_model(name_slice, data_slice) {
@@ -5613,7 +5620,7 @@ pub unsafe extern "C" fn rust_model_find_whole(name: *const u8) -> i32 {
         return -1;
     }
 
-    match loader::registry::find_by_whole_name(model_name_arg(name)) {
+    match model_name_arg(name).and_then(loader::registry::find_by_whole_name) {
         Some(idx) => idx as i32,
         None => -1,
     }
@@ -5631,7 +5638,7 @@ pub unsafe extern "C" fn rust_model_find(name: *const u8) -> i32 {
         return -1;
     }
 
-    match loader::registry::find_by_name(model_name_arg(name)) {
+    match model_name_arg(name).and_then(loader::registry::find_by_name) {
         Some(idx) => idx as i32,
         None => -1,
     }
@@ -5712,7 +5719,8 @@ pub extern "C" fn rust_model_share_weights(index: u32) -> i32 {
 ///
 /// Returns:
 ///  * `0`  on success
-///  * `-1` if `name` or `data` are NULL or `data_len` is 0
+///  * `-1` if `name` or `data` are NULL, `data_len` is 0 or `name` is longer
+///         than 127 bytes
 ///  * `-2` if the slot is empty (`InvalidIndex`)
 ///  * `-3` if the slot's backend does not support swap
 ///         (Hailo CCW re-upload tracked in #532)
@@ -5733,7 +5741,9 @@ pub unsafe extern "C" fn rust_model_swap(
         return -1;
     }
 
-    let name_slice = model_name_arg(name);
+    let Some(name_slice) = model_name_arg(name) else {
+        return -1;
+    };
     let data_slice = core::slice::from_raw_parts(data, data_len);
 
     use loader::LoadError;

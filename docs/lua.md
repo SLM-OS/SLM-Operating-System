@@ -354,12 +354,12 @@ CACHEUS expert weights in basis points. In a kernel built with
 | `slm.infer_stats()` | safe | `{total, total_ns, min_ns, max_ns, last_ns, errors}` |
 | `slm.inference_rate()` | safe | Live call rate and latency |
 | `slm.infer_batch_status()` | safe | Batching counters, see below |
-| `slm.model_load(path[, name])` | admin | Load an ONNX file; index, -2 if its weights are in a separate file (not supported), or -1; if the file was refused, a second value gives the reason (below). Without `name`, the file name without its extension |
+| `slm.model_load(path[, name])` | admin | Load an ONNX file; index, -2 if its weights are in a separate file (not supported), or -1; if the file was refused, a second value gives the reason (below). Without `name`, the file name without its extension; a `name` over 127 characters is a Lua error |
 | `slm.model_load_mnist()` | admin | Load the built-in MNIST model; index or -1 |
 | `slm.model_preload(name)` | admin | Load in a background task; only `"mnist"`; returns a status |
 | `slm.model_preload_wait(name[, timeout_ms])` | admin | Wait (default 5000 ms); index, -1 nothing to wait for, -2 timeout, -3 load failed or was killed |
 | `slm.model_launch(name)` | admin | Launch through the engine registry (`raw` and `mnist` engines); id or `(nil, rc)` |
-| `slm.model_swap(index, path[, name])` | admin | Replace a loaded model; 0 or a negative code, see below |
+| `slm.model_swap(index, path[, name])` | admin | Replace a loaded model; 0 or a negative code, see below. `name` as for `model_load` |
 | `slm.model_pin(index)` | admin | Protect from eviction; 0 or -1 |
 | `slm.model_unpin(index)` | admin | Allow eviction again; 0 or -1 |
 | `slm.model_infer(index)` | admin | Run on an all-zero input; predicted class or -1 (a smoke test) |

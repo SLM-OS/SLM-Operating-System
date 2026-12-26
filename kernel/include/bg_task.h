@@ -6,8 +6,9 @@
  * first runs. A plain "running" flag that the task clears at its end stays
  * set when the task is killed, and the command is refused until a reboot.
  * Here the state goes back to BG_IDLE on every way the task can end: its own
- * end (bg_task_end, bg_task_end_if_stopping, or a plain return) or a kill,
- * through the task's cleanup callback.
+ * end (bg_task_end, bg_task_end_if_stopping, or a plain return) or a kill:
+ * the state names the task it belongs to, and counts as BG_IDLE once that
+ * task is gone.
  *
  *   IDLE --launch--> STARTING --> RUNNING --end or kill--> IDLE
  *                       |            |  ^
@@ -32,7 +33,7 @@ enum bg_state {
 
 /* Zero-initialized: BG_IDLE. */
 struct bg_task {
-    uint32_t state;     /* enum bg_state; bg_task.c only, atomic */
+    uint64_t word;      /* enum bg_state and its task; bg_task.c only, atomic */
 };
 
 /* bg_task_launch() results. */

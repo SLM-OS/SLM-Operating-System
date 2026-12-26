@@ -1,28 +1,44 @@
 /*
  * bg_task.c - one background task at a time, released on a kill too (#1871).
  * See bg_task.h.
+ *
+ * The word is the state and the token of the task it belongs to
+ * (kill_defer_task_token(): slot + 1 in the low half, generation in the high
+ * one), so both change in one compare-and-swap. A word whose task is gone
+ * counts as BG_IDLE, wherever it is read: nothing has to run for a killed
+ * task, and a kill that is itself cut short loses nothing.
  */
 
 #include "bg_task.h"
 
 #include "kill_defer.h"
 #include "sched.h"
-#include "spinlock.h"
 #include <stddef.h>
 
-static bool bg_move(struct bg_task *bg, uint32_t from, uint32_t to)
+#define BG_STATE_BITS   2u
+#define BG_STATE_MASK   ((1u << BG_STATE_BITS) - 1u)
+
+static uint64_t bg_make(uint64_t owner, enum bg_state state)
 {
-    return __atomic_compare_exchange_n(&bg->state, &from, to, false, __ATOMIC_ACQ_REL,
+    return (owner & 0xffffffff00000000u) | (uint32_t)owner << BG_STATE_BITS | (uint32_t)state;
+}
+
+static uint64_t bg_owner(uint64_t w)
+{
+    return (w & 0xffffffff00000000u) | (uint32_t)w >> BG_STATE_BITS;
+}
+
+static bool bg_swap(struct bg_task *bg, uint64_t *seen, uint64_t to)
+{
+    return __atomic_compare_exchange_n(&bg->word, seen, to, false, __ATOMIC_ACQ_REL,
                                        __ATOMIC_ACQUIRE);
 }
 
-/* The task's cleanup callback: runs in task_destroy(), once the task is off
- * its CPU. Not for a task that ended through bg_task_end(), which disarms it:
- * by then the state may belong to the next task. */
-static void bg_task_cleanup(void *arg)
+/* The state of `bg`; `w` gets the word it was read from. */
+static enum bg_state bg_read(const struct bg_task *bg, uint64_t *w)
 {
-    struct bg_task *bg = arg;
-    __atomic_store_n(&bg->state, BG_IDLE, __ATOMIC_RELEASE);
+    *w = __atomic_load_n(&bg->word, __ATOMIC_ACQUIRE);
+    return kill_defer_task_gone(bg_owner(*w)) ? BG_IDLE : (enum bg_state)(*w & BG_STATE_MASK);
 }
 
 static int bg_task_launch_claimed(struct bg_task *bg, const char *name, task_entry_t entry,
@@ -33,17 +49,22 @@ static int bg_task_launch_claimed(struct bg_task *bg, const char *name, task_ent
     }
     struct task *t = task_create(name, entry, arg);
     if (!t) {
-        __atomic_store_n(&bg->state, BG_IDLE, __ATOMIC_RELEASE);
+        __atomic_store_n(&bg->word, 0u, __ATOMIC_RELEASE);
         return BG_NO_TASK;
     }
-    task_set_cleanup(t, bg_task_cleanup, bg);
     t->cpu_affinity = cpu;
-    /* Before the add: the task may run and end before the add returns. Fails
-     * if a stop came already; the task then sees it. */
-    (void)bg_move(bg, BG_STARTING, BG_RUNNING);
+    /* The state goes to the task before the add: it may run and end before
+     * the add returns. A stop that came already stays. */
+    uint64_t w;
+    enum bg_state s;
+    do {
+        s = bg_read(bg, &w);
+    } while (!bg_swap(bg, &w, bg_make(kill_defer_token_of(t),
+                                      s == BG_STARTING ? BG_RUNNING : s)));
     if (scheduler_add_task_to_cpu(t, cpu) != 0) {
+        __atomic_store_n(&bg->word, 0u, __ATOMIC_RELEASE);
         scheduler_terminate_task(t);
-        task_destroy(t);                /* runs the cleanup */
+        task_destroy(t);
         return BG_NO_CPU;
     }
     return BG_OK;
@@ -52,13 +73,15 @@ static int bg_task_launch_claimed(struct bg_task *bg, const char *name, task_ent
 int bg_task_launch(struct bg_task *bg, const char *name, task_entry_t entry, void *arg,
                    uint32_t cpu, void (*prepare)(void))
 {
-    /* A kill of the caller waits until the state has an owner that can
-     * release it: the new task, or nobody. */
+    /* A kill of the caller waits, or it could leave a task that was created
+     * and never queued. */
     if (!kill_defer_enter_unforced()) {
         return BG_BUSY;
     }
     int rc = BG_BUSY;
-    if (bg_move(bg, BG_IDLE, BG_STARTING)) {
+    uint64_t w;
+    if (bg_read(bg, &w) == BG_IDLE && bg_swap(bg, &w, bg_make(kill_defer_task_token(),
+                                                              BG_STARTING))) {
         rc = bg_task_launch_claimed(bg, name, entry, arg, cpu, prepare);
     }
     kill_defer_exit_unforced();
@@ -67,48 +90,49 @@ int bg_task_launch(struct bg_task *bg, const char *name, task_entry_t entry, voi
 
 void bg_task_stop(struct bg_task *bg)
 {
-    /* Until the state is one that a stop does not change. */
-    while (!bg_move(bg, BG_RUNNING, BG_STOPPING) && !bg_move(bg, BG_STARTING, BG_STOPPING)) {
-        uint32_t s = __atomic_load_n(&bg->state, __ATOMIC_ACQUIRE);
+    uint64_t w;
+    enum bg_state s;
+    do {
+        s = bg_read(bg, &w);
         if (s == BG_IDLE || s == BG_STOPPING) {
             return;
         }
-    }
+    } while (!bg_swap(bg, &w, bg_make(bg_owner(w), BG_STOPPING)));
 }
 
 bool bg_task_resume(struct bg_task *bg)
 {
-    return bg_move(bg, BG_STOPPING, BG_RUNNING) || bg_task_active(bg);
+    uint64_t w;
+    enum bg_state s;
+    do {
+        s = bg_read(bg, &w);
+        if (s != BG_STOPPING) {
+            return s != BG_IDLE;
+        }
+    } while (!bg_swap(bg, &w, bg_make(bg_owner(w), BG_RUNNING)));
+    return true;
 }
 
 bool bg_task_active(const struct bg_task *bg)
 {
-    return __atomic_load_n(&bg->state, __ATOMIC_ACQUIRE) != BG_IDLE;
+    uint64_t w;
+    return bg_read(bg, &w) != BG_IDLE;
 }
 
 bool bg_task_stopping(const struct bg_task *bg)
 {
-    return __atomic_load_n(&bg->state, __ATOMIC_ACQUIRE) == BG_STOPPING;
+    uint64_t w;
+    return bg_read(bg, &w) == BG_STOPPING;
 }
 
-/* Both ends disarm the cleanup and release in one step for a kill: a killed
- * task runs on until its next schedule(), which cannot come while IRQs are
- * masked, and task_destroy() reads the callback only after that. */
+/* The word is the calling task's: no other launch takes it before this. */
 void bg_task_end(struct bg_task *bg)
 {
-    irq_flags_t flags = irq_save();
-    task_set_cleanup(task_current(), NULL, NULL);
-    __atomic_store_n(&bg->state, BG_IDLE, __ATOMIC_RELEASE);
-    irq_restore(flags);
+    __atomic_store_n(&bg->word, 0u, __ATOMIC_RELEASE);
 }
 
 bool bg_task_end_if_stopping(struct bg_task *bg)
 {
-    irq_flags_t flags = irq_save();
-    bool ended = bg_move(bg, BG_STOPPING, BG_IDLE);
-    if (ended) {
-        task_set_cleanup(task_current(), NULL, NULL);
-    }
-    irq_restore(flags);
-    return ended;
+    uint64_t w;
+    return bg_read(bg, &w) == BG_STOPPING && bg_swap(bg, &w, 0u);
 }

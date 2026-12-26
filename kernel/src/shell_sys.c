@@ -6954,7 +6954,7 @@ static void nvgpu_cold_race_task(void *arg)
         /* A kill waits for the round's end: a dispatch cut short keeps what
          * it holds, a channel recovery among it. */
         if (!kill_defer_enter_unforced()) {
-            return;             /* being killed: the cleanup ends it */
+            return;             /* being killed; its state goes idle with it */
         }
         uint64_t t0 = slm_get_time_ns();
         for (int c = 0; c < RACE_N; c++) {
@@ -7236,7 +7236,7 @@ static void nvgpu_vmrace_task(void *arg)
         /* A round holds the GPU VM lock with IRQs on: a kill waits for its
          * end, or the lock would stay held. */
         if (!kill_defer_enter_unforced()) {
-            return;             /* being killed: the cleanup ends it */
+            return;             /* being killed; its state goes idle with it */
         }
         (void)oplib_cold_vmrace_round(&g_vmrace);
         kill_defer_exit_unforced();

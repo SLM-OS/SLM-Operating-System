@@ -77,7 +77,7 @@ pub(crate) fn fp16_to_f32(half: u16) -> f32 {
 pub const MODEL_NAME_LEN: usize = 32;
 
 /// Longest name a model is known by. Any path fits (`VFS_MAX_PATH`, 128 with
-/// its NUL); a longer name is cut, at load and at lookup alike.
+/// its NUL); the C entry points refuse a longer name.
 pub const MODEL_KEY_LEN: usize = 127;
 
 /// The whole name of a model. [`ModelInfoC`] has room for its first 31 bytes
@@ -1027,8 +1027,8 @@ pub fn get_weight_table(index: usize) -> Option<WeightTable> {
 }
 
 /// Find a model by its whole name (null-terminated or exact-length byte
-/// slice). A name as `ModelInfoC` shows it, cut to 31 bytes, finds the first
-/// model it is short for, if it is no model's whole name.
+/// slice). A name as `ModelInfoC` shows it, cut to 31 bytes, finds the model
+/// it is short for, if it is short for one only and no model's whole name.
 pub fn find_by_name(name: &[u8]) -> Option<usize> {
     // Trim trailing null
     let name = if name.last() == Some(&0) {
@@ -1054,7 +1054,11 @@ fn find(name: &[u8], or_as_shown: bool) -> Option<usize> {
     if whole.is_some() || !or_as_shown {
         return whole;
     }
-    entries.iter().position(|e| e.active && e.name[..MODEL_NAME_LEN - 1] == *name)
+    let shown = |e: &LoadedModelEntry| e.active && e.name[..MODEL_NAME_LEN - 1] == *name;
+    let first = entries.iter().position(shown)?;
+    // Two models look like that: neither, or `model unload` could take the
+    // other one.
+    if entries[first + 1..].iter().any(shown) { None } else { Some(first) }
 }
 
 /// Get the number of loaded models.
@@ -1189,11 +1193,11 @@ pub(crate) mod shape_tests {
         let ia = load_model(a, &m).expect("load a");
         assert_eq!(find_by_name(a), Some(ia));
         assert_eq!(find_by_name(b), None);
+        assert_eq!(find_by_name(&a[..31]), Some(ia));   // as a list shows it
         let ib = load_model(b, &m).expect("load b");
         assert_eq!(find_by_name(b), Some(ib));
         assert_eq!(find_by_name(a), Some(ia));
-        // As a list shows it: the first of the two.
-        assert_eq!(find_by_name(&a[..31]), Some(ia.min(ib)));
+        assert_eq!(find_by_name(&a[..31]), None);       // either of the two
         assert_eq!(find_by_name(&a[..30]), None);
         assert_eq!(find_by_whole_name(&a[..31]), None);
         assert_eq!(find_by_whole_name(b), Some(ib));

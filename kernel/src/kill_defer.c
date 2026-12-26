@@ -150,14 +150,18 @@ static bool kd_claim_is_dead(uint64_t w, const struct task *target)
     return st != TASK_TERMINATED && st != TASK_DESTROYED;
 }
 
-uint64_t kill_defer_task_token(void)
+uint64_t kill_defer_token_of(const struct task *t)
 {
-    const struct task *self = task_current();
     uint32_t i;
-    if (!kd_index(self, &i)) {
+    if (!kd_index(t, &i)) {
         return KILL_DEFER_NO_TASK;
     }
-    return ((uint64_t)self->generation << 32) | (i + 1u);
+    return ((uint64_t)t->generation << 32) | (i + 1u);
+}
+
+uint64_t kill_defer_task_token(void)
+{
+    return kill_defer_token_of(task_current());
 }
 
 bool kill_defer_task_gone(uint64_t token)
@@ -289,28 +293,6 @@ static uint64_t kd_ticks(uint32_t ms)
     return (uint64_t)ms * timer_get_frequency() / 1000u;
 }
 
-/* Ending a task runs its cleanup callback and frees its stack here, in the
- * killer. A killer that is itself killed in between must do that first, or
- * nobody does: what the callback releases would stay taken (#1871). So both
- * of these run in a section that no kill stops by force. */
-static int kd_kill_whole(struct task *t, uint32_t generation)
-{
-    if (!kill_defer_enter_unforced()) {
-        return TASK_KILL_BUSY;      /* being killed: leave the task alone */
-    }
-    const int rc = task_kill(t, generation);
-    kill_defer_exit_unforced();     /* does not return if a kill came */
-    return rc;
-}
-
-static void kd_destroy_whole(struct task *t, uint32_t generation)
-{
-    if (kill_defer_enter_unforced()) {
-        (void)task_destroy_gen(t, generation);      /* waits up to 2 s */
-        kill_defer_exit_unforced();
-    }
-}
-
 /* The task is out of time: stop it where it is. Returns true with the kill's
  * result in *rc, false to look at the task again. */
 static bool kd_force(struct task *t, uint32_t generation, uint32_t waited_ms,
@@ -322,7 +304,7 @@ static bool kd_force(struct task *t, uint32_t generation, uint32_t waited_ms,
     strncpy(name, t->name, sizeof(name) - 1u);
     name[sizeof(name) - 1u] = '\0';
 
-    const int r = kd_kill_whole(t, generation);
+    const int r = task_kill(t, generation);
     switch (r) {
     case TASK_KILL_OK:
         WARN("kill: task '%s' (id=%u) did not stop within %u ms; killed "
@@ -385,7 +367,7 @@ static int kill_deferring(struct task *t, uint32_t generation, uint32_t i, uint3
             const bool late = waited > kd_ticks(ms);
             requested = true;
             if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED) {
-                kd_destroy_whole(t, generation);
+                (void)task_destroy_gen(t, generation);      /* waits up to 2 s */
                 if (late && __atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) == generation) {
                     return TASK_KILL_LEAKED;
                 }
@@ -433,7 +415,7 @@ static int kill_deferring(struct task *t, uint32_t generation, uint32_t i, uint3
         }
         __atomic_store_n(&kd_claim_held, false, __ATOMIC_RELEASE);
 #endif
-        const int rc = kd_kill_whole(t, generation);
+        const int rc = task_kill(t, generation);
         if (rc == TASK_KILL_REFUSED || rc == TASK_KILL_HOLDS_LOCK || rc == TASK_KILL_BUSY ||
             rc == TASK_KILL_INCONSISTENT) {
             /* The task lives on and may prompt again. Not for LEAKED: that
