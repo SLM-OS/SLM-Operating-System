@@ -360,9 +360,9 @@ int tegra_pcie_c8_power_off(bool supply_off);
 #define TEGRA_PCIE_C8_TEST_SLOTS 2
 void tegra_pcie_c8_test_save(int slot);
 bool tegra_pcie_c8_test_restore(int slot);
-/* #1875: called by pcie_tegra_start_link just before it takes the
- * transition lock, so a test can power C8 off there. NULL removes it. */
-void tegra_pcie_c8_test_start_link_hook(void (*hook)(void));
+/* #1875: while on, pcie_tegra_start_link finds C8 powered off once it has
+ * the transition lock, whatever it saw before that. */
+void tegra_pcie_c8_test_off_before_start_link(bool on);
 
 /* One INFO line with the boot timeline (stub entry/exit, kernel entry,
  * cold-run start, powered, PERST# deassert, L0) in seconds from SoC reset. */
