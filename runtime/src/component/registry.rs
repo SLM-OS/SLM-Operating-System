@@ -190,19 +190,6 @@ pub fn set_task(index: usize, task_id: u32) -> Result<(), &'static str> {
     }
 }
 
-/// End the link of task `task_id` to a component. Does nothing if the slot
-/// names another task: a replacement that reused the index keeps its link.
-pub fn clear_task(index: usize, task_id: u32) {
-    let _g = REGISTRY_LOCK.lock_irqsave();
-    // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
-    let reg = unsafe { &mut *REGISTRY.get() };
-    if let Some(slot) = reg.components.get_mut(index) {
-        if slot.task_id == task_id {
-            slot.task_id = 0;
-        }
-    }
-}
-
 /// Find the active component that task `task_id` runs. 0 means "no task"
 /// and never matches.
 pub fn find_by_task(task_id: u32) -> Option<usize> {
@@ -217,29 +204,58 @@ pub fn find_by_task(task_id: u32) -> Option<usize> {
         .position(|slot| slot.is_active() && slot.task_id == task_id)
 }
 
-/// Set component state.
-pub fn set_state(index: usize, state: ComponentState) -> Result<(), &'static str> {
+/// Whether task `task_id` runs the component at `index` and that component is
+/// in state Running: false once it was asked to stop, unregistered or replaced.
+pub fn is_running(index: usize, task_id: u32) -> bool {
     let _g = REGISTRY_LOCK.lock_irqsave();
-    // SAFETY: We hold the lock, SyncUnsafeCell guarantees no other access
-    let result = unsafe {
-        let reg = &mut *REGISTRY.get();
-        if index >= MAX_COMPONENTS {
-            Err("Invalid component index")
-        } else if !reg.components[index].is_active() {
-            Err("Component slot not active")
-        } else {
-            reg.components[index].state = state;
-            // Unloaded frees the slot, the way unregister does. Without this
-            // every component task that exited left `count` one too high.
-            if matches!(state, ComponentState::Unloaded) && reg.count > 0 {
-                reg.count -= 1;
-            }
-            Ok(())
-        }
-    };
-    result
+    // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
+    let reg = unsafe { &*REGISTRY.get() };
+    reg.components.get(index).is_some_and(|slot| {
+        slot.is_active() && slot.task_id == task_id && slot.state == ComponentState::Running
+    })
 }
 
+/// Why `transition` changed nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransitionError {
+    /// No component is registered at the index.
+    NoComponent,
+    /// The component there is run by another task (or by none).
+    NotOwner,
+    /// The state table does not allow the change.
+    Illegal,
+}
+
+/// Change a component's state: the only writer of `state` for a registered
+/// component (#1876). `task_id` names the task that runs the component, 0
+/// before it has one. Under one lock hold it must match the task in the slot,
+/// so a task whose component was replaced cannot change the replacement, and
+/// `ComponentState::can_become` must allow the change.
+///
+/// `Unloaded` frees the slot and ends the task link, the way `unregister`
+/// does.
+pub fn transition(index: usize, task_id: u32, to: ComponentState) -> Result<(), TransitionError> {
+    let _g = REGISTRY_LOCK.lock_irqsave();
+    // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
+    let reg = unsafe { &mut *REGISTRY.get() };
+    let slot = match reg.components.get_mut(index) {
+        Some(slot) if slot.is_active() => slot,
+        _ => return Err(TransitionError::NoComponent),
+    };
+    if slot.task_id != task_id {
+        return Err(TransitionError::NotOwner);
+    }
+    if !slot.state.can_become(to) {
+        return Err(TransitionError::Illegal);
+    }
+    if to == ComponentState::Unloaded {
+        *slot = ComponentInfo::new();
+        reg.count = reg.count.saturating_sub(1);
+    } else {
+        slot.state = to;
+    }
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {
@@ -249,7 +265,7 @@ mod tests {
 
     /// #1438: `msg_router_list` calls `component_get_info` inside the
     /// IRQ-saving `msg_router` guard, and `schedule()`'s zombie reap runs
-    /// `component_task_cleanup` (`clear_task`, `get_info`, `set_state`) with the
+    /// `component_task_cleanup` (`find_by_task`, `transition`) with the
     /// caller's IRQs, which can be masked. Both are safe only if no task
     /// ever holds `REGISTRY_LOCK` with IRQs on (a holder that can be
     /// preempted). Every registry operation runs here once from a task
@@ -271,11 +287,8 @@ mod tests {
             assert!(count() >= 1);
             set_task(idx, 0x1554).unwrap();
             assert_eq!(find_by_task(0x1554), Some(idx));
-            clear_task(idx, 0x1555); // another task's link stays
-            assert_eq!(find_by_task(0x1554), Some(idx));
-            clear_task(idx, 0x1554);
-            assert_eq!(find_by_task(0x1554), None);
-            set_state(idx, ComponentState::Suspended).unwrap();
+            assert!(is_running(idx, 0x1554));
+            transition(idx, 0x1554, ComponentState::Terminating).unwrap();
             unregister(idx).unwrap();
             if let Some(f) = flags {
                 sim::restore(f);
@@ -289,5 +302,79 @@ mod tests {
              msg_router_list or the zombie reap (#1438)"
         );
         assert!(!lockdep::last_report().contains("class=component::registry "));
+    }
+
+    fn registered(name: &[u8], state: ComponentState, task_id: u32) -> usize {
+        init();
+        let mut info = ComponentInfo::new();
+        info.set_name(name);
+        info.state = state;
+        info.task_id = task_id;
+        register(info).expect("free slot")
+    }
+
+    /// #1876: every pair of states, against the documented table.
+    #[test]
+    fn transition_follows_the_state_table() {
+        use ComponentState::*;
+        const ALL: [ComponentState; 7] =
+            [Loaded, Initializing, Running, Suspended, Updating, Terminating, Unloaded];
+        const ALLOWED: [(ComponentState, ComponentState); 13] = [
+            (Loaded, Initializing),
+            (Initializing, Running),
+            (Initializing, Updating),
+            (Initializing, Terminating),
+            (Running, Updating),
+            (Running, Terminating),
+            (Updating, Terminating),
+            (Loaded, Unloaded),
+            (Initializing, Unloaded),
+            (Running, Unloaded),
+            (Suspended, Unloaded),
+            (Updating, Unloaded),
+            (Terminating, Unloaded),
+        ];
+        for from in ALL {
+            for to in ALL {
+                let allowed = ALLOWED.contains(&(from, to));
+                assert_eq!(from.can_become(to), allowed, "{from:?} -> {to:?}");
+                if from == Unloaded {
+                    continue; // an empty slot, not a registered component
+                }
+                let idx = registered(b"fsm-table", from, 0x1876_0001);
+                let got = transition(idx, 0x1876_0001, to);
+                if allowed && to == Unloaded {
+                    assert_eq!(got, Ok(()));
+                    assert_eq!(find_by_task(0x1876_0001), None);
+                    continue; // slot freed
+                }
+                let want = if allowed { (Ok(()), to) } else { (Err(TransitionError::Illegal), from) };
+                assert_eq!((got, get_by_index(idx).unwrap().state), want, "{from:?} -> {to:?}");
+                unregister(idx).unwrap();
+            }
+        }
+    }
+
+    /// #1876: a task that no longer runs the component at its index, or a
+    /// caller that claims no task, cannot change it, not even to a state the
+    /// table allows.
+    #[test]
+    fn transition_refuses_a_task_that_is_not_the_owner() {
+        let (old, new) = (0x1876_0002, 0x1876_0003);
+        let idx = registered(b"fsm-owner", ComponentState::Running, new);
+        for stranger in [old, 0] {
+            for to in [ComponentState::Terminating, ComponentState::Unloaded] {
+                assert_eq!(transition(idx, stranger, to), Err(TransitionError::NotOwner));
+            }
+            assert!(!is_running(idx, stranger));
+        }
+        assert!(is_running(idx, new));
+        transition(idx, new, ComponentState::Updating).unwrap();
+        assert!(!is_running(idx, new), "asked to stop");
+        transition(idx, new, ComponentState::Unloaded).unwrap();
+        assert_eq!(
+            transition(MAX_COMPONENTS, new, ComponentState::Running),
+            Err(TransitionError::NoComponent)
+        );
     }
 }

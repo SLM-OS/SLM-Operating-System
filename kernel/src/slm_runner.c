@@ -634,12 +634,14 @@ static void slm_runner_serve_prompt(int comp_idx, const char *prompt, size_t pro
 void slm_runner_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
-    component_set_state((uint32_t)comp_idx, COMPONENT_RUNNING);
+    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
+        return;
+    }
 
     if (msg_router_subscribe(SLM_TOPIC_PROMPT, comp_idx) != 0 ||
         msg_router_subscribe(SLM_TOPIC_STOP, comp_idx) != 0) {
         uart_puts("[slm-runner] ERROR: subscribe failed\r\n");
-        component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+        component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
         return;
     }
 
@@ -696,7 +698,7 @@ void slm_runner_entry(void *arg)
                 (unsigned)g_runner.prompts);
     slm_runner_close_session();
     __atomic_store_n(&g_runner.running, 0u, __ATOMIC_RELEASE);
-    component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+    component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
 }
 
 /* ============================================================================

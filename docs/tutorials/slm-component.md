@@ -30,7 +30,9 @@ The runner runs **in-kernel only**. The EL0 task path works, but the component
 runtime still creates components at EL1, and the runner has not run at EL0 on
 any platform. A fault in the decoder is a kernel fault.
 
-Hot-swap of the runner is not tested. The model stays in the registry across a
+`component swap slm-runner slm-runner` stops the running instance as `slm
+runner stop` does, then starts a new one, so one runner serves the topics
+(#1174; `test_component_swap_leaves_one_runner`). The model stays in the registry across a
 swap, but the new instance opens its own session, so a running conversation
 and its KV cache don't carry over.
 

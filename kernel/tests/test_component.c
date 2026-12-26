@@ -230,36 +230,60 @@ static void test_component_task_link(void)
 
     /* The component's exit (UNLOADED) ends it too. */
     TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, id));
-    TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, COMPONENT_UNLOADED));
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, id, COMPONENT_UNLOADED));
     TEST_ASSERT_EQUAL(-1, component_find_by_task(id));
+    TEST_ASSERT_EQUAL_UINT32(0, component_count());
+}
+
+/* Register `name` and walk it to `state` as the task `id`. Returns the index,
+ * or -1 if any step was refused. */
+static int register_in_state(const char *name, uint32_t id, uint8_t state)
+{
+    int idx = component_register(name, "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
+    if (idx < 0 || component_transition((uint32_t)idx, 0, COMPONENT_INITIALIZING) != 0 ||
+        component_set_task((uint32_t)idx, id) != 0) {
+        return -1;
+    }
+    if (state != COMPONENT_INITIALIZING &&
+        component_transition((uint32_t)idx, id, COMPONENT_RUNNING) != 0) {
+        return -1;
+    }
+    if (state != COMPONENT_INITIALIZING && state != COMPONENT_RUNNING &&
+        component_transition((uint32_t)idx, id, state) != 0) {
+        return -1;
+    }
+    return idx;
 }
 
 /**
- * Test that a component task's cleanup ends its link whatever state it died
- * in, and leaves the link of a replacement that reused the index (#1563).
+ * Test that a component task's cleanup frees the slot and ends its link
+ * whatever state it died in (#1563, #1876), and leaves a replacement that
+ * reused the index alone.
  */
 static void test_component_task_cleanup_ends_link(void)
 {
     static const uint8_t states[] = {
-        COMPONENT_INITIALIZING, COMPONENT_SUSPENDED, COMPONENT_UPDATING,
+        COMPONENT_INITIALIZING, COMPONENT_RUNNING, COMPONENT_UPDATING,
+        COMPONENT_TERMINATING,
     };
     const uint32_t dead = 0xFFFF0001u;    /* no real tasks */
     const uint32_t next = 0xFFFF0002u;
     cleanup_all_components();
-    int idx = component_register("killed", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
-    TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
 
     for (uint32_t i = 0; i < sizeof(states); i++) {
-        TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, states[i]));
-        TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, dead));
+        int idx = register_in_state("killed", dead, states[i]);
+        TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
         component_test_run_cleanup(idx, dead);
         TEST_ASSERT_TRUE_MESSAGE(component_find_by_task(dead) == -1,
                                  "the registry still names a dead task (#1563)");
+        TEST_ASSERT_TRUE_MESSAGE(component_find("killed") == -1,
+                                 "a dead task's component is still registered (#1876)");
 
-        TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, next));
+        TEST_ASSERT_EQUAL(idx, register_in_state("next", next, states[i]));
         component_test_run_cleanup(idx, dead);
         TEST_ASSERT_TRUE_MESSAGE(component_find_by_task(next) == idx,
                                  "an old task's cleanup ended its replacement's link (#1563)");
+        TEST_ASSERT_EQUAL(0, component_unregister((uint32_t)idx));
     }
 }
 
@@ -346,24 +370,82 @@ static void test_component_state_transitions(void)
     TEST_ASSERT_EQUAL_UINT8(COMPONENT_LOADED, info.state);
 
     /* Transition to INITIALIZING */
-    TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, COMPONENT_INITIALIZING));
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, COMPONENT_INITIALIZING));
     TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
     TEST_ASSERT_EQUAL_UINT8(COMPONENT_INITIALIZING, info.state);
 
     /* Transition to RUNNING */
-    TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, COMPONENT_RUNNING));
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, COMPONENT_RUNNING));
     TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
     TEST_ASSERT_EQUAL_UINT8(COMPONENT_RUNNING, info.state);
 
-    /* Transition to SUSPENDED */
-    TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, COMPONENT_SUSPENDED));
+    /* Transition to UPDATING */
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, COMPONENT_UPDATING));
     TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
-    TEST_ASSERT_EQUAL_UINT8(COMPONENT_SUSPENDED, info.state);
+    TEST_ASSERT_EQUAL_UINT8(COMPONENT_UPDATING, info.state);
 
     /* Transition to TERMINATING */
-    TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, COMPONENT_TERMINATING));
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, COMPONENT_TERMINATING));
     TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
     TEST_ASSERT_EQUAL_UINT8(COMPONENT_TERMINATING, info.state);
+}
+
+/**
+ * Test that a transition outside the table is refused and changes nothing
+ * (#1876). The full table is checked in runtime/src/component/registry.rs.
+ */
+static void test_component_state_illegal_transition(void)
+{
+    static const struct {
+        uint8_t from;
+        uint8_t to;
+    } illegal[] = {
+        { COMPONENT_RUNNING, COMPONENT_SUSPENDED },     /* reserved state */
+        { COMPONENT_RUNNING, COMPONENT_LOADED },
+        { COMPONENT_UPDATING, COMPONENT_RUNNING },      /* asked to stop */
+        { COMPONENT_TERMINATING, COMPONENT_RUNNING },
+        { COMPONENT_TERMINATING, COMPONENT_UPDATING },
+    };
+    const uint32_t id = 0xFFFF0001u;    /* no real task */
+    cleanup_all_components();
+
+    for (uint32_t i = 0; i < sizeof(illegal) / sizeof(illegal[0]); i++) {
+        int idx = register_in_state("strict", id, illegal[i].from);
+        TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
+        TEST_ASSERT_EQUAL(COMPONENT_ERR_TRANSITION,
+                          component_transition((uint32_t)idx, id, illegal[i].to));
+        component_info_t info;
+        TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
+        TEST_ASSERT_EQUAL_UINT8(illegal[i].from, info.state);
+        TEST_ASSERT_EQUAL(0, component_unregister((uint32_t)idx));
+    }
+}
+
+/**
+ * Test that a task can't change the state of a component that another task
+ * runs: the old task of a swapped component keeps the index its replacement
+ * now has (#1174, #1876).
+ */
+static void test_component_state_owner_only(void)
+{
+    const uint32_t next = 0xFFFF0002u;    /* no real task */
+    cleanup_all_components();
+    int idx = register_in_state("owned", next, COMPONENT_RUNNING);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
+
+    /* The calling task, and one that names no task. */
+    TEST_ASSERT_EQUAL(COMPONENT_ERR_OWNER,
+                      component_set_own_state((uint32_t)idx, COMPONENT_TERMINATING));
+    TEST_ASSERT_EQUAL(COMPONENT_ERR_OWNER,
+                      component_transition((uint32_t)idx, 0, COMPONENT_UNLOADED));
+    TEST_ASSERT_FALSE(component_keep_running((uint32_t)idx));
+
+    component_info_t info;
+    TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
+    TEST_ASSERT_EQUAL_UINT8(COMPONENT_RUNNING, info.state);
+    TEST_ASSERT_EQUAL_UINT32(next, info.task_id);
+    TEST_ASSERT_EQUAL(1, component_is_running((uint32_t)idx, next));
+    TEST_ASSERT_EQUAL(0, component_unregister((uint32_t)idx));
 }
 
 /**
@@ -375,7 +457,7 @@ static void test_component_state_invalid(void)
     int idx = component_register("temp", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
     TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
 
-    TEST_ASSERT_EQUAL(-1, component_set_state((uint32_t)idx, 99));
+    TEST_ASSERT_EQUAL(COMPONENT_ERR_TRANSITION, component_transition((uint32_t)idx, 0, 99));
 }
 
 /**
@@ -383,7 +465,244 @@ static void test_component_state_invalid(void)
  */
 static void test_component_state_invalid_index(void)
 {
-    TEST_ASSERT_EQUAL(-1, component_set_state(COMPONENT_MAX_COUNT + 10, COMPONENT_RUNNING));
+    TEST_ASSERT_EQUAL(COMPONENT_ERR_NONE,
+                      component_transition(COMPONENT_MAX_COUNT + 10, 0, COMPONENT_RUNNING));
+    cleanup_all_components();
+    TEST_ASSERT_EQUAL(COMPONENT_ERR_NONE, component_transition(0, 0, COMPONENT_INITIALIZING));
+}
+
+/* ============================================================================
+ * Stop and Hot-Swap Tests (#1174)
+ * ============================================================================ */
+
+extern int msg_router_subscribe(const char *topic_name, int component_idx);
+extern void msg_router_get_subscriptions(int component_idx, char topic_names[][16],
+                                         int *count_out, int max_topics);
+extern int sensor_monitor_get_alert_count(void);
+
+static int subscription_count(int idx)
+{
+    char topics[16][16];
+    int count = 0;
+    msg_router_get_subscriptions(idx, topics, &count, 16);
+    return count;
+}
+
+/* 0 if no task runs it. */
+static uint32_t task_of(int idx)
+{
+    component_info_t info;
+    return component_get_info((uint32_t)idx, &info) == 0 ? info.task_id : 0u;
+}
+
+static bool is_running(void *ctx)
+{
+    component_info_t info;
+    return component_get_info(*(uint32_t *)ctx, &info) == 0 &&
+           info.state == COMPONENT_RUNNING;
+}
+
+static bool ran(int idx)
+{
+    uint32_t index = (uint32_t)idx;
+    return idx >= 0 && test_wait_until("component running", is_running, &index,
+                                       TEST_WAIT_S(3)) >= 0;
+}
+
+/* A macro, because a failed assert returns from the function it is in. */
+#define wait_running(idx) TEST_ASSERT_MESSAGE(ran(idx), "component never ran")
+
+static int export_37(uint8_t *buf, uint32_t max_size)
+{
+    (void)max_size;
+    buf[0] = 37u;
+    buf[1] = buf[2] = buf[3] = 0u;
+    return 4;
+}
+
+static int export_fails(uint8_t *buf, uint32_t max_size)
+{
+    buf[0] = 41u;
+    return (int)max_size + 1;
+}
+
+/* Tests: the old task is gone when a hot swap returns, so it can't take the
+ * new one's messages on the index they share. */
+static void test_hot_swap_ends_the_old_task(void)
+{
+    cleanup_all_components();
+    int idx = component_run("counter");     /* subscribes to nothing itself */
+    wait_running(idx);
+    const uint32_t old_task = task_of(idx);
+    TEST_ASSERT_EQUAL(0, msg_router_subscribe("swapX", idx));
+    TEST_ASSERT_EQUAL(0, msg_router_subscribe("swapY", idx));
+
+    int new_idx = component_hot_swap("counter", "listener");
+    TEST_ASSERT_GREATER_OR_EQUAL(0, new_idx);
+    TEST_ASSERT_MESSAGE(task_get(old_task) == NULL,
+                        "the swapped-out component's task still runs (#1174)");
+    TEST_ASSERT_EQUAL(-1, component_find("counter"));
+    TEST_ASSERT_NOT_EQUAL(0, old_task);
+    TEST_ASSERT_NOT_EQUAL(0, task_of(new_idx));
+    TEST_ASSERT_NOT_EQUAL(old_task, task_of(new_idx));
+    wait_running(new_idx);
+    TEST_ASSERT_GREATER_OR_EQUAL(2, subscription_count(new_idx));
+
+    TEST_ASSERT_EQUAL(0, component_stop("listener"));
+    TEST_ASSERT_EQUAL(-1, component_find("listener"));
+    TEST_ASSERT_EQUAL(0, subscription_count(new_idx));
+    TEST_ASSERT_EQUAL(-1, component_stop("listener"));
+}
+
+/* Tests: a swap to a component that can't start leaves the old one alone. */
+static void test_hot_swap_checks_the_new_one_first(void)
+{
+    cleanup_all_components();
+    int idx = component_run("counter");
+    int busy = component_run("listener");
+    wait_running(idx);
+    wait_running(busy);
+    const uint32_t task = task_of(idx);
+    TEST_ASSERT_EQUAL(0, msg_router_subscribe("swapX", idx));
+
+    TEST_ASSERT_EQUAL(-1, component_hot_swap("counter", "no_such_component"));
+    TEST_ASSERT_EQUAL(-1, component_hot_swap("counter", "listener"));
+    TEST_ASSERT_EQUAL(idx, component_find("counter"));
+    TEST_ASSERT_EQUAL(1, component_is_running((uint32_t)idx, task));
+    TEST_ASSERT_EQUAL(1, subscription_count(idx));
+
+    TEST_ASSERT_EQUAL(0, component_stop("counter"));
+    TEST_ASSERT_EQUAL(0, component_stop("listener"));
+}
+
+/* Tests: the new one fails to start. Neither runs and nothing is left over. */
+static void test_hot_swap_new_one_does_not_start(void)
+{
+    cleanup_all_components();
+    int idx = component_run("counter");
+    wait_running(idx);
+    const uint32_t old_task = task_of(idx);
+    TEST_ASSERT_EQUAL(0, msg_router_subscribe("swapX", idx));
+
+    component_test_fail_next_spawn();
+    TEST_ASSERT_EQUAL(-1, component_hot_swap_stateful("counter", "sensor_monitor", export_37));
+    TEST_ASSERT_TRUE(task_get(old_task) == NULL);
+    TEST_ASSERT_EQUAL(-1, component_find("counter"));
+    TEST_ASSERT_EQUAL(-1, component_find("sensor_monitor"));
+    TEST_ASSERT_EQUAL(0, subscription_count(idx));
+
+    /* The state saved for the failed start does not reach a later one. */
+    wait_running(component_run("sensor_monitor"));
+    TEST_ASSERT_EQUAL(0, sensor_monitor_get_alert_count());
+    TEST_ASSERT_EQUAL(0, component_stop("sensor_monitor"));
+}
+
+/* Tests: swapped state reaches the component it was saved for, whole, and no
+ * later start of another that asks for some. */
+static void test_hot_swap_state_is_for_its_target(void)
+{
+    cleanup_all_components();
+    wait_running(component_run("sensor_monitor"));
+    TEST_ASSERT_EQUAL(0, sensor_monitor_get_alert_count());
+
+    int idx = component_hot_swap_stateful("sensor_monitor", "sensor_monitor", export_37);
+    wait_running(idx);
+    TEST_ASSERT_EQUAL(37, sensor_monitor_get_alert_count());
+
+    /* The listener never reads it, and the caller is not the target. */
+    idx = component_hot_swap_stateful("sensor_monitor", "listener", export_37);
+    wait_running(idx);
+    uint8_t buf[4];
+    TEST_ASSERT_EQUAL_UINT32(0, component_get_swap_state(buf, sizeof(buf)));
+    wait_running(component_run("sensor_monitor"));
+    TEST_ASSERT_MESSAGE(sensor_monitor_get_alert_count() == 0,
+                        "a start got the state of a swap to another component (#1174)");
+
+    /* A failed export is no state, not a failed swap. */
+    idx = component_hot_swap_stateful("sensor_monitor", "sensor_monitor", export_fails);
+    wait_running(idx);
+    TEST_ASSERT_EQUAL(0, sensor_monitor_get_alert_count());
+
+    TEST_ASSERT_EQUAL(0, component_stop("sensor_monitor"));
+    TEST_ASSERT_EQUAL(0, component_stop("listener"));
+}
+
+/* A component that does not look whether it was asked to stop. */
+static volatile bool stuck_release;
+static int stuck_idx;
+static uint32_t stuck_task;
+
+static void stuck_entry(void *arg)
+{
+    (void)arg;
+    while (!__atomic_load_n(&stuck_release, __ATOMIC_ACQUIRE)) {
+        task_sleep_ms(1);
+    }
+}
+
+static void stuck_cleanup(void *arg)
+{
+    (void)arg;
+    component_test_run_cleanup(stuck_idx, stuck_task);
+}
+
+/* Tests: the old one does not stop in time. The new one is not started and
+ * the old one is still registered, with the request pending. */
+static void test_hot_swap_old_one_does_not_stop(void)
+{
+    cleanup_all_components();
+    stuck_release = false;
+    struct task *t = task_create("stuck_comp", stuck_entry, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    stuck_task = t->id;
+    stuck_idx = register_in_state("stuck", stuck_task, COMPONENT_RUNNING);
+    task_set_cleanup(t, stuck_cleanup, NULL);
+    scheduler_add_task(t);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, stuck_idx);
+    TEST_ASSERT_EQUAL(0, msg_router_subscribe("swapX", stuck_idx));
+
+    component_test_set_stop_timeout_ms(50u);
+    int swapped = component_hot_swap("stuck", "listener");
+    component_test_set_stop_timeout_ms(0u);
+    component_info_t info;
+    int found = component_get_info((uint32_t)stuck_idx, &info);
+    int listener = component_find("listener");
+    int subs = subscription_count(stuck_idx);
+    __atomic_store_n(&stuck_release, true, __ATOMIC_RELEASE);
+
+    TEST_ASSERT_EQUAL(-1, swapped);
+    TEST_ASSERT_MESSAGE(listener == -1, "the new one was started beside the old one");
+    TEST_ASSERT_EQUAL(0, found);
+    TEST_ASSERT_EQUAL_UINT8(COMPONENT_UPDATING, info.state);
+    TEST_ASSERT_EQUAL_UINT32(stuck_task, info.task_id);
+    TEST_ASSERT_EQUAL(1, subs);
+
+    /* The request stays, so asking again waits for the same end. */
+    int again = component_stop("stuck");
+    TEST_ASSERT_TRUE(again == 0 || again == -1);    /* -1: gone already */
+    TEST_ASSERT_EQUAL(-1, component_find("stuck"));
+    TEST_ASSERT_EQUAL(0, subscription_count(stuck_idx));
+}
+
+/* Tests: an entry that is INITIALIZING and has no task yet belongs to a start
+ * under way (it may be loading a model): it is neither replaced nor stopped. */
+static void test_component_start_under_way_is_not_stale(void)
+{
+    cleanup_all_components();
+    int idx = component_register("counter", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, COMPONENT_INITIALIZING));
+    TEST_ASSERT_EQUAL(-1, component_spawn("counter"));
+    TEST_ASSERT_EQUAL(-2, component_stop("counter"));
+    TEST_ASSERT_EQUAL(idx, component_find("counter"));
+    TEST_ASSERT_EQUAL_UINT32(1, component_count());
+
+    /* One that was only registered is stale: it just goes. */
+    TEST_ASSERT_EQUAL(0, component_unregister((uint32_t)idx));
+    TEST_ASSERT_GREATER_OR_EQUAL(0, component_register("counter", "1.0", COMPONENT_TYPE_SERVICE,
+                                                       COMPONENT_PRIORITY_NORMAL));
+    TEST_ASSERT_EQUAL(0, component_stop("counter"));
+    TEST_ASSERT_EQUAL_UINT32(0, component_count());
 }
 
 /* ============================================================================
@@ -639,6 +958,16 @@ int test_suite_component(void)
     RUN_TEST(test_component_state_transitions);
     RUN_TEST(test_component_state_invalid);
     RUN_TEST(test_component_state_invalid_index);
+    RUN_TEST(test_component_state_illegal_transition);
+    RUN_TEST(test_component_state_owner_only);
+
+    /* Stop and hot swap */
+    RUN_TEST(test_component_start_under_way_is_not_stale);
+    RUN_TEST(test_hot_swap_ends_the_old_task);
+    RUN_TEST(test_hot_swap_checks_the_new_one_first);
+    RUN_TEST(test_hot_swap_new_one_does_not_start);
+    RUN_TEST(test_hot_swap_state_is_for_its_target);
+    RUN_TEST(test_hot_swap_old_one_does_not_stop);
 
     /* Slot reuse tests */
     RUN_TEST(test_component_slot_reuse);

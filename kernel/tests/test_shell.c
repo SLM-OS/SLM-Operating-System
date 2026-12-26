@@ -1627,6 +1627,23 @@ static void test_shell_cmd_component_unregister_valid(void)
 }
 
 /*
+ * Test: 'component unregister' refuses a component that a task runs (#1876).
+ */
+static void test_shell_cmd_component_unregister_live(void)
+{
+    const uint32_t id = 0xFFFF0001u;    /* no real task */
+    cleanup_components();
+
+    shell_execute("component register live 1.0.0 service");
+    TEST_ASSERT_EQUAL_INT(0, component_set_task(0, id));
+    TEST_ASSERT_EQUAL_INT(-1, shell_execute("component unregister 0"));
+    TEST_ASSERT_EQUAL_UINT32(1, component_count());
+    TEST_ASSERT_EQUAL_INT(0, component_find_by_task(id));
+
+    cleanup_components();
+}
+
+/*
  * Test: 'component status' with missing args returns error.
  */
 static void test_shell_cmd_component_status_missing_args(void)
@@ -4622,6 +4639,7 @@ int test_suite_shell(void)
     RUN_TEST(test_shell_cmd_component_unregister_missing_args);
     RUN_TEST(test_shell_cmd_component_unregister_invalid);
     RUN_TEST(test_shell_cmd_component_unregister_valid);
+    RUN_TEST(test_shell_cmd_component_unregister_live);
     RUN_TEST(test_shell_cmd_component_status_missing_args);
     RUN_TEST(test_shell_cmd_component_status_by_index);
     RUN_TEST(test_shell_cmd_component_status_not_found);

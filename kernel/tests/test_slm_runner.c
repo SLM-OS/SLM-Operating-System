@@ -860,23 +860,34 @@ static void test_component_run_refused_while_runner_stops(void)
 {
     bus_begin();
     SCRIPT(1, 'k');
+
+    /* The state a stop leaves before the task is gone, by hand: a runner's
+     * own entry can't be put back to RUNNING afterwards. */
+    const uint32_t stopping = 0xFFFF0002u;    /* no real task */
+    int by_hand = component_register("slm-runner", "1.0.0", COMPONENT_TYPE_APPLICATION,
+                                     COMPONENT_PRIORITY_IDLE);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, by_hand);
+    uint32_t idx = (uint32_t)by_hand;
+    TEST_ASSERT_EQUAL_INT(0, component_transition(idx, 0, COMPONENT_INITIALIZING));
+    TEST_ASSERT_EQUAL_INT(0, component_set_task(idx, stopping));
+    TEST_ASSERT_EQUAL_INT(0, component_transition(idx, stopping, COMPONENT_TERMINATING));
+    int spawned = component_spawn("slm-runner");
+    component_info_t info;
+    int found = component_get_info(idx, &info);
+    TEST_ASSERT_EQUAL_INT(0, component_unregister(idx));
+    TEST_ASSERT_EQUAL_INT(-1, spawned);
+    TEST_ASSERT_EQUAL_INT(0, found);
+    TEST_ASSERT_EQUAL_INT(COMPONENT_TERMINATING, info.state);
+
     TEST_ASSERT_EQUAL_INT(0, shell_execute(
         "slm runner start --sampler greedy --ctx 256 --max 2"));
     slm_runner_status_t st;
     slm_runner_get_status(&st);
     TEST_ASSERT_GREATER_OR_EQUAL(0, st.component_idx);
-    uint32_t idx = (uint32_t)st.component_idx;
+    idx = (uint32_t)st.component_idx;
 
-    /* The state a stop leaves before the task is gone. */
-    TEST_ASSERT_EQUAL_INT(0, component_set_state(idx, COMPONENT_TERMINATING));
-    TEST_ASSERT_EQUAL_INT(-1, component_spawn("slm-runner"));
-    component_info_t info;
-    TEST_ASSERT_EQUAL_INT(0, component_get_info(idx, &info));
-    TEST_ASSERT_EQUAL_INT(COMPONENT_TERMINATING, info.state);
-    TEST_ASSERT_EQUAL_INT(0, component_set_state(idx, COMPONENT_RUNNING));
-
-    /* A task from an earlier generation of this slot (a hot swap reused the
-     * index) exits: its cleanup unsubscribed and unloaded the runner. */
+    /* A task from an earlier generation of this slot exits: its cleanup
+     * unsubscribed and unloaded the runner. */
     component_test_run_cleanup((int)idx, 0xFFFF0001u);
     TEST_ASSERT_EQUAL_INT(0, component_get_info(idx, &info));
     TEST_ASSERT_EQUAL_INT(COMPONENT_RUNNING, info.state);
@@ -890,6 +901,38 @@ static void test_component_run_refused_while_runner_stops(void)
     TEST_ASSERT_EQUAL_INT(0, shell_execute("component run slm-runner"));
     slm_runner_get_status(&st);
     TEST_ASSERT_EQUAL_UINT32(1u, st.running);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm ask hi"));
+    ASSERT_OUTPUT("tokens_out=2 msgs=2");
+    bus_end();
+}
+
+/* #1174: a swap of the runner for itself stopped nothing, so two runners
+ * polled the same index and the same session state. */
+static void test_component_swap_leaves_one_runner(void)
+{
+    bus_begin();
+    SCRIPT(1, 'k');
+    TEST_ASSERT_EQUAL_INT(0, shell_execute(
+        "slm runner start --sampler greedy --ctx 256 --max 2"));
+    slm_runner_status_t st;
+    slm_runner_get_status(&st);
+    component_info_t info;
+    TEST_ASSERT_GREATER_OR_EQUAL(0, st.component_idx);
+    TEST_ASSERT_EQUAL_INT(0, component_get_info((uint32_t)st.component_idx, &info));
+    const uint32_t old_task = info.task_id;
+    const uint32_t components = component_count();
+
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("component swap slm-runner slm-runner"));
+    TEST_ASSERT_MESSAGE(task_get(old_task) == NULL, "the old runner still runs (#1174)");
+    TEST_ASSERT_EQUAL_UINT32(components, component_count());
+    slm_runner_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT32(1u, st.running);
+    TEST_ASSERT_EQUAL_INT(component_find("slm-runner"), st.component_idx);
+    char topics[8][16];
+    int ntopics = 0;
+    msg_router_get_subscriptions(st.component_idx, topics, &ntopics, 8);
+    TEST_ASSERT_EQUAL_INT(2, ntopics);
+
     TEST_ASSERT_EQUAL_INT(0, shell_execute("slm ask hi"));
     ASSERT_OUTPUT("tokens_out=2 msgs=2");
     bus_end();
@@ -1651,6 +1694,7 @@ int test_suite_slm_runner(void)
 #endif
     RUN_BUS_TEST(test_runner_start_is_serialized);
     RUN_BUS_TEST(test_component_run_refused_while_runner_stops);
+    RUN_BUS_TEST(test_component_swap_leaves_one_runner);
     RUN_BUS_TEST(test_slow_reader_gets_every_token_in_order);
     RUN_BUS_TEST(test_dead_subscriber_doesnt_wedge_a_live_client);
     RUN_BUS_TEST(test_long_prompt_arrives_whole);

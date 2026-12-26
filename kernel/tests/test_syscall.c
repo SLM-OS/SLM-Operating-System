@@ -1099,9 +1099,9 @@ static bool el0_take_message(int idx)
 }
 
 /* Register a component in the registry's last slot; returns its index, or -1
- * if that slot is taken. A hot swap leaves the old task running (#1174), so
- * an earlier test's component tasks can still be polling the router on a low
- * index, where they would take these tests' messages. */
+ * if that slot is taken. A test that unregisters a component does not wait
+ * for its task, so an earlier test's component tasks can still be polling the
+ * router on a low index, where they would take these tests' messages. */
 static int el0_register_last(const char *name)
 {
     uint32_t fillers = 0;

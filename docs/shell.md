@@ -429,7 +429,9 @@ msg subscribe <topic> <component-idx>
 
 `component builtins` lists the six built-in components: `counter`, `echo`,
 `listener`, `sensor_monitor`, `digit_classifier` and `slm-runner`. `component
-swap` replaces a running component and carries its topic subscriptions over.
+swap` stops a running component, starts another in its place and carries its
+topic subscriptions over. `component unregister` refuses a component that a
+task runs; `kill <pid>` ends that one.
 Details: [`components.md`](components.md).
 
 ### File transfer
@@ -819,4 +821,4 @@ the current session through its `struct shell_io`.
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 25 December 2026*

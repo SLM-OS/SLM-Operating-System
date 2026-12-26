@@ -9,9 +9,9 @@ path it may one day run on. Concepts and how to write a component:
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
 | Component model | Kernel-mode tasks registered by name in a 16-slot registry; six built-ins compiled in | Same | Same | Same |
-| Lifecycle | States `LOADED`, `INITIALIZING`, `RUNNING`, `SUSPENDED`, `UPDATING`, `TERMINATING`, `UNLOADED`; a built-in goes `INITIALIZING` → `RUNNING` → `TERMINATING` → `UNLOADED` | Same | Same | Same |
-| Hot swap | ✅ `component swap`: subscriptions move to the new instance; stateful swap passes up to 256 bytes (`component_hot_swap_stateful`) | ✅ | ✅ | ✅ |
-| Cleanup of a reused slot | Each task's cleanup context names its own task, so an old task's cleanup leaves a reused slot alone | Same | Same | Same |
+| Lifecycle | States `LOADED`, `INITIALIZING`, `RUNNING`, `SUSPENDED` (reserved, unused), `UPDATING` (asked to stop), `TERMINATING`, `UNLOADED`; a built-in goes `INITIALIZING` → `RUNNING` → `TERMINATING` → `UNLOADED`. One function changes them (`component_transition`), and only for the task that runs the component and along the allowed transitions (#1876) | Same | Same | Same |
+| Hot swap | ✅ `component swap`: the old task is stopped and gone before the new instance starts (#1174); subscriptions to exact topics move to it; stateful swap passes up to 256 bytes to that instance only (`component_hot_swap_stateful`) | ✅ | ✅ | ✅ |
+| Cleanup of a reused slot | A task's cleanup frees the slot and its subscriptions only while the slot still names that task | Same | Same | Same |
 | Built-in components | `counter`, `echo`, `listener`, `sensor_monitor`, `digit_classifier`, `slm-runner` | Same | Same | Same |
 | EL0 task creation | `task_create_user` (inline EL0 entry, #697) and `task_create_user_elf` (embedded ELF, #734) | Same | Same | ❌ not built for x86-64 (no CPL 3 task path) |
 | EL0 syscalls | `SYS_EXIT`, `SYS_YIELD`, `SYS_SEND`, `SYS_RECV`, `SYS_INFER`, `SYS_SLEEP`, `SYS_LOG`, `SYS_TOUCH_BLOCK`, `SYS_MMAP`, `SYS_MUNMAP` (#731) (`kernel/include/syscall.h`, `SYS_MAX` 10) | Same | Same | ❌ |
@@ -69,4 +69,4 @@ publishing, hot swap). The EL0 bring-up itself is done.
   `kernel/include/syscall.h`
 - Issues: #41 (signing and distribution); fixed: #1397 (alert topic over the 15-byte limit), #1491 (`digit_classifier` starved the shell)
 
-*Last updated: 8 December 2026*
+*Last updated: 25 December 2026*

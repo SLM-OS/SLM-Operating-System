@@ -14,6 +14,7 @@
 #ifndef COMPONENT_H
 #define COMPONENT_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /**
@@ -40,13 +41,13 @@
  * Component lifecycle states.
  */
 typedef enum {
-    COMPONENT_LOADED      = 0,  /**< Binary loaded into memory */
-    COMPONENT_INITIALIZING = 1, /**< Init function running */
+    COMPONENT_LOADED      = 0,  /**< Registered, no start yet */
+    COMPONENT_INITIALIZING = 1, /**< Being started: no task yet, or not run yet */
     COMPONENT_RUNNING     = 2,  /**< Active and processing */
-    COMPONENT_SUSPENDED   = 3,  /**< Temporarily paused */
-    COMPONENT_UPDATING    = 4,  /**< Being replaced by new version */
-    COMPONENT_TERMINATING = 5,  /**< Shutdown in progress */
-    COMPONENT_UNLOADED    = 6,  /**< Resources freed */
+    COMPONENT_SUSPENDED   = 3,  /**< Reserved, unused: no transition leads here */
+    COMPONENT_UPDATING    = 4,  /**< Asked to stop (hot swap, component_stop) */
+    COMPONENT_TERMINATING = 5,  /**< Its task is about to end */
+    COMPONENT_UNLOADED    = 6,  /**< Task gone, slot free */
 } component_state_t;
 
 /**
@@ -164,15 +165,6 @@ int component_find(const char *name);
 int component_set_task(uint32_t index, uint32_t task_id);
 
 /**
- * End a task's link to a component. Does nothing if the component at index
- * is linked to another task (a replacement that reused the index).
- *
- * @param index Component index
- * @param task_id Task whose link ends
- */
-void component_clear_task(uint32_t index, uint32_t task_id);
-
-/**
  * Find the component that a task runs.
  *
  * @param task_id Task ID
@@ -215,6 +207,34 @@ int component_spawn(const char *name);
  */
 void component_test_run_cleanup(int idx, uint32_t task_id);
 
+/** How long component_stop() and a hot swap wait for a component's task to
+ * end. slm-runner has its own, longer wait (slm_runner_stop). */
+#define COMPONENT_STOP_TIMEOUT_MS 10000u
+
+/**
+ * Stop a component and wait until its task is gone.
+ *
+ * Asks the task to stop (state COMPONENT_UPDATING, or the component's own
+ * stop), then waits, bounded, for the task's cleanup to free the registry
+ * slot and its subscriptions. An entry that never had a task is just
+ * unregistered. Sleeps: task context, no lock held.
+ *
+ * @param name Component name
+ * @return 0 once it is gone. -1 if no such component is registered. -2 if it
+ *         did not stop: it is still registered and still subscribed, the
+ *         request stays, and it ends when its task next looks. Or the stop
+ *         was refused (a start is under way, or it is the caller itself) and
+ *         nothing changed.
+ */
+int component_stop(const char *name);
+
+#if defined(ENABLE_BOOT_TESTS)
+/** Tests: another COMPONENT_STOP_TIMEOUT_MS; 0 puts it back. */
+void component_test_set_stop_timeout_ms(uint32_t ms);
+/** Tests: make the next component start fail as if out of memory. */
+void component_test_fail_next_spawn(void);
+#endif
+
 /**
  * Ask the running digit_classifier to return at its next mailbox poll
  * (within about 10 ms) instead of waiting out its 30 s idle timeout. For
@@ -233,8 +253,18 @@ void digit_classifier_request_exit(void);
 /**
  * Hot-swap a running component with a new version.
  *
- * Saves the old component's topic subscriptions, unregisters the old
- * component, runs the new one, and re-subscribes to the saved topics.
+ * Saves the old component's topic subscriptions, stops it and waits for its
+ * task to be gone (component_stop), then runs the new one and subscribes it
+ * to the saved topics. The two never run at the same time (#1174).
+ *
+ * Each failure prints what is left:
+ *  - unknown names, or a replacement that is already running: the old
+ *    component is untouched;
+ *  - the old one does not stop in time: as for component_stop() == -2, and
+ *    the new one is not started;
+ *  - the new one does not start: neither runs. The old one is not restored:
+ *    its task and its state are gone, and what kept the new one from
+ *    starting (memory, usually) would stop a fresh old one too.
  *
  * @param old_name Name of the component to replace
  * @param new_name Name of the replacement component (built-in)
@@ -252,21 +282,10 @@ int component_hot_swap(const char *old_name, const char *new_name);
 #define COMPONENT_STATE_MAX 256
 
 /**
- * State transfer buffer for stateful hot-swap.
- *
- * During component_hot_swap_stateful(), the old component's state_export
- * callback fills this buffer. The new component reads it via
- * component_get_swap_state() during initialization.
- */
-typedef struct {
-    uint8_t data[COMPONENT_STATE_MAX];  /**< Serialized component state */
-    uint32_t size;                       /**< Bytes written (0 = no state) */
-    int valid;                           /**< 1 if state was exported */
-} component_swap_state_t;
-
-/**
  * State export callback type.
- * Called on the old component before teardown.
+ * Called once the old component's task has ended, so that its state can't
+ * change any more: the state must be in static storage. Called with a
+ * spinlock held: it must not sleep, yield or print.
  * Should write serialized state into buf (up to COMPONENT_STATE_MAX bytes).
  * Returns number of bytes written, or -1 on error.
  */
@@ -275,9 +294,12 @@ typedef int (*component_state_export_fn)(uint8_t *buf, uint32_t max_size);
 /**
  * Hot-swap with state transfer.
  *
- * Calls the export callback on the old component, saves state + subscriptions,
- * tears down old, starts new, restores subscriptions. New component retrieves
- * state via component_get_swap_state().
+ * component_hot_swap(), plus: once the old component has ended, the export
+ * callback saves its state for the new one, which reads it with
+ * component_get_swap_state(). If the callback fails, the new component
+ * starts without state (a warning says so). The state is for the task this
+ * swap starts and no other: one that never reads it leaves nothing behind
+ * for a later start.
  *
  * @param old_name Name of the component to replace
  * @param new_name Name of the replacement component
@@ -288,12 +310,12 @@ int component_hot_swap_stateful(const char *old_name, const char *new_name,
                                 component_state_export_fn export_fn);
 
 /**
- * Get the state buffer from the most recent stateful hot-swap.
+ * Take the state a stateful hot-swap saved for the calling task.
  * Called by the new component during initialization to import state.
  *
  * @param buf Output buffer to copy state into
  * @param max_size Size of output buffer
- * @return Number of bytes copied, or 0 if no state available
+ * @return Number of bytes copied, or 0 if there is none for this task
  */
 uint32_t component_get_swap_state(uint8_t *buf, uint32_t max_size);
 
@@ -345,20 +367,52 @@ void component_direct_ack(int channel);
 // State Management
 // =============================================================================
 
+/** component_transition() errors. Nothing was changed. */
+#define COMPONENT_ERR_NONE       -1  /**< No component at the index */
+#define COMPONENT_ERR_OWNER      -2  /**< Another task (or none) runs it */
+#define COMPONENT_ERR_TRANSITION -3  /**< Not an allowed transition */
+
 /**
- * Set component state.
+ * Change a component's state. The only way to change it (#1876): the
+ * registry checks the owner and the transition in one step.
  *
- * Valid state transitions:
- *   Loaded -> Initializing -> Running
- *   Running <-> Suspended
- *   Running -> Updating -> Running
- *   Any -> Terminating -> Unloaded
+ * Allowed (ComponentState::can_become, runtime/src/component/state.rs):
+ *   Loaded       -> Initializing
+ *   Initializing -> Running, Updating, Terminating
+ *   Running      -> Updating, Terminating
+ *   Updating     -> Terminating
+ *   any of them  -> Unloaded (frees the slot, ends the task link)
  *
  * @param index Component index
+ * @param task_id Task that runs the component, as in component_info_t
+ *                (0 while it has none). A component that another task runs
+ *                now, such as a replacement at the same index, is refused.
  * @param state New state (component_state_t value)
- * @return 0 on success, -1 on error
+ * @return 0 on success, or a COMPONENT_ERR_* value
  */
-int component_set_state(uint32_t index, uint8_t state);
+int component_transition(uint32_t index, uint32_t task_id, uint8_t state);
+
+/**
+ * component_transition() for the calling task's own component.
+ *
+ * A component's entry function sets COMPONENT_RUNNING first and must return
+ * at once if that fails: it was asked to stop before it ran.
+ */
+int component_set_own_state(uint32_t index, uint8_t state);
+
+/**
+ * Whether a task runs the component at index and it is COMPONENT_RUNNING.
+ *
+ * @return 1 if so, else 0
+ */
+int component_is_running(uint32_t index, uint32_t task_id);
+
+/**
+ * Whether the calling task should go on running the component at index. A
+ * component's main loop checks it at least every few seconds and ends when
+ * it returns false: the component was asked to stop, or was unregistered.
+ */
+bool component_keep_running(uint32_t index);
 
 /**
  * Get state name as string.
