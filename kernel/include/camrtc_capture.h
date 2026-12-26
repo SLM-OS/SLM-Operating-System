@@ -558,7 +558,22 @@ int camrtc_capture_init(void);
  * stub). kernel/tests/test_camera.c checks that a capture refused for
  * an unpowered cam_i2c bus never starts the RCE bring-up (#1235). */
 extern uint32_t camrtc_test_capture_init_calls;
+/* Likewise for camrtc_capture_session_reset. */
+extern uint32_t camrtc_test_session_reset_calls;
 #endif
+
+/*
+ * Late replies (#1874). RCE answers every request, but it can answer after
+ * the caller has given up (-3). The ring then owes a reply, and the calls
+ * below send nothing on it until that reply has come: the next caller waits
+ * for it once, later ones only look and fail with -6.
+ *
+ * This forgets the owed replies (both rings and the HSP mailbox), for an RCE
+ * that dropped a request. A reply that comes after it is recognised by its
+ * transaction, or VI channel and buffer index, and dropped. The caller
+ * serialises it against the other calls (the camera session lock).
+ */
+void camrtc_capture_session_reset(void);
 
 /*
  * CAPTURE_PHY_STREAM_OPEN_REQ → response wrapper.
@@ -580,7 +595,7 @@ extern uint32_t camrtc_test_capture_init_calls;
  *   -2  IVC send failed (ring full or transport error).
  *   -3  IVC recv timed out (RCE didn't respond within ~1 s).
  *   -4  Wrong response opcode (msg_id != PHY_STREAM_OPEN_RESP).
- *   -5  Transaction id mismatch.
+ *   -6  Not sent: RCE still owes the reply to an earlier request.
  */
 int camrtc_capture_phy_stream_open(uint32_t stream_id,
                                    uint32_t csi_port,
@@ -604,7 +619,7 @@ int camrtc_capture_phy_stream_open(uint32_t stream_id,
  *                    `~/slmos-ref/linux/linux-imx219.c:139`).
  *   out_result       Optional: filled with RCE's `result` field.
  *
- * Returns 0/-1/-2/-3/-4/-5 with the same meaning as
+ * Returns 0/-1/-2/-3/-4/-6 with the same meaning as
  * `camrtc_capture_phy_stream_open` (see above).
  */
 int camrtc_capture_csi_stream_set_config(uint32_t stream_id,
@@ -669,7 +684,7 @@ int camrtc_capture_csi_stream_set_config(uint32_t stream_id,
  *   out_vi_channel_mask  Optional: which physical VI channel RCE
  *                    allocated.
  *
- * Returns 0/-1/-2/-3/-4/-5 with the same meaning as
+ * Returns 0/-1/-2/-3/-4/-6 with the same meaning as
  * `camrtc_capture_phy_stream_open` (see above).
  */
 int camrtc_capture_channel_setup(uint32_t stream_id,
@@ -684,6 +699,33 @@ int camrtc_capture_channel_setup(uint32_t stream_id,
                                  uint64_t *out_vi_channel_mask);
 
 /*
+ * How long to wait for a capture's STATUS_IND, in microseconds: the
+ * descriptor lets RCE take both of its timeouts (milliseconds) one after
+ * the other before it reports, plus 0.5 s for the report.
+ */
+#define CAMRTC_CAPTURE_WAIT_US(frame_start_ms, frame_completion_ms) \
+    (((frame_start_ms) + (frame_completion_ms)) * 1000u + 500000u)
+
+/* One slot of the request ring and its memoryinfo entry. */
+struct camrtc_capture_slot {
+    uint32_t  buffer_index;
+    uintptr_t desc;         /* capture_descriptor, NC memory */
+    uintptr_t meminfo;      /* capture_descriptor_memoryinfo, NC memory */
+};
+
+/*
+ * The slot for the next capture; the slots are used in turn. Call it before
+ * writing a descriptor: while RCE owes an earlier capture's STATUS_IND that
+ * capture may still be running, and this waits up to `timeout_us` for it
+ * (once per owed reply).
+ *
+ * Returns 0, -1 on bad arguments or before camrtc_capture_init has
+ * succeeded, -6 if the reply has still not come.
+ */
+int camrtc_capture_next_slot(struct camrtc_capture_slot *out,
+                             uint32_t timeout_us);
+
+/*
  * CAPTURE_REQUEST_REQ → CAPTURE_STATUS_IND wrapper. Submits a
  * capture request that points at slot `buffer_index` in the
  * request_ring set up by CAPTURE_CHANNEL_SETUP. The caller must
@@ -692,8 +734,11 @@ int camrtc_capture_channel_setup(uint32_t stream_id,
  * etc).
  *
  * Sends over the **capture** IVC channel (NOT capture-control).
- * Polls the capture rx ring for `CAPTURE_STATUS_IND` matching the
- * same `buffer_index`, up to `timeout_us` microseconds.
+ * Polls the capture rx ring for the `CAPTURE_STATUS_IND` of the same
+ * VI channel (the message header carries its id, as in L4T) and
+ * `buffer_index`, up to `timeout_us` microseconds; any other one is a
+ * late reply and is dropped. Use CAMRTC_CAPTURE_WAIT_US for the
+ * timeout.
  *
  * RCE writes the per-frame `capture_status` substruct of the
  * descriptor (status code, frame ID, SOF/EOF timestamps, error
@@ -711,7 +756,7 @@ int camrtc_capture_channel_setup(uint32_t stream_id,
  *   -2  IVC send failed.
  *   -3  IND not received within `timeout_us`.
  *   -4  Wrong response opcode (msg_id != STATUS_IND).
- *   -5  buffer_index mismatch (RCE replied for a different slot).
+ *   -6  Not sent: RCE still owes the STATUS_IND of an earlier capture.
  *
  * NOTE: a successful return only means "RCE completed processing
  * of the request and signalled us back". It does NOT mean "frame

@@ -371,9 +371,11 @@ uint16_t imx219_get_runtime_exposure(void);
  * sensor was powered off. Every call then:
  *
  *   7. Builds the per-frame descriptor (vi_channel_config +
- *      memoryinfo ring slot 0) with a monotonically-increasing
- *      sequence and fires CAPTURE_REQUEST_REQ.
- *   8. Blocks up to 2 s on the STATUS_IND. On
+ *      memoryinfo) in the next request slot with a monotonically-
+ *      increasing sequence and fires CAPTURE_REQUEST_REQ. If an earlier
+ *      capture's STATUS_IND is still owed, it first waits for that one,
+ *      up to 3.5 s.
+ *   8. Blocks up to 3.5 s on the STATUS_IND. On
  *      CAPTURE_STATUS_SUCCESS, populates `*out` and returns 0.
  *
  * On success `*out` is set to:
@@ -415,6 +417,9 @@ int imx219_capture_one_frame(struct camera_frame *out);
  *
  * The stream-off write is best-effort: on an unpowered bus it is
  * refused (no MMIO) and the session is still marked closed.
+ *
+ * With or without an open session, this also forgets the replies RCE
+ * still owes to requests that timed out (camrtc_capture_session_reset).
  */
 void imx219_session_close(void);
 

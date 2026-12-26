@@ -19,6 +19,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "camrtc_capture.h"
 #include "debug.h"
 #include "i2c_tegra.h"
 #include "imx219_session.h"
@@ -31,7 +32,6 @@ _Static_assert(IMX219_ERR_NOT_POWERED == TEGRA_I2C_ERR_NOT_POWERED,
 #include "cache.h"
 #include "camera.h"
 #include "camrtc.h"
-#include "camrtc_capture.h"
 #include "gpio_tegra.h"
 #include "tegra234_clocks.h"
 #include "timer.h"
@@ -648,7 +648,7 @@ static const struct imx219_reg_seq imx219_default_ctrls_binning[] = {
  * exposure} from lua-admin when scene changes; see scripts/
  * camera_sweep.lua for an A×D matrix at fixed exposure.
  *
- * Locking: these statics, imx219_sess and imx219_status_valid are read
+ * Locking: these statics, imx219_sess and imx219_status_addr are read
  * and written only with imx219_sess.lock held (a sleeping pi_mutex, see
  * imx219_session.h). The callers are concurrent: csidiag, imx219 and
  * plain `lua` are not serialized by the shell dispatcher
@@ -679,7 +679,7 @@ static uint16_t imx219_runtime_exposure     = 0x0640u;
 /* Capture-session caching (PR #836, reworked for #1235). The first
  * capture on a session does the full RCE bring-up (PHY_STREAM_OPEN,
  * CSI_SET_CONFIG, CHANNEL_SETUP) and later captures reuse the same VI
- * channel, rewriting slot 0 and firing CAPTURE_REQUEST. This avoids
+ * channel, writing the next request slot and firing CAPTURE_REQUEST. This avoids
  * exhausting RCE's small per-VI channel pool: empirically it runs out
  * around 35 CHANNEL_SETUP_REQs with no matching CHANNEL_RELEASE, after
  * which capture wedges until power-cycle. CAPTURE_RELEASE_REQ /
@@ -900,10 +900,9 @@ int imx219_streaming_disable(void)
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 
-/* Set once a CAPTURE_REQUEST has received its STATUS_IND, i.e. once
- * slot 0's capture_status holds RCE's result for a real request
- * (imx219_last_capture_status). */
-static bool imx219_status_valid = false;
+/* The capture_status block of the latest capture's request slot, once its
+ * STATUS_IND has come; 0 while there is none (imx219_last_capture_status). */
+static uintptr_t imx219_status_addr = 0u;
 
 /*
  * Capture-pipeline parameters discovered (the hard way) by issue #518:
@@ -936,7 +935,9 @@ static bool imx219_status_valid = false;
 #define VI5_BPP_MEM                2u   /* T_R16 bytes per sample */
 #define IMX219_EMBED_LINES         2u   /* IMX219 default embedded metadata */
 #define IMX219_FRAME_TIMEOUT_MS 1500u
-#define IMX219_CAPTURE_WAIT_US 2000000u /* 2 s — see csidiag note */
+/* RCE may take both descriptor timeouts before it reports. */
+#define IMX219_CAPTURE_WAIT_US \
+    CAMRTC_CAPTURE_WAIT_US(IMX219_FRAME_TIMEOUT_MS, IMX219_FRAME_TIMEOUT_MS)
 
 /* ---- Capture ops for imx219_session_capture_locked (#1235) ----
  * All run with imx219_sess.lock held. */
@@ -1033,15 +1034,24 @@ static void imx219_op_settle(void *ctx)
     timer_busy_wait_us(50000u);
 }
 
-/* Build the descriptor in slot 0, fire CAPTURE_REQUEST, decode. */
+/* Build the descriptor in the next slot, fire CAPTURE_REQUEST, decode. */
 static int imx219_op_capture(void *ctx, uint32_t seq)
 {
     struct imx219_capture_ctx *c = (struct imx219_capture_ctx *)ctx;
-    /* 6. Build per-frame descriptor in slot 0 of the request ring.
+    /* An earlier capture whose STATUS_IND is still owed must finish first:
+     * RCE may be writing the frame buffer for it (#1874). */
+    struct camrtc_capture_slot slot;
+    int rc = camrtc_capture_next_slot(&slot, IMX219_CAPTURE_WAIT_US);
+    if (rc != 0) {
+        WARN("imx219_capture: no request slot, rc=%d", rc);
+        return IMX219_CAPTURE_NO_FRAME;
+    }
+
+    /* 6. Build per-frame descriptor in that slot of the request ring.
      * The slot is in NC memory, so descriptor stores are
      * RCE-visible without cache maintenance — only the trailing
      * `dsb sy` is needed to order them before the IVC kick. */
-    uintptr_t desc_base = camrtc_vi_req_ring_iova();
+    uintptr_t desc_base = slot.desc;
     volatile uint32_t *desc_words = (volatile uint32_t *)desc_base;
     uint32_t slot_words = camrtc_vi_req_request_size() / 4u;
     for (uint32_t i = 0; i < slot_words; i++) desc_words[i] = 0u;
@@ -1095,7 +1105,7 @@ static int imx219_op_capture(void *ctx, uint32_t seq)
     vi->atomp.surface_stride[VI_ATOMP_SURFACE_MAIN]     = fb_stride;
     vi->atomp.surface_stride[VI_ATOMP_SURFACE_EMBEDDED] = embed_line_bytes;
 
-    /* Memoryinfo ring slot 0. Main + embedded surfaces both live in
+    /* The slot's memoryinfo entry. Main + embedded surfaces both live in
      * the 4 MB frame-buffer carveout; embedded is parked past the
      * active frame. The carveout is reserved by `pmm.c` so it
      * can't be reused under us. */
@@ -1104,7 +1114,7 @@ static int imx219_op_capture(void *ctx, uint32_t seq)
 
     volatile struct camrtc_capture_descriptor_memoryinfo *meminfo =
         (volatile struct camrtc_capture_descriptor_memoryinfo *)
-        camrtc_vi_req_meminfo_iova();
+        slot.meminfo;
     meminfo->surface[VI_ATOMP_SURFACE_MAIN].base_address     =
         (uint64_t)fb_iova;
     meminfo->surface[VI_ATOMP_SURFACE_MAIN].size             = main_size;
@@ -1116,21 +1126,21 @@ static int imx219_op_capture(void *ctx, uint32_t seq)
 
     /* 7. Trigger the capture and wait for STATUS_IND. */
     uint32_t status_index = 0xDEADBEEFu;
-    int rc = camrtc_capture_request(0u, &status_index, IMX219_CAPTURE_WAIT_US);
+    rc = camrtc_capture_request(slot.buffer_index, &status_index,
+                                IMX219_CAPTURE_WAIT_US);
     if (rc != 0) {
         WARN("imx219_capture: CAPTURE_REQUEST rc=%d (IVC error or timeout)",
              rc);
         return IMX219_CAPTURE_NO_FRAME;
     }
-    imx219_status_valid = true;
+    imx219_status_addr = desc_base + CAMRTC_DESC_STATUS_OFFSET;
 
     /* 8. Decode capture_status. status=1 (CAPTURE_STATUS_SUCCESS)
      * means the frame is in the buffer; anything else is a
      * Falcon/CHANSEL/CSIMUX error. err_data + notify_bits in the
      * descriptor identify the specific failure for post-mortem. */
     volatile const struct camrtc_capture_status *cap_status =
-        (volatile const struct camrtc_capture_status *)
-        (desc_base + CAMRTC_DESC_STATUS_OFFSET);
+        (volatile const struct camrtc_capture_status *)imx219_status_addr;
     uint32_t code = cap_status->status;
     if (code != CAPTURE_STATUS_SUCCESS) {
         WARN("imx219_capture: status=%u err_data=0x%x notify_bits=0x%lx",
@@ -1177,10 +1187,10 @@ static const struct imx219_session_ops imx219_capture_ops = {
  * the cam_i2c bus first. Caller holds imx219_sess.lock. */
 static int imx219_capture_pipeline_locked(struct camera_frame *out)
 {
-    /* Until this call's STATUS_IND arrives, slot 0 holds no result
-     * for it (imx219_last_capture_status must not report a previous
-     * capture's status for a failure before CAPTURE_REQUEST). */
-    imx219_status_valid = false;
+    /* Until this call's STATUS_IND arrives there is no result for it
+     * (imx219_last_capture_status must not report a previous capture's
+     * status for a failure before CAPTURE_REQUEST). */
+    imx219_status_addr = 0u;
 
     /* RCE/HSP/IVC session. Truly idempotent — fast no-op once the
      * channel pair is up — so we always pre-touch it. */
@@ -1209,15 +1219,14 @@ static int imx219_capture_pipeline_locked(struct camera_frame *out)
 
 static int imx219_last_capture_status_locked(struct camrtc_capture_status *out)
 {
-    if (out == NULL || !imx219_status_valid) {
+    if (out == NULL || imx219_status_addr == 0u) {
         return -1;
     }
-    /* Slot 0's status block is NC and stays valid until the next
-     * CAPTURE_REQUEST (same read csidiag does). Copy field by field:
-     * a struct copy from volatile isn't allowed. */
+    /* The status block is NC and stays valid until the next capture
+     * (same read csidiag does). Copy field by field: a struct copy from
+     * volatile isn't allowed. */
     volatile const struct camrtc_capture_status *cs =
-        (volatile const struct camrtc_capture_status *)
-        (camrtc_vi_req_ring_iova() + CAMRTC_DESC_STATUS_OFFSET);
+        (volatile const struct camrtc_capture_status *)imx219_status_addr;
     out->src_stream      = cs->src_stream;
     out->virtual_channel = cs->virtual_channel;
     out->frame_id        = cs->frame_id;
@@ -1281,6 +1290,9 @@ int imx219_capture_one_frame(struct camera_frame *out)
  * next power-cycle — see imx219_sess above. Caller holds the lock. */
 static void imx219_session_close_locked(void)
 {
+    /* Also with no channel open: a control request whose reply is owed can
+     * be what kept the channel from opening (#1874). */
+    camrtc_capture_session_reset();
     if (!imx219_sess.channel_open) {
         return;
     }
