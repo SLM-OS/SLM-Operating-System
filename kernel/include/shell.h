@@ -101,7 +101,7 @@ void shell_start(void);
  * Shell main loop (runs in shell task).
  * Reads input, parses commands, dispatches to handlers.
  *
- * Returns when the current session's I/O reports EOF (shell_read_line
+ * Returns when the current session's I/O reports EOF (shell_read_command
  * returning -1) — used by TCP session tasks to exit cleanly on peer
  * disconnect. The console session never hits EOF, so for the UART
  * shell task this is effectively a no-return loop.
@@ -157,12 +157,12 @@ void shell_mutation_resume(bool paused);
  * session closed (peer disconnect on a TCP session). Callers that
  * loop should break out on -1.
  *
- * This is the line reader that the shell REPL uses internally; exposed
- * so Lua scripting (slm.read_line) and other callers can prompt the
- * user without duplicating the implementation.
+ * For a command that prompts the user (`slm stream`, slm.read_line). The
+ * shell REPL reads its command lines with shell_read_command(), which adds
+ * history. Input that arrived with the command line is read first (#1872).
  *
- * Waits with the shell mutation lock held if the caller holds it. A mutating
- * handler must wrap the call in shell_mutation_pause/resume (#1103).
+ * Releases the shell mutation lock until the line is complete, if the caller
+ * holds it (#1103): check global state read before the call again afterwards.
  */
 int shell_read_line(char *buf, int max_len);
 
@@ -206,13 +206,13 @@ void shell_putc(char c);
 int  shell_printf(const char *fmt, ...);
 
 /* Blocking read of one byte (0..255) from the current session's I/O.
- * Returns -1 if the session has closed. Waits with the shell mutation lock
- * held if the caller holds it: a mutating handler must wrap the call in
- * shell_mutation_pause/resume (#1103). */
+ * Returns -1 if the session has closed. Input that arrived with the command
+ * line is read first (#1872), and CR LF reads as one CR. While it waits it
+ * releases the shell mutation lock, if the caller holds it (#1103). */
 int  shell_getc(void);
 
-/* Non-blocking read. Returns a byte (0..255) or -1 if no data is
- * available right now (or the session has closed). */
+/* Non-blocking read, in the same order. Returns a byte (0..255) or -1 if no
+ * data is available right now (or the session has closed). */
 int  shell_try_getc(void);
 
 /* ============================================================================

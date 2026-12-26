@@ -4045,9 +4045,7 @@ static int l_read_line(lua_State *L) {
      * so scripts that wait at a menu prompt still see their subscribers. */
     lua_msg_drain(L);
     char buf[SHELL_MAX_LINE];
-    bool paused = shell_mutation_pause();
     int n = shell_read_line(buf, (int)sizeof(buf));
-    shell_mutation_resume(paused);
     if (n < 0) {
         lua_pushnil(L);
     } else {
@@ -5780,9 +5778,7 @@ void lua_slm_repl(lua_State *L) {
     shell_printf(">>> ");
 
     while (1) {
-        bool paused = shell_mutation_pause();
         int c = shell_getc();
-        shell_mutation_resume(paused);
         if (c < 0) break;               /* the session closed (#1695) */
 
         if (c == '\r' || c == '\n') {

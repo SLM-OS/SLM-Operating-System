@@ -112,6 +112,7 @@ static void session_reset_defaults(struct shell_session *s)
      * shell_read_command refills on first read (#597). */
     s->read_prefetch_pos = 0;
     s->read_prefetch_len = 0;
+    s->read_after_cr = false;
 }
 
 void shell_session_init(void)

@@ -517,18 +517,71 @@ static void parse_line_report(int err)
 }
 
 /*
+ * Session input (#1872). A session's unread bytes are in two places: the
+ * prefetch buffer first, then the backend. Every reader takes them through
+ * session_next_byte() or shell_session_read_raw(), which keep that order;
+ * calling io->read_char or io->try_read_char elsewhere would skip input that
+ * a paste left in the prefetch. (shell_session_poll_interrupt() moves bytes
+ * from the backend to the end of the prefetch, which keeps the order too.)
+ */
+
+/* Wait for bytes from the backend, without the shell mutation lock: on TCP
+ * the wait yields to net_pump at IDLE, which a holder boosted by a waiter
+ * would never let run (#1103). */
+static int session_wait_buf(struct shell_session *s, char *dst, int max_len)
+{
+    bool paused = shell_mutation_pause();
+    int got = shell_io_read_buf(s->io, dst, max_len);
+    shell_mutation_resume(paused);
+    return got;
+}
+
+/*
+ * The session's next text byte (0..255), or -1: the session closed or, with
+ * `wait` false, nothing has arrived. The LF of a CR LF pair is dropped, as the
+ * telnet parser does: SSH and the UART deliver it, and behind a pasted command
+ * it would read as a blank line.
+ *
+ * With an empty prefetch one byte comes straight from the backend, and the
+ * prefetch is not written: tasks without a session of their own read the
+ * console's input beside the shell task.
+ */
+static int session_next_byte(struct shell_session *s, bool wait)
+{
+    struct shell_io *io = s->io;
+
+    for (;;) {
+        int c;
+        const uint16_t pos = s->read_prefetch_pos;
+        if (pos < s->read_prefetch_len) {
+            c = (int)(uint8_t)s->read_prefetch[pos];
+            s->read_prefetch_pos = (uint16_t)(pos + 1u);
+        } else if (wait) {
+            bool paused = shell_mutation_pause();
+            c = io->read_char(io);
+            shell_mutation_resume(paused);
+        } else {
+            c = io->try_read_char ? io->try_read_char(io) : -1;
+        }
+        if (c < 0) {
+            return -1;
+        }
+        const bool pair = s->read_after_cr && c == '\n';
+        s->read_after_cr = (c == '\r');
+        if (!pair) {
+            return c;
+        }
+    }
+}
+
+/*
  * Read a line from the current session's I/O with basic line editing.
  * Supports: backspace, enter, Ctrl+C
  * Returns line length (excluding null terminator), or -1 if the
  * session has closed (peer disconnected).
  */
-int shell_read_line(char *buf, int max_len)
+static int session_read_line(struct shell_session *s, char *buf, int max_len)
 {
-    struct shell_session *s = shell_session_current();
-    if (!s || !s->io) {
-        buf[0] = '\0';
-        return -1;
-    }
     struct shell_io *io = s->io;
 
     int pos = 0;
@@ -536,7 +589,7 @@ int shell_read_line(char *buf, int max_len)
         if (pos >= max_len - 1) {
             break;
         }
-        int ch = io->read_char(io);
+        int ch = session_next_byte(s, true);
         if (ch < 0) {
             /* EOF / closed */
             buf[pos] = '\0';
@@ -569,6 +622,21 @@ int shell_read_line(char *buf, int max_len)
 
     buf[pos] = '\0';
     return pos;
+}
+
+int shell_read_line(char *buf, int max_len)
+{
+    struct shell_session *s = shell_session_current();
+    if (!s || !s->io) {
+        buf[0] = '\0';
+        return -1;
+    }
+    /* Released for the whole line, not per byte: between two keystrokes this
+     * task would otherwise wait for another session's command (#1103). */
+    bool paused = shell_mutation_pause();
+    int n = session_read_line(s, buf, max_len);
+    shell_mutation_resume(paused);
+    return n;
 }
 
 /*
@@ -631,8 +699,8 @@ int shell_read_command(const char *prompt, char *buf, int max_len)
          * unconsumed bytes after a newline (multi-line paste,
          * pipelined commands) survive the return from this call. */
         if (s->read_prefetch_pos >= s->read_prefetch_len) {
-            int got = shell_io_read_buf(io, s->read_prefetch,
-                                        (int)sizeof(s->read_prefetch));
+            int got = session_wait_buf(s, s->read_prefetch,
+                                       (int)sizeof(s->read_prefetch));
             if (got <= 0) {
                 buf[pos] = '\0';
                 return -1;
@@ -640,7 +708,12 @@ int shell_read_command(const char *prompt, char *buf, int max_len)
             s->read_prefetch_pos = 0;
             s->read_prefetch_len = (uint16_t)got;
         }
-        char c = s->read_prefetch[s->read_prefetch_pos++];
+        int ch = session_next_byte(s, true);
+        if (ch < 0) {
+            buf[pos] = '\0';
+            return -1;
+        }
+        char c = (char)ch;
 
         /* ESC-sequence parser. Bare ESC and unknown CSI parameter
          * bytes deliberately fall through to the data path so the
@@ -764,6 +837,9 @@ int shell_session_read_raw(char *dst, int max_len)
         return -1;
     }
 
+    /* Raw bytes are never dropped: an LF here is data. */
+    s->read_after_cr = false;
+
     if (s->read_prefetch_pos < s->read_prefetch_len) {
         int avail = (int)(s->read_prefetch_len - s->read_prefetch_pos);
         int n = (avail < max_len) ? avail : max_len;
@@ -773,13 +849,9 @@ int shell_session_read_raw(char *dst, int max_len)
     }
 
     /* `slm xload` holds the shell mutation lock here, for every chunk that
-     * reaches the backend, and a lua-admin script can run xput-bin with it held.
-     * On TCP this wait yields to net_pump at IDLE, which a holder boosted by a
-     * waiter would never let run (#1103). */
-    bool paused = shell_mutation_pause();
-    int got = shell_io_read_buf(s->io, dst, max_len);
-    shell_mutation_resume(paused);
-    return got;
+     * reaches the backend, and a lua-admin script can run xput-bin with it held;
+     * session_wait_buf releases it for the wait. */
+    return session_wait_buf(s, dst, max_len);
 }
 
 bool shell_session_poll_interrupt(void)
@@ -827,6 +899,7 @@ bool shell_session_poll_interrupt(void)
         /* Ctrl-C abandons whatever was typed before it. */
         s->read_prefetch_pos = 0;
         s->read_prefetch_len = 0;
+        s->read_after_cr = false;
     }
     return interrupted;
 }
@@ -924,12 +997,14 @@ int shell_getc(void)
 {
     struct shell_session *sess = shell_session_current();
     if (sess && sess->io) {
-        return sess->io->read_char(sess->io);
+        return session_next_byte(sess, true);
     }
     /* uart_getc polls with yield(); count that wait as idle (#1047). */
+    bool paused = shell_mutation_pause();
     uint8_t prev = task_input_wait_begin();
     int c = (int)(unsigned char)uart_getc();
     task_input_wait_end(prev);
+    shell_mutation_resume(paused);
     return c;
 }
 
@@ -937,7 +1012,7 @@ int shell_try_getc(void)
 {
     struct shell_session *sess = shell_session_current();
     if (sess && sess->io) {
-        return sess->io->try_read_char(sess->io);
+        return session_next_byte(sess, false);
     }
     return uart_try_getc();
 }

@@ -145,6 +145,10 @@ struct shell_session {
 
     /* Line-edit prefetch buffer (#597 throughput perf).
      *
+     * Unread input that comes before anything still in the backend. Every
+     * reader drains it first (#1872): use the shell_* input functions of
+     * shell.h, never io->read_char.
+     *
      * `shell_read_command` reads from `read_prefetch[read_prefetch_pos
      * .. read_prefetch_len)` first and only refills via the backend's
      * `read_buf` (or `read_char` fallback) when the local range is
@@ -169,6 +173,7 @@ struct shell_session {
     char     read_prefetch[1024];
     uint16_t read_prefetch_pos;     /* Next byte to consume in [pos, len) */
     uint16_t read_prefetch_len;     /* Bytes currently in prefetch */
+    bool     read_after_cr;         /* Last text byte was CR: skip a LF */
 };
 
 /* Get the singleton console session (UART-backed). Always non-NULL

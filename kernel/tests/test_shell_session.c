@@ -524,6 +524,136 @@ static void test_shell_getc_reads_from_bound_session(void)
 }
 
 /* ============================================================================
+ * Input that arrives in one batch with a command (#1872)
+ *
+ * The backend hands over everything it has in one read_buf call, as TCP and
+ * SSH do, so what follows the command line lands in the session's prefetch.
+ * ========================================================================== */
+
+struct paste_fixture {
+    struct shell_io       io;
+    struct capture_ctx    cap;
+    struct shell_session *s;
+    const char           *rx;       /* not yet handed to the session */
+};
+
+static struct paste_fixture paste;
+
+static int paste_try_read_char(struct shell_io *io)
+{
+    (void)io;
+    return *paste.rx != '\0' ? (int)(uint8_t)*paste.rx++ : -1;
+}
+
+static int paste_read_buf(struct shell_io *io, char *dst, int max_len)
+{
+    (void)io;
+    int n = 0;
+    while (n < max_len && *paste.rx != '\0') {
+        dst[n++] = *paste.rx++;
+    }
+    return n > 0 ? n : -1;          /* empty: the session closed */
+}
+
+/* Paste `input`, and read and run its first line as the REPL does. Returns
+ * the command's result; `next` gets the command line the shell reads after
+ * it, or "<closed>". */
+static int paste_run(const char *input, char *next, int next_len)
+{
+    char line[64];
+    memset(&paste, 0, sizeof(paste));
+    capture_init(&paste.io, &paste.cap);
+    paste.io.read_char = paste_try_read_char;   /* never waits: -1 = closed */
+    paste.io.try_read_char = paste_try_read_char;
+    paste.io.read_buf = paste_read_buf;
+    paste.rx = input;
+    paste.s = shell_session_alloc();
+    if (paste.s == NULL) {
+        return -100;
+    }
+    paste.s->io = &paste.io;
+    shell_session_bind(task_current(), paste.s);
+
+    int rc = -101;
+    if (shell_read_command("", line, (int)sizeof(line)) > 0) {
+        rc = shell_execute(line);
+    }
+    if (shell_read_command("", next, next_len) < 0) {
+        strcpy(next, "<closed>");
+    }
+
+    shell_session_unbind(task_current());
+    paste.s->io = NULL;
+    shell_session_free(paste.s);
+    return rc;
+}
+
+static void test_pasted_text_goes_to_slm_stream(void)
+{
+    char next[32];
+    /* No such session: the prompt is read, then refused. */
+    (void)paste_run("slm stream 99\rhello there\r\rversion\r", next, (int)sizeof(next));
+    TEST_ASSERT_NULL(strstr(paste.cap.buf, "session closed"));
+    TEST_ASSERT_NOT_NULL(strstr(paste.cap.buf, "hello there"));
+    TEST_ASSERT_EQUAL_STRING("version", next);
+}
+
+static void test_pasted_text_goes_to_lua_readers(void)
+{
+    char next[32];
+    TEST_ASSERT_EQUAL_INT(0, paste_run(
+        "lua -e \"assert(slm.read_line()=='abc')\"\rabc\rversion\r",
+        next, (int)sizeof(next)));
+    TEST_ASSERT_EQUAL_STRING("version", next);
+
+    TEST_ASSERT_EQUAL_INT(0, paste_run(
+        "lua -e \"assert(slm.try_getc()=='k')\"\rkversion\r",
+        next, (int)sizeof(next)));
+    TEST_ASSERT_EQUAL_STRING("version", next);
+
+    TEST_ASSERT_EQUAL_INT(0, paste_run(
+        "lua\rslm.print(6*7)\rexit\rversion\r", next, (int)sizeof(next)));
+    TEST_ASSERT_NOT_NULL(strstr(paste.cap.buf, "42"));
+    TEST_ASSERT_EQUAL_STRING("version", next);
+}
+
+static void test_pasted_key_quits_top(void)
+{
+    char next[32];
+    /* Two refreshes at most, so a missed key ends too. */
+    TEST_ASSERT_EQUAL_INT(0, paste_run("top -n 2\rqversion\r", next, (int)sizeof(next)));
+    TEST_ASSERT_EQUAL_STRING("version", next);
+}
+
+/* The LF of the command's CR LF is not a blank line for the command, and a
+ * raw reader still gets every byte. */
+static void test_pasted_crlf_is_one_enter(void)
+{
+    char next[32];
+    TEST_ASSERT_EQUAL_INT(0, paste_run(
+        "lua -e \"assert(slm.read_line()=='abc')\"\r\nabc\r\nversion\r\n",
+        next, (int)sizeof(next)));
+    TEST_ASSERT_EQUAL_STRING("version", next);
+
+    struct shell_session *s = shell_session_alloc();
+    TEST_ASSERT_NOT_NULL(s);
+    capture_init(&paste.io, &paste.cap);
+    paste.io.read_buf = paste_read_buf;
+    paste.rx = "put\r\nX\n\n";
+    s->io = &paste.io;
+    shell_session_bind(task_current(), s);
+    char raw[8] = { 0 };
+    const int n_line = shell_read_command("", next, (int)sizeof(next));
+    const int n_raw = shell_session_read_raw(raw, (int)sizeof(raw));
+    shell_session_unbind(task_current());
+    s->io = NULL;
+    shell_session_free(s);
+    TEST_ASSERT_EQUAL_INT(3, n_line);
+    TEST_ASSERT_EQUAL_INT(4, n_raw);
+    TEST_ASSERT_EQUAL_INT(0, memcmp(raw, "\nX\n\n", 4));
+}
+
+/* ============================================================================
  * Nested dispatch — regression for the pi_mutex self-deadlock
  *
  * Background: `dispatch_cmd` acquires shell_mutex (a non-recursive
@@ -985,6 +1115,10 @@ int test_suite_shell_session(void)
     RUN_TEST(test_shell_puts_routes_to_bound_session);
     RUN_TEST(test_shell_putc_routes_to_bound_session);
     RUN_TEST(test_shell_getc_reads_from_bound_session);
+    RUN_TEST(test_pasted_text_goes_to_slm_stream);
+    RUN_TEST(test_pasted_key_quits_top);
+    RUN_TEST(test_pasted_text_goes_to_lua_readers);
+    RUN_TEST(test_pasted_crlf_is_one_enter);
 
     RUN_TEST(test_help_show_routes_to_bound_session);
     RUN_TEST(test_help_show_unknown_command_routes_to_bound_session);
