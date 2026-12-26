@@ -195,6 +195,18 @@ systemd-run --user --scope -q -p MemoryMax=3G -p CPUQuota=200% \
     -accel tcg,tb-size=128 -kernel build/kernel-test/slmos.elf
 ```
 
+**KVM for x86-64 guests.** QEMU emulates every guest by default (TCG).
+`X86_ACCEL=kvm` runs x86-64 guests on the host CPU instead, in `make test`,
+`test-sched-wake`, `test-x86-memmap`, `run`, `shell` and `debug`:
+
+```bash
+make test PLATFORM=X86_64 X86_ACCEL=kvm
+```
+
+It needs an x86-64 Linux host and access to `/dev/kvm` (the `kvm` group on
+Ubuntu); without them QEMU stops with an error. ARM64 guests are always
+emulated. CI uses TCG, so TCG stays the default.
+
 `make test` also runs `make test-oplib-shaders` (since PR #1487): its checks
 that need no CUDA toolkit always run, and the real build of every shader runs
 only when `nvcc` is on `PATH` or at `/usr/local/cuda/bin/nvcc` (otherwise it

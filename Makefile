@@ -324,6 +324,22 @@ else
     RUNTIME_BUILD_DIR := runtime/target/aarch64-unknown-none
 endif
 
+# How QEMU runs x86-64 guests: tcg (emulation, what CI uses) or kvm (the host
+# CPU's virtualization; needs an x86-64 Linux host and access to /dev/kvm).
+# ARM64 guests always use tcg. docs/building.md "KVM for x86-64 guests".
+X86_ACCEL ?= tcg
+ifeq ($(filter tcg kvm,$(X86_ACCEL)),)
+    $(error X86_ACCEL must be tcg or kvm (got '$(X86_ACCEL)'))
+endif
+# QEMU_ACCEL is empty for tcg, QEMU's default; the _sched-wake-run guests also
+# cap its translation cache.
+QEMU_ACCEL :=
+QEMU_ACCEL_SW := -accel tcg,tb-size=128
+ifeq ($(PLATFORM)-$(X86_ACCEL),X86_64-kvm)
+    QEMU_ACCEL := -accel kvm
+    QEMU_ACCEL_SW := -accel kvm
+endif
+
 # Tools - detect OS and use appropriate paths
 ifeq ($(OS),Windows_NT)
     CMAKE := "C:/Program Files/CMake/bin/cmake.exe"
@@ -1710,7 +1726,7 @@ rebuild: clean all
 KERNEL_ISO := $(KERNEL_BUILD_DIR)/slmos.iso
 
 # Common QEMU arguments
-QEMU_COMMON := -machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) -m $(QEMU_MEMORY) -nographic
+QEMU_COMMON := -machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) -m $(QEMU_MEMORY) -nographic $(QEMU_ACCEL)
 
 # Networking: add VirtIO-Net device for platforms with driver support.
 #
@@ -2346,6 +2362,7 @@ ifeq ($(PLATFORM),X86_64)
 		-smp cores=$(QEMU_CORES) \
 		-m $(QEMU_TEST_MEMORY) \
 		-nographic \
+		$(QEMU_ACCEL) \
 		$(QEMU_TEST_NET) \
 		-device isa-debug-exit,iobase=0x501,iosize=2 \
 		-cdrom $(KERNEL_TEST_ISO) \
@@ -2444,7 +2461,7 @@ endif
 	$(QEMU_GUARD) timeout $(SCHED_WAKE_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) \
 		-m $(QEMU_TEST_MEMORY) -nographic \
-		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
+		$(QEMU_ACCEL_SW) -nic none $(SW_QEMU_ARGS) \
 		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
 	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-own\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|x86-highbar\|\[AP-START\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
 	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \

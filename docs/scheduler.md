@@ -908,8 +908,12 @@ plain `yield()`. With `JETSON_HW_TICK=OFF` CPU 0's idle loop does not wait
 (`docs/smp.md` "Idle and wake, by build"), so the sleep works but saves no
 power there.
 
-The consoles of the Pi 5 (`uart_rp1.c`), QEMU (`uart_pl011.c`) and x86-64
-(`uart_x86.c`) still poll with `yield()`.
+The QEMU ARM64 console (`uart_pl011.c`) pauses the same way, and so does the
+x86-64 console (`uart_x86.c`) in a virtual machine: an idle guest at the prompt
+used to keep one host core busy. On x86-64 hardware the console still polls with
+`yield()`, because a real 16550 holds only 16 bytes, 1.4 ms at 115200 baud, and
+would lose input during a sleep. The Pi 5 console (`uart_rp1.c`) also still
+polls with `yield()`.
 
 Tests: `kernel/tests/test_input_wait.c`. The `cpu` command's `IdleLoops`
 column counts idle passes from 43690, a debug marker (0xAAAA) that

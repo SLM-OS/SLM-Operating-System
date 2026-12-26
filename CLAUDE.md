@@ -178,6 +178,9 @@ make test-sshd-jitter-only  # QEMU ARM64: boots a NET_SSHD=ON autostart kernel
 make kernel PLATFORM=X86_64    # Build for x86-64 (bare-metal, linked at 0x100000)
 make test PLATFORM=X86_64      # Run x86-64 tests (creates GRUB ISO, uses isa-debug-exit)
 make run PLATFORM=X86_64       # Run in QEMU (uses q35 machine, multiboot2 via ISO)
+make test PLATFORM=X86_64 X86_ACCEL=kvm  # The same on the host CPU (KVM), also
+                               #   for run/debug/test-sched-wake; default tcg,
+                               #   as in CI (docs/building.md)
 
 # x86-64 kexec paths (lab-only GPU research harness until #185, ADR 0018;
 # Linux→SLM-OS handoff — for SEC2 unlock inheritance; not used on Jetson):

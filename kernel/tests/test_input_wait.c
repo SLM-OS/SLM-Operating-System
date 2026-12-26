@@ -8,6 +8,8 @@
  *
  *   - input_wait_reg(), the wait of uart_getc() in uart_tegra.c, on a variable
  *     in place of the mailbox (that driver is not in a QEMU image);
+ *   - the real uart_getc() of the QEMU consoles (uart_pl011.c, uart_x86.c),
+ *     which get no input during a test run;
  *   - the real tcp_read_buf(), on a session without a pcb.
  *
  * The bounds on schedule() and idle passes are counts, not times, so a slow
@@ -29,6 +31,9 @@
 #include "uart.h"
 #if defined(ENABLE_NETWORKING)
 #include "shell_io_tcp.h"
+#endif
+#if defined(PLATFORM_X86_64)
+#include "cpuid.h"
 #endif
 #include <stdbool.h>
 #include <stdint.h>
@@ -72,7 +77,8 @@ static void test_input_wait_grace_decision(void)
 /* ---- The reader under test ---- */
 
 static struct {
-    struct shell_io *io;            /* NULL: the console reader */
+    struct shell_io *io;            /* NULL: a console reader */
+    bool uart;                      /* that one: the real uart_getc() */
     uint32_t want;                  /* bytes to read, then exit */
     volatile uint32_t mbox;         /* console: MBOX_FULL | byte */
     volatile uint32_t got;
@@ -108,7 +114,7 @@ static void reader_entry(void *arg)
         } else
 #endif
         {
-            rd.buf[rd.got] = console_read();
+            rd.buf[rd.got] = rd.uart ? uart_getc() : console_read();
         }
         rd.rc = n;
         if (n < 0) {
@@ -156,6 +162,7 @@ static void drop_reader(void)
     }
 #endif
     rd.io = NULL;
+    rd.uart = false;
 }
 
 /* ---- Quiet: the CPU idles ---- */
@@ -194,6 +201,23 @@ static void test_quiet_console_reader_idles(void)
     TEST_ASSERT_EQUAL_INT('k', rd.buf[0]);
     drop_reader();
 }
+
+#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
+/* An idle guest kept one host core busy: the driver polled with yield(). */
+static void test_quiet_uart_reader_idles(void)
+{
+#if defined(PLATFORM_X86_64)
+    if (!x86_in_virtual_machine()) {
+        TEST_IGNORE_MESSAGE("a real 16550 is polled without sleeping");
+    }
+#endif
+    drop_reader();
+    rd.uart = true;
+    start_reader(1u);
+    expect_quiet_reader_idles("uart_getc()");
+    drop_reader();
+}
+#endif
 
 #if defined(ENABLE_NETWORKING)
 
@@ -362,6 +386,9 @@ int test_suite_input_wait(void)
 
     RUN_TEST(test_input_wait_grace_decision);
     RUN_TEST(test_quiet_console_reader_idles);
+#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
+    RUN_TEST(test_quiet_uart_reader_idles);
+#endif
 #if defined(ENABLE_NETWORKING)
     RUN_TEST(test_quiet_telnet_reader_idles);
     RUN_TEST(test_telnet_data_after_quiet);
