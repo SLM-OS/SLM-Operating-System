@@ -360,6 +360,9 @@ int tegra_pcie_c8_power_off(bool supply_off);
 #define TEGRA_PCIE_C8_TEST_SLOTS 2
 void tegra_pcie_c8_test_save(int slot);
 bool tegra_pcie_c8_test_restore(int slot);
+/* #1875: called by pcie_tegra_start_link just before it takes the
+ * transition lock, so a test can power C8 off there. NULL removes it. */
+void tegra_pcie_c8_test_start_link_hook(void (*hook)(void));
 
 /* One INFO line with the boot timeline (stub entry/exit, kernel entry,
  * cold-run start, powered, PERST# deassert, L0) in seconds from SoC reset. */
@@ -443,7 +446,8 @@ int pcie_tegra_host_init(void);
 
 /* PERST# pulse + LTSSM_EN + wait for L0.
  * Returns 0 on L0, TEGRA_PCIE_ERR_LINK on timeout, TEGRA_PCIE_ERR_NOT_POWERED
- * if host init has not run. */
+ * if host init has not run or C8 was powered off since, TEGRA_PCIE_ERR_BUSY
+ * during another transition or with an endpoint user inside. */
 int pcie_tegra_start_link(uint32_t timeout_ms, uint32_t *ltssm_out);
 
 /* Bus 1 dev 0 VID/DID through a Type 0 config window.
