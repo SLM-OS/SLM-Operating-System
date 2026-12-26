@@ -189,6 +189,14 @@ struct shell_session *shell_session_current(void)
     return &console_session;
 }
 
+bool shell_session_is_mine(const struct shell_session *s)
+{
+    struct task *t = task_current();
+    uint32_t idx = shell_session_task_slot(t);
+    return idx < MAX_TASKS && s->owner_task == t &&
+           sessions_by_task[idx] == s && sessions_gen[idx] == t->generation;
+}
+
 bool shell_session_closed(void)
 {
     struct shell_session *s = shell_session_current();

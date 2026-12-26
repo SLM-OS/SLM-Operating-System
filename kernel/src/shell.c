@@ -537,21 +537,16 @@ static int session_wait_buf(struct shell_session *s, char *dst, int max_len)
 }
 
 /*
- * The prefetch holds input for the task that runs the session, and only that
- * task reads or writes it, so it needs no lock. A task without a session of
- * its own (a Lua task) falls back to the console session, but input typed
- * behind the shell's commands is not for it: it reads the backend only.
+ * Move up to `max_len` bytes from the prefetch to `dst`; 0 if there are none
+ * for this task. The prefetch holds input for the task that runs the session,
+ * and only that task reads or writes it, so it needs no lock. A task without a
+ * session of its own (a Lua task) falls back to the console session, but input
+ * typed behind the shell's commands is not for it: it reads the backend only.
  */
-static bool prefetch_is_mine(const struct shell_session *s)
-{
-    return s->owner_task == task_current();
-}
-
-/* Move up to `max_len` bytes from the prefetch to `dst`; 0 if there are none
- * for this task. */
 static int prefetch_take(struct shell_session *s, char *dst, int max_len)
 {
-    if (!prefetch_is_mine(s) || s->read_prefetch_pos >= s->read_prefetch_len) {
+    if (!shell_session_is_mine(s) ||
+        s->read_prefetch_pos >= s->read_prefetch_len) {
         return 0;
     }
     const int avail = (int)(s->read_prefetch_len - s->read_prefetch_pos);
@@ -717,7 +712,7 @@ int shell_read_command(const char *prompt, char *buf, int max_len)
          * `xput chunk` lines. The session-level buffer means
          * unconsumed bytes after a newline (multi-line paste,
          * pipelined commands) survive the return from this call. */
-        if (prefetch_is_mine(s) &&
+        if (shell_session_is_mine(s) &&
             s->read_prefetch_pos >= s->read_prefetch_len) {
             int got = session_wait_buf(s, s->read_prefetch,
                                        (int)sizeof(s->read_prefetch));
@@ -886,7 +881,7 @@ bool shell_session_poll_interrupt(void)
      * buffer, so a command typed during a long decode runs afterwards. A
      * background task leaves the console's keys, Ctrl-C included, to the
      * shell: taking them out of its hands would reorder what is typed. */
-    if (!prefetch_is_mine(s)) {
+    if (!shell_session_is_mine(s)) {
         return false;
     }
     if (s->read_prefetch_pos >= s->read_prefetch_len) {

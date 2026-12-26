@@ -147,8 +147,8 @@ struct shell_session {
      *
      * Unread input that comes before anything still in the backend. Every
      * reader drains it first (#1872): use the shell_* input functions of
-     * shell.h, never io->read_char. Only owner_task reads or writes it, so
-     * there is no lock.
+     * shell.h, never io->read_char. Only the session's own task
+     * (shell_session_is_mine) reads or writes it, so there is no lock.
      *
      * `shell_read_command` reads from `read_prefetch[read_prefetch_pos
      * .. read_prefetch_len)` first and only refills it from the backend
@@ -228,6 +228,11 @@ void shell_session_unbind(struct task *t);
  * dispatch without first calling shell_init() still get a valid
  * session. Never returns NULL. */
 struct shell_session *shell_session_current(void);
+
+/* True if the calling task runs `s`, not merely falls back to it. Checks the
+ * binding's generation too: a killed shell task leaves owner_task pointing at
+ * a slot that a later task can reuse. */
+bool shell_session_is_mine(const struct shell_session *s);
 
 /* True if the current session has a pending interrupt request that
  * hasn't been cleared yet. Long-running commands should poll this

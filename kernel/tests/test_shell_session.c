@@ -303,14 +303,22 @@ static void test_binding_not_inherited_by_recycled_slot(void)
     irq_flags_t flags = irq_save();
     t->generation = saved_gen + 1;  /* as task_destroy + task_create would */
     struct shell_session *seen = shell_session_current();
+    /* owner_task still names the slot, but not this task: it must not read
+     * input left in the previous task's prefetch (#1872). */
+    const bool recycled_is_mine = shell_session_is_mine(s);
     t->generation = saved_gen;
     irq_restore(flags);
     struct shell_session *own = shell_session_current();
+    const bool own_is_mine = shell_session_is_mine(s);
     shell_session_unbind(t);
+    const bool unbound_is_mine = shell_session_is_mine(s);
 
     shell_session_free(s);
     TEST_ASSERT_EQUAL_PTR(shell_session_console(), seen);
     TEST_ASSERT_EQUAL_PTR(s, own);
+    TEST_ASSERT_FALSE(recycled_is_mine);
+    TEST_ASSERT_TRUE(own_is_mine);
+    TEST_ASSERT_FALSE(unbound_is_mine);
 }
 
 static void test_session_task_slot_inverts_task_slot(void)
