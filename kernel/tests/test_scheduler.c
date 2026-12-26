@@ -364,18 +364,22 @@ static void test_task_create_multiple_all_irq_masked(void)
 }
 
 /*
- * Regression test: Idle task (ID 1) also has DAIF=0x080.
+ * Regression test: Idle task (ID 1) also has IRQs masked in its saved context.
  * The idle task is created by scheduler_init(), not task_create_with_priority(),
  * so it follows a different code path. This verifies that path also sets
  * DAIF correctly to prevent timer ISR corruption during context switch.
+ *
+ * Only the I bit is checked. This is CPU 0's live idle task, and the value is
+ * from its last switch-out: 0x080 from its own yield(), 0x3c0 when a tick
+ * preempted it (exception entry masks D, A, I and F). An exact 0x080 held only
+ * while the shell polled the console without sleeping and CPU 0 never idled.
  */
 static void test_idle_task_daif(void)
 {
     struct task *idle = task_get(1);
     TEST_ASSERT_NOT_NULL(idle);
 
-    /* Idle task should also have IRQ masked in its saved context */
-    TEST_ASSERT_EQUAL_HEX64(0x080, idle->context.daif);
+    TEST_ASSERT_EQUAL_HEX64(0x080, idle->context.daif & 0x080);
 }
 #endif /* !PLATFORM_X86_64 */
 

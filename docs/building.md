@@ -207,6 +207,11 @@ It needs an x86-64 Linux host and access to `/dev/kvm` (the `kvm` group on
 Ubuntu); without them QEMU stops with an error. ARM64 guests are always
 emulated. CI uses TCG, so TCG stays the default.
 
+KVM helps guests that compute: the suite's model tests ran 8 to 10 times faster.
+The whole x86-64 suite gains little (200 s against 215 s, one run each, side by
+side on a 4-core i7-6700, 2026-12-25), because much of it waits for fixed times
+and because tests that print a lot or use emulated devices ran slower.
+
 `make test` also runs `make test-oplib-shaders` (since PR #1487): its checks
 that need no CUDA toolkit always run, and the real build of every shader runs
 only when `nvcc` is on `PATH` or at `/usr/local/cuda/bin/nvcc` (otherwise it
