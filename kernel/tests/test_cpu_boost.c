@@ -377,15 +377,35 @@ static void test_boost_ends_with_the_last_token(void)
     teardown_prompt();
 }
 
+/* A prompt that fails after its boost began: without the script the fixture
+ * has no layer weights, so the first forward step fails. Returns whether it
+ * ended that way. */
+static bool run_failing_prompt(void)
+{
+    rust_slm_test_script(NULL, 0, 0);
+    SlmStatsC st;
+    return run_job_prompt() == 0 && rust_slm_stats(job.session, &st) == 0 &&
+           st.last_stop_reason == SLM_STOP_NO_LOGITS && job.tokens == 0u;
+}
+
 static void test_boost_ends_when_the_prompt_fails(void)
 {
     setup_prompt();
-    /* The model goes away under the session: run_prompt returns an error
-     * after the boost began. */
-    rust_slm_test_reset();
-    TEST_ASSERT_EQUAL_INT(-1, run_job_prompt());
+    TEST_ASSERT_TRUE(run_failing_prompt());
+    TEST_ASSERT_EQUAL_UINT32(1u, status().begun);
     TEST_ASSERT_EQUAL_UINT32(0u, status().holders);
     ASSERT_RESTORED("failed prompt");
+    TEST_ASSERT_TRUE(clk_stays(BASE_HZ));
+    teardown_prompt();
+}
+
+/* A prompt refused because its model was unloaded raises nothing (#1159). */
+static void test_boost_not_begun_for_a_stale_model(void)
+{
+    setup_prompt();
+    rust_slm_test_reset();
+    TEST_ASSERT_EQUAL_INT(SLM_ERR_STALE_MODEL, run_job_prompt());
+    TEST_ASSERT_EQUAL_UINT32(0u, status().begun);
     TEST_ASSERT_TRUE(clk_stays(BASE_HZ));
     teardown_prompt();
 }
@@ -1497,8 +1517,7 @@ static void check_jet_exit(enum jet_exit how, const char *what)
     setup_shell_io();
     job.block = how == END;
     if (how == ERROR_RETURN) {
-        rust_slm_test_reset();      /* the model goes away under the session */
-        TEST_ASSERT_EQUAL_INT(-1, run_job_prompt());
+        TEST_ASSERT_TRUE(run_failing_prompt());
         TEST_ASSERT_EQUAL_UINT32(1u, status().begun);
     } else {
         job.max_tokens = how == END ? 5u : 0u;
@@ -3247,6 +3266,7 @@ int test_suite_cpu_boost(void)
 
     RUN_TEST(test_boost_ends_with_the_last_token);
     RUN_TEST(test_boost_ends_when_the_prompt_fails);
+    RUN_TEST(test_boost_not_begun_for_a_stale_model);
     RUN_TEST(test_boost_ends_when_the_callback_aborts);
     RUN_TEST(test_boost_ends_on_slm_stop);
     RUN_TEST(test_boost_ends_on_ctrl_c);
