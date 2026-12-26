@@ -116,10 +116,10 @@ struct cpu_context {
  * Task-DAIF invariant (Pi 5 / Jetson):
  *   New tasks are created with DAIF.I=1 (IRQ masked). See task.c where
  *   task->context.daif is initialized to 0x080, and context.S where DAIF
- *   is restored early in the switch sequence. This invariant is platform-
- *   required: on real hardware (Pi 5, Jetson), a timer IRQ taken mid-
- *   context-restore corrupts the partially-restored task state. On QEMU
- *   the same masking applies for uniformity.
+ *   is restored last, just before the ret. IRQs therefore stay masked in a
+ *   new task until task_entry_trampoline has finished the switch. A task
+ *   that has run holds the DAIF of its last switch-out instead, which may
+ *   have I clear.
  *   Rationale: docs/smp.md and kernel/CLAUDE.md §Pi-5-Timer-IRQs.
  */
 struct cpu_context {

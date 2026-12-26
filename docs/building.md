@@ -192,8 +192,11 @@ kernel:
 systemd-run --user --scope -q -p MemoryMax=3G -p CPUQuota=200% \
     timeout 120 qemu-system-aarch64 -machine virt -cpu cortex-a76 \
     -smp cores=4 -m 1G -nographic -semihosting \
-    -accel tcg,tb-size=128 -kernel build/kernel-test/slmos.elf
+    -accel tcg,tb-size=128 -kernel build/kernel-test/slmos.elf < /dev/null
 ```
+
+A test kernel gets `/dev/null` as input because a key typed in the terminal
+reaches the guest and can fail a console test.
 
 **KVM for x86-64 guests.** QEMU emulates every guest by default (TCG).
 `X86_ACCEL=kvm` runs x86-64 guests on the host CPU instead, in `make test`,

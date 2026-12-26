@@ -1,8 +1,10 @@
 /*
  * input_wait.h - pause between polls of a shell input source (#1543)
  *
- * Shell input is polled: the Jetson console reads a mailbox, a telnet
- * session reads the ring that net_pump fills. Polling with a bare yield()
+ * Shell input is polled: the Jetson console reads a mailbox, the QEMU ARM64
+ * console and the x86-64 console in a virtual machine read an emulated UART,
+ * a telnet session reads the ring that net_pump fills. (The Pi 5 console and
+ * x86-64 hardware do not use this pause.) Polling with a bare yield()
  * finds data within microseconds but never lets the CPU idle. Always
  * sleeping costs up to two ticks at every empty poll, which made `xput-bin`
  * uploads slow (#597).

@@ -238,10 +238,10 @@ systemd-run --user --scope -q \
     timeout 600 \
     qemu-system-aarch64 -machine virt -cpu cortex-a76 \
     -smp cores=4 -m 1G -nographic -semihosting \
-    -kernel build/kernel-test/slmos.elf
+    -kernel build/kernel-test/slmos.elf < /dev/null
 ```
 
-`MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout` provides a wall-clock ceiling (600 s here, `make test`'s value). **Always prefer the Makefile targets (`make test`, `make run`, `make debug`)**: `make test` applies all three guards (the `systemd-run` cap only where a user systemd session exists), `make run` the `systemd-run` cap only (no timeout, it is interactive), and `make debug` none — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
+`< /dev/null` keeps keys typed in the terminal away from the test guest. `MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout` provides a wall-clock ceiling (600 s here, `make test`'s value). **Always prefer the Makefile targets (`make test`, `make run`, `make debug`)**: `make test` applies all three guards (the `systemd-run` cap only where a user systemd session exists), `make run` the `systemd-run` cap only (no timeout, it is interactive), and `make debug` none — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
 
 Caps to apply when QEMU must be run directly:
 
