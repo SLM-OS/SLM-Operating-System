@@ -113,13 +113,24 @@ int camrtc_init(void);
  * coincident IRQ notification can't make the call return -3.
  *
  * Returns 0 on success, -1 on bad arguments (uninitialised),
- * -2 on timeout (TX-drain, RX-recv, or RX-recv during stale drain
- * — all three log a `WARN` line),
+ * -2 if the command was sent and no response came in time (RX-recv, or
+ * RX-recv during stale drain; both log a `WARN` line),
  * -3 only if RCE replied with a *different* response opcode
- * (>= 0x40, not the requested msg_id) — also `WARN`-logged.
+ * (>= 0x40, not the requested msg_id) — also `WARN`-logged,
+ * -4 if the command was not sent because the reply to an earlier one,
+ * which ended in -2 or -3, has still not come (#1874). The next call
+ * waits up to its own `timeout_us` for that late reply, drops it and then
+ * runs as usual; if it does not come, later calls only look for it,
+ * -5 if it was not sent because RCE never emptied VM-TX (`WARN`-logged).
  */
 int camrtc_send_msg(uint32_t msg_id, uint32_t param,
                     uint32_t *resp_param, uint32_t timeout_us);
+
+/*
+ * Stop waiting for the late reply that makes camrtc_send_msg return -4.
+ * The camera session reset calls it, for an RCE that dropped a command.
+ */
+void camrtc_forget_owed_reply(void);
 
 /*
  * Fire-and-forget mailbox send for the unidirectional opcodes
@@ -189,8 +200,11 @@ int camrtc_diag_dump(void);
  * programming needed from SLM-OS.
  *
  * Returns 0 on success, negative on error:
- *   -2  HSP-VM CH_SETUP round-trip failed (timeout or wrong msg_id),
- *       OR the function was called before `camrtc_init()` succeeded.
+ *   -2  HSP-VM CH_SETUP round-trip failed (timeout, wrong msg_id, or a
+ *       reply still owed), OR the function was called before
+ *       `camrtc_init()` succeeded. RCE may have bound the region all the
+ *       same, so a retry leaves the region alone, asks again and takes
+ *       RTCPU_CH_ERR_ALREADY for success (#1874).
  *   -3  RCE rejected the setup — see WARN log for the
  *       RTCPU_CH_ERR_* code (128..132 per camrtc_channels.h).
  *
@@ -243,11 +257,11 @@ uintptr_t camrtc_ch_setup_capture_tx_iova(void);
  * RCE so the slot stride agrees on both sides of the wire.
  *
  * The region is zeroed inside `camrtc_ch_setup_capture_control`
- * (alongside the CH_SETUP region) so a re-init starts clean.
+ * (alongside the CH_SETUP region), before RCE is asked to bind it.
  *
- * Today queue_depth=1 (single-shot capture); growing it is a
- * one-line change inside camrtc.c that the static_asserts in
- * the same file will validate.
+ * One capture runs at a time; queue_depth is 16 so that each capture
+ * takes the next slot (`camrtc_capture_next_slot`) and a late
+ * STATUS_IND names another slot than the capture after it.
  */
 uintptr_t camrtc_vi_req_ring_iova(void);
 uintptr_t camrtc_vi_req_meminfo_iova(void);

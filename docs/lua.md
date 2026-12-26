@@ -516,7 +516,7 @@ Admin-only additions (`lua-admin`):
 |----------|---------|-------------|
 | `slm.camera.imx219_set_gain(analog, digital)` / `slm.camera.imx219_get_gain()` | admin | Analog gain 0..255, digital gain 0..0xFFFF (sensor cap 0x0FFF); PR #827. |
 | `slm.camera.imx219_set_exposure(lines)` / `slm.camera.imx219_get_exposure()` | admin | Coarse exposure in lines, 0..0xFFFF. |
-| `slm.camera.imx219_session_reset()` | admin | Close the capture session, clear a wedged cam_i2c state and mark the bus unpowered, so the next capture brings the controller up again (the cam_i2c cold run); this also recovers a controller that faulted mid-session. Each close leaks one RCE VI channel until power-cycle (the pool holds about 35). Returns `true` if a session was open. |
+| `slm.camera.imx219_session_reset()` | admin | Close the capture session, clear a wedged cam_i2c state and mark the bus unpowered, so the next capture brings the controller up again (the cam_i2c cold run); this also recovers a controller that faulted mid-session. It also stops waiting for replies the camera firmware still owes to requests that timed out (#1874), whether or not a session was open; for a capture, only once the firmware confirms that its VI channel is halted. Each close leaks one RCE VI channel until power-cycle (the pool holds about 35). Returns `true` if a session was open. |
 
 Error codes and recovery for `"imx219-0"` (#1235):
 

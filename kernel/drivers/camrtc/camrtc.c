@@ -158,6 +158,14 @@ static uintptr_t  g_vm_rx_addr;   /* SHRD_MBOX of RX mailbox */
  */
 static DEFINE_SPINLOCK(g_camrtc_lock);
 
+/* A camrtc_send_msg caller gave up on its reply. Nothing is sent until that
+ * reply has come or camrtc_forget_owed_reply() runs: a mailbox reply has no
+ * sequence number, so it would pass for the next command's (#1874). All
+ * three under g_camrtc_lock. */
+static bool     g_reply_owed;
+static bool     g_owed_wait_done;   /* a later caller has waited for it, too */
+static uint32_t g_owed_msg_id;
+
 static uintptr_t hsp_sm_addr(uintptr_t hsp_base, uint32_t idx)
 {
     return hsp_base + HSP_COMMON_REGION_SIZE + idx * HSP_SM_SIZE
@@ -488,6 +496,53 @@ int camrtc_init(void)
     return 0;
 }
 
+/* Empty VM-RX before a command, taking the owed reply. Waits up to
+ * timeout_us for it, but only for the first caller: with an RCE that never
+ * answers the others fail at once. False if it has still not come. Caller
+ * holds g_camrtc_lock, so this doesn't print. */
+static bool camrtc_take_owed_reply(uint32_t timeout_us)
+{
+    uint64_t ticks_per_us = timer_get_frequency() / 1000000u;
+    if (ticks_per_us == 0u) {
+        ticks_per_us = 1u;
+    }
+    uint64_t start = timer_get_count();
+    /* RCE can post the next message as soon as one is acked; the bound only
+     * stops a flood from holding this CPU. */
+    for (uint32_t i = 0; i < 16u; i++) {
+        uint32_t left_us = 0;
+        if (g_reply_owed && !g_owed_wait_done) {
+            uint64_t waited_us = (timer_get_count() - start) / ticks_per_us;
+            left_us = waited_us < timeout_us
+                    ? timeout_us - (uint32_t)waited_us : 0u;
+        }
+        uint32_t msg = 0;
+        if (sm_rx_recv(&msg, left_us) != 0) {
+            break;
+        }
+        if (g_reply_owed && camrtc_msg_id(msg) == g_owed_msg_id) {
+            g_reply_owed = false;
+        }
+    }
+    g_owed_wait_done = g_reply_owed;
+    return !g_reply_owed;
+}
+
+/* Caller holds g_camrtc_lock. */
+static void camrtc_note_owed_reply(uint32_t msg_id)
+{
+    g_reply_owed = true;
+    g_owed_wait_done = false;
+    g_owed_msg_id = msg_id;
+}
+
+void camrtc_forget_owed_reply(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_camrtc_lock);
+    g_reply_owed = false;
+    spin_unlock_irqrestore(&g_camrtc_lock, flags);
+}
+
 int camrtc_send_msg(uint32_t msg_id, uint32_t param,
                     uint32_t *resp_param, uint32_t timeout_us)
 {
@@ -497,12 +552,30 @@ int camrtc_send_msg(uint32_t msg_id, uint32_t param,
      * declaration for rationale. */
     irq_flags_t cl_flags = spin_lock_irqsave(&g_camrtc_lock);
 
+    /* The wait for an owed reply gets an IRQs-off section of its own, not one
+     * together with the wait for this command's. Another caller can time out
+     * in between: g_reply_owed says so. */
+    bool was_owed = g_reply_owed;
+    bool may_send = camrtc_take_owed_reply(timeout_us);
+    spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
+    if (was_owed && may_send) {
+        WARN("camrtc: dropped the late reply to an earlier command");
+    }
+    cl_flags = spin_lock_irqsave(&g_camrtc_lock);
+    if (!may_send || g_reply_owed) {
+        uint32_t owed_id = g_owed_msg_id;
+        spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
+        WARN("camrtc: msg_id=0x%x not sent, RCE still owes the reply to 0x%x",
+             (unsigned)msg_id, (unsigned)owed_id);
+        return -4;
+    }
+
     uint32_t request = camrtc_msg_pack(msg_id, param);
     if (sm_tx_wait_empty(timeout_us) != 0) {
+        spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
         WARN("camrtc: VM-TX never drained for msg_id=0x%x "
              "(timeout=%uus)", (unsigned)msg_id, (unsigned)timeout_us);
-        spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
-        return -2;
+        return -5;
     }
     sm_tx_send(request);
 
@@ -532,6 +605,7 @@ int camrtc_send_msg(uint32_t msg_id, uint32_t param,
             WARN("camrtc: VM-RX timeout waiting for response to "
                  "msg_id=0x%x (timeout=%uus)",
                  (unsigned)msg_id, (unsigned)timeout_us);
+            camrtc_note_owed_reply(msg_id);
             spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
             return -2;
         }
@@ -550,6 +624,7 @@ int camrtc_send_msg(uint32_t msg_id, uint32_t param,
             if (timer_get_count() >= deadline) {
                 WARN("camrtc: VM-RX timeout draining stale traffic "
                      "for msg_id=0x%x", (unsigned)msg_id);
+                camrtc_note_owed_reply(msg_id);
                 spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
                 return -2;
             }
@@ -557,6 +632,7 @@ int camrtc_send_msg(uint32_t msg_id, uint32_t param,
         }
         WARN("camrtc: unexpected response id 0x%x (sent 0x%x)",
              (unsigned)resp_id, (unsigned)msg_id);
+        camrtc_note_owed_reply(msg_id);
         spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
         return -3;
     }
@@ -687,19 +763,19 @@ _Static_assert(CAMRTC_CTRL_REGION_BYTES <= CAMRTC_CTRL_REGION_RESERVED,
  * `sizeof(struct capture_descriptor_memoryinfo)` exactly
  * (4 surfaces * 16 + 8 + 8 + 12*4 = 128).
  *
- * Today only `queue_depth=1` (single-shot) is used; growing this
- * is a one-line change as long as the total stays inside the 64 KB
- * carveout. The static_asserts below pin both the per-slot sizes
- * and the worst-case per-queue_depth fit. */
+ * One capture runs at a time. The depth is 16 because the buffer index
+ * is what tells a late STATUS_IND from the next capture's (#1874), so
+ * each capture takes the next slot. 16 requests fill the space below
+ * the memoryinfo ring exactly. The static_asserts below pin both the
+ * per-slot sizes and the per-queue_depth fit. */
 #define CAMRTC_VI_REQ_REGION_PHYS      0xBDFD0000u
 #define CAMRTC_VI_REQ_REGION_RESERVED  0x10000u    /* 64 KB */
-#define CAMRTC_VI_REQ_QUEUE_DEPTH      1u
+#define CAMRTC_VI_REQ_QUEUE_DEPTH      16u
 #define CAMRTC_VI_REQ_REQUEST_SIZE     1024u
 #define CAMRTC_VI_REQ_MEMINFO_SIZE     128u
 /* Sub-region offsets within VI_REQ_REGION_PHYS. The request_ring
- * is at offset 0; the memoryinfo_ring is offset 0x4000 to leave
- * space for queue_depth * REQUEST_SIZE plus headroom for future
- * growth. */
+ * is at offset 0; the memoryinfo_ring is at offset 0x4000, which
+ * is queue_depth * REQUEST_SIZE. */
 #define CAMRTC_VI_REQ_RING_OFFSET      0x0000u
 #define CAMRTC_VI_REQ_MEMINFO_OFFSET   0x4000u
 
@@ -711,11 +787,18 @@ _Static_assert(CAMRTC_CTRL_REGION_BYTES <= CAMRTC_CTRL_REGION_RESERVED,
  * bpp) = ~3.96 MB.
  *
  * Single-surface single-shot for first-light: surface[0] only,
- * one frame, queue depth 1. Future PRs that grow to multi-shot
+ * one frame, shared by all request slots. Future PRs that grow to multi-shot
  * or multi-plane (Bayer demosaic surfaces) will subdivide this
  * carveout — the size assert below pins the upper bound. */
 
-static uintptr_t g_ch_setup_region_phys;
+/* Whether RCE has bound the CH_SETUP region. */
+static enum {
+    CH_SETUP_UNBOUND,   /* never asked, or always refused: the AP's region */
+    CH_SETUP_UNKNOWN,   /* a request got no answer: RCE may own the region */
+    CH_SETUP_BOUND,
+} g_ch_setup_state;
+
+static uintptr_t g_ch_setup_region_phys;    /* non-zero once bound */
 static uintptr_t g_ch_setup_cap_rx_iova;
 static uintptr_t g_ch_setup_cap_tx_iova;
 
@@ -784,6 +867,14 @@ uint32_t camrtc_frame_buffer_height(void)
     return IMX219_BINNED_HEIGHT;
 }
 
+/* Where the four rings sit in the CH_SETUP region. */
+struct ch_setup_rings {
+    uintptr_t ctrl_rx, ctrl_tx, cap_rx, cap_tx;
+};
+
+static void ch_setup_write_regions(uintptr_t region_phys,
+                                   const struct ch_setup_rings *rings);
+
 int camrtc_ch_setup_capture_control(void)
 {
     if (!g_initialised) {
@@ -796,10 +887,8 @@ int camrtc_ch_setup_capture_control(void)
      * IOVA returns RTCPU_CH_ERR_ALREADY (129), which would make
      * `camrtc_capture_init` fail permanently after a partial-init
      * recovery (e.g. capture-control's ivc_init succeeded but the
-     * second ivc_init for capture timed out). The published region
-     * IOVA lives in `g_ch_setup_region_phys`; non-zero means RCE
-     * has bound this region and we can short-circuit. */
-    if (g_ch_setup_region_phys != 0u) {
+     * second ivc_init for capture timed out). */
+    if (g_ch_setup_state == CH_SETUP_BOUND) {
         return 0;
     }
 
@@ -872,6 +961,82 @@ int camrtc_ch_setup_capture_control(void)
                    "Frame buffer must be 8-byte aligned");
     uint64_t iova_shifted = (uint64_t)region_phys >> 8;
 
+    /* Region layout:
+     *   +0x0000           TLV[0] (capture-control)         88 B
+     *   +0x0058           TLV[1] (capture)                 88 B
+     *   +0x00B0           zero terminator (no TLV write — region zeroed)
+     *   +CAMRTC_IVC_CONFIG_SIZE (=4096)
+     *                     capture-control rx queue        20608 B
+     *   +...              capture-control tx queue        20608 B
+     *   +...              capture rx queue                 4224 B
+     *   +...              capture tx queue                 4224 B
+     */
+    struct ch_setup_rings rings;
+    rings.ctrl_rx = region_phys + CAMRTC_IVC_CONFIG_SIZE;
+    rings.ctrl_tx = rings.ctrl_rx + CAMRTC_CTRL_QUEUE_BYTES;
+    rings.cap_rx  = rings.ctrl_tx + CAMRTC_CTRL_QUEUE_BYTES;
+    rings.cap_tx  = rings.cap_rx  + CAMRTC_CAP_QUEUE_BYTES;
+
+    /* After an unanswered CH_SETUP, RCE may have bound the region: its
+     * rings are not the AP's to zero any more. The TLVs from that attempt
+     * are still in place, so asking again is enough (#1874). */
+    if (g_ch_setup_state == CH_SETUP_UNBOUND) {
+        ch_setup_write_regions(region_phys, &rings);
+    }
+
+    /* Send CH_SETUP. Generous timeout: RCE has to walk the TLV
+     * array, validate IOVAs, allocate its bookkeeping. L4T uses
+     * the same `cmd_timeout` (default 2 s) for all camrtc-hsp
+     * commands; we use 1 s here. */
+    INFO("camrtc: CH_SETUP region @ phys=0x%lx (>>8 = 0x%06lx) "
+         "ctrl_rx@0x%lx ctrl_tx@0x%lx cap_rx@0x%lx cap_tx@0x%lx",
+         (unsigned long)region_phys, (unsigned long)iova_shifted,
+         (unsigned long)rings.ctrl_rx, (unsigned long)rings.ctrl_tx,
+         (unsigned long)rings.cap_rx,  (unsigned long)rings.cap_tx);
+
+    uint32_t status = 0xFFFFFFu;
+    int rc = camrtc_send_msg(CAMRTC_HSP_CH_SETUP,
+                             (uint32_t)iova_shifted,
+                             &status, CAMRTC_CH_SETUP_TIMEOUT_US);
+    if (rc != 0) {
+        WARN("camrtc: CH_SETUP send failed rc=%d", rc);
+        if (rc != -4 && rc != -5) {     /* those: this one was not sent */
+            g_ch_setup_state = CH_SETUP_UNKNOWN;
+        }
+        return -2;
+    }
+    if (status == RTCPU_CH_ERR_ALREADY
+        && g_ch_setup_state == CH_SETUP_UNKNOWN) {
+        INFO("camrtc: CH_SETUP: RCE had bound the region at the earlier, "
+             "unanswered request");
+    } else if (status != RTCPU_CH_SUCCESS) {
+        WARN("camrtc: CH_SETUP rejected by RCE — status=%u "
+             "(see RTCPU_CH_ERR_* in camrtc_channels.h)",
+             (unsigned)status);
+        /* An UNKNOWN stays one: after a session reset this can be the late
+         * reply to the earlier request, and RCE may yet bind the region. */
+        return -3;
+    }
+
+    g_ch_setup_state = CH_SETUP_BOUND;
+    g_ch_setup_region_phys = region_phys;
+    g_ch_setup_cap_rx_iova = rings.cap_rx;
+    g_ch_setup_cap_tx_iova = rings.cap_tx;
+    INFO("camrtc: CH_SETUP OK — capture-control bound to "
+         "(group=%u, rx@0x%lx, tx@0x%lx); capture bound to "
+         "(group=%u, rx@0x%lx, tx@0x%lx)",
+         (unsigned)CAMRTC_CTRL_GROUP,
+         (unsigned long)rings.ctrl_rx, (unsigned long)rings.ctrl_tx,
+         (unsigned)CAMRTC_CAP_GROUP,
+         (unsigned long)rings.cap_rx,  (unsigned long)rings.cap_tx);
+    return 0;
+}
+
+/* Zero the CH_SETUP and VI request regions and write the TLV array. Only
+ * while RCE has not bound them. */
+static void ch_setup_write_regions(uintptr_t region_phys,
+                                   const struct ch_setup_rings *rings)
+{
     /* Zero the entire region so the TLV terminator + IVC ring
      * headers start clean. PMM doesn't guarantee zeroed pages.
      * Region base is 4 KB aligned and the size is divisible by 8
@@ -903,30 +1068,15 @@ int camrtc_ch_setup_capture_control(void)
         vi_req_words[i] = 0;
     }
 
-    /* Build the TLV array at offset 0. Region layout:
-     *   +0x0000           TLV[0] (capture-control)         88 B
-     *   +0x0058           TLV[1] (capture)                 88 B
-     *   +0x00B0           zero terminator (no TLV write — region zeroed)
-     *   +CAMRTC_IVC_CONFIG_SIZE (=4096)
-     *                     capture-control rx queue        20608 B
-     *   +...              capture-control tx queue        20608 B
-     *   +...              capture rx queue                 4224 B
-     *   +...              capture tx queue                 4224 B
-     */
-    uintptr_t ctrl_rx_iova = region_phys + CAMRTC_IVC_CONFIG_SIZE;
-    uintptr_t ctrl_tx_iova = ctrl_rx_iova + CAMRTC_CTRL_QUEUE_BYTES;
-    uintptr_t cap_rx_iova  = ctrl_tx_iova + CAMRTC_CTRL_QUEUE_BYTES;
-    uintptr_t cap_tx_iova  = cap_rx_iova  + CAMRTC_CAP_QUEUE_BYTES;
-
-    /* TLV[0] — capture-control. */
+    /* The TLV array is at offset 0. TLV[0] — capture-control. */
     volatile struct camrtc_tlv_ivc_setup *tlv =
         (volatile struct camrtc_tlv_ivc_setup *)region_phys;
     tlv[0].tag           = CAMRTC_TAG_IVC_SETUP;
     tlv[0].len           = sizeof(struct camrtc_tlv_ivc_setup);
-    tlv[0].rx_iova       = (uint64_t)ctrl_rx_iova;
+    tlv[0].rx_iova       = (uint64_t)rings->ctrl_rx;
     tlv[0].rx_frame_size = CAMRTC_CTRL_FRAME_SIZE;
     tlv[0].rx_nframes    = CAMRTC_CTRL_NFRAMES;
-    tlv[0].tx_iova       = (uint64_t)ctrl_tx_iova;
+    tlv[0].tx_iova       = (uint64_t)rings->ctrl_tx;
     tlv[0].tx_frame_size = CAMRTC_CTRL_FRAME_SIZE;
     tlv[0].tx_nframes    = CAMRTC_CTRL_NFRAMES;
     tlv[0].channel_group = CAMRTC_CTRL_GROUP;
@@ -947,10 +1097,10 @@ int camrtc_ch_setup_capture_control(void)
     /* TLV[1] — capture. */
     tlv[1].tag           = CAMRTC_TAG_IVC_SETUP;
     tlv[1].len           = sizeof(struct camrtc_tlv_ivc_setup);
-    tlv[1].rx_iova       = (uint64_t)cap_rx_iova;
+    tlv[1].rx_iova       = (uint64_t)rings->cap_rx;
     tlv[1].rx_frame_size = CAMRTC_CAP_FRAME_SIZE;
     tlv[1].rx_nframes    = CAMRTC_CAP_NFRAMES;
-    tlv[1].tx_iova       = (uint64_t)cap_tx_iova;
+    tlv[1].tx_iova       = (uint64_t)rings->cap_tx;
     tlv[1].tx_frame_size = CAMRTC_CAP_FRAME_SIZE;
     tlv[1].tx_nframes    = CAMRTC_CAP_NFRAMES;
     tlv[1].channel_group = CAMRTC_CAP_GROUP;
@@ -971,43 +1121,6 @@ int camrtc_ch_setup_capture_control(void)
      * the cacheable kernel mapping and Tegra234 CCPLEX shares
      * coherent fabric with RCE for system DRAM. */
     __asm__ volatile("dsb sy" ::: "memory");
-
-    /* Send CH_SETUP. Generous timeout: RCE has to walk the TLV
-     * array, validate IOVAs, allocate its bookkeeping. L4T uses
-     * the same `cmd_timeout` (default 2 s) for all camrtc-hsp
-     * commands; we use 1 s here. */
-    INFO("camrtc: CH_SETUP region @ phys=0x%lx (>>8 = 0x%06lx) "
-         "ctrl_rx@0x%lx ctrl_tx@0x%lx cap_rx@0x%lx cap_tx@0x%lx",
-         (unsigned long)region_phys, (unsigned long)iova_shifted,
-         (unsigned long)ctrl_rx_iova, (unsigned long)ctrl_tx_iova,
-         (unsigned long)cap_rx_iova,  (unsigned long)cap_tx_iova);
-
-    uint32_t status = 0xFFFFFFu;
-    int rc = camrtc_send_msg(CAMRTC_HSP_CH_SETUP,
-                             (uint32_t)iova_shifted,
-                             &status, CAMRTC_CH_SETUP_TIMEOUT_US);
-    if (rc != 0) {
-        WARN("camrtc: CH_SETUP send failed rc=%d", rc);
-        return -2;
-    }
-    if (status != RTCPU_CH_SUCCESS) {
-        WARN("camrtc: CH_SETUP rejected by RCE — status=%u "
-             "(see RTCPU_CH_ERR_* in camrtc_channels.h)",
-             (unsigned)status);
-        return -3;
-    }
-
-    g_ch_setup_region_phys = region_phys;
-    g_ch_setup_cap_rx_iova = cap_rx_iova;
-    g_ch_setup_cap_tx_iova = cap_tx_iova;
-    INFO("camrtc: CH_SETUP OK — capture-control bound to "
-         "(group=%u, rx@0x%lx, tx@0x%lx); capture bound to "
-         "(group=%u, rx@0x%lx, tx@0x%lx)",
-         (unsigned)CAMRTC_CTRL_GROUP,
-         (unsigned long)ctrl_rx_iova, (unsigned long)ctrl_tx_iova,
-         (unsigned)CAMRTC_CAP_GROUP,
-         (unsigned long)cap_rx_iova,  (unsigned long)cap_tx_iova);
-    return 0;
 }
 
 #else /* !PLATFORM_JETSON_ORIN_NANO — stubs for cross-platform builds */
@@ -1020,6 +1133,7 @@ int camrtc_send_msg(uint32_t msg_id, uint32_t param,
     if (resp_param) *resp_param = 0;
     return -1;
 }
+void camrtc_forget_owed_reply(void) {}
 int camrtc_send_irq(uint32_t msg_id, uint32_t param, uint32_t timeout_us)
 {
     (void)msg_id; (void)param; (void)timeout_us;

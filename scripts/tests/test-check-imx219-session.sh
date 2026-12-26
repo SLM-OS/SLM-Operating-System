@@ -115,8 +115,8 @@ expect "a uint16_t wrapper refusing with 1 fails" 1 \
     "public imx219_get_runtime_exposure \\(uint16_t\\) must refuse with 'return 0u;'" \
     's/(uint16_t imx219_get_runtime_exposure\(void\)\n\{\n    if \(imx219_session_lock\(&imx219_sess\) != 0\) \{\n        return )0u;/${1}1u;/'
 expect "a prelude reading driver state fails" 1 \
-    "public imx219_capture_one_frame reads driver state \\(imx219_status_valid\\) before the lock" \
-    's/(int imx219_capture_one_frame\(struct camera_frame \*out\)\n\{\n)/$1    if (imx219_status_valid) {\n        return -1;\n    }\n/'
+    "public imx219_capture_one_frame reads driver state \\(imx219_status_addr\\) before the lock" \
+    's/(int imx219_capture_one_frame\(struct camera_frame \*out\)\n\{\n)/$1    if (imx219_status_addr != 0u) {\n        return -1;\n    }\n/'
 expect "a prelude calling a public function fails" 1 \
     "public imx219_capture_one_frame calls public imx219_session_is_open before the lock" \
     's/(int imx219_capture_one_frame\(struct camera_frame \*out\)\n\{\n)/$1    if (imx219_session_is_open()) {\n        return -1;\n    }\n/'
@@ -180,7 +180,7 @@ expect "a capture ignoring the bus check result fails" 1 \
 expect "a non-wrapper public function inside ENABLE_BOOT_TESTS is ignored" 0 - \
     's/(#if defined\(ENABLE_BOOT_TESTS\)\nvoid imx219_test_set_cam_bus_wedged\(void\)\n)/${1}{\n}\nint imx219_test_extra(void)\n/'
 expect "a nested #if/#else before the stubs is not the hardware branch end" 0 - \
-    's/(static bool imx219_status_valid = false;\n)/$1#if 0\n#else\n#endif\n/'
+    's/(static uintptr_t imx219_status_addr = 0u;\n)/$1#if 0\n#else\n#endif\n/'
 
 # --- writes outside the driver ---
 mkdir -p "$WORK/tree/src" "$WORK/tree/tests"
