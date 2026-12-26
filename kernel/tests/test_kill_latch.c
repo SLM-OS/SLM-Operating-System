@@ -272,6 +272,88 @@ static void test_bg_late_reclaim(void)
     TEST_ASSERT_TRUE_MESSAGE(active, "an ended task's reclaim freed the next one's state");
 }
 
+/* ---- A task slot that is used again while it is looked at ---- */
+
+static struct task *ru_old;
+static struct task *ru_new;
+
+static void ru_entry(void *arg)
+{
+    (void)arg;
+}
+
+/* Neither task is ever queued. */
+static void ru_drop(struct task *t)
+{
+    if (t) {
+        scheduler_terminate_task(t);
+        task_destroy(t);
+    }
+}
+
+/* The next task_create() takes the slot that was freed, if no lower one is
+ * free: true if so. */
+static bool ru_reuse_slot(void)
+{
+    ru_drop(ru_old);
+    ru_new = task_create("ru_new", ru_entry, NULL);
+    return ru_new == ru_old;
+}
+
+static bool ru_reused;
+
+static void ru_reuse_hook(void)
+{
+    ru_reused = ru_reuse_slot();
+}
+
+/* A slot that is reclaimed and used again between the two looks at it: the
+ * new task's state with the old one's generation would be a live task. */
+static void test_gone_when_the_slot_is_reused(void)
+{
+    ru_reused = false;
+    ru_new = NULL;
+    ru_old = task_create("ru_old", ru_entry, NULL);
+    TEST_ASSERT_NOT_NULL(ru_old);
+    const uint64_t token = kill_defer_token_of(ru_old);
+    const bool before = kill_defer_task_gone(token);
+    kill_defer_gone_hook_for_test(ru_reuse_hook);
+    const bool gone = kill_defer_task_gone(token);
+    kill_defer_gone_hook_for_test(NULL);
+    ru_drop(ru_new);
+    TEST_ASSERT_FALSE(before);
+    TEST_ASSERT_TRUE_MESSAGE(ru_reused, "the test needs the same slot again");
+    TEST_ASSERT_TRUE_MESSAGE(gone, "a reclaimed task counts as alive (#1871)");
+}
+
+/* BG_RUNNING to BG_STOPPING, as a bg_task_stop() that read the word while its
+ * task lived. */
+static void ru_late_stop_hook(void)
+{
+    __atomic_fetch_or(&bt.word, (uint64_t)(BG_RUNNING ^ BG_STOPPING), __ATOMIC_ACQ_REL);
+}
+
+/* That stop comes between a launch's look and its claim: the task is gone all
+ * the same, so the launch goes on. */
+static void test_bg_late_stop_does_not_refuse(void)
+{
+    bt_runs = 0;
+    TEST_ASSERT_EQUAL_INT(BG_OK, bg_task_launch(&bt, "bg_old", bt_sleeper, NULL, other_cpu(),
+                                                NULL));
+    TEST_ASSERT_TRUE(test_wait_u32_nonzero("bg_old runs", &bt_runs, TEST_WAIT_S(3)) >= 0);
+    ru_old = find_task("bg_old");
+    TEST_ASSERT_NOT_NULL(ru_old);
+    const bool same = ru_reuse_slot();
+    kill_defer_gone_hook_for_test(ru_late_stop_hook);
+    const int rc = bg_task_launch(&bt, "bg_new", bt_sleeper, NULL, other_cpu(), NULL);
+    kill_defer_gone_hook_for_test(NULL);
+    ru_drop(ru_new);
+    bg_task_stop(&bt);
+    TEST_ASSERT_TRUE_MESSAGE(same, "the test needs the same slot again");
+    EXPECT_EQUAL(BG_OK, rc, "a late stop of a task that is gone refused the next one (#1871)");
+    expect_bt_idle("bg_new did not end");
+}
+
 static void test_bg_no_cpu(void)
 {
     TEST_ASSERT_EQUAL_INT(BG_NO_CPU, bg_task_launch(&bt, "bg_test", bt_sleeper, NULL, MAX_CPUS,
@@ -565,17 +647,25 @@ static void test_model_name_too_long(void)
     name[VFS_MAX_PATH - 1] = '\0';
     const int longest = rust_model_load(name, mnist_onnx_start, len);
     const int found = rust_model_find_whole(name);
+    /* No path: with the directory before it, it would be too long. */
+    uint64_t ticket = 0;
+    const int waited = model_preload_wait(name, 0u);
+    const int started = model_preload_start(name, &ticket);
     name[VFS_MAX_PATH - 1] = 'n';
     const int cut = rust_model_find_whole(name);
     const int swapped = longest < 0 ? 0
                                     : rust_model_swap((uint32_t)longest, name, mnist_onnx_start,
                                                       len);
+    const int too_long = model_preload_start(name, &ticket);
     if (longest >= 0) {
         (void)rust_model_unload((uint32_t)longest);
     }
     TEST_ASSERT_TRUE_MESSAGE(refused < 0, "a load cut the model's name (#1882)");
     TEST_ASSERT_TRUE(longest >= 0);
     TEST_ASSERT_EQUAL_INT(longest, found);
+    EXPECT_EQUAL(longest, waited, "a wait did not find a loaded model by its long name");
+    EXPECT_EQUAL(MODEL_PRELOAD_LOADED, started, "a loaded model was not found by its long name");
+    EXPECT_EQUAL(MODEL_PRELOAD_ERR_PATH, too_long, "a path that is too long was accepted");
     TEST_ASSERT_EQUAL_INT(-1, cut);
     TEST_ASSERT_TRUE_MESSAGE(swapped < 0, "a swap cut the model's name (#1882)");
     TEST_ASSERT_EQUAL_INT(0, shell_execute(
@@ -1009,6 +1099,8 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_bg_stop_and_resume);
     RUN_LATCH_TEST(test_bg_stop_taken_back);
     RUN_LATCH_TEST(test_bg_late_reclaim);
+    RUN_LATCH_TEST(test_gone_when_the_slot_is_reused);
+    RUN_LATCH_TEST(test_bg_late_stop_does_not_refuse);
     RUN_LATCH_TEST(test_bg_no_cpu);
     RUN_LATCH_TEST(test_bg_kill_launcher);
     RUN_LATCH_TEST(test_bg_kill_not_finished);

@@ -80,9 +80,13 @@ int bg_task_launch(struct bg_task *bg, const char *name, task_entry_t entry, voi
     }
     int rc = BG_BUSY;
     uint64_t w;
-    if (bg_read(bg, &w) == BG_IDLE && bg_swap(bg, &w, bg_make(kill_defer_task_token(),
-                                                              BG_STARTING))) {
-        rc = bg_task_launch_claimed(bg, name, entry, arg, cpu, prepare);
+    while (bg_read(bg, &w) == BG_IDLE) {
+        if (bg_swap(bg, &w, bg_make(kill_defer_task_token(), BG_STARTING))) {
+            rc = bg_task_launch_claimed(bg, name, entry, arg, cpu, prepare);
+            break;
+        }
+        /* Another launch, or a late bg_task_stop() of a task that is gone:
+         * only the first one is a reason to refuse. */
     }
     kill_defer_exit_unforced();
     return rc;

@@ -146,6 +146,9 @@ bool kill_defer_pending_for_test(const struct task *t, uint32_t generation);
  * held there. */
 void kill_defer_hold_claim_for_test(bool on);
 bool kill_defer_claim_held_for_test(void);
+/* Tests: call `hook` once, between the two looks that the next
+ * kill_defer_task_gone() takes at a slot that is in use. NULL takes it back. */
+void kill_defer_gone_hook_for_test(void (*hook)(void));
 #endif
 
 #endif /* KILL_DEFER_H */

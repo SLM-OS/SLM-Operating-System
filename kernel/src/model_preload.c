@@ -139,11 +139,13 @@ static int preload_registry_find(const char *name)
     return idx;
 }
 
-/* A loaded model: by the name it was given (slm.model_load), or by path. */
+/* A loaded model: by the name it was given (slm.model_load), or by path.
+ * `key` is NULL if the name is too long for a path here; it can still be a
+ * model's. */
 static int preload_loaded(const char *name, const char *key)
 {
     const int idx = preload_registry_find(name);
-    return idx >= 0 ? idx : preload_registry_find(key);
+    return idx >= 0 || !key ? idx : preload_registry_find(key);
 }
 
 /* Load the file into `buf`. Returns the model's index or an error, with the
@@ -318,11 +320,12 @@ int model_preload_start(const char *name, uint64_t *ticket)
 {
     char key[VFS_MAX_PATH];
     *ticket = 0;
-    if (preload_key(name, key) != 0) {
-        return MODEL_PRELOAD_ERR_PATH;
-    }
-    if (preload_loaded(name, key) >= 0) {
+    const bool is_path = preload_key(name, key) == 0;
+    if (preload_loaded(name, is_path ? key : NULL) >= 0) {
         return MODEL_PRELOAD_LOADED;
+    }
+    if (!is_path) {
+        return MODEL_PRELOAD_ERR_PATH;
     }
     struct vfs_entry_info finfo;
     if (strcmp(key, BUILTIN_KEY) != 0 && vfs_stat_path(key, &finfo) != 0) {
@@ -378,8 +381,9 @@ int model_preload_wait(const char *name, uint32_t timeout_ms)
 {
     const uint64_t deadline = preload_deadline(timeout_ms);
     char key[VFS_MAX_PATH];
-    if (preload_key(name, key) != 0) {
-        return MODEL_PRELOAD_WAIT_NONE;
+    if (preload_key(name, key) != 0) {      /* no preload can have this name */
+        const int idx = preload_loaded(name, NULL);
+        return idx >= 0 ? idx : MODEL_PRELOAD_WAIT_NONE;
     }
     for (;;) {
         irq_flags_t flags = spin_lock_irqsave(&preload_lock);
