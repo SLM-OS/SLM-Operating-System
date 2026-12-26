@@ -798,7 +798,9 @@ argmax never mixes fp32 GPU and int8 CPU scores, and a non-finite GPU
 score counts as a failure. A decision with more candidates than the
 batch goes to the CPU and is counted as `oversize`; it does
 not count toward the #552 circuit breaker, since nothing reached the
-GPU. Every dispatch still passes the 50 ms rate limiter
+GPU. The same holds when the build has no eviction pipeline (#1870); that
+answer also starts the 50 ms window below, so in such a build most
+fallbacks are counted as `rate-limited`. Every dispatch still passes the 50 ms rate limiter
 (`GPU_EVICTION_DISPATCH_RATE_LIMIT_NS`), so at most one decision per
 window is GPU-served.
 

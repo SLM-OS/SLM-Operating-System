@@ -3,15 +3,9 @@
  * admission control: the circuit breaker (PR #555 / #552) and the
  * sched-MLP rate-limit window (#651).
  *
- * Breaker — a small atomic state machine in `kernel/src/slm_ffi.c`:
- *
- *   - record_result(rc < 0) increments the counter; record_result(rc
- *     >= 0) zeroes it.
- *   - is_tripped() returns true once the counter reaches
- *     GPU_DISPATCH_BREAKER_THRESHOLD (default 3).
- *   - reset() forces the counter back to zero.
- *   - A one-shot WARN log fires exactly when the threshold is
- *     crossed, not on every subsequent failure.
+ * Breaker — the CLOSED / OPEN / HALF_OPEN state machine in
+ * `kernel/gpu/gpu_breaker.c` (#1870), tested on its own with made-up
+ * times and through the instance `kernel/src/slm_ffi.c` dispatches with.
  *
  * Rate limiter — a pure-logic predicate
  * `sched_dispatch_within_rate_limit(now, last)` that gates
@@ -27,11 +21,8 @@
  * _sched_inference), which can't be exercised in QEMU without a
  * real GA10B.
  *
- * On platforms without PLATFORM_JETSON_ORIN_NANO, the breaker seams
- * are no-ops (count is always 0, is_tripped is always false). The
- * "Jetson-only" breaker tests explicitly skip themselves there so
- * the suite stays green on QEMU and x86-64. Rate-limit predicate
- * tests run on every platform.
+ * All of these run on every platform. Only the tests that call a real
+ * dispatch entry point are Jetson-only.
  */
 
 #include "unity.h"
@@ -40,20 +31,140 @@
  * include slm_ffi.h can't reach them. See slm_ffi_test.h. */
 #include "../include/slm_ffi_test.h"
 
+#include "gpu_breaker.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #include "../gpu/nvidia/ga10b_bringup.h"   /* slm_gpu_call_locked */
+#include "../gpu/nvidia/ga10b_channel_handoff.h"   /* GA10B_PIPELINE_KIND_COUNT */
+#endif
+
+/* ---- The state machine on its own (#1870) ---- */
+
+#define T0 1000ull      /* any time */
+
+/* A dispatch that asks at `now` and ends with `ev`. False: refused. */
+static bool pure_dispatch(struct gpu_breaker *b, enum gpu_breaker_event ev, uint64_t now,
+                          enum gpu_breaker_change *change)
+{
+    if (!gpu_breaker_admits(b, now)) return false;
+    (void)gpu_breaker_step(b, GPU_BREAKER_EV_ADMIT, now);
+    enum gpu_breaker_change c = gpu_breaker_step(b, ev, now);
+    if (change) *change = c;
+    return true;
+}
+
+static void pure_open(struct gpu_breaker *b)
+{
+    enum gpu_breaker_change c = GPU_BREAKER_SAME;
+    *b = (struct gpu_breaker){ 0 };
+    for (int i = 0; i < GPU_DISPATCH_BREAKER_THRESHOLD; i++) {
+        TEST_ASSERT_EQUAL_UINT32(GPU_BREAKER_CLOSED, b->mode);
+        TEST_ASSERT_TRUE(pure_dispatch(b, GPU_BREAKER_EV_FAILURE, T0, &c));
+    }
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_TRIPPED, c);
+    TEST_ASSERT_EQUAL_UINT32(GPU_BREAKER_OPEN, b->mode);
+}
+
+static void test_fsm_open_refuses_until_the_backoff_ends(void)
+{
+    struct gpu_breaker b;
+    pure_open(&b);
+    TEST_ASSERT_FALSE(gpu_breaker_admits(&b, T0));
+    TEST_ASSERT_FALSE(gpu_breaker_admits(&b, T0 + GPU_BREAKER_BACKOFF_MIN_NS - 1u));
+    TEST_ASSERT_TRUE(gpu_breaker_admits(&b, T0 + GPU_BREAKER_BACKOFF_MIN_NS));
+    /* An early ADMIT doesn't start a probe. */
+    (void)gpu_breaker_step(&b, GPU_BREAKER_EV_ADMIT, T0);
+    TEST_ASSERT_EQUAL_UINT32(GPU_BREAKER_OPEN, b.mode);
+}
+
+static void test_fsm_one_probe_at_a_time_and_success_closes(void)
+{
+    struct gpu_breaker b;
+    pure_open(&b);
+    uint64_t due = T0 + GPU_BREAKER_BACKOFF_MIN_NS;
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_SAME, gpu_breaker_step(&b, GPU_BREAKER_EV_ADMIT, due));
+    TEST_ASSERT_EQUAL_UINT32(GPU_BREAKER_HALF_OPEN, b.mode);
+    TEST_ASSERT_FALSE(gpu_breaker_admits(&b, due));
+    TEST_ASSERT_FALSE(gpu_breaker_admits(&b, UINT64_MAX));
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_RECLOSED,
+                          gpu_breaker_step(&b, GPU_BREAKER_EV_SUCCESS, due));
+    TEST_ASSERT_EQUAL_UINT32(GPU_BREAKER_CLOSED, b.mode);
+    TEST_ASSERT_EQUAL_UINT32(0, b.failures);
+    TEST_ASSERT_TRUE(gpu_breaker_admits(&b, due));
+}
+
+/* 10 s, 20 s, 40 s ... never above the cap; a success starts over. */
+static void test_fsm_failed_probe_doubles_the_backoff_to_a_cap(void)
+{
+    struct gpu_breaker b;
+    pure_open(&b);
+    uint64_t now = T0, want = GPU_BREAKER_BACKOFF_MIN_NS;
+    for (int i = 0; i < 12; i++) {
+        TEST_ASSERT_EQUAL_UINT64(want, b.backoff_ns);
+        TEST_ASSERT_FALSE(gpu_breaker_admits(&b, now + want - 1u));
+        now += want;
+        enum gpu_breaker_change c = GPU_BREAKER_SAME;
+        TEST_ASSERT_TRUE(pure_dispatch(&b, GPU_BREAKER_EV_FAILURE, now, &c));
+        TEST_ASSERT_EQUAL_INT(GPU_BREAKER_REOPENED, c);
+        want *= 2u;
+        if (want > GPU_BREAKER_BACKOFF_MAX_NS) want = GPU_BREAKER_BACKOFF_MAX_NS;
+    }
+    TEST_ASSERT_EQUAL_UINT64(GPU_BREAKER_BACKOFF_MAX_NS, b.backoff_ns);
+    TEST_ASSERT_TRUE(pure_dispatch(&b, GPU_BREAKER_EV_SUCCESS, now + want, NULL));
+    pure_open(&b);
+    TEST_ASSERT_EQUAL_UINT64(GPU_BREAKER_BACKOFF_MIN_NS, b.backoff_ns);
+}
+
+/* A probe that never reached the GPU leaves the probe to the next one. */
+static void test_fsm_neutral_probe_stays_open_and_due(void)
+{
+    struct gpu_breaker b;
+    pure_open(&b);
+    uint64_t due = T0 + GPU_BREAKER_BACKOFF_MIN_NS;
+    enum gpu_breaker_change c = GPU_BREAKER_TRIPPED;
+    TEST_ASSERT_TRUE(pure_dispatch(&b, GPU_BREAKER_EV_NEUTRAL, due, &c));
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_SAME, c);
+    TEST_ASSERT_EQUAL_UINT32(GPU_BREAKER_OPEN, b.mode);
+    TEST_ASSERT_EQUAL_UINT64(GPU_BREAKER_BACKOFF_MIN_NS, b.backoff_ns);
+    TEST_ASSERT_TRUE(gpu_breaker_admits(&b, due));
+}
+
+static void test_fsm_reset_closes_from_every_state(void)
+{
+    struct gpu_breaker b;
+    pure_open(&b);
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_RECLOSED, gpu_breaker_step(&b, GPU_BREAKER_EV_RESET, T0));
+    TEST_ASSERT_EQUAL_UINT32(GPU_BREAKER_CLOSED, b.mode);
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_SAME, gpu_breaker_step(&b, GPU_BREAKER_EV_RESET, T0));
+    pure_open(&b);
+    (void)gpu_breaker_step(&b, GPU_BREAKER_EV_ADMIT, T0 + GPU_BREAKER_BACKOFF_MIN_NS);
+    TEST_ASSERT_EQUAL_UINT32(GPU_BREAKER_HALF_OPEN, b.mode);
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_RECLOSED, gpu_breaker_step(&b, GPU_BREAKER_EV_RESET, T0));
+    TEST_ASSERT_EQUAL_UINT32(GPU_BREAKER_CLOSED, b.mode);
+}
+
+static void test_event_for_rc(void)
+{
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_EV_SUCCESS, gpu_breaker_event_for_rc(0));
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_EV_FAILURE, gpu_breaker_event_for_rc(-1));
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_EV_NEUTRAL,
+                          gpu_breaker_event_for_rc(SLM_GPU_ERR_NO_PIPELINE));
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_EV_NEUTRAL,
+                          gpu_breaker_event_for_rc(SLM_GPU_ERR_INPUT_TOO_LARGE));
+    TEST_ASSERT_EQUAL_INT(GPU_BREAKER_EV_NEUTRAL,
+                          gpu_breaker_event_for_rc(SLM_GPU_ERR_CHANNEL_DOWN));
+}
+
+/* ---- The dispatchers' instance ---- */
 
 /*
  * Reset the breaker to a known-clean state at the start of each
  * test. Calling _reset() also clears the counter and emits a one-
  * shot INFO line if the breaker had been tripped. Cheap to call
  * unconditionally so each test is independent of ordering.
- *
- * Only defined on Jetson — the non-Jetson stub path doesn't need
- * setup, and -Werror=unused-function would otherwise reject it.
  */
 static void breaker_setup(void)
 {
@@ -97,7 +208,7 @@ static void test_breaker_two_failures_do_not_trip(void)
 /*
  * Three back-to-back failures: counter at 3, breaker is tripped.
  * (Default threshold is 3 — see GPU_DISPATCH_BREAKER_THRESHOLD in
- * slm_ffi.c. If a future build overrides the threshold via
+ * gpu_breaker.h. If a future build overrides the threshold via
  * -DGPU_DISPATCH_BREAKER_THRESHOLD=N this test should be updated.)
  */
 static void test_breaker_three_failures_trip(void)
@@ -176,6 +287,85 @@ static void test_breaker_resets_on_intermittent_success(void)
     TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
 }
 
+/* #1870: three decisions of a consumer with no pipeline used to open the
+ * breaker for every consumer. They don't count, and don't hide failures
+ * that do. */
+static void test_breaker_no_pipeline_does_not_count(void)
+{
+    breaker_setup();
+    for (int i = 0; i < 10; i++) {
+        TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(SLM_GPU_ERR_NO_PIPELINE));
+    }
+    TEST_ASSERT_EQUAL_INT(0, slm_gpu_dispatch_breaker_test_count());
+    TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
+
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(SLM_GPU_ERR_NO_PIPELINE));
+    TEST_ASSERT_EQUAL_INT(2, slm_gpu_dispatch_breaker_test_count());
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
+    slm_gpu_dispatch_breaker_reset();
+}
+
+/* #1870: an open breaker had no way to close by itself. */
+static void test_breaker_probe_closes_it_again(void)
+{
+    breaker_setup();
+    for (int i = 0; i < GPU_DISPATCH_BREAKER_THRESHOLD; i++) {
+        TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
+    }
+    TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_test_dispatch(0));
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
+
+    /* A failed probe opens it again... */
+    slm_gpu_dispatch_breaker_test_end_backoff();
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
+    TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_test_dispatch(0));
+
+    /* ...one without a pipeline doesn't use the probe up... */
+    slm_gpu_dispatch_breaker_test_end_backoff();
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(SLM_GPU_ERR_NO_PIPELINE));
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
+
+    /* ...and one that the GPU ran closes it. */
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(0));
+    TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
+    TEST_ASSERT_EQUAL_INT(0, slm_gpu_dispatch_breaker_test_count());
+}
+
+/* #1870: a missing pipeline starts the sched / eviction window, so it is
+ * not asked for on every decision. Failures and contention don't. */
+static void test_no_pipeline_starts_the_rate_limit_window(void)
+{
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_test_starts_window(0));
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_test_starts_window(SLM_GPU_ERR_NO_PIPELINE));
+    TEST_ASSERT_FALSE(slm_gpu_dispatch_test_starts_window(-1));
+    TEST_ASSERT_FALSE(slm_gpu_dispatch_test_starts_window(SLM_GPU_ERR_CHANNEL_DOWN));
+    TEST_ASSERT_FALSE(slm_gpu_dispatch_test_starts_window(SLM_GPU_ERR_INPUT_TOO_LARGE));
+}
+
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+/* The real entry points, with a kind that has no pipeline: its own code,
+ * and nothing recorded. */
+static void test_entry_points_report_no_pipeline(void)
+{
+    const uint32_t kind = GA10B_PIPELINE_KIND_COUNT;
+    uint32_t buf[4] = { 0 };
+    if (slm_gpu_channel_mode() != 0u) {
+        TEST_IGNORE_MESSAGE("GPU channel is down");
+    }
+    breaker_setup();
+    TEST_ASSERT_EQUAL_INT(SLM_GPU_ERR_NO_PIPELINE, slm_gpu_run(kind, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_INT(SLM_GPU_ERR_NO_PIPELINE, slm_gpu_set_input(kind, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_INT(SLM_GPU_ERR_NO_PIPELINE, slm_gpu_set_input_fill(kind, 0u, 1u));
+    TEST_ASSERT_EQUAL_INT(SLM_GPU_ERR_NO_PIPELINE,
+                          slm_gpu_run_with_input(kind, buf, sizeof(buf), buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_INT(0, slm_gpu_dispatch_breaker_test_count());
+    TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
+}
+
 /* slm_gpu_call_locked (#1092): runs the callback under the dispatch
  * lock and returns its value; NULL is rejected. Re-entering the lock
  * from the callback would deadlock, so the callback only records. */
@@ -198,26 +388,7 @@ static void test_call_locked_runs_callback(void)
     TEST_ASSERT_EQUAL_INT(2, g_call_locked_hits);
 }
 
-#else  /* !PLATFORM_JETSON_ORIN_NANO */
-
-/*
- * On non-Jetson platforms the breaker is a no-op stub. Sanity-
- * check that record/count/reset/is_tripped all behave as
- * documented (count == 0, is_tripped == false, reset is harmless).
- */
-static void test_breaker_stubs_on_non_jetson(void)
-{
-    slm_gpu_dispatch_breaker_test_record(-1);
-    slm_gpu_dispatch_breaker_test_record(-1);
-    slm_gpu_dispatch_breaker_test_record(-1);
-    TEST_ASSERT_EQUAL_INT(0, slm_gpu_dispatch_breaker_test_count());
-    TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
-    slm_gpu_dispatch_breaker_reset();
-    TEST_ASSERT_EQUAL_INT(0, slm_gpu_dispatch_breaker_test_count());
-    TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
-}
-
-#endif
+#endif  /* PLATFORM_JETSON_ORIN_NANO */
 
 /* ---- Sched-MLP rate-limit window (#651) ----------------------------
  *
@@ -443,7 +614,12 @@ static void test_sched_gpu_stub_counts_attempt_only(void)
 int test_suite_gpu_dispatch_breaker(void)
 {
     UNITY_BEGIN();
-#if defined(PLATFORM_JETSON_ORIN_NANO)
+    RUN_TEST(test_fsm_open_refuses_until_the_backoff_ends);
+    RUN_TEST(test_fsm_one_probe_at_a_time_and_success_closes);
+    RUN_TEST(test_fsm_failed_probe_doubles_the_backoff_to_a_cap);
+    RUN_TEST(test_fsm_neutral_probe_stays_open_and_due);
+    RUN_TEST(test_fsm_reset_closes_from_every_state);
+    RUN_TEST(test_event_for_rc);
     RUN_TEST(test_breaker_default_state);
     RUN_TEST(test_breaker_single_failure_does_not_trip);
     RUN_TEST(test_breaker_two_failures_do_not_trip);
@@ -452,10 +628,14 @@ int test_suite_gpu_dispatch_breaker(void)
     RUN_TEST(test_breaker_manual_reset_clears_tripped_state);
     RUN_TEST(test_breaker_continues_counting_past_threshold);
     RUN_TEST(test_breaker_resets_on_intermittent_success);
+    RUN_TEST(test_breaker_no_pipeline_does_not_count);
+    RUN_TEST(test_breaker_probe_closes_it_again);
+    RUN_TEST(test_no_pipeline_starts_the_rate_limit_window);
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    RUN_TEST(test_entry_points_report_no_pipeline);
     RUN_TEST(test_call_locked_runs_callback);
-#else
-    RUN_TEST(test_breaker_stubs_on_non_jetson);
 #endif
+    slm_gpu_dispatch_breaker_reset();   /* leave it closed for later suites */
 
     /* Rate-limit predicate is platform-neutral — runs on every target. */
     RUN_TEST(test_rate_limit_first_call_passes);

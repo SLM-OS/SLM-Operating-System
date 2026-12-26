@@ -6856,7 +6856,8 @@ static int nvgpu_cold_check(void)
                                     sched_out, sizeof(sched_out));
     if (rc != 0) {
 #if defined(CONFIG_AI_SCHEDULER)
-        shell_printf("check sched: dispatch rc=%d (pipeline not built?)\r\n", rc);
+        shell_printf("check sched: dispatch rc=%d (%s)\r\n", rc,
+                     rc == SLM_GPU_ERR_NO_PIPELINE ? "pipeline not built" : "failed");
 #else
         /* No ai_mlp weights in this build, so the cold bring-up skipped
          * the sched pipeline (Jetson defaults to AI_SCHED=ON). */
@@ -6886,7 +6887,8 @@ static int nvgpu_cold_check(void)
     rc = slm_gpu_run_with_input(GA10B_PIPELINE_KIND_EVICTION_QNET, ev_in,
                                 sizeof(ev_in), ev_out, sizeof(ev_out));
     if (rc != 0) {
-        shell_printf("check eviction: dispatch rc=%d (pipeline not built?)\r\n", rc);
+        shell_printf("check eviction: dispatch rc=%d (%s)\r\n", rc,
+                     rc == SLM_GPU_ERR_NO_PIPELINE ? "pipeline not built" : "failed");
         fails++;
     } else {
         const uint32_t want = GA10B_CP_EVICT_EXPECTED_SCORE;

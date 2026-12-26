@@ -14,9 +14,8 @@
  * check enforcing that, but the `_test_` prefix on each symbol plus
  * the segregation here makes the intent clear during code review.
  *
- * On non-Jetson platforms the breaker is a no-op stub (count is
- * always 0, record_result is a no-op) — see the `#else` branch in
- * `kernel/src/slm_ffi.c`.
+ * The breaker behind these seams is the real one on every platform;
+ * only Jetson dispatches feed it outside the tests.
  */
 #ifndef SLM_FFI_TEST_H
 #define SLM_FFI_TEST_H
@@ -28,15 +27,26 @@
 extern "C" {
 #endif
 
-/* Drive the breaker state machine without a real GPU dispatch.
- * `rc < 0` increments the consecutive-failure counter (and emits the
- * one-shot WARN when the threshold is crossed); `rc >= 0` zeroes
- * it. */
+/* Record a dispatch result without a real GPU dispatch and without
+ * asking for admission: a GPU failure (rc < 0, not one of the
+ * SLM_GPU_ERR_* codes) increments the consecutive-failure count and
+ * opens the breaker at the threshold, `rc >= 0` closes it. */
 void slm_gpu_dispatch_breaker_test_record(int rc);
 
-/* Read the raw consecutive-failure counter. Atomically loaded so
- * tests can assert exact values mid-run. */
+/* The breaker's part of a whole dispatch that ends with `rc`: ask for
+ * admission as the entry points do, then record. False: refused, nothing
+ * recorded (the entry point would have returned -1). */
+bool slm_gpu_dispatch_breaker_test_dispatch(int rc);
+
+/* Let an open breaker's back-off end now. */
+void slm_gpu_dispatch_breaker_test_end_backoff(void);
+
+/* Read the consecutive-failure count. */
 int  slm_gpu_dispatch_breaker_test_count(void);
+
+/* Whether a sched or eviction dispatch that returned `rc` starts that
+ * consumer's 50 ms window (#1870). */
+bool slm_gpu_dispatch_test_starts_window(int rc);
 
 /* Sched-MLP dispatch rate-limit predicate (#651).
  *

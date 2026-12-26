@@ -356,12 +356,19 @@ GR, PBDMA and MMU fault registers are read and printed after it.
 - **Pipelines and operator-library launches** (MNIST, scheduler, eviction,
   per-op): the v7 dispatcher polls for up to 2 s with IRQs masked, then
   returns an error and the consumer runs on the CPU. These timeouts do not
-  start a channel recovery, so nothing clears the hung work. After 3
-  consecutive failures a circuit breaker sends every pipeline dispatch
-  straight to the CPU, without trying the GPU or taking the lock. It closes
-  only when a channel recovery succeeds or `gpu use inference on` resets it.
-  With no language-model session running, nothing recovers the channel on its
-  own: the GPU stays unused (every consumer on its CPU path) until
+  start a channel recovery (#1185), so nothing clears the hung work. After 3
+  consecutive failures a circuit breaker opens and sends every pipeline
+  dispatch straight to the CPU, without trying the GPU or taking the lock.
+  After a back-off of 10 s it lets one probe dispatch through: if that
+  succeeds the breaker closes, if not the back-off doubles, up to 10 minutes
+  (#1870). A probe on a GPU that is still hung costs one more 2 s poll with
+  IRQs masked. A successful channel recovery and `gpu use inference on` close
+  the breaker at once. Each change prints one `gpu-dispatch:` line.
+  A dispatch that never reached the GPU does not count: no pipeline for that
+  consumer in this build, an input larger than the pipeline's buffer, or the
+  channel down.
+  With no language-model session running, nothing recovers a hung channel on
+  its own: apart from the probes, every consumer stays on its CPU path until
   `nvgpu cold recover` is run or a GPU-program step times out and recovers
   it.
 - `nvgpu cold recover` drives the recovery by hand; `slm gpu inject
@@ -478,6 +485,7 @@ state. Language-model sessions do not go through this selector.
 | Cold bring-up | `kernel/gpu/nvidia/ga10b_cold.c`, `ga10b_pmu.c`, `ga10b_acr_blob.c`, `ga10b_ctxsw_ucode.c`, `ga10b_netlist.c`, `ga10b_gr_init_table.c`, `ga10b_grctx.c` |
 | Channel, submission, QMD | `ga10b_chan.c`, `ga10b_bringup.c`, `ga10b_qmd.c`, `ga10b_channel_handoff.h` |
 | Channel state, recovery gate | `kernel/gpu/gpu_chan_state.c` |
+| Dispatch circuit breaker | `kernel/gpu/gpu_breaker.c` |
 | GPU program | `kernel/gpu/slm_prog.c`, `kernel/gpu/nvidia/ga10b_prog.c`, `runtime/src/slm/gpu_program.rs` |
 | Operator library | `kernel/gpu/oplib_*.c`, `operator_library.c`, `operator_dispatch.c` |
 | Consumer pipelines | `ga10b_mnist_pipeline.c`, `ga10b_cold_pipelines.c` |

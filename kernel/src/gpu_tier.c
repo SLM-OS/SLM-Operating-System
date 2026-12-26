@@ -48,8 +48,7 @@ uint32_t gpu_tier_get(void)
 {
     /* `relaxed` because the atomic publishes only itself — there is
      * no other state the dispatcher needs to acquire-synchronise
-     * with via this load. Same pattern as
-     * `gpu_dispatch_record_result` (slm_ffi.c) and the rate-limit
+     * with via this load. Same pattern as the rate-limit
      * timestamp from PR #653. */
     return atomic_load_explicit(&g_gpu_tier, memory_order_relaxed);
 }
