@@ -2082,10 +2082,7 @@ pub extern "C" fn rust_eviction_e2e_check() -> i32 {
     if pager_owns_pools("eviction replay") {
         return -5;
     }
-    if loader::registry::count() != 0
-        || mm::weight_pool_stats().allocated_blocks != 0
-        || mm::workspace_pool_stats().allocated_blocks != 0
-    {
+    if loader::registry::count() != 0 || mm::model_mem::pools_in_use() {
         return -4;
     }
     0

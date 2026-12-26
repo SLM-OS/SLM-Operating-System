@@ -865,6 +865,14 @@ unsafe fn free_pool_backing(pool: *mut MemoryPool) {
     }
 }
 
+/// Whether a block of either pool is allocated, shared or pinned: what
+/// `model_mem_reinit` refuses for. It may change as soon as this returns.
+pub fn pools_in_use() -> bool {
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to the pool statics.
+    unsafe { (*addr_of_mut!(WEIGHT_POOL)).in_use() || (*addr_of_mut!(WORKSPACE_POOL)).in_use() }
+}
+
 /// Tear down the current pools and re-create them at new sizes.
 ///
 /// Intended only for diagnostic harnesses (the #979 `bench eviction-e2e`

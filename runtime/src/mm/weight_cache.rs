@@ -555,10 +555,18 @@ mod tests {
         registry::unload_model(idx).expect("unload");
         // An inference that outlives the unload: only its pin is left.
         let h = model_mem::alloc_weights(BLOCK_SIZE).expect("alloc");
+        assert_eq!(crate::rust_eviction_e2e_check(), -4);
         let pin = model_mem::BlockPin::new(h).expect("pin");
+        // Two references, as while a load fills the block: "shared" in the
+        // statistics, not "allocated".
+        assert_eq!(model_mem::weight_pool_stats().allocated_blocks, 0);
+        assert_eq!(crate::rust_eviction_e2e_check(), -4);
+        assert_eq!(reset(8, 8, b"x\0", 2048, false), RESET_IN_USE);
         model_mem::free(h).expect("free");
+        assert_eq!(crate::rust_eviction_e2e_check(), -4);
         assert_eq!(reset(8, 8, b"x\0", 2048, false), RESET_IN_USE);
         drop(pin);
+        assert_eq!(crate::rust_eviction_e2e_check(), 0);
 
         // Free again. A run leaves nothing allocated behind it, and the
         // model's old handle is stale in the new pool.
