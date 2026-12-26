@@ -1,0 +1,35 @@
+diff --git a/kernel/net/ssh/host_key.c b/kernel/net/ssh/host_key.c
+index c52ca0a56..1da419986 100644
+--- a/kernel/net/ssh/host_key.c
++++ b/kernel/net/ssh/host_key.c
+@@ -145,7 +145,7 @@ static int read_full(struct lfs_mount *mnt, const char *path,
+                      uint8_t *buf, size_t want)
+ {
+     int fd = littlefs_file_open(mnt, path, LFS_O_RDONLY);
+-    if (fd < 0) return fd;
++    if (fd < 0) return LFS_ERR_IO; /* FIX-PROOF C */
+     int size = littlefs_file_size(mnt, fd);
+     int n = (size < 0) ? size : littlefs_file_read(mnt, fd, buf, want);
+     (void)littlefs_file_close(mnt, fd);     /* read only: nothing to write */
+@@ -367,7 +367,7 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
+                         (unsigned)HOST_KEY_RAW_BUF_LEN);
+             /* Its own code: the file was read, so reading it again
+              * changes nothing and the caller must not retry (#1719). */
+-            return HOST_KEY_E_DAMAGED;
++            return HOST_KEY_E_LOAD; /* FIX-PROOF C */
+         } else {
+             uart_printf("[SSHD] host key: cannot read %s%s (%d); not replacing it "
+                         "(`sshd regenerate-host-key` makes a new key)\r\n",
+diff --git a/kernel/net/ssh/passwd_shell.c b/kernel/net/ssh/passwd_shell.c
+index d9b91b534..fa0e9693d 100644
+--- a/kernel/net/ssh/passwd_shell.c
++++ b/kernel/net/ssh/passwd_shell.c
+@@ -64,7 +64,7 @@ static const char *result_str(int rc)
+  */
+ static bool refused_off_console(const char *verb)
+ {
+-    if (shell_session_on_console()) {
++    if (shell_session_on_console() && false) { /* FIX-PROOF C */
+         return false;
+     }
+     shell_printf("%s: refused: user management runs on the serial console "

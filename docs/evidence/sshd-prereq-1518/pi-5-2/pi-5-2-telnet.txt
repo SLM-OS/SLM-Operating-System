@@ -1,0 +1,23 @@
+### 2026-12-26T08:25:03Z telnet 192.168.4.97 2323
+ÿûÿûÿýÿý
+SLM-OS Debug Shell (tcp)
+Type 'help' for available commands.
+
+slmos> whoami
+ssh
+slmos> adduser mallory <pw>
+adduser: refused: user management runs on the serial console only (#1518)
+Command returned error: -13
+slmos> passwd t1518 <pw>
+passwd: refused: user management runs on the serial console only (#1518)
+Command returned error: -13
+slmos> deluser t1518
+deluser: refused: user management runs on the serial console only (#1518)
+Command returned error: -13
+slmos> whoami
+ssh
+slmos> exit
+Unknown command: exit
+Type 'help' for available commands.
+slmos> 
+### nc exit 0
