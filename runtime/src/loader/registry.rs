@@ -337,6 +337,12 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
     let total_weight_size = parsed.total_weight_size_expanded();
 
     let weights = mm::alloc_weights(total_weight_size)?;
+    // Pinned while this function writes the weights through `weight_ptr`.
+    // Another task's allocation from a full pool could otherwise evict the
+    // block, get its slot, and have it overwritten by the rest of the copy.
+    // An error path frees the block with the pin: it goes back when the pin
+    // drops.
+    let _pin = mm::model_mem::BlockPin::new(weights)?;
     let weight_ptr = match mm::get_ptr(weights) {
         Some(ptr) => ptr,
         None => {
@@ -1371,6 +1377,50 @@ pub(crate) mod shape_tests {
         }
         assert!(intact);
         assert_eq!(free_after, free, "a refused model keeps no block");
+    }
+
+    /// A load writes the weights through a raw pointer, so nothing may evict
+    /// the block before the load is done with it. The policy of the full
+    /// workspace pool runs inside the load, after the copy, and looks.
+    #[cfg(feature = "ai_eviction")]
+    #[test]
+    fn a_load_pins_the_weights_it_writes() {
+        use crate::mm::eviction::{self, BlockMeta, EvictionPolicy, PoolType};
+        use core::sync::atomic::{AtomicUsize, Ordering};
+        static EVICTABLE: AtomicUsize = AtomicUsize::new(usize::MAX);
+        struct Look;
+        impl EvictionPolicy for Look {
+            fn select_victim(&mut self, _: &[BlockMeta]) -> usize {
+                let weights = mm::model_mem::snapshot_evictable_blocks().iter()
+                    .filter(|b| b.pool_type == PoolType::Weight).count();
+                EVICTABLE.store(weights, Ordering::SeqCst);
+                0
+            }
+            fn name(&self) -> &'static str { "Look" }
+        }
+
+        mm::model_mem::ensure_pools_for_tests();
+        for i in 0..MAX_MODELS {
+            let _ = unload_model(i);
+        }
+        mm::model_mem::free_all_blocks_for_tests();
+        let blocks: Vec<_> = (0..mm::workspace_pool_stats().total_blocks)
+            .map(|_| mm::alloc_workspace(1).expect("alloc")).collect();
+        eviction::set_eviction_policy_for_pool(PoolType::Workspace, alloc::boxed::Box::new(Look));
+        let one = floats(&[1.0]);
+        let r = load(&model("Flatten", &["x"], &[1, 1], &[init("w", FLOAT, &[1, 1], Some((FLOAT_DATA, &one)))]));
+        eviction::reset_to_default();
+        let idx = r.expect("load");
+        // The pin is gone with the load: an idle model is evictable.
+        let after = mm::model_mem::snapshot_evictable_blocks().iter()
+            .filter(|b| b.pool_type == PoolType::Weight).count();
+        unload_model(idx).expect("unload");
+        for b in blocks {
+            let _ = mm::free(b);
+        }
+        assert_eq!(EVICTABLE.load(Ordering::SeqCst), 0);
+        assert_eq!(after, 1);
+        assert_eq!(mm::weight_pool_stats().allocated_blocks, 0);
     }
 
     /// FP16 values of every exponent; those below 0.5 used to overflow a

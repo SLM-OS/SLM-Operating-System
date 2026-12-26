@@ -152,6 +152,7 @@ report "disabled". Policies and results: [`../eviction.md`](../eviction.md).
 | `rust_eviction_active_policy_has_gpu_backend(void)` | Whether an active policy can score on the GPU. |
 | `rust_eviction_bump_active_inferences(model, delta)` and `_set_`, `_get_` | Tell the `slm` policy which models are in use. |
 | `rust_eviction_decide_bench`, `rust_eviction_bench_latency_ns`, `rust_eviction_workload_compare`, `rust_eviction_e2e_trace` | Benchmarks behind `bench` and `eviction`. |
+| `int32_t rust_eviction_e2e_check(void)` | Whether the replay of `rust_eviction_e2e_trace` would be refused now: 0, or `RUST_EVICTION_E2E_IN_USE` / `_PAGER_ON`. |
 
 ---
 

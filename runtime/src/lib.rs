@@ -2073,6 +2073,24 @@ pub struct EvictionE2EResult {
     pub mean_ns: u64,
 }
 
+/// Whether `rust_eviction_e2e_trace` would be refused now: 0 if not, else its
+/// -4 or -5. For a caller that changes the eviction policy before the replay.
+/// The replay checks again itself.
+#[no_mangle]
+pub extern "C" fn rust_eviction_e2e_check() -> i32 {
+    #[cfg(feature = "weight_pager")]
+    if pager_owns_pools("eviction replay") {
+        return -5;
+    }
+    if loader::registry::count() != 0
+        || mm::weight_pool_stats().allocated_blocks != 0
+        || mm::workspace_pool_stats().allocated_blocks != 0
+    {
+        return -4;
+    }
+    0
+}
+
 /// Number of scenarios in the embedded simulator trace, or -1 when
 /// `ai_eviction` is off / the blob is invalid.
 #[no_mangle]

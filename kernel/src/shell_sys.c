@@ -2574,13 +2574,34 @@ static const char *const EVICT_E2E_POLICIES[] = {
     "first_candidate", "lru", "lfu", "arc", "slm", "xgboost", "mlp", "cacheus"
 };
 
-/* False if the replay was refused because something else uses the pools
- * (#1868). */
+/* Whether `rc` is a refusal because something else uses the pools (#1868).
+ * Prints why. */
+static bool bench_eviction_e2e_refused(int rc)
+{
+    if (rc == RUST_EVICTION_E2E_IN_USE) {
+        shell_puts("\r\neviction-e2e: refused, a block of the model "
+                   "memory is in use (a model load or an inference). "
+                   "The pools were not resized.\r\n");
+        return true;
+    }
+    if (rc == RUST_EVICTION_E2E_PAGER_ON) {
+        shell_puts("\r\neviction-e2e: refused, the SLM weight pager uses "
+                   "the model memory. Run `slm pager off` first.\r\n");
+        return true;
+    }
+    return false;
+}
+
+/* False if the replay was refused. */
 static bool bench_eviction_e2e_row(const char *policy, int nscen,
                                    uint32_t weight_mb, uint32_t workspace_mb,
                                    uint32_t block_kb, uint32_t do_read,
                                    const char *path, bool counts)
 {
+    /* Before the policy changes: the pager's evictions use it too. */
+    if (bench_eviction_e2e_refused(rust_eviction_e2e_check())) {
+        return false;
+    }
     if (rust_eviction_policy_set((const uint8_t *)policy) != 0) {
         shell_printf("  %-15s (policy set failed)\r\n", policy);
         return true;
@@ -2592,15 +2613,7 @@ static bool bench_eviction_e2e_row(const char *policy, int nscen,
         int rc = rust_eviction_e2e_trace((uint32_t)s, weight_mb, workspace_mb,
                                          block_kb, do_read,
                                          (const uint8_t *)path, &r);
-        if (rc == RUST_EVICTION_E2E_IN_USE) {
-            shell_puts("\r\neviction-e2e: refused, a block of the model "
-                       "memory is in use (a model load or an inference). "
-                       "The pools were not resized.\r\n");
-            return false;
-        }
-        if (rc == RUST_EVICTION_E2E_PAGER_ON) {
-            shell_puts("\r\neviction-e2e: refused, the SLM weight pager uses "
-                       "the model memory. Run `slm pager off` first.\r\n");
+        if (bench_eviction_e2e_refused(rc)) {
             return false;
         }
         if (rc != 0) {

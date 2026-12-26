@@ -735,10 +735,14 @@ typedef struct {
  *                 RUST_EVICTION_E2E_PAGER_ON if refused because the SLM
  *                 weight pager owns the pools; another negative on bad
  *                 args / reset failure / bad index / feature-off.
+ * check:          whether trace would be refused now: 0 or one of the two
+ *                 codes above. Ask before changing the eviction policy for
+ *                 a replay.
  */
 #define RUST_EVICTION_E2E_IN_USE   (-4)
 #define RUST_EVICTION_E2E_PAGER_ON (-5)
 
+extern int32_t rust_eviction_e2e_check(void);
 extern int32_t rust_eviction_e2e_scenario_count(void);
 extern int32_t rust_eviction_e2e_scenario_name(
     uint32_t idx, uint8_t *out, size_t cap);
