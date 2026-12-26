@@ -7021,9 +7021,11 @@ pub unsafe extern "C" fn rust_slm_load_borrow_pages(
     })
 }
 
-/// Unload a SLM by slot index.
+/// Unload a SLM by slot index. Idle sessions without a GPU program don't
+/// keep it: they answer [`SLM_ERR_STALE_MODEL`] from then on.
 ///
-/// Returns 0 on success, -1 on error.
+/// Returns 0 on success, `SLM_ERR_BUSY` while a prompt or a GPU program
+/// uses it, -1 on error.
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_unload(index: u32) -> i32 {
@@ -7033,7 +7035,10 @@ pub extern "C" fn rust_slm_unload(index: u32) -> i32 {
 #[cfg(feature = "slm")]
 fn unload_in_kill_section(index: u32) -> i32 {
     // The shell doesn't hold its mutation lock across a decode, so a
-    // second session can get here while a prompt uses this model.
+    // second session can get here while a prompt uses this model. Only a
+    // quick answer: `unload_slm` would first wait for the registry lock,
+    // which a CPU prompt holds for every forward step. Its own check, under
+    // that lock, is the one that counts (#1865).
     if slm::session::model_busy(index) {
         return SLM_ERR_BUSY;
     }
@@ -7403,6 +7408,11 @@ const SLM_SAMPLER_TOP_K_TOP_P: u32 = 4;
 #[cfg(feature = "slm")]
 const SLM_ERR_NEEDS_RELOAD: i32 = -17;
 
+/// Mirrors `SLM_ERR_STALE_MODEL` in `kernel/include/slm_ffi.h`: the model the
+/// session was opened on is no longer loaded (#1159).
+#[cfg(feature = "slm")]
+pub(crate) const SLM_ERR_STALE_MODEL: i32 = -18;
+
 /// The FFI code for a session slot that could not be used.
 #[cfg(feature = "slm")]
 fn slot_error_code(e: slm::session::SlotError) -> i32 {
@@ -7539,7 +7549,9 @@ pub extern "C" fn rust_slm_session_open(
 /// `gpu_mode` is one of the `SLM_GPU_*` constants. `threads` must be
 /// `1..=MAX_THREADS`. Returns 0 on success, -1 on a bad argument, an
 /// unknown session or no memory to move a session off the GPU program,
-/// `SLM_ERR_BUSY` while a prompt runs on it.
+/// `SLM_ERR_BUSY` while a prompt runs on it, `SLM_ERR_STALE_MODEL` once its
+/// model was unloaded. A `rust_slm_stop` meanwhile changes nothing: the build
+/// finishes, and the next prompt runs.
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_session_configure(session_id: u32, gpu_mode: u32, threads: u32) -> i32 {
@@ -7559,6 +7571,11 @@ pub extern "C" fn rust_slm_session_configure(session_id: u32, gpu_mode: u32, thr
         };
         #[cfg(feature = "boot_test_hooks")]
         kill_hold::wait(kill_hold::CONFIGURE);
+        // With the session checked out, an unload is refused: this holds
+        // until the lease ends.
+        if !lease.model.is_loaded() {
+            return SLM_ERR_STALE_MODEL;
+        }
         lease.threads = threads;
         match lease.choose_path(mode) {
             Ok(()) => 0,
@@ -7893,10 +7910,7 @@ pub unsafe extern "C" fn rust_slm_session_info(session_id: u32, out: *mut SlmSes
         None => return -1,
     };
     let per_op = snap.path == slm::session::ForwardPath::PerOp;
-    let gpu_tensors = slm::registry::with_loaded_slm(snap.model_handle as usize, |m| {
-        m.gpu_tensor_map().len() as u32
-    })
-    .unwrap_or(0);
+    let gpu_tensors = snap.model.with(|m| m.gpu_tensor_map().len() as u32).unwrap_or(0);
     // SAFETY: caller's contract — `out` is writable.
     unsafe {
         *out = SlmSessionInfoC {
@@ -8147,7 +8161,8 @@ pub unsafe extern "C" fn rust_slm_prompt(
 /// Returns 0 when the prompt ran (including when it stopped early or
 /// didn't fit), -1 on error (invalid pointers, invalid UTF-8, no such
 /// session, no memory for the prompt's buffers), `SLM_ERR_BUSY` when a
-/// prompt is already running.
+/// prompt is already running, `SLM_ERR_STALE_MODEL` when the session's model
+/// was unloaded, whatever its slot holds now (#1159).
 ///
 /// # Safety
 /// - `prompt` must be a valid pointer to `prompt_len` bytes of UTF-8
@@ -8261,6 +8276,9 @@ fn prompt_in_kill_section(
         return SLM_ERR_BUSY;
     }
     let rc = match slm::session::checkout_seq(session_id as usize, seq) {
+        // With the session checked out, an unload is refused, so a model
+        // loaded here stays loaded for the whole prompt (#1865).
+        Ok(lease) if !lease.model.is_loaded() => SLM_ERR_STALE_MODEL,
         Ok(mut lease) => {
             #[cfg(feature = "boot_test_hooks")]
             kill_hold::wait(kill_hold::PROMPT);

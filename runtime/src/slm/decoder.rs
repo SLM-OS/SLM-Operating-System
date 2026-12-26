@@ -37,7 +37,6 @@ use crate::slm::{
     forward::{forward_one, ForwardScratch},
     gguf::ArchKind,
     gpu_program::{self, GpuProgram},
-    registry,
     session::{ForwardPath, Session, SessionState, StopReason},
     tokenizer::Bbpe,
 };
@@ -214,9 +213,9 @@ pub fn run_prompt(
 
     let t_start = unsafe { slm_get_time_ns() };
 
-    // 1) Tokenize. `with_loaded_slm` holds the registry lock only for
+    // 1) Tokenize. `ModelRef::with` holds the registry lock only for
     //    the closure, so everything the loop needs is copied out.
-    let tokenized = registry::with_loaded_slm(session.model_handle as usize, |slm| {
+    let tokenized = session.model.with(|slm| {
         let tk = slm.tokenizer()?;
         let oov_before = tk.oov_pieces();
         let ids = build_prompt_ids(session, prompt_text, cfg.mode, tk);
@@ -559,7 +558,7 @@ fn emit_token(
     cb: TokenCallback,
 ) -> bool {
     let mut raw: Vec<u8> = Vec::with_capacity(16);
-    let _ = registry::with_loaded_slm(session.model_handle as usize, |slm| {
+    let _ = session.model.with(|slm| {
         if let Some(tk) = slm.tokenizer() {
             tk.decode_token_bytes(token_id, &mut raw);
         }
@@ -819,7 +818,7 @@ fn fall_back_to_cpu(
 ///
 /// Returns an empty `Vec` (which the caller treats as "no logits, stop
 /// gracefully") on:
-/// - missing or invalid model handle,
+/// - the session's model no longer loaded ([`crate::slm::registry::ModelRef`]),
 /// - missing per-layer weight tensors (e.g. the M5.3.1 fixture, which
 ///   only ships `output_norm.weight` + `token_embd.weight` — the loop
 ///   exits cleanly without a panic),
@@ -835,10 +834,10 @@ fn forward_step_via_registry(
     let vocab = session.vocab_size as usize;
     #[cfg(feature = "weight_pager")]
     let pos = session.kv.len;
-    let succeeded = registry::with_loaded_slm(session.model_handle as usize, |slm| {
-        forward_one(session, slm, token_id, scratch).is_some()
-    })
-    .unwrap_or(false);
+    let model = session.model;
+    let succeeded = model
+        .with(|slm| forward_one(session, slm, token_id, scratch).is_some())
+        .unwrap_or(false);
     #[cfg(feature = "weight_pager")]
     if !succeeded && crate::slm::pager::active() {
         // The output norm or the head failed: the caller feeds the token again.

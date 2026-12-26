@@ -1762,7 +1762,9 @@ extern int rust_slm_load_take_pages(const uint8_t *name,
                                     size_t data_len);
 
 /*
- * Unload a SLM by slot index. Returns 0 on success, -1 on error.
+ * Unload a SLM by slot index. Returns 0 on success, SLM_ERR_BUSY while a
+ * prompt or a GPU program uses it, -1 on error. An idle session without a GPU
+ * program does not keep it; its next prompt gets SLM_ERR_STALE_MODEL.
  */
 extern int rust_slm_unload(uint32_t index);
 
@@ -2334,6 +2336,11 @@ extern int32_t rust_slm_fixture_check(uint32_t model, uint32_t fixture, SlmFixtu
  * then open a new one. */
 #define SLM_ERR_NEEDS_RELOAD (-17)
 
+/* Returned by a prompt or rust_slm_session_configure for a session whose model
+ * was unloaded, also when another model was loaded into the same slot since
+ * (#1159). Close the session and open one on a loaded model. */
+#define SLM_ERR_STALE_MODEL  (-18)
+
 /* 1 if this session answers SLM_ERR_NEEDS_RELOAD, 0 if not, -1 on a bad id.
  * Same short lock as rust_slm_session_busy. */
 extern int32_t rust_slm_session_needs_reload(uint32_t session_id);
@@ -2503,9 +2510,11 @@ extern int32_t rust_slm_gpu_golden(uint32_t model, const uint8_t *rec, size_t re
 /* Barrier kind and flags for the next launch (see kernel/include/slm_prog.h). */
 extern void rust_slm_gpu_set_options(uint32_t barrier, uint32_t flags);
 
-/* Apply --gpu and --threads. 0, SLM_ERR_GPU_PROGRAM (above), SLM_ERR_BUSY
- * while a prompt runs on the session, or -1: a bad argument, no such session,
- * or no memory for the KV cache of a session that leaves the GPU program. */
+/* Apply --gpu and --threads. 0, SLM_ERR_GPU_PROGRAM or SLM_ERR_STALE_MODEL
+ * (above), SLM_ERR_BUSY while a prompt runs on the session, or -1: a bad
+ * argument, no such session, or no memory for the KV cache of a session that
+ * leaves the GPU program. A rust_slm_stop meanwhile changes nothing: it does
+ * not end a GPU program build, nor the next prompt (#1864). */
 extern int32_t rust_slm_session_configure(uint32_t session_id,
                                           uint32_t gpu_mode,
                                           uint32_t threads);
@@ -2549,10 +2558,11 @@ typedef int32_t (*RustSlmPollCb)(void *user);
  *
  * Returns 0 when the prompt ran, including when it stopped early or
  * didn't fit in the context (SLM_STOP_CONTEXT_FULL). -1 on error (NULL
- * pointer when length is non-zero, invalid UTF-8, no such session, its
- * model was unloaded, or the Rust heap can't hold the prompt's buffers).
+ * pointer when length is non-zero, invalid UTF-8, no such session, or the
+ * Rust heap can't hold the prompt's buffers).
  * SLM_ERR_BUSY when a prompt is already running on any session.
  * SLM_ERR_NEEDS_RELOAD when the session was lost with a killed task.
+ * SLM_ERR_STALE_MODEL when the session's model was unloaded.
  */
 extern int32_t rust_slm_prompt(
     uint32_t session_id,

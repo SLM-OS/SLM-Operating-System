@@ -218,7 +218,7 @@ full table, including the GPU test verbs, is in
 | `slm stop <session>` | Stop a running prompt from another shell session. Takes no lock, so it never waits for the prompt. |
 | `slm reset <session>` | Clear the KV cache for a fresh conversation. Refused while a prompt runs on the session. |
 | `slm close <session>` | Release the session. Refused while a prompt runs on it. |
-| `slm unload <handle>` | Release the model. Refused while a prompt runs on it or a GPU program maps it. |
+| `slm unload <handle>` | Release the model. Refused while a prompt runs on it or a GPU program maps it. Other sessions on it must be closed and launched again. |
 | `slm status` | One line: `models=<n> sessions=<n>`. |
 | `slm stats <session> [--verbose] [--profile [on\|off]] [--gpu] [--power] [--follow [ms]]` | Telemetry, live during a prompt. See [Telemetry](#telemetry). |
 | `slm gpu`, `slm gpu ops [reset]`, `slm gpu opcheck <handle>` | GPU state and checks (previous section). |
