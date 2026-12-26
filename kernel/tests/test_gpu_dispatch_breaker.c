@@ -523,6 +523,7 @@ static void test_waiters_leave_when_the_breaker_opens(void)
     TEST_ASSERT_EQUAL_INT(-1, g_waiter_rc);
 }
 
+#ifdef ENABLE_BOOT_TESTS   /* the launch seams are not in other images */
 /* The throwaway launches run in the user's dispatch, not when the input
  * is staged, and the first launch that fails ends it: a hung GPU costs
  * one poll per dispatch (#1870). */
@@ -577,6 +578,7 @@ static void test_probe_does_not_submit_to_a_stopped_channel(void)
     TEST_ASSERT_EQUAL_INT(0, healthy);
     TEST_ASSERT_FALSE(tripped);
 }
+#endif  /* ENABLE_BOOT_TESTS */
 
 /* A valid kind that the cold bring-up did not build, through the real
  * entry points: hide the scheduler's stored pipeline. (An AI_SCHED=OFF
@@ -903,8 +905,10 @@ int test_suite_gpu_dispatch_breaker(void)
     RUN_TEST(test_real_launch_is_the_probe);
     RUN_TEST(test_nobody_waits_behind_a_probe);
     RUN_TEST(test_waiters_leave_when_the_breaker_opens);
+#ifdef ENABLE_BOOT_TESTS
     RUN_TEST(test_failed_throwaway_ends_the_dispatch);
     RUN_TEST(test_probe_does_not_submit_to_a_stopped_channel);
+#endif
     RUN_TEST(test_unbuilt_pipeline_is_not_a_failure);
     RUN_TEST(test_entry_points_report_no_pipeline);
     RUN_TEST(test_call_locked_runs_callback);
