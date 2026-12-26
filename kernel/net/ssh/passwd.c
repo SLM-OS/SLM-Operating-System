@@ -209,11 +209,26 @@ static DEFINE_SPINLOCK(g_boot_pw_lock);
  * than for_each_entry(), which skips what it cannot parse: here a line
  * that would be skipped means the file is not the one that was written.
  */
-static bool boot_pw_content_ok(const char *text, size_t len,
-                               unsigned *users, unsigned *bad_line)
-{
+/*
+ * What the check below works in: every name seen, a copy of the line
+ * being parsed and its parsed entry (salt and hash). Static, not on the
+ * stack, so that one secure_zero() in boot_pw_content_ok() clears all of
+ * it on every way out; a stack frame would leave the last parsed hash
+ * behind for whatever task uses that stack next. Guarded by
+ * g_passwd_lock (the only caller, boot_pw_read_once(), holds it).
+ */
+static struct boot_pw_scratch {
     char names[BOOT_PW_CHECK_USERS][PASSWD_MAX_USERNAME_LEN + 1u];
     char line[MAX_LINE_LEN + 1u];
+    struct passwd_entry e;
+} g_boot_pw_scratch;
+
+static bool boot_pw_content_check(struct boot_pw_scratch *w,
+                                  const char *text, size_t len,
+                                  unsigned *users, unsigned *bad_line)
+{
+    char (*names)[PASSWD_MAX_USERNAME_LEN + 1u] = w->names;
+    char *line = w->line;
     unsigned n = 0;
     unsigned lineno = 0;
     size_t i = 0;
@@ -234,25 +249,34 @@ static bool boot_pw_content_ok(const char *text, size_t len,
         memcpy(line, text + start, linelen);
         line[linelen] = '\0';
 
-        struct passwd_entry e;
-        if (parse_line(line, &e) != PASSWD_OK ||
-            e.log2_n <= 0 || e.log2_n > PASSWD_SCRYPT_LOG2_N ||
-            e.r != PASSWD_SCRYPT_R || e.p != PASSWD_SCRYPT_P ||
+        struct passwd_entry *e = &w->e;
+        if (parse_line(line, e) != PASSWD_OK ||
+            e->log2_n <= 0 || e->log2_n > PASSWD_SCRYPT_LOG2_N ||
+            e->r != PASSWD_SCRYPT_R || e->p != PASSWD_SCRYPT_P ||
             n >= BOOT_PW_CHECK_USERS) {
             *bad_line = lineno;
             return false;
         }
         for (unsigned k = 0; k < n; k++) {
-            if (strcmp(names[k], e.username) == 0) {
+            if (strcmp(names[k], e->username) == 0) {
                 *bad_line = lineno;         /* the same name twice */
                 return false;
             }
         }
-        memcpy(names[n], e.username, sizeof(names[n]));
+        memcpy(names[n], e->username, sizeof(names[n]));
         n++;
     }
     *users = n;
     return true;
+}
+
+static bool boot_pw_content_ok(const char *text, size_t len,
+                               unsigned *users, unsigned *bad_line)
+{
+    bool ok = boot_pw_content_check(&g_boot_pw_scratch, text, len,
+                                    users, bad_line);
+    secure_zero(&g_boot_pw_scratch, sizeof(g_boot_pw_scratch));
+    return ok;
 }
 
 /* Take the stub's record once and say what it held. */
@@ -309,7 +333,8 @@ static void boot_pw_read_once(void)
         } else {
             uart_printf("%s", boot_ssh_verdict_str(verdict));
         }
-        if (verdict == BOOT_SSH_V_READ_ERROR) {
+        if (verdict == BOOT_SSH_V_READ_ERROR ||
+            verdict == BOOT_SSH_V_UNDETERMINED) {
             uart_printf(" (EFI status 0x%llx)", (unsigned long long)efi_status);
         }
         uart_printf(". Not replaced and not used: no user can log in, and "
@@ -354,7 +379,13 @@ static int boot_pw_write(const char *buf, size_t len)
         return -1;
     }
     irq_flags_t flags = spin_lock_irqsave(&g_boot_pw_lock);
+    size_t old = g_boot_pw.len;
     memcpy(g_boot_pw.buf, buf, len);
+    if (old > len) {
+        /* A shorter list (deluser): the removed entry's salt and hash
+         * must not stay behind the new end. */
+        secure_zero(g_boot_pw.buf + len, old - len);
+    }
     g_boot_pw.len = len;
     spin_unlock_irqrestore(&g_boot_pw_lock, flags);
     return 0;
@@ -375,6 +406,33 @@ void passwd_test_boot_store_reset(void)
     g_boot_pw.len = 0;
     spin_unlock_irqrestore(&g_boot_pw_lock, flags);
     __atomic_store_n(&g_boot_pw.state, BOOT_PW_UNREAD, __ATOMIC_RELEASE);
+}
+
+static bool bytes_all_zero(const void *p, size_t n)
+{
+    const uint8_t *b = p;
+    uint8_t acc = 0;
+    for (size_t i = 0; i < n; i++) {
+        acc |= b[i];
+    }
+    return acc == 0;
+}
+
+bool passwd_test_boot_store_tail_is_zero(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_boot_pw_lock);
+    bool z = bytes_all_zero(g_boot_pw.buf + g_boot_pw.len,
+                            sizeof(g_boot_pw.buf) - g_boot_pw.len);
+    spin_unlock_irqrestore(&g_boot_pw_lock, flags);
+    return z;
+}
+
+bool passwd_test_boot_scratch_is_zero(void)
+{
+    pi_mutex_lock(&g_passwd_lock);
+    bool z = bytes_all_zero(&g_boot_pw_scratch, sizeof(g_boot_pw_scratch));
+    pi_mutex_unlock(&g_passwd_lock);
+    return z;
 }
 #endif
 #else
@@ -472,9 +530,42 @@ static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
 
 /* struct passwd_entry is defined above, before the boot-partition store. */
 
+/* Most digits of one cost value. Three keep the accumulation below 1000,
+ * far from an int overflow (#1400 review C5: "N=4294967311" wrapped to 15). */
+#define PASSWD_COST_DIGITS_MAX  3
+
+/*
+ * One cost field, "<key>=<1 to 3 decimal digits><term>". Advances *pp past
+ * the terminator. Nothing else is accepted: no sign, no space, no missing
+ * separator.
+ */
+static bool parse_cost_field(char **pp, char key, char term, int *out)
+{
+    char *p = *pp;
+    int v = 0;
+    int digits = 0;
+
+    if (p[0] != key || p[1] != '=') return false;
+    p += 2;
+    while (*p >= '0' && *p <= '9') {
+        if (++digits > PASSWD_COST_DIGITS_MAX) return false;
+        v = v * 10 + (*p - '0');
+        p++;
+    }
+    if (digits == 0 || *p != term) return false;
+    *pp = p + 1;
+    *out = v;
+    return true;
+}
+
 /*
  * Parse one PHC-style password line in place. The line buffer is
  * mutated (NULs inserted). Returns 0 on success.
+ *
+ * The cost part is exactly "N=<n>,r=<n>,p=<n>$", as format_line() writes
+ * it: each field once, in that order, separated by one comma, nothing
+ * else. scripts/slmos-ssh-state.py holds the same grammar (COST_RE), so a
+ * file the host tool passes is one this parser takes and the reverse.
  */
 static int parse_line(char *line, struct passwd_entry *out)
 {
@@ -490,28 +581,13 @@ static int parse_line(char *line, struct passwd_entry *out)
     if (strncmp(p1, "$scrypt$", 8) != 0) return PASSWD_E_FORMAT;
     p1 += 8;
 
-    /* Parse "N=<num>,r=<num>,p=<num>". */
+    /* Parse "N=<num>,r=<num>,p=<num>$". */
     int log2_n = 0, r = 0, pp = 0;
-    while (*p1 && *p1 != '$') {
-        if (strncmp(p1, "N=", 2) == 0) {
-            p1 += 2;
-            while (*p1 >= '0' && *p1 <= '9') {
-                log2_n = log2_n * 10 + (*p1 - '0'); p1++;
-            }
-        } else if (strncmp(p1, "r=", 2) == 0) {
-            p1 += 2;
-            while (*p1 >= '0' && *p1 <= '9') { r = r * 10 + (*p1 - '0'); p1++; }
-        } else if (strncmp(p1, "p=", 2) == 0) {
-            p1 += 2;
-            while (*p1 >= '0' && *p1 <= '9') { pp = pp * 10 + (*p1 - '0'); p1++; }
-        } else if (*p1 == ',') {
-            p1++;
-        } else {
-            return PASSWD_E_FORMAT;
-        }
+    if (!parse_cost_field(&p1, 'N', ',', &log2_n) ||
+        !parse_cost_field(&p1, 'r', ',', &r) ||
+        !parse_cost_field(&p1, 'p', '$', &pp)) {
+        return PASSWD_E_FORMAT;
     }
-    if (*p1 != '$') return PASSWD_E_FORMAT;
-    p1++;
 
     out->log2_n = log2_n;
     out->r      = r;

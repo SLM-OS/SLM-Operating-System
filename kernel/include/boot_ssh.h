@@ -47,9 +47,11 @@
  * Copies of the host key: the kernel's is in host_key.c. On the stub's
  * caches-on copy path the stub wipes the loaded image's record after the
  * copy, and every EFI_STUB_ABORT return wipes it first. On the boot.S
- * caches-off fallback the loaded image is the copy source, so its record
- * stays in memory the PMM later hands out (as boot_entropy.h says for the
- * seed).
+ * caches-off fallback the loaded image is the copy source, so boot.S
+ * zeroes the file bytes of its record right after the copy loop
+ * (boot_ssh_layout.h). Either way kernel_main checks the loaded image's
+ * record before the PMM hands that memory out, and prints the result
+ * (boot_ssh_loaded_copy_check()).
  *
  * No kernel headers beyond the C ones, so the stub can include it.
  */
@@ -59,6 +61,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#include "boot_ssh_layout.h"
 
 #define BOOT_SSH_HDR_LEN            48u
 #define BOOT_SSH_MAGIC              "SLMSSH1"   /* 8 bytes with its NUL */
@@ -96,12 +100,16 @@ enum boot_ssh_status {
     BOOT_SSH_TAKEN      = 6,
     /* boot_ssh_take() refused it (`verdict` says why) and zeroed it. */
     BOOT_SSH_REFUSED    = 7,
+    /* The firmware failed before the stub could tell whether the file is
+     * there (no volume list, a volume that would not open): `efi_status`
+     * has the firmware's status. Not "absent": the kernel refuses it. */
+    BOOT_SSH_UNDETERMINED = 8,
 };
 
 struct boot_ssh_file {
     uint32_t status;        /* enum boot_ssh_status */
     uint32_t len;           /* file bytes in the data array */
-    uint64_t efi_status;    /* Open / Read result, for the log */
+    uint64_t efi_status;    /* the firmware call's result, for the log */
     uint32_t verdict;       /* enum boot_ssh_verdict, once checked */
     uint32_t pad;
 };
@@ -115,6 +123,15 @@ struct boot_ssh_record {
     uint8_t passwd_data[BOOT_SSH_PASSWD_FILE_MAX + 1u];
 };
 
+/* boot.S zeroes the loaded image's file bytes by these two numbers. */
+_Static_assert(offsetof(struct boot_ssh_record, key_data) == BOOT_SSH_REC_DATA_OFF,
+               "boot_ssh_layout.h: BOOT_SSH_REC_DATA_OFF is not where key_data starts");
+_Static_assert(sizeof(struct boot_ssh_record) == BOOT_SSH_REC_SIZE,
+               "boot_ssh_layout.h: BOOT_SSH_REC_SIZE is not the record's size");
+_Static_assert(BOOT_SSH_REC_DATA_OFF % 8 == 0 && BOOT_SSH_REC_SIZE % 8 == 0 &&
+               alignof(struct boot_ssh_record) >= 8,
+               "boot.S clears the record's file bytes in aligned 8-byte stores");
+
 /* Why a file was refused. BOOT_SSH_V_OK: it was not. */
 enum boot_ssh_verdict {
     BOOT_SSH_V_OK = 0,
@@ -127,6 +144,7 @@ enum boot_ssh_verdict {
     BOOT_SSH_V_PAYLOAD_LEN, /* payload length not allowed for its kind */
     BOOT_SSH_V_CHECKSUM,    /* SHA-256 mismatch */
     BOOT_SSH_V_CONTENT,     /* the consumer's own check of the payload */
+    BOOT_SSH_V_UNDETERMINED,/* the firmware could not say whether it exists */
 };
 
 /* A short phrase for the boot log. Never NULL. */
@@ -169,7 +187,8 @@ bool boot_ssh_active(void);
  * *len, and zeroes the record's copy whatever the outcome. A second call
  * for the same kind reports the first call's outcome with *len = 0.
  * *verdict (may be NULL) is the reason for BOOT_SSH_TAKE_REFUSED and
- * *efi_status (may be NULL) the firmware's status for a read error.
+ * *efi_status (may be NULL) the firmware's status for a read error or an
+ * undetermined file.
  */
 enum boot_ssh_take boot_ssh_take(struct boot_ssh_record *rec, uint32_t kind,
                                  uint8_t *out, size_t cap, size_t *len,
@@ -183,6 +202,27 @@ void boot_ssh_mark_content_refused(struct boot_ssh_record *rec, uint32_t kind);
  * BOOT_SSH_READ becomes BOOT_SSH_ABSENT: nothing is left to take. Used
  * by the stub when the image goes back to the firmware or has been copied. */
 void boot_ssh_wipe(struct boot_ssh_record *rec);
+
+/*
+ * Where the stub filled the record: the address of slmos_boot_ssh in the
+ * image as UEFI loaded it, set by efi_ssh_load(). In .data (non-zero
+ * initialiser BOOT_SSH_LOADED_AT_NONE), so it survives the copy to the
+ * link address like the record.
+ */
+#define BOOT_SSH_LOADED_AT_NONE 1u
+extern uint64_t slmos_boot_ssh_loaded_at;
+
+/*
+ * Count the non-zero file bytes left in the loaded image's record
+ * (bytes BOOT_SSH_REC_DATA_OFF .. BOOT_SSH_REC_SIZE at `loaded_at`).
+ * Returns false, touching nothing, when there is no such second copy
+ * (the stub did not read files, or the image runs where it was loaded).
+ * For kernel_main, before vmm_init and pmm_init: the memory is read as
+ * the boot code left it and nothing has been allocated from it yet.
+ */
+bool boot_ssh_loaded_copy_check(uint64_t loaded_at,
+                                const struct boot_ssh_record *running,
+                                size_t *nonzero);
 #endif
 
 #endif /* BOOT_SSH_H */

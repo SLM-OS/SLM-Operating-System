@@ -40,8 +40,13 @@
 # SSH_STATE_UNCHECKED=1 copies it all the same, only for testing the
 # boot's refusal on a board). A file that
 # <dir> does not have is removed from the ESP; a <dir> with neither is a
-# usage error. The copies are staged in the board's /dev/shm (RAM, not
-# the SD card) and deleted on every exit. --ssh-state-clear removes
+# usage error; so is a name in <dir> that is there but is not a regular
+# readable file (a directory, a dangling link): nothing on the board is
+# changed. The copies are staged in a new root-only directory under the
+# board's /dev/shm (RAM, not the SD card), deleted by the remote script
+# on every exit and once more by this script when it ends; if the board
+# cannot be reached for that, the run fails with STAGED_COPIES_LEFT and
+# names the directory. --ssh-state-clear removes
 # both files: the next boot then makes a host key for that boot only
 # and has no users. Neither mode
 # sets BootNext or reboots. These files hold a private key and password
@@ -342,9 +347,23 @@ case "$MODE" in
     ssh-state)
         SRC_DIR="$2"
         [ -d "$SRC_DIR" ] || die "$SRC_DIR is not a directory"
+        # Each of the two names is either a regular file that can be read,
+        # or not there at all (then it is removed from the ESP). Anything
+        # else (a directory, a dangling link, a device, an unreadable file)
+        # stops the run here, before the board is contacted: taking it for
+        # "absent" would delete the board's working file (review C4).
         present=()
+        SSH_PRESENT=()   # names to copy
+        SSH_ABSENT=()    # names to remove from the ESP
         for f in host_ed25519_key passwd; do
-            [ ! -f "$SRC_DIR/$f" ] || present+=("$SRC_DIR/$f")
+            p="$SRC_DIR/$f"
+            if [ ! -e "$p" ] && [ ! -L "$p" ]; then
+                SSH_ABSENT+=("$f")
+            elif [ -f "$p" ] && [ -r "$p" ]; then
+                present+=("$p"); SSH_PRESENT+=("$f")
+            else
+                die "$p is not a regular file that can be read (a directory, a dangling link, or no read permission?); nothing on the board was changed"
+            fi
         done
         [ "${#present[@]}" -gt 0 ] \
             || die "$SRC_DIR has neither host_ed25519_key nor passwd (make them with scripts/slmos-ssh-state.py; --ssh-state-clear removes both from the ESP)"
@@ -352,22 +371,33 @@ case "$MODE" in
         # refuse is never copied.
         # SSH_STATE_UNCHECKED=1 copies it all the same: only for testing
         # the boot's refusal on a board.
+        ssh_unchecked=0
         if ! python3 -I "$ROOT/scripts/slmos-ssh-state.py" check "${present[@]}" >&2; then
             if [ "${SSH_STATE_UNCHECKED:-}" != 1 ]; then
                 echo "jetson-uefi-deploy: SSH_STATE_REFUSED: a file in $SRC_DIR would be refused at boot; nothing was copied" >&2
                 exit 7
             fi
+            ssh_unchecked=1
             echo "ssh-state: SSH_STATE_UNCHECKED=1: copying a file the boot will refuse (refusal test only)"
         fi
-        python3 -I "$ROOT/scripts/slmos-ssh-state.py" show "$SRC_DIR" | sed 's/^/ssh-state: /' || true
-        for f in host_ed25519_key passwd; do
-            if [ -f "$SRC_DIR/$f" ]; then
-                UPLOAD+=("$SRC_DIR/$f" "$RTMP_SECRET/slmos-ssh-$f")
-                OPS+=("cp:$RTMP_SECRET/slmos-ssh-$f:$SSH_DIR/$f:$(sha256sum "$SRC_DIR/$f" | cut -d' ' -f1)")
-            else
-                echo "ssh-state: no $f in $SRC_DIR: removing it from the ESP"
-                OPS+=("rm:$SSH_DIR/$f")
-            fi
+        # After a passed check `show` cannot fail; if it does, the files
+        # changed under the run or the tool is broken: stop, nothing copied.
+        if shown=$(python3 -I "$ROOT/scripts/slmos-ssh-state.py" show "$SRC_DIR" 2>&1); then
+            sed 's/^/ssh-state: /' <<< "$shown"
+        elif [ "$ssh_unchecked" = 1 ]; then
+            sed 's/^/ssh-state: /' <<< "$shown"
+        else
+            sed 's/^/ssh-state: /' <<< "$shown" >&2
+            echo "jetson-uefi-deploy: SSH_STATE_REFUSED: slmos-ssh-state.py show failed on $SRC_DIR after its check passed; nothing was copied" >&2
+            exit 7
+        fi
+        # The hashes are taken now; the staging paths and the operations
+        # are made once the board has given a private staging directory.
+        SSH_SUMS=()
+        for f in "${SSH_PRESENT[@]}"; do
+            s=$(sha256sum "$SRC_DIR/$f" | cut -d' ' -f1)
+            [[ "$s" =~ ^[0-9a-f]{64}$ ]] || die "could not hash $SRC_DIR/$f; nothing on the board was changed"
+            SSH_SUMS+=("$s")
         done
         ;;
     ssh-state-clear)
@@ -393,16 +423,55 @@ until "${SSH[@]}" true 2>/dev/null; do
     sleep 3
 done
 
-# The remote script deletes the staged SSH files on every exit. If an
-# upload fails before it starts, delete what was already staged here.
-for ((i = 0; i < ${#UPLOAD[@]}; i += 2)); do
-    if ! "${SCP[@]}" "${UPLOAD[i]}" "root@$BOARD:${UPLOAD[i + 1]}"; then
-        if [ "$MODE" = ssh-state ]; then
-            "${SSH[@]}" "rm -f $(printf '%q ' "$RTMP_SECRET/slmos-ssh-host_ed25519_key" "$RTMP_SECRET/slmos-ssh-passwd")" || \
-                echo "jetson-uefi-deploy: WARNING: could not delete the staged copies in $RTMP_SECRET on the board" >&2
+# sshd's host key and user file are staged in a directory of their own
+# that only root can enter (mktemp -d: a new name each run, mode 0700), in
+# RAM. Two things delete it: the remote script on every exit of its own,
+# and the trap below on every exit of this script, so a transport failure
+# between the upload and the remote script (or during it) does not leave
+# the copies behind (review C6). If the board cannot be reached for that
+# last delete, the run says so and names the directory; nothing can do
+# more from here, and the copies are in RAM, gone at the board's next
+# power-off.
+STAGE=""
+unstage_remote() {
+    local rc=$? try
+    trap - EXIT
+    [ -n "$STAGE" ] || exit "$rc"
+    for try in 1 2 3; do
+        if "${SSH[@]}" "rm -rf -- $(printf '%q' "$STAGE") && [ ! -e $(printf '%q' "$STAGE") ]" 2>/dev/null; then
+            exit "$rc"
         fi
-        die "upload of ${UPLOAD[i]##*/} failed"
-    fi
+        sleep 2
+    done
+    echo "jetson-uefi-deploy: WARNING: STAGED_COPIES_LEFT: the board did not answer, so the staged host key and user file may still be in $STAGE on the board (RAM: gone at its next power-off). Delete that directory by hand over SSH, or power the board off" >&2
+    [ "$rc" != 0 ] || rc=1
+    exit "$rc"
+}
+if [ "$MODE" = ssh-state ]; then
+    trap unstage_remote EXIT
+    # The name comes back from the board and is later passed to rm -rf
+    # there, so only the pattern asked for is accepted. (A call cut off
+    # after the board made the directory leaves an empty one, no copies.)
+    STAGE=$("${SSH[@]}" "umask 077 && d=\$(mktemp -d $(printf '%q' "$RTMP_SECRET/slmos-ssh.XXXXXXXXXX")) && chmod 700 \"\$d\" && printf '%s\n' \"\$d\"") \
+        || { STAGE=""; die "could not make a private staging directory in $RTMP_SECRET on the board; nothing was copied"; }
+    case "$STAGE" in
+        "$RTMP_SECRET"/slmos-ssh.??????????) ;;
+        *) STAGE=""; die "the board answered with an unexpected staging directory name; nothing was copied" ;;
+    esac
+    for ((i = 0; i < ${#SSH_PRESENT[@]}; i++)); do
+        f=${SSH_PRESENT[i]}
+        UPLOAD+=("$SRC_DIR/$f" "$STAGE/$f")
+        OPS+=("cp:$STAGE/$f:$SSH_DIR/$f:${SSH_SUMS[i]}")
+    done
+    for f in "${SSH_ABSENT[@]}"; do
+        echo "ssh-state: no $f in $SRC_DIR: removing it from the ESP"
+        OPS+=("rm:$SSH_DIR/$f")
+    done
+fi
+
+for ((i = 0; i < ${#UPLOAD[@]}; i += 2)); do
+    "${SCP[@]}" "${UPLOAD[i]}" "root@$BOARD:${UPLOAD[i + 1]}" \
+        || die "upload of ${UPLOAD[i]##*/} failed"
 done
 
 # ssh joins its arguments into one remote command line, so quote each
@@ -417,16 +486,27 @@ tick="${JUD_ESP_TICK:-1}"            # one step of the ESP wait, in seconds
 reboot_delay="${JUD_REBOOT_DELAY:-1}"
 
 # Staged copies of sshd's host key and user file (#1400) hold a private
-# key and password hashes: they leave the staging directory on every
-# exit, a refused write and a missing ESP included. First, before
-# anything here can exit.
+# key and password hashes: they and their staging directory go on every
+# exit, a refused write, a missing ESP and a dropped connection included
+# (HUP, PIPE and TERM become an exit, so the EXIT trap runs). First,
+# before anything here can exit. The local script deletes the directory
+# once more when this one ends, however it ends.
 staged_secret=()
 for op in "$@"; do
     IFS=: read -r kind a b _ <<< "$op"
     case "$kind:$b" in cp:slmos/ssh/*) staged_secret+=("$a") ;; esac
 done
-unstage() { [ "${#staged_secret[@]}" -eq 0 ] || rm -f "${staged_secret[@]}"; }
+unstage() {
+    local f
+    for f in "${staged_secret[@]+"${staged_secret[@]}"}"; do
+        rm -f "$f"
+        rmdir "${f%/*}" 2>/dev/null || true
+    done
+}
 trap unstage EXIT
+trap 'exit 129' HUP
+trap 'exit 141' PIPE
+trap 'exit 143' TERM
 
 # ssh answers before udev has finished probing the NVMe right after SD
 # Linux boots, so by-partlabel/SLMOS-ESP may not exist yet (#1328: it
@@ -519,30 +599,80 @@ if [ "$mode" = check ]; then
     # sshd's host key and user file (#1400): what is there, never what
     # is in it. The fingerprint is of the public half (bytes 80..111 of
     # the key file), the one `sshd fingerprint` and ssh clients show.
+    #
+    # Nothing taken from a payload is printed until the whole envelope has
+    # passed for the kind the file's NAME calls for (size bound, magic,
+    # kind, declared length, SHA-256), in the kernel's order
+    # (boot_ssh_envelope_check). A key file under the name `passwd` has a
+    # correct checksum and would otherwise have its private seed printed
+    # as "user names" (review C3). And user names are printed only when
+    # every line has the shape of a user line and a name of plain
+    # characters; otherwise the lines are counted, not shown.
+    ssh_note() {  # <file> <name>: sets $note; prints nothing itself
+        local f="$1" n="$2" size want_kind max b kind len sum
+        size=$(wc -c < "$f")
+        case "$n" in
+            host_ed25519_key) want_kind=1; max=112 ;;
+            passwd) want_kind=2; max=2351 ;;
+            *) note="not a file the boot reads"; return ;;
+        esac
+        if [ "$size" -gt "$max" ]; then note="larger than the bound for this file ($max bytes): the boot will refuse it"; return; fi
+        if [ "$size" -lt 48 ]; then note="shorter than its 48-byte header (truncated): the boot will refuse it"; return; fi
+        if [ "$(head -c 8 "$f" | od -An -tx1 | tr -d ' \n')" != 534c4d5353483100 ]; then
+            note="not an SLMSSH1 file: the boot will refuse it"; return
+        fi
+        # Bytes 8..15 as eight decimal numbers: kind and length, little-endian.
+        read -r -a b <<< "$(od -An -tu1 -j8 -N8 "$f" | tr -s ' \n' ' ')"
+        kind=$(( b[0] + (b[1] << 8) + (b[2] << 16) + (b[3] << 24) ))
+        len=$(( b[4] + (b[5] << 8) + (b[6] << 16) + (b[7] << 24) ))
+        if [ "$kind" -ne "$want_kind" ]; then note="a file of the other kind: the boot will refuse it"; return; fi
+        if [ "$len" -ne $((size - 48)) ]; then note="its header length and its size disagree (truncated or extended): the boot will refuse it"; return; fi
+        if { [ "$want_kind" = 1 ] && [ "$len" -ne 64 ]; } || { [ "$want_kind" = 2 ] && [ "$len" -eq 0 ]; }; then
+            note="its payload length is not allowed for this file: the boot will refuse it"; return
+        fi
+        # The header's SHA-256 covers bytes 0..15 and the payload.
+        sum=$( { head -c 16 "$f"; tail -c +49 "$f"; } | sha256sum | cut -c1-64)
+        if [ "$sum" != "$(head -c 48 "$f" | tail -c 32 | od -An -tx1 | tr -d ' \n')" ]; then
+            note="SHA-256 mismatch (damaged): the boot will refuse it"; return
+        fi
+        if [ "$want_kind" = 1 ]; then
+            # Bytes 80..111 are the public half; the boot also checks that
+            # it belongs to the private half, which is not checked here.
+            if command -v openssl >/dev/null 2>&1; then
+                note="fingerprint SHA256:$( { printf '\0\0\0\013ssh-ed25519\0\0\0\040'; tail -c 32 "$f"; } \
+                    | openssl dgst -sha256 -binary | base64 | tr -d '=\n')"
+            else note="fingerprint not computed (no openssl)"; fi
+            return
+        fi
+        # The user file. A NUL byte, or a line that is neither blank, a
+        # comment nor a user line, means the boot refuses it.
+        local lines bad
+        if [ "$(tail -c +49 "$f" | tr -d '\0' | wc -c)" -ne "$len" ]; then
+            note="holds a NUL byte: the boot will refuse it"; return
+        fi
+        lines=$(tail -c +49 "$f" | LC_ALL=C grep -acv -e '^$' -e '^#' || true)
+        bad=$(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' \
+              | LC_ALL=C grep -acvE '^[^:]{1,32}:\$scrypt\$N=[0-9]{1,3},r=[0-9]{1,3},p=[0-9]{1,3}\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}(:.*)?$' || true)
+        if [ "$bad" -ne 0 ]; then
+            note="$bad of $lines line(s) are not user lines: the boot will refuse it; no names shown"; return
+        fi
+        # A count, not grep -q: an early exit would break the pipe and,
+        # under pipefail, read as "no such name".
+        bad=$(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 \
+              | LC_ALL=C grep -acv '^[A-Za-z0-9._-]*$' || true)
+        if [ "$bad" -ne 0 ]; then
+            note="$lines user(s); a name has other characters than A-Z a-z 0-9 . _ -, so no names shown"; return
+        fi
+        note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ')"
+    }
     ssh_seen=0
     for f in "$mnt"/slmos/ssh/*; do
         [ -e "$f" ] || continue
         ssh_seen=1
-        n=${f##*/}; size=$(wc -c < "$f"); note=""
-        if [ "$(head -c 7 "$f" | tr -d '\0')" != SLMSSH1 ]; then
-            note="not an SLMSSH1 file: the boot will refuse it"
-        elif [ "$( { head -c 16 "$f"; tail -c +49 "$f"; } | sha256sum | cut -c1-64)" \
-               != "$(head -c 48 "$f" | tail -c 32 | od -An -tx1 | tr -d ' \n')" ]; then
-            # The header's SHA-256 covers bytes 0..15 and the payload.
-            note="SHA-256 mismatch (damaged): the boot will refuse it"
-        elif [ "$n" = host_ed25519_key ]; then
-            if [ "$size" -ne 112 ]; then note="wrong size: the boot will refuse it"
-            elif command -v openssl >/dev/null 2>&1; then
-                note="fingerprint SHA256:$( { printf '\0\0\0\013ssh-ed25519\0\0\0\040'; tail -c 32 "$f"; } \
-                    | openssl dgst -sha256 -binary | base64 | tr -d '=\n')"
-            else note="fingerprint not computed (no openssl)"; fi
-        elif [ "$n" = passwd ]; then
-            # `|| true`: grep exits 1 when the file has no user line.
-            note="users: $(tail -c +49 "$f" | { grep -av '^[[:space:]]*\(#\|$\)' || true; } | cut -s -d: -f1 | paste -sd' ')"
-        else
-            note="not a file the boot reads"
-        fi
-        printf 'esp:   slmos/ssh/%-18s %6s  %s  %s\n' "$n" "$size" "$(sha256sum "$f" | cut -c1-16)" "$note"
+        n=${f##*/}; note=""
+        if [ -f "$f" ]; then ssh_note "$f" "$n"; size=$(wc -c < "$f"); sum16=$(sha256sum "$f" | cut -c1-16)
+        else note="not a regular file: the boot will refuse it"; size=-; sum16=-; fi
+        printf 'esp:   slmos/ssh/%-18s %6s  %s  %s\n' "$n" "$size" "$sum16" "$note"
     done
     [ "$ssh_seen" = 1 ] || echo "esp:   slmos/ssh: none (a NET_SSHD boot makes a host key for that boot only and has no users)"
     umount "$mnt"

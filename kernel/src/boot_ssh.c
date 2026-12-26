@@ -18,6 +18,34 @@ struct boot_ssh_record slmos_boot_ssh = {
     .passwd = { .status = BOOT_SSH_NOT_UEFI },
 };
 
+/* .data for the same reason (boot_ssh.h). */
+uint64_t slmos_boot_ssh_loaded_at = BOOT_SSH_LOADED_AT_NONE;
+
+bool boot_ssh_loaded_copy_check(uint64_t loaded_at,
+                                const struct boot_ssh_record *running,
+                                size_t *nonzero)
+{
+    if (nonzero != NULL) {
+        *nonzero = 0;
+    }
+    if (loaded_at == BOOT_SSH_LOADED_AT_NONE || loaded_at == 0 ||
+        (loaded_at & 7u) != 0 ||
+        loaded_at == (uint64_t)(uintptr_t)running) {
+        return false;
+    }
+    const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)loaded_at;
+    size_t n = 0;
+    for (size_t i = BOOT_SSH_REC_DATA_OFF; i < BOOT_SSH_REC_SIZE; i++) {
+        if (p[i] != 0) {
+            n++;
+        }
+    }
+    if (nonzero != NULL) {
+        *nonzero = n;
+    }
+    return true;
+}
+
 bool boot_ssh_active(void)
 {
     return slmos_boot_ssh.key.status != BOOT_SSH_NOT_UEFI;
@@ -36,6 +64,8 @@ const char *boot_ssh_verdict_str(uint32_t verdict)
     case BOOT_SSH_V_PAYLOAD_LEN: return "its payload length is not allowed for this file";
     case BOOT_SSH_V_CHECKSUM:    return "SHA-256 mismatch (damaged)";
     case BOOT_SSH_V_CONTENT:     return "its content failed the check";
+    case BOOT_SSH_V_UNDETERMINED:
+        return "the firmware could not say whether it is there";
     default:                     return "unknown reason";
     }
 }
@@ -197,6 +227,8 @@ enum boot_ssh_take boot_ssh_take(struct boot_ssh_record *rec, uint32_t kind,
         return refuse(f, data, data_cap, BOOT_SSH_V_READ_ERROR, verdict);
     case BOOT_SSH_TOO_BIG:
         return refuse(f, data, data_cap, BOOT_SSH_V_TOO_BIG, verdict);
+    case BOOT_SSH_UNDETERMINED:
+        return refuse(f, data, data_cap, BOOT_SSH_V_UNDETERMINED, verdict);
     case BOOT_SSH_READ:
         break;
     default:

@@ -133,6 +133,10 @@ extern int passwd_test_log2_n;
 /* Tests: forget the boot-partition store's state, so a test can put a
  * record in slmos_boot_ssh and have it taken again (#1400). */
 void passwd_test_boot_store_reset(void);
+/* Tests: no byte of the in-memory list is left behind its end (after a
+ * deluser), and the content check's scratch area holds nothing (#1400). */
+bool passwd_test_boot_store_tail_is_zero(void);
+bool passwd_test_boot_scratch_is_zero(void);
 #endif
 #endif
 

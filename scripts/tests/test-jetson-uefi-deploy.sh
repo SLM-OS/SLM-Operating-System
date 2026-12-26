@@ -95,8 +95,33 @@ exec /bin/sleep "$@"'
 # ssh runs the remote command line locally; scp copies to $T/rtmp. Both
 # log every call (the reachability probe included), so "the board was
 # not contacted" is an empty log.
-printf '#!/usr/bin/env bash\necho "ssh-call" >> "$T_LOG"\nexec bash -c "$*"\n' > "$T/sshshim"
-printf '#!/usr/bin/env bash\necho "scp-call" >> "$T_LOG"\ncp "$1" "${2#root@*:}"\n' > "$T/scpshim"
+#
+# Transport failures (#1400 review C6), all exit 255 as ssh and scp do:
+#   SSH_FAIL_MAIN=1  the call that runs the remote script fails before it
+#                    starts (the connection dropped after the upload);
+#   SSH_FAIL_RM=1    so does the call that deletes the staging directory;
+#   SCP_FAIL_AT=<n>  the n-th scp of the run fails.
+# scp also logs the mode and the name of the directory it copies into
+# (/usr/bin/stat: `stat` on PATH is a stub).
+cat > "$T/sshshim" <<'SHIM'
+#!/usr/bin/env bash
+echo "ssh-call" >> "$T_LOG"
+case "$*" in
+    "bash -s "*) [ -z "${SSH_FAIL_MAIN:-}" ] || { echo "ssh-main-failed" >> "$T_LOG"; exit 255; } ;;
+    "rm -rf "*)  [ -z "${SSH_FAIL_RM:-}" ] || { echo "ssh-rm-failed" >> "$T_LOG"; exit 255; } ;;
+esac
+exec bash -c "$*"
+SHIM
+cat > "$T/scpshim" <<'SHIM'
+#!/usr/bin/env bash
+echo "scp-call" >> "$T_LOG"
+dst="${2#root@*:}"
+n=$(cat "$T_DIR/scp_count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$T_DIR/scp_count"
+[ "${SCP_FAIL_AT:-0}" != "$n" ] || { echo "scp-failed" >> "$T_LOG"; exit 255; }
+d=$(dirname "$dst")
+echo "scp-dir $(/usr/bin/stat -c %a "$d") ${d##*/}" >> "$T_LOG"
+cp "$1" "$dst"
+SHIM
 
 # drop_caches is a FIFO. Every stub logs through it as well, so the log has
 # the order of the writes, however late its reader runs (#1735). The script
@@ -139,7 +164,7 @@ mkpe "$T/old.efi" old
 printf 'not a pe' > "$T/text.bin"
 
 reset() {
-    rm -rf "$T/esp" "$T/esp-stale"; : > "$LOG"; rm -f "$T/fsck_count"
+    rm -rf "$T/esp" "$T/esp-stale"; : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count"
     mkdir -p "$T/esp/EFI/SLMOS" "$T/esp-stale/EFI/SLMOS"
     cp "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi"
     cp "$T/old.efi" "$T/esp-stale/EFI/SLMOS/SLMOS.efi"
@@ -475,6 +500,12 @@ if python3 -I "$STATE" keygen "$SD" > "$T/keygen.out" 2>&1 \
        && grep -q "slmos/ssh/passwd sha256=.*fresh mount" "$T/out" && ! leaks; then
         ok "--ssh-state: both files written, flushed, verified, staged copies deleted, no BootNext, no reboot"
     else fail "--ssh-state"; show; ls -la "$T/rtmp"; fi
+    # The staging directory was a new root-only one, named by mktemp.
+    if [ "$(grep -c '^scp-dir 700 slmos-ssh\.[A-Za-z0-9]\{10\}$' "$LOG")" = 2 ] \
+       && [ "$(grep -c '^scp-dir' "$LOG")" = 2 ]; then
+        ok "--ssh-state: both files were staged in a 0700 directory with a mktemp name"
+    else fail "--ssh-state: staging directory mode or name"; show; fi
+    stage1=$(sed -n 's/^scp-dir 700 //p' "$LOG" | head -n1)
 
     # --check lists them without their contents.
     : > "$LOG"; rm -f "$T/fsck_count"
@@ -483,10 +514,50 @@ if python3 -I "$STATE" keygen "$SD" > "$T/keygen.out" 2>&1 \
        && grep -q "esp:   slmos/ssh/passwd .*users: tester\$" "$T/out" && ! leaks; then
         ok "--check: lists slmos/ssh with the public fingerprint and the user names, no contents"
     else fail "--check: slmos/ssh listing"; show; fi
-    printf 'junk' > "$T/esp/slmos/ssh/passwd"; : > "$LOG"; rm -f "$T/fsck_count"
-    if run --check 192.0.2.1 && grep -q "slmos/ssh/passwd .*not an SLMSSH1 file" "$T/out"; then
-        ok "--check: a file the boot would refuse is marked"
-    else fail "--check: damaged slmos/ssh file not marked"; show; fi
+    # check_marks <label> <regex the passwd line must match>: the file now
+    # at slmos/ssh/passwd is marked, and nothing of it is shown as names.
+    check_marks() {
+        : > "$LOG"; rm -f "$T/fsck_count"
+        if run --check 192.0.2.1 && grep -qE "slmos/ssh/passwd .*($2)" "$T/out" \
+           && ! grep -q "slmos/ssh/passwd .*users:" "$T/out" && ! leaks \
+           && [ "$(grep -c 'slmos/ssh/passwd' "$T/out")" = 1 ]; then ok "--check: $1"
+        else fail "--check: $1"; show; fi
+    }
+    printf 'junk' > "$T/esp/slmos/ssh/passwd"
+    check_marks "a 4-byte file is marked as truncated" "shorter than its 48-byte header"
+    head -c 60 /dev/zero > "$T/esp/slmos/ssh/passwd"
+    check_marks "a file without the magic is marked" "not an SLMSSH1 file"
+    # Review C3: the host key file under the user file's name. Its
+    # checksum is correct, so the old listing went on to print "user
+    # names" cut from the private seed. Nothing of it may be printed.
+    cp "$SD/host_ed25519_key" "$T/esp/slmos/ssh/passwd"
+    check_marks "a key file named passwd is marked as the other kind, and nothing of it is printed" "a file of the other kind"
+    # The same bytes in a correctly summed envelope of the user-file kind:
+    # the lines are counted, not shown.
+    envelope2() {  # <out file> <payload file>: kind 2 around the payload
+        python3 -I -c '
+import hashlib, struct, sys
+p = open(sys.argv[2], "rb").read()
+h = b"SLMSSH1\0" + struct.pack("<II", 2, len(p))
+open(sys.argv[1], "wb").write(h + hashlib.sha256(h + p).digest() + p)' "$1" "$2"
+    }
+    { tail -c 64 "$SD/host_ed25519_key" | tr '\0\n' 'xy'; printf ':x\n'; } > "$T/payload"
+    envelope2 "$T/esp/slmos/ssh/passwd" "$T/payload"
+    check_marks "a user file whose line is not a user line shows no names" "1 of 1 line\(s\) are not user lines.*no names shown"
+    tail -c +49 "$SD/passwd" | sed 's/^tester:/te ster;x:/' > "$T/payload"
+    envelope2 "$T/esp/slmos/ssh/passwd" "$T/payload"
+    check_marks "a user name with other characters is counted, not shown" "1 user\(s\); a name has other characters.*no names shown"
+    { tail -c +49 "$SD/passwd"; printf 'x\0y\n'; } > "$T/payload"
+    envelope2 "$T/esp/slmos/ssh/passwd" "$T/payload"
+    check_marks "a user file with a NUL byte is marked" "holds a NUL byte"
+    head -c 100 "$SD/passwd" > "$T/esp/slmos/ssh/passwd"
+    check_marks "a truncated user file is marked" "header length and its size disagree"
+    cp "$SD/passwd" "$T/esp/slmos/ssh/host_ed25519_key"; cp "$SD/passwd" "$T/esp/slmos/ssh/passwd"
+    : > "$LOG"; rm -f "$T/fsck_count"
+    if run --check 192.0.2.1 && grep -q "slmos/ssh/host_ed25519_key .*larger than the bound" "$T/out" \
+       && ! grep -q "host_ed25519_key .*fingerprint" "$T/out" && ! leaks; then
+        ok "--check: a user file named host_ed25519_key is marked, no fingerprint made from it"
+    else fail "--check: user file under the key's name"; show; fi
 
     # A directory with the key only: the ESP's user file goes.
     mkdir "$T/keyonly"; cp "$SD/host_ed25519_key" "$T/keyonly/"
@@ -516,7 +587,17 @@ if python3 -I "$STATE" keygen "$SD" > "$T/keygen.out" 2>&1 \
     }
     mkdir "$T/flip" "$T/short" "$T/big"
     cp "$SD/passwd" "$T/flip/"; cp "$SD/host_ed25519_key" "$T/flip/"
-    printf '\377' | dd of="$T/flip/host_ed25519_key" bs=1 seek=60 conv=notrunc 2>/dev/null
+    # One bit of the byte that is there is flipped: writing a fixed byte
+    # would leave a file that already holds it unchanged (review C10).
+    flipbit() {  # <file> <offset>
+        python3 -I -c '
+import sys
+b = bytearray(open(sys.argv[1], "rb").read()); b[int(sys.argv[2])] ^= 1
+open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
+    }
+    flipbit "$T/flip/host_ed25519_key" 60
+    if cmp -s "$SD/host_ed25519_key" "$T/flip/host_ed25519_key"; then fail "the damaged key is the same as the good one"
+    else ok "the damaged key differs from the good one (one bit of byte 60)"; fi
     refused_state "a damaged host key" "$T/flip"
     head -c 100 "$SD/host_ed25519_key" > "$T/short/host_ed25519_key"
     refused_state "a truncated host key" "$T/short"
@@ -547,6 +628,71 @@ if python3 -I "$STATE" keygen "$SD" > "$T/keygen.out" 2>&1 \
     if [ "$rc" = 5 ] && has 'scp-call' && [ -z "$(ls "$T/rtmp" | grep slmos-ssh)" ] && [ ! -e "$T/esp/slmos" ]; then
         ok "--ssh-state: a missing ESP node (exit 5) leaves no staged copy"
     else fail "--ssh-state: missing ESP node left staged copies (rc=$rc)"; show; ls -la "$T/rtmp"; fi
+
+    # Review C6: the connection drops after the upload, before the remote
+    # script starts, so its own cleanup never runs. The local script
+    # deletes the staging directory. (Against a script without that
+    # delete, the 112-byte key stays staged.)
+    reset
+    SSH_FAIL_MAIN=1 run --ssh-state 192.0.2.1 "$SD"; rc=$?
+    if [ "$rc" = 255 ] && [ "$(grep -c '^scp-call' "$LOG")" = 2 ] && has '^ssh-main-failed' \
+       && [ -z "$(ls -A "$T/rtmp" | grep slmos-ssh)" ] && [ ! -e "$T/esp/slmos" ] && ! grep -q STAGED_COPIES_LEFT "$T/out"; then
+        ok "--ssh-state: a connection lost after the upload (exit 255) leaves nothing staged"
+    else fail "--ssh-state: connection lost after the upload (rc=$rc)"; show; ls -laR "$T/rtmp"; fi
+    stage2=$(sed -n 's/^scp-dir 700 //p' "$LOG" | head -n1)
+    if [ -n "$stage1" ] && [ -n "$stage2" ] && [ "$stage1" != "$stage2" ]; then
+        ok "--ssh-state: each run stages under a new directory name"
+    else fail "--ssh-state: staging directory name reused ($stage1, $stage2)"; fi
+    # The upload itself fails at the second file: the first is not left.
+    reset
+    SCP_FAIL_AT=2 run --ssh-state 192.0.2.1 "$SD"; rc=$?
+    if [ "$rc" = 2 ] && has '^scp-failed' && [ "$(grep -c '^scp-dir' "$LOG")" = 1 ] && ! has '^fsck|^mount' \
+       && [ -z "$(ls -A "$T/rtmp" | grep slmos-ssh)" ] && [ ! -e "$T/esp/slmos" ]; then
+        ok "--ssh-state: a failed upload of the second file leaves the first not staged"
+    else fail "--ssh-state: failed upload (rc=$rc)"; show; ls -laR "$T/rtmp"; fi
+    # The board cannot be reached for the delete either: the run fails
+    # and names the directory instead of claiming a clean exit.
+    reset
+    SSH_FAIL_MAIN=1 SSH_FAIL_RM=1 run --ssh-state 192.0.2.1 "$SD"; rc=$?
+    left=$(ls -A "$T/rtmp" | grep slmos-ssh)
+    if [ "$rc" != 0 ] && [ "$(grep -c '^ssh-rm-failed' "$LOG")" = 3 ] && [ -n "$left" ] \
+       && grep -q "STAGED_COPIES_LEFT: .*$T/rtmp/$left" "$T/out"; then
+        ok "--ssh-state: when the board cannot be reached for the delete, the run fails and names the staging directory"
+    else fail "--ssh-state: unreachable board for the delete (rc=$rc)"; show; ls -laR "$T/rtmp"; fi
+    rm -rf "$T/rtmp"/slmos-ssh.*
+
+    # Review C4: a name in the directory that is there but is not a
+    # regular readable file is a usage error before the board is
+    # contacted. It is never taken for "absent", which would delete the
+    # board's working file.
+    reset
+    run --ssh-state 192.0.2.1 "$SD" || { fail "--ssh-state: could not install the working files"; show; }
+    not_regular() {  # <label> <dir>
+        : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count"
+        run --ssh-state 192.0.2.1 "$2"; rc=$?
+        if [ "$rc" = 2 ] && [ ! -s "$LOG" ] && grep -q "is not a regular file that can be read" "$T/out" \
+           && cmp -s "$SD/host_ed25519_key" "$T/esp/slmos/ssh/host_ed25519_key" \
+           && cmp -s "$SD/passwd" "$T/esp/slmos/ssh/passwd"; then
+            ok "--ssh-state: $1 is refused (exit 2), board not contacted, its files kept"
+        else fail "--ssh-state: $1 (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh" 2>&1; fi
+    }
+    mkdir -p "$T/keydir/host_ed25519_key"; cp "$SD/passwd" "$T/keydir/"
+    not_regular "a directory in place of the key file" "$T/keydir"
+    mkdir "$T/dangle"; ln -s "$T/no-such-key" "$T/dangle/host_ed25519_key"; cp "$SD/passwd" "$T/dangle/"
+    not_regular "a dangling link in place of the key file" "$T/dangle"
+    mkdir "$T/dangle2"; cp "$SD/host_ed25519_key" "$T/dangle2/"; ln -s "$T/no-such-passwd" "$T/dangle2/passwd"
+    not_regular "a dangling link in place of the user file" "$T/dangle2"
+    if [ "$(id -u)" != 0 ]; then
+        mkdir "$T/noread"; cp "$SD/host_ed25519_key" "$SD/passwd" "$T/noread/"; chmod 000 "$T/noread/host_ed25519_key"
+        not_regular "a key file without read permission" "$T/noread"
+        chmod 600 "$T/noread/host_ed25519_key"
+    fi
+    # A link to a good key file is still a regular readable file.
+    mkdir "$T/linked"; ln -s "$SD/host_ed25519_key" "$T/linked/host_ed25519_key"; cp "$SD/passwd" "$T/linked/"
+    : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count"
+    if run --ssh-state 192.0.2.1 "$T/linked" && cmp -s "$SD/host_ed25519_key" "$T/esp/slmos/ssh/host_ed25519_key"; then
+        ok "--ssh-state: a link to a good key file is copied"
+    else fail "--ssh-state: link to a good key file"; show; fi
 
     mkdir "$T/emptystate"
     refuse "--ssh-state with an empty directory" "neither host_ed25519_key nor passwd" --ssh-state 192.0.2.1 "$T/emptystate"

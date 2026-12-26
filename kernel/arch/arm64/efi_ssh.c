@@ -16,9 +16,16 @@
  * Rules:
  *   - Nothing here can stop the boot. A file that cannot be read is
  *     recorded as BOOT_SSH_READ_ERROR, and the kernel refuses it.
+ *   - "Absent" is recorded only when the firmware said so: no volume, or
+ *     every volume opened and none has the directory, or the directory
+ *     has no such file. A firmware call that fails before that is known
+ *     (LocateHandleBuffer, HandleProtocol, OpenVolume) records both files
+ *     as BOOT_SSH_UNDETERMINED with its status, and the kernel refuses
+ *     them: sshd stays down instead of running with a generated key.
  *   - The first volume with the directory decides. A second copy on
  *     another volume is never a fallback for a file the first one could
- *     not deliver: that would replace a damaged key with another key.
+ *     not deliver, nor for a volume that would not open: that would
+ *     replace the board's key with another key.
  *   - No page or pool allocation: the record is in the image's .data.
  *   - Runs after efi_models_load(), which connects the block devices.
  *
@@ -31,8 +38,6 @@
 #include "efi.h"
 #include "boot_ssh.h"
 #include <stddef.h>
-
-#define EFI_SSH_VOLUMES_MAX     32
 
 static void efi_ssh_print_dec(efi_system_table_t *st, uint64_t v)
 {
@@ -144,9 +149,37 @@ static void efi_ssh_read_file(efi_system_table_t *st, efi_file_protocol_t *dir,
 }
 
 /*
- * Look for \slmos\ssh on one volume. Returns true when the directory is
- * there (or could not be opened for a reason other than its absence):
- * this volume has then decided both files.
+ * The firmware failed before the stub could tell whether the files are
+ * there (#1400 review C2). Both are recorded as undetermined, with the
+ * firmware's status, and the kernel refuses them: taking them for absent
+ * would let a passing storage fault replace the board's host key with a
+ * generated one, or with another volume's.
+ */
+static void efi_ssh_undetermined(efi_system_table_t *st,
+                                 struct boot_ssh_record *rec,
+                                 const efi_char16_t *what, efi_status_t status)
+{
+    /* A failure reported as success (a NULL result) still needs a status
+     * that says "failed". */
+    if (status == EFI_SUCCESS) {
+        status = EFI_DEVICE_ERROR;
+    }
+    efi_ssh_set(&rec->key, BOOT_SSH_UNDETERMINED, 0, status);
+    efi_ssh_set(&rec->passwd, BOOT_SSH_UNDETERMINED, 0, status);
+    efi_print(st, u"[slmos] ssh: ! ");
+    efi_print(st, what);
+    efi_print(st, u" failed, error ");
+    efi_ssh_print_hex(st, status);
+    efi_print(st, u"; cannot tell whether a host key or user file is "
+                  u"there: both refused\r\n");
+}
+
+/*
+ * Look for \slmos\ssh on one volume. Returns true when this volume has
+ * decided both files: the directory is there, or the firmware failed
+ * before that could be known (the volume or the directory would not
+ * open). Returns false only when the volume opened and has no such
+ * directory.
  */
 static bool efi_ssh_scan_volume(efi_system_table_t *st, efi_handle_t handle,
                                 struct boot_ssh_record *rec)
@@ -156,16 +189,21 @@ static bool efi_ssh_scan_volume(efi_system_table_t *st, efi_handle_t handle,
     efi_file_protocol_t *root = NULL;
     efi_file_protocol_t *dir = NULL;
     efi_boot_services_t *bs = st->boot_services;
+    efi_status_t status;
 
-    if (bs->handle_protocol(handle, &sfs_guid, (void **)&sfs) != EFI_SUCCESS ||
-        sfs == NULL) {
-        return false;
+    /* A volume that will not open may be the one with the files: it is
+     * never skipped in favour of a later one. */
+    status = bs->handle_protocol(handle, &sfs_guid, (void **)&sfs);
+    if (status != EFI_SUCCESS || sfs == NULL) {
+        efi_ssh_undetermined(st, rec, u"HandleProtocol on a volume", status);
+        return true;
     }
-    if (sfs->open_volume(sfs, &root) != EFI_SUCCESS || root == NULL) {
-        return false;
+    status = sfs->open_volume(sfs, &root);
+    if (status != EFI_SUCCESS || root == NULL) {
+        efi_ssh_undetermined(st, rec, u"OpenVolume", status);
+        return true;
     }
-    efi_status_t status = root->open(root, &dir, u"\\slmos\\ssh",
-                                     EFI_FILE_MODE_READ, 0);
+    status = root->open(root, &dir, u"\\slmos\\ssh", EFI_FILE_MODE_READ, 0);
     if (status == EFI_NOT_FOUND) {
         root->close(root);
         return false;
@@ -198,21 +236,35 @@ void efi_ssh_load(efi_system_table_t *sys_table, struct boot_ssh_record *rec)
     efi_handle_t *handles = NULL;
     uint64_t count = 0;
 
+    /* Where this record is in the loaded image, for kernel_main's check
+     * that nothing of the files is left there after the relocation. */
+    if (rec == &slmos_boot_ssh) {
+        slmos_boot_ssh_loaded_at = (uint64_t)(uintptr_t)rec;
+    }
+
     /* From here on the kernel knows the stub ran: no file is "absent". */
     efi_ssh_zero(rec->key_data, sizeof(rec->key_data));
     efi_ssh_zero(rec->passwd_data, sizeof(rec->passwd_data));
     efi_ssh_set(&rec->key, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND);
     efi_ssh_set(&rec->passwd, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND);
 
-    if (bs->locate_handle_buffer(EFI_LOCATE_BY_PROTOCOL, &sfs_guid, NULL,
-                                 &count, &handles) != EFI_SUCCESS) {
+    /* EFI_NOT_FOUND is the firmware's "no volume has a file system": the
+     * files are absent. Any other failure leaves that unknown. */
+    efi_status_t status = bs->locate_handle_buffer(EFI_LOCATE_BY_PROTOCOL,
+                                                   &sfs_guid, NULL, &count,
+                                                   &handles);
+    if (status == EFI_NOT_FOUND) {
         efi_print(sys_table, u"[slmos] ssh: no volumes; no host key or user "
                              u"file from the boot partition\r\n");
         return;
     }
-    if (count > EFI_SSH_VOLUMES_MAX) {
-        count = EFI_SSH_VOLUMES_MAX;
+    if (status != EFI_SUCCESS || handles == NULL) {
+        efi_ssh_undetermined(sys_table, rec, u"LocateHandleBuffer", status);
+        return;
     }
+    /* Every handle is visited: no limit that could leave the volume with
+     * the files unseen. The list is the firmware's, so nothing here is
+     * sized by `count`. */
     bool found = false;
     for (int rank = 0; rank < 2 && !found; rank++) {
         for (uint64_t i = 0; i < count && !found; i++) {

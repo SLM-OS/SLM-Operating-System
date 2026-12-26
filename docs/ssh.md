@@ -183,8 +183,15 @@ the boot partition before it leaves the firmware, the way it reads models:
 ```
 
 They are looked for on the first volume that has a `\slmos\ssh` directory,
-NVMe volumes first. A file that cannot be read from that volume is not looked
-for on another one.
+NVMe volumes first, and every volume the firmware lists is visited. A file
+that cannot be read from that volume is not looked for on another one. "No
+file" is concluded only when the firmware said so: when it fails before
+that (its volume list cannot be read, or a volume in front of the one with
+the directory will not open), the stub prints the firmware's error and both
+files count as refused, not as absent
+(`[slmos] ssh: ! <call> failed, error 0x...; cannot tell whether a host key
+or user file is there: both refused`). Otherwise a firmware fault would
+quietly give the board a new host key and an empty user list.
 
 **Making and installing them** is done on the host; SLM-OS never writes
 them:
@@ -198,15 +205,30 @@ scripts/jetson-uefi-deploy.sh --ssh-state <board-ip> ~/slmos-ssh/jetson-nano-2
 `slmos-ssh-state.py` also has `passwd`, `deluser`, `show` (fingerprint and
 user names) and `check` (would the boot accept these files). The directory
 holds a private key and password hashes: the tool makes it mode 0700 and the
-files 0600, and it stays out of git. `--ssh-state` runs from the board's SD
+files 0600, refuses to write into an existing directory that other users
+can read or enter (`chmod 700` it first), and it stays out of git.
+`--ssh-state` runs from the board's SD
 Linux like every other write to the NVMe ESP, checks both files on the host
 first, writes them with the script's flush and fresh-mount checks, and
-deletes its staged copies from the board's `/dev/shm`. The host check
-covers the header, the SHA-256 and the user lines; that the public key
-belongs to the seed is checked by the kernel at boot only. A file the directory does
+deletes its staged copies from the board's `/dev/shm`
+([`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson) says
+when a copy can be left there and how the script reports it). The host check
+is the boot's: the header, the SHA-256, the user lines, and that the public
+key is the one the seed gives (the tool computes Ed25519 itself). Each of
+the two names in the directory must be a readable regular file or not be
+there at all: a directory, a dangling link or an unreadable file under
+either name stops the script before the board is contacted (exit 2), so a
+mistyped or damaged local path never removes a file from the board. A file
+the directory does
 not have is removed from the ESP. `--ssh-state-clear` removes both.
 `jetson-uefi-deploy.sh --check` lists what is there: size, a sha256 prefix,
-the key's public fingerprint and the user names, never the contents.
+the key's public fingerprint and the user names, never the contents. It
+derives the fingerprint and the names only from a file that passed the
+boot's own envelope checks under the name it has, and names only from a
+user file in which every line is a user line; anything else is listed with
+its size, its sha256 prefix and the reason (a key file saved under the name
+`passwd`, for example, is reported as a file of the other kind, and none of
+its bytes is printed).
 
 **What each boot prints.** The stub's lines start with `[slmos] ssh`, and
 `sshd` reports before it starts, whether or not it starts:
@@ -231,9 +253,15 @@ and size disagree, whose payload length is not allowed (the key is exactly
 64 bytes; the user file 1 to 2303), or whose SHA-256 does not match. A file
 that passes is still refused when its content is wrong: a public key that
 is not the one the seed gives, or a user file with any line that is not a
-usable entry (wrong format, a scrypt cost above N=2^15, a name that is
-there twice, a NUL byte, more than 32 users). No line of a refused user
-file is used. The reasons are the strings of `boot_ssh_verdict_str()`
+usable entry (wrong format, a scrypt cost above N=2^15, `r` other than 8 or
+`p` other than 1, a name that is there twice, a NUL byte, more than 32
+users). The cost part of a line has one spelling, `N=<n>,r=<n>,p=<n>`:
+those three fields in that order, each one to three decimal digits, with
+nothing else between or around them, so `N=15r=8p=1`, a number that only
+fits after wrapping (`N=4294967311`), a field given twice or an unknown
+field are all refused, by the kernel and by `slmos-ssh-state.py` alike. No
+line of a refused user file is used. A file is refused too when the
+firmware could not say whether it exists (above). The reasons are the strings of `boot_ssh_verdict_str()`
 (`kernel/src/boot_ssh.c`). The SHA-256 finds damage; it is not a signature,
 and anyone who can write the file can write a matching one
 ([`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson)).
@@ -255,8 +283,21 @@ refused. That happens when sshd's boot hook runs (`sshd_autostart()`, at
 shell start on every boot of a `NET_SSHD` image, whether or not sshd is
 set to start). Neither file appears under `/mnt/files`, `/boot`, `/sys` or any
 other path: `ls` and `cat` cannot reach them, from the console or from a
-network session. The kernel shell's memory commands can read kernel memory,
-as they can read everything else ([`security.md`](security.md)).
+network session. After a relocation the image UEFI loaded has a second
+record; the stub (its own copy) or `boot.S` (the caches-off fallback copy)
+zeroes its file bytes, and the boot log's `ssh: the loaded image's host key
+and user file bytes at 0x... are zero` line is `kernel_main` reading them
+back. Taking the key, checking it, publishing it and
+`sshd regenerate-host-key` run under one lock, so two tasks cannot each
+take a different view of the boot's key.
+
+**A shell session can still read the key and the hashes.** The kernel
+shell's memory commands (`peek` and the like) read kernel memory, from the
+console and from any network session, the unauthenticated telnet shell
+included. Keeping the files out of every path does not change that; it is
+the same on a Pi 5, and it ends when the shell leaves the kernel (ADR 0019
+stage 1 part (d), tracked in #1673;
+[`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson)).
 
 The Pi 5, QEMU without UEFI and x86-64 are unchanged: the key and the users
 are files under `/mnt/files/etc`, as described above.

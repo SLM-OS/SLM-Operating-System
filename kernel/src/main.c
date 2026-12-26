@@ -41,6 +41,7 @@
 #include "boot_source.h"
 #include "boot_models.h"
 #include "boot_entropy.h"
+#include "boot_ssh.h"
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #include "../gpu/nvidia/ga10b_cold.h"
 #endif
@@ -358,6 +359,25 @@ void kernel_main(void *dtb)
              d == SLMOS_PRERELOC_DECISION_VETOED ? "boot.S fallback (test veto)" :
              "not applicable");
     }
+#if !defined(PLATFORM_RASPI5) && !defined(PLATFORM_X86_64)
+    {
+        /* #1400: after a relocation the image UEFI loaded still has a
+         * slmos_boot_ssh. The stub (caches-on copy) or boot.S (fallback)
+         * zeroed its file bytes; read them back here, before vmm_init and
+         * pmm_init, while that memory is as the boot code left it. */
+        size_t left = 0;
+        uint64_t at = slmos_boot_ssh_loaded_at;
+        if (boot_ssh_loaded_copy_check(at, &slmos_boot_ssh, &left)) {
+            if (left == 0) {
+                INFO("ssh: the loaded image's host key and user file bytes at 0x%lx are zero",
+                     (unsigned long)at);
+            } else {
+                ERROR("ssh: %lu byte(s) of the host key or user file left in the loaded image at 0x%lx",
+                      (unsigned long)left, (unsigned long)at);
+            }
+        }
+    }
+#endif
 #if defined(PLATFORM_X86_64)
     INFO("Running in Ring 0 on %s", PLATFORM_NAME);
 #else

@@ -176,7 +176,7 @@ later, and the stale directory entry later cross-linked with `SLMOS.efi`.
 | `--clear-prev <ip>` | Deletes `SLMOS.efi.prev` and the marker, after a deliberate keep |
 | `--bootnext <ip>` / `--clear-bootnext <ip>` | BootNext to "SLM-OS NVMe" and reboot, or delete a pending BootNext. No ESP write |
 | `--put <ip> <file> <esp-path>` / `--rm <ip> <esp-path>` | Any other ESP write or delete, with the same transaction. `--put` creates directories; `--rm` removes one empty parent directory |
-| `--ssh-state <ip> <dir>` / `--ssh-state-clear <ip>` | Make `\slmos\ssh` hold the `host_ed25519_key` and `passwd` of `<dir>` (made by `scripts/slmos-ssh-state.py`), or remove both (#1400). Same transaction; no BootNext, no reboot. Each file is checked on the host first and a file the boot would refuse is not copied (exit 7); a file `<dir>` lacks is removed from the ESP. Staged in the board's `/dev/shm` and deleted on every exit. `--check` lists the directory: size, sha256 prefix, the key's public fingerprint, the user names, no contents; a file whose header checksum does not match is marked `SHA-256 mismatch (damaged): the boot will refuse it`. `SSH_STATE_UNCHECKED=1` copies a file the host check refuses: only for testing the boot's refusal on a board |
+| `--ssh-state <ip> <dir>` / `--ssh-state-clear <ip>` | Make `\slmos\ssh` hold the `host_ed25519_key` and `passwd` of `<dir>` (made by `scripts/slmos-ssh-state.py`), or remove both (#1400). Same transaction; no BootNext, no reboot. Each file is checked on the host first with the boot's own rules (header, SHA-256, user lines, and that the key's public half belongs to its seed) and a file the boot would refuse is not copied (exit 7). Each of the two names in `<dir>` must be a readable regular file or absent: anything else (a directory, a dangling link, an unreadable file) is a usage error, exit 2, before the board is contacted; a file `<dir>` lacks is removed from the ESP. Staged in a private `mktemp -d` directory in the board's `/dev/shm` and deleted by the script on the board and again from the host on every exit; if the board cannot be reached for that, the script prints `WARNING: STAGED_COPIES_LEFT` with the directory's name and exits non-zero. `--check` lists the directory: size, sha256 prefix, the key's public fingerprint, the user names, no contents; a file whose header checksum does not match is marked `SHA-256 mismatch (damaged): the boot will refuse it`. `SSH_STATE_UNCHECKED=1` copies a file the host check refuses: only for testing the boot's refusal on a board |
 
 `PREV` controls an existing backup in a replacing deploy: `refuse` (default)
 stops with `PREV_EXISTS`; `replace` makes the current image the new backup;
@@ -347,8 +347,9 @@ scripts/jetson-uefi-deploy.sh --ssh-state <ip> <dir>
 scripts/jetson-uefi-deploy.sh --check <ip>        # lists slmos/ssh, no contents
 ```
 
-`<dir>` holds a private key and password hashes (mode 0700, files 0600):
-it stays outside the repository, one directory per board. The next SLM-OS
+`<dir>` holds a private key and password hashes (mode 0700, files 0600;
+the tool refuses an existing directory that other users can read or
+enter): it stays outside the repository, one directory per board. The next SLM-OS
 boot then prints `[SSHD] host key: from the boot partition (...), SHA256:...`
 with the fingerprint `keygen` printed, and `[SSHD] users: <n> from the boot
 partition (...)`. A damaged file is refused at boot with its name and the

@@ -32,24 +32,51 @@
 # rest that only a fake firmware can do on demand are in
 # kernel/tests/test_boot_ssh.c.
 #
-# Usage: scripts/test-qemu-uefi-ssh.sh <slmos.bin> [timeout-seconds] [work-dir]
+# A login that must fail is checked by what the client saw, not by what is
+# missing: the server's "Permission denied" answer to a password that was
+# sent, with no session. A login that must work shows ssh's "Authenticated
+# ... using "password"" line and the shell's banner. Every login leaves
+# its ssh exit status in <file>.rc. A timeout, a refused connection or a
+# file that was never written fails the case.
+#
+# Usage: scripts/test-qemu-uefi-ssh.sh <slmos.bin> [timeout-seconds] [parent-dir]
 # Needs sshpass, ssh, ssh-keyscan, ssh-keygen and what
 # scripts/qemu-uefi-boot.sh needs.
+#
+# The run works in a new directory it makes itself under <parent-dir>
+# (default build/qemu-uefi-ssh), named run.XXXXXX. Nothing else is ever
+# deleted: a directory left by an earlier run stays. On PASS the run's own
+# directory is removed, unless KEEP_WORK=1; on a failure it is kept and
+# its path printed.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IMG="${1:?usage: $0 <slmos.bin> [timeout-seconds] [work-dir]}"
+IMG="${1:?usage: $0 <slmos.bin> [timeout-seconds] [parent-dir]}"
 TIMEOUT="${2:-600}"
-WORK="${3:-$ROOT/build/qemu-uefi-ssh}"
+PARENT="${3:-$ROOT/build/qemu-uefi-ssh}"
 BOOT="$ROOT/scripts/qemu-uefi-boot.sh"
 STATE="$ROOT/scripts/slmos-ssh-state.py"
 for tool in sshpass ssh ssh-keyscan ssh-keygen; do
     command -v "$tool" >/dev/null || { echo "test-qemu-uefi-ssh: $tool not found" >&2; exit 2; }
 done
 
-rm -rf "$WORK"
-mkdir -p "$WORK"
+mkdir -p "$PARENT"
+WORK=$(mktemp -d "$PARENT/run.XXXXXX")
+passed=0
+finish() {
+    if [ "$passed" = 1 ] && [ "${KEEP_WORK:-}" != 1 ]; then rm -rf "$WORK"
+    else echo "test-qemu-uefi-ssh: work directory kept: $WORK" >&2; fi
+}
+trap finish EXIT
+# One bit of the byte that is there is flipped: writing a fixed byte would
+# leave a file that already holds it unchanged (review C10).
+flipbit() {  # <file> <offset>
+    python3 -I -c '
+import sys
+b = bytearray(open(sys.argv[1], "rb").read()); b[int(sys.argv[2])] ^= 1
+open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
+}
 # Test credentials, used nowhere else. The low scrypt cost keeps a login
 # under TCG short; the kernel verifies with the cost stored in each line.
 PW="qemu-uefi-pw"
@@ -67,9 +94,30 @@ require() {  # require <case> <regex> [file]
     local f="$WORK/$1/${3:-console.log}"
     grep -a -q -E "$2" "$f" || { tail -c 3000 "$f" >&2; fail "$1: '$2' not in $f"; }
 }
-refuse() {  # refuse <case> <regex> [file]
+refuse() {  # refuse <case> <regex> [file]: the file is there and lacks it
     local f="$WORK/$1/${3:-console.log}"
+    [ -s "$f" ] || fail "$1: $f is missing or empty, so it proves nothing"
     ! grep -a -q -E "$2" "$f" || fail "$1: '$2' must not appear in $f"
+}
+BANNER="SLM-OS Debug Shell \(ssh\)"
+# accepted <case> <file>: the password was accepted and a session ran.
+accepted() {
+    local f="$WORK/$1/$2"
+    [ -s "$f" ] && [ -s "$f.rc" ] || fail "$1: no login record in $f"
+    grep -a -q -E 'Authenticated to 127\.0\.0\.1 .*using "password"' "$f" \
+        || { tail -c 2000 "$f" >&2; fail "$1: $2: ssh did not report a password authentication"; }
+    grep -a -q -E "$BANNER" "$f" || { tail -c 2000 "$f" >&2; fail "$1: $2: no shell banner after the login"; }
+}
+# rejected <case> <file>: the server answered a password with a refusal.
+# Not a timeout (124), not a refused or reset connection (no such answer).
+rejected() {
+    local f="$WORK/$1/$2" rc
+    [ -s "$f" ] && [ -s "$f.rc" ] || fail "$1: no login record in $f"
+    rc=$(cat "$f.rc")
+    grep -a -q -E 'Permission denied \([a-z,-]*password[a-z,-]*\)' "$f" \
+        || { tail -c 2000 "$f" >&2; fail "$1: $2: the server did not refuse a password (ssh exit $rc)"; }
+    [ "$rc" = 255 ] || [ "$rc" = 5 ] || fail "$1: $2: ssh exit $rc, expected 255 (or sshpass's 5) for a refused password"
+    ! grep -a -q -E 'Authenticated to|'"$BANNER" "$f" || fail "$1: $2: a refused login reached a session"
 }
 free_port() {
     python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
@@ -80,7 +128,8 @@ free_port() {
 # <password> <file> types commands into an SSH session.
 cat > "$WORK/client.sh" <<'EOF'
 #!/usr/bin/env bash
-OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
+# LogLevel=VERBOSE: ssh then prints "Authenticated to ... using "password"".
+OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=VERBOSE
       -o ConnectTimeout=120 -o PreferredAuthentications=password -o PubkeyAuthentication=no
       -o NumberOfPasswordPrompts=1 -p "$SSH_PORT")
 keyscan() {
@@ -90,6 +139,7 @@ keyscan() {
 login() {  # login <user> <password> <output file>
     printf 'ls /mnt/files/etc\rls /boot\rcat /mnt/files/etc/passwd\rcat /mnt/files/etc/ssh/host_ed25519_key\r' \
         | timeout 240 sshpass -p "$2" ssh -tt "${OPTS[@]}" "$1@127.0.0.1" > "$CASE_DIR/$3" 2>&1
+    echo "${PIPESTATUS[1]}" > "$CASE_DIR/$3.rc"     # ssh's status (through sshpass), not printf's
     true
 }
 EOF
@@ -109,13 +159,16 @@ run_case() {  # run_case <case> <client commands> [ENV=value ...]
     done
 }
 GOOD="$S/host_ed25519_key $S/passwd"
-BANNER="SLM-OS Debug Shell \(ssh\)"
 
 # --- good-1: delivered and used, relocated the way Jetson's firmware forces.
 run_case good-1 'keyscan; login tester "$PW" ok.out; login tester wrong-pw wrong.out; login nobody "$PW" nobody.out' \
     PW="$PW" FORCE_IMAGE_BASE=0x1000 SSH_FILES="$GOOD" \
     SHELL_CMDS="sshd fingerprint|ls /mnt/files/etc|ls /boot"
 require good-1 "reloc: copy to link address"
+require good-1 "prerelocated: stub copy, caches on"
+# The stub zeroed the loaded image's copy of both files after its copy.
+require good-1 "ssh: the loaded image's host key and user file bytes at 0x[0-9a-f]+ are zero"
+refuse  good-1 "of the host key or user file left in the loaded image"
 require good-1 "\[slmos\] ssh host key: read 112 bytes"
 require good-1 "\[slmos\] ssh user file: read [0-9]+ bytes"
 require good-1 "\[SSHD\] host key: from the boot partition \(.*host_ed25519_key\), ${FP//+/\\+}"
@@ -125,10 +178,9 @@ require good-1 "host key: from the boot partition \(the same at every boot\)"
 refuse  good-1 "THIS BOOT ONLY"
 refuse  good-1 "generated \+ persisted"
 [ "$(cat "$WORK/good-1/keyscan.fp")" = "$FP" ] || fail "good-1: ssh-keyscan saw '$(cat "$WORK/good-1/keyscan.fp")', the file's fingerprint is $FP"
-require good-1 "$BANNER" ok.out
-refuse  good-1 "$BANNER" wrong.out
-require good-1 "Permission denied" wrong.out
-refuse  good-1 "$BANNER" nobody.out
+accepted good-1 ok.out
+rejected good-1 wrong.out
+rejected good-1 nobody.out
 # Neither file is anywhere a session can read: /mnt/files has no etc, and
 # there is no /boot without a model.
 for f in console.log ok.out; do
@@ -137,6 +189,22 @@ for f in console.log ok.out; do
 done
 require good-1 "cat: /mnt/files/etc/passwd: Read error" ok.out
 require good-1 "cat: /mnt/files/etc/ssh/host_ed25519_key: Read error" ok.out
+
+# --- fallback: the same files with the stub's copy vetoed, so boot.S copies
+# the image with the caches off. The loaded image is then the copy source
+# and still holds both files; boot.S zeroes them after its copy (review C8).
+run_case fallback 'keyscan; login tester "$PW" ok.out' \
+    PW="$PW" FORCE_IMAGE_BASE=0x1000 PRERELOC_VETO=1 SSH_FILES="$GOOD" \
+    SHELL_CMDS="sshd fingerprint"
+require fallback "reloc: boot.S copy, caches off"
+require fallback "prerelocated: boot.S fallback \(test veto\)"
+require fallback "\[slmos\] ssh host key: read 112 bytes"
+require fallback "ssh: the loaded image's host key and user file bytes at 0x[0-9a-f]+ are zero"
+refuse  fallback "of the host key or user file left in the loaded image"
+require fallback "\[SSHD\] host key: from the boot partition \(.*host_ed25519_key\), ${FP//+/\\+}"
+require fallback "\[SSHD\] users: 2 from the boot partition"
+[ "$(cat "$WORK/fallback/keyscan.fp")" = "$FP" ] || fail "fallback: ssh-keyscan saw '$(cat "$WORK/fallback/keyscan.fp")', the file's fingerprint is $FP"
+accepted fallback ok.out
 
 # --- good-2: the same files, booted in place; then run-time changes.
 run_case good-2 'keyscan; login second "$PW" second.out; login tester "$PW" tester.out' \
@@ -149,8 +217,8 @@ require good-2 "note: this key lasts until the next reboot"
 require good-2 "host key: made on this boot, lasts until the next reboot"
 new_fp=$(cat "$WORK/good-2/keyscan.fp")
 [ -n "$new_fp" ] && [ "$new_fp" != "$FP" ] || fail "good-2: after regenerate-host-key ssh-keyscan saw '$new_fp' (the file's is $FP)"
-refuse  good-2 "$BANNER" second.out
-require good-2 "$BANNER" tester.out
+rejected good-2 second.out
+accepted good-2 tester.out
 # The new key and the changed user list went to memory, not to /mnt/files.
 require good-2 "ls: /mnt/files/etc: Failed to read directory"
 require good-2 "cat: /mnt/files/etc/ssh/host_ed25519_key: Read error" tester.out
@@ -164,7 +232,7 @@ for n in 1 2; do
     require "missing-$n" "\[SSHD\] host key: .*for THIS BOOT ONLY"
     require "missing-$n" "\[SSHD\] autostart: listening on port"
     require "missing-$n" "host key: made on this boot, lasts until the next reboot"
-    refuse  "missing-$n" "$BANNER" login.out
+    rejected "missing-$n" login.out
     [ -s "$WORK/missing-$n/keyscan.fp" ] || fail "missing-$n: ssh-keyscan got no key"
 done
 [ "$(cat "$WORK/missing-1/keyscan.fp")" != "$(cat "$WORK/missing-2/keyscan.fp")" ] \
@@ -173,13 +241,14 @@ done
 # --- damaged: one byte of the key changed, the user file cut short.
 mkdir -p "$WORK/damaged-files"
 cp "$S/host_ed25519_key" "$WORK/damaged-files/"
-printf '\377' | dd of="$WORK/damaged-files/host_ed25519_key" bs=1 seek=70 conv=notrunc 2>/dev/null
+flipbit "$WORK/damaged-files/host_ed25519_key" 70
+! cmp -s "$S/host_ed25519_key" "$WORK/damaged-files/host_ed25519_key" || fail "damaged: the key file was not changed"
 head -c 100 "$S/passwd" > "$WORK/damaged-files/passwd"
 run_case damaged 'keyscan' \
     SSH_FILES="$WORK/damaged-files/host_ed25519_key $WORK/damaged-files/passwd" \
     SHELL_CMDS="sshd status|sshd start|sshd status|deluser tester|sshd regenerate-host-key|sshd start|sshd status"
-require damaged "\[SSHD\] host key: .*host_ed25519_key on the boot partition REFUSED: .*Not replaced and not used"
-require damaged "\[SSHD\] users: .*passwd on the boot partition REFUSED: .*Not replaced and not used"
+require damaged "\[SSHD\] host key: .*host_ed25519_key on the boot partition REFUSED: SHA-256 mismatch \(damaged\)\. Not replaced and not used"
+require damaged "\[SSHD\] users: .*passwd on the boot partition REFUSED: its header length and its size disagree \(truncated or extended\)\. Not replaced and not used"
 refuse  damaged "\[SSHD\] autostart: listening on port"
 # Typed `sshd start` is refused too, and nothing was generated meanwhile.
 require damaged "was refused at boot; not replacing it"
@@ -208,13 +277,15 @@ refuse  oversized "THIS BOOT ONLY"
 mkdir -p "$WORK/badusers-files"
 cp "$S/host_ed25519_key" "$S/passwd" "$WORK/badusers-files/"
 # In the second user's line: the first line would still parse.
-printf 'X' | dd of="$WORK/badusers-files/passwd" bs=1 seek=$(( $(stat -c %s "$S/passwd") - 20 )) conv=notrunc 2>/dev/null
+flipbit "$WORK/badusers-files/passwd" $(( $(stat -c %s "$S/passwd") - 20 ))
+! cmp -s "$S/passwd" "$WORK/badusers-files/passwd" || fail "bad-users: the user file was not changed"
 run_case bad-users 'keyscan; login tester "$PW" tester.out' PW="$PW" \
     SSH_FILES="$WORK/badusers-files/host_ed25519_key $WORK/badusers-files/passwd" SHELL_CMDS="sshd status"
 require bad-users "\[SSHD\] host key: from the boot partition"
 require bad-users "\[SSHD\] users: .*REFUSED: .*SHA-256"
 require bad-users "\[SSHD\] autostart: listening on port"
 [ "$(cat "$WORK/bad-users/keyscan.fp")" = "$FP" ] || fail "bad-users: fingerprint differs from the file's"
-refuse  bad-users "$BANNER" tester.out
+rejected bad-users tester.out
 
-echo "test-qemu-uefi-ssh: PASS (delivered and used, run-time changes, missing, damaged, truncated, oversized)"
+passed=1
+echo "test-qemu-uefi-ssh: PASS (delivered and used on both relocation paths with the loaded copy zeroed, run-time changes, missing, damaged, truncated, oversized, bad user file)"

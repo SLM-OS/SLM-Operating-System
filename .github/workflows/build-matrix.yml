@@ -298,6 +298,13 @@ jobs:
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
           python3 scripts/check-el0-preempt-hook.py --require build/kernel-test/slmos.elf
+      # #1400: the test kernel's EFI stub calls efi_ssh_load(). The suite
+      # calls that function itself, so it passes without the stub's call.
+      - name: EFI stub reads the SSH files in the test kernel
+        if: matrix.id == 'qemu-test-NET_SSHD=ON'
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          python3 scripts/check-efi-ssh-wired.py --elf build/kernel-test/slmos.elf
       # Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
       # boots"): a NET_SSHD=ON NET_SSHD_AUTOSTART=ON kernel booted without
       # seeds must refuse sshd and host-key generation, and booted with

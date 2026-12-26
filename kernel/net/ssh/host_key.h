@@ -157,6 +157,11 @@ void host_key_boot_report(void);
 /* Test kernels: forget the boot-partition store's state, so a test can
  * put a record in slmos_boot_ssh and have it taken again. */
 void host_key_test_boot_store_reset(void);
+/* True when the calling task holds the boot-partition store's lock; the
+ * hook is called on every entry to the store's take and make steps
+ * (#1400 review C9: they must run under that lock). */
+bool host_key_test_boot_lock_is_held(void);
+extern void (*host_key_test_boot_store_hook)(void);
 #endif
 
 #if defined(ENABLE_BOOT_TESTS)

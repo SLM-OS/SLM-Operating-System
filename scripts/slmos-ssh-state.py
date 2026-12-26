@@ -32,8 +32,10 @@ Usage:
   check    verify files (envelope, checksum, content) the way the kernel
            does at boot; exit 1 if any would be refused.
 
-The directory holds a private key and password hashes: it is created with
-mode 0700 and the files with 0600. Keep it out of git. What someone with
+The directory holds a private key and password hashes: a new one is
+created with mode 0700 and the files with 0600. An existing directory that
+group or others can enter is refused by every command that writes there
+(its mode is not changed for it). Keep it out of git. What someone with
 the files, the drive or root on the board's SD Linux can do is in
 docs/security.md ("SSH host key and user file on the Jetson").
 
@@ -55,6 +57,8 @@ import base64
 import getpass
 import hashlib
 import os
+import re
+import stat
 import struct
 import subprocess
 import sys
@@ -78,6 +82,50 @@ SCRYPT_LOG2_N = 15
 SCRYPT_R = 8
 SCRYPT_P = 1
 MAX_LINE = MAX_USERNAME + 256   # MAX_LINE_LEN in passwd.c
+
+# The cost part of a line, exactly as parse_line() in passwd.c takes it and
+# format_line() writes it: each field once, in this order, one comma
+# between them, 1 to 3 decimal digits (PASSWD_COST_DIGITS_MAX), nothing
+# else. One grammar on both sides (#1400 review C5): a file this tool
+# passes is one the kernel takes, and the reverse.
+COST_RE = re.compile(r"N=([0-9]{1,3}),r=([0-9]{1,3}),p=([0-9]{1,3})")
+
+# Ed25519 (RFC 8032), only as far as "public key of a seed": the kernel
+# refuses a host key whose public half does not belong to its private half
+# (key_halves_match() in host_key.c), so check has to see that too.
+_ED_P = 2**255 - 19
+_ED_D = -121665 * pow(121666, _ED_P - 2, _ED_P) % _ED_P
+_ED_GY = 4 * pow(5, _ED_P - 2, _ED_P) % _ED_P
+_ED_GX = 15112221349535400772501151409588531511454012693041857206046113283949847762202
+
+
+def _ed_add(a, b):
+    p = _ED_P
+    e = (a[1] - a[0]) * (b[1] - b[0]) % p
+    f = (a[1] + a[0]) * (b[1] + b[0]) % p
+    g = 2 * a[3] * b[3] * _ED_D % p
+    h = 2 * a[2] * b[2] % p
+    return ((f - e) * (h - g) % p, (h + g) * (f + e) % p,
+            (h - g) * (h + g) % p, (f - e) * (f + e) % p)
+
+
+def ed25519_public(seed):
+    """The 32-byte public key of a 32-byte Ed25519 seed."""
+    digest = hashlib.sha512(seed).digest()
+    scalar = int.from_bytes(digest[:32], "little")
+    scalar &= (1 << 254) - 8
+    scalar |= 1 << 254
+    point = (0, 1, 1, 0)
+    base = (_ED_GX, _ED_GY, 1, _ED_GX * _ED_GY % _ED_P)
+    while scalar:
+        if scalar & 1:
+            point = _ed_add(point, base)
+        base = _ed_add(base, base)
+        scalar >>= 1
+    zinv = pow(point[2], _ED_P - 2, _ED_P)
+    x = point[0] * zinv % _ED_P
+    y = point[1] * zinv % _ED_P
+    return (y | ((x & 1) << 255)).to_bytes(32, "little")
 
 
 class Refused(Exception):
@@ -148,13 +196,10 @@ def parse_passwd(text):
             if not rest.startswith("$scrypt$"):
                 raise ValueError("not scrypt")
             params, salt, tail = rest[len("$scrypt$"):].split("$", 2)
-            cost = dict(p.split("=", 1) for p in params.split(",") if p)
-            # Digits only, as the kernel's parser takes them (int() would
-            # also take "+15", " 15" and "1_5"); r and p as the kernel
-            # hashes.
-            if not all(cost[k].isascii() and cost[k].isdigit() for k in ("N", "r", "p")):
+            cost = COST_RE.fullmatch(params)
+            if cost is None:
                 raise ValueError("cost")
-            log2_n, r, p = int(cost["N"]), int(cost["r"]), int(cost["p"])
+            log2_n, r, p = (int(v) for v in cost.groups())
             if not 0 < log2_n <= SCRYPT_LOG2_N or r != SCRYPT_R or p != SCRYPT_P:
                 raise ValueError("cost")
             if len(unb64(salt)) != SALT_LEN:
@@ -174,6 +219,8 @@ def check_file(path, kind):
     with open(path, "rb") as f:
         payload = unwrap(f.read(HDR_LEN + PASSWD_PAYLOAD_MAX + 1), kind)
     if kind == KIND_HOST_KEY:
+        if ed25519_public(payload[:32]) != payload[32:]:
+            raise Refused("its public half does not belong to its private half")
         return "host key, fingerprint " + fingerprint(payload[32:]), payload
     names = [n for n, _ in parse_passwd(payload)]
     return "user file, %d user(s): %s" % (len(names), ", ".join(names) or "-"), payload
@@ -195,11 +242,19 @@ def write_private(path, data):
         raise
 
 
-def state_dir(path, create):
+def state_dir(path, create, private=True):
+    """The state directory. `private`: the command writes key or hash
+    material there, so the directory must be closed to other users. A new
+    one is made 0700; an existing one is checked, not changed (makedirs
+    leaves an existing directory's mode alone)."""
     if create:
         os.makedirs(path, mode=0o700, exist_ok=True)
     if not os.path.isdir(path):
         raise Refused("%s is not a directory (keygen or adduser creates it)" % path)
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    if private and mode & 0o077:
+        raise Refused("%s is open to other users (mode %04o): it holds a private "
+                      "key and password hashes; chmod 700 it first" % (path, mode))
     return path
 
 
@@ -344,7 +399,7 @@ def cmd_deluser(args):
 
 
 def cmd_show(args):
-    d = state_dir(args.dir, create=False)
+    d = state_dir(args.dir, create=False, private=False)
     bad = 0
     for name, kind in ((KEY_NAME, KIND_HOST_KEY), (PASSWD_NAME, KIND_PASSWD)):
         path = os.path.join(d, name)

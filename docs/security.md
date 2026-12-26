@@ -778,29 +778,59 @@ the hardware: the ESP is a block device there
 writes these files through exactly that access. So can anyone who has the
 lab host's SSH key for that Linux. While `--ssh-state` runs, copies of both
 files are in SD Linux's `/dev/shm` (RAM, so nothing is left on the SD
-card); the script deletes them on every exit, a failed run included.
+card), in a directory that run made for itself with `mktemp -d` (mode
+0700, a new name each run). Two things remove them: the script on the
+board deletes them when it ends, on a hang-up or a termination signal
+too, and the script on the host deletes the whole directory when it
+exits, whatever the reason, which covers a failed upload and a dropped
+connection. The host side needs the board to answer for that: if it does
+not within three tries, the script prints a `STAGED_COPIES_LEFT` warning
+that names the directory and exits non-zero. The copies are then still in
+the board's RAM until that directory is deleted or SD Linux goes down. A
+host script that is killed with `SIGKILL` cannot clean up either.
 
 **The host directory** that `scripts/slmos-ssh-state.py` writes holds the
-same two files (mode 0600 in a 0700 directory). Whoever can read it has
-what the drive gives. It is kept out of the repository; the repository's
-tests make their own throw-away files.
+same two files (mode 0600). The tool creates the directory with mode 0700
+and refuses to write a key or a user into an existing directory that
+other users can enter or read (any group or other permission bit set).
+Whoever can read the directory has what the drive gives. It is kept out
+of the repository; the repository's tests make their own throw-away files.
 
-**On the running board** neither file is in the VFS: not under
-`/mnt/files`, `/boot` or `/sys`, so `ls`, `cat`, `hexdump` and file
-download do not reach them, and the stub's copy is zeroed once sshd has
-taken it. (On the fallback boot path, where `boot.S` copies the image with
-the caches off, the firmware-loaded image the copy was made from keeps its
-record: that memory is free RAM afterwards and is not wiped, `boot_ssh.h`.) The key and the hashes are in kernel memory, as they are on every
-platform while sshd runs. Every shell, the unauthenticated telnet shell
-included, runs in the kernel and has `peek`, so a shell session can still
-read them ([What is not protected](#what-is-not-protected), #29, #1518).
-A session can also `adduser` an account for itself; that account, like any
+**On the running board, a shell session can read both.** Neither file is
+in the VFS: not under `/mnt/files`, `/boot` or `/sys`, so `ls`, `cat`,
+`hexdump` and file download do not reach them. That keeps them out of
+file paths only. The key and the hashes are in kernel memory, as they are
+on every platform while sshd runs, and every shell, the unauthenticated
+telnet shell included, runs in the kernel and has `peek` and the other
+memory commands. **Anyone with a shell on the board, local or remote, can
+therefore read the host key's private half and every password hash out of
+kernel memory.** #1400 does not change that, and it is equally true of a
+Pi 5 today. It ends when the shell leaves the kernel (ADR 0019 stage 1,
+part (d): the remote shell `rshell`; tracked in #1673; see also
+[What is not protected](#what-is-not-protected), #29 and #1518). A
+session can also `adduser` an account for itself; that account, like any
 change made on the board, is gone at the next reboot.
+
+**Copies in memory.** The stub's record is zeroed when sshd takes each
+file. After a relocation the image UEFI loaded holds a second record: the
+stub zeroes it after its own copy, and on the fallback path, where
+`boot.S` copies the image with the caches off, `boot.S` zeroes it right
+after the copy. `kernel_main` reads that memory back before the allocator
+can hand it out and prints `ssh: the loaded image's host key and user file
+bytes at 0x... are zero`, or an `[ERROR]` line with the number of bytes
+left. The user-file check works in one scratch area that is zeroed on
+every way out, and a user list that gets shorter (`deluser`) has its old
+tail zeroed.
 
 **What a boot refuses.** A file that is oversized, cut short, of the other
 kind, or whose SHA-256 does not match is refused with its name and the
 reason in the boot log; so is a key whose public half does not belong to
-its seed, and a user file with any unusable line. A refused file is neither
+its seed, and a user file with any unusable line (the scrypt cost must be
+spelled exactly `N=<n>,r=8,p=1`). A file is also refused when the firmware
+failed before the stub could tell whether it is there (the volume list
+could not be read, or a volume would not open): the stub prints the
+firmware's error, and the kernel treats both files as refused, not as
+absent. A refused file is neither
 replaced nor partly used: with a refused key sshd does not start (no new
 key appears behind the operator's back, which a client could not tell from
 an impostor), and with a refused user file nobody can log in. This protects

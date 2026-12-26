@@ -30,7 +30,7 @@ GOLDEN_LINE='tester:$scrypt$N=4,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$ZLW1hQzWlFXgL+rP7
 echo "test-slmos-ssh-state:"
 
 # 1. Known answers shared with the kernel test.
-mkdir "$T/g"
+mkdir -m 700 "$T/g"
 out=$(python3 -I - "$TOOL" "$T/g/host_ed25519_key" <<'PY'
 import importlib.util, sys
 from importlib.machinery import SourceFileLoader
@@ -104,6 +104,22 @@ else ok "show and check print the fingerprint and names only"; fi
 if tool deluser "$D" alice > /dev/null 2>&1 && tool deluser "$D" bob > "$T/out" 2>&1 && [ ! -e "$D/passwd" ]; then
     ok "deluser of the last user removes the file (an empty user file would be refused at boot)"
 else fail "deluser"; cat "$T/out"; fi
+# A directory that already exists and is open to others is refused by the
+# commands that write key or hash material, and its mode is left as it is
+# (review C13: makedirs does not tighten an existing directory).
+O="$T/open"; mkdir -m 755 "$O"
+if tool keygen "$O" > "$T/out" 2>&1; then fail "keygen wrote a private key into a 0755 directory"
+elif grep -q "open to other users (mode 0755)" "$T/out" && [ ! -e "$O/host_ed25519_key" ] \
+     && [ "$(stat -c %a "$O")" = 755 ]; then ok "keygen refuses an existing 0755 directory and leaves its mode"
+else fail "keygen in a 0755 directory: wrong refusal"; cat "$T/out"; fi
+if tool adduser "$O" carol --password-file "$T/pw" > "$T/out" 2>&1; then fail "adduser wrote hashes into a 0755 directory"
+elif grep -q "open to other users" "$T/out" && [ ! -e "$O/passwd" ]; then ok "adduser refuses an existing 0755 directory"
+else fail "adduser in a 0755 directory: wrong refusal"; cat "$T/out"; fi
+chmod 700 "$O"
+if tool keygen "$O" > "$T/out" 2>&1 && chmod 750 "$O" && ! tool adduser "$O" carol --password-file "$T/pw" > "$T/out" 2>&1 \
+   && grep -q "mode 0750" "$T/out" && tool show "$O" > "$T/out" 2>&1; then
+    ok "after chmod 700 keygen works; a 0750 directory is refused again, and show still reads it"
+else fail "directory mode check after chmod"; cat "$T/out"; fi
 unset SLMOS_SSH_STATE_TEST_LOG2N
 
 # 3. Refusals: each must exit 1 and name the reason.
@@ -114,9 +130,17 @@ refused() {  # <label> <reason regex> <file>
 }
 K="$T/g/host_ed25519_key"; P="$T/g/passwd"
 mk() { mkdir -p "$T/r/$1"; echo "$T/r/$1/$2"; }
-f=$(mk flip host_ed25519_key); cp "$K" "$f"; printf '\377' | dd of="$f" bs=1 seek=60 conv=notrunc 2>/dev/null
-refused "a key with one byte changed" "SHA-256 mismatch" "$f"
-f=$(mk sum host_ed25519_key); cp "$K" "$f"; printf '\377' | dd of="$f" bs=1 seek=20 conv=notrunc 2>/dev/null
+# One bit of the byte that is there is flipped: a fixed byte written over
+# a file that already holds it would change nothing (review C10).
+flipbit() {  # <file> <offset>
+    python3 -I -c '
+import sys
+b = bytearray(open(sys.argv[1], "rb").read()); b[int(sys.argv[2])] ^= 1
+open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
+}
+f=$(mk flip host_ed25519_key); cp "$K" "$f"; flipbit "$f" 60
+refused "a key with one bit changed" "SHA-256 mismatch" "$f"
+f=$(mk sum host_ed25519_key); cp "$K" "$f"; flipbit "$f" 20
 refused "a key with its checksum changed" "SHA-256 mismatch" "$f"
 f=$(mk short host_ed25519_key); head -c 111 "$K" > "$f"
 refused "a key one byte short" "disagree" "$f"
@@ -126,7 +150,7 @@ f=$(mk empty host_ed25519_key); : > "$f"
 refused "an empty key file" "shorter than its 48-byte header" "$f"
 f=$(mk long host_ed25519_key); { cat "$K"; printf 'x'; } > "$f"
 refused "a key one byte long" "larger than the bound" "$f"
-f=$(mk magic host_ed25519_key); cp "$K" "$f"; printf 'X' | dd of="$f" bs=1 seek=0 conv=notrunc 2>/dev/null
+f=$(mk magic host_ed25519_key); cp "$K" "$f"; flipbit "$f" 0
 refused "a key with a bad magic" "bad magic" "$f"
 f=$(mk kind host_ed25519_key); cp "$P" "$f"
 refused "a user file under the key's name (the size bound comes first)" "larger than the bound" "$f"
@@ -156,6 +180,37 @@ f=$(mk costr passwd); envelope "$f" "${GOLDEN_LINE/r=8/r=16}"'\n'
 refused "an r the kernel does not hash with (r=16)" "line 1 is not a usable entry" "$f"
 f=$(mk costplus passwd); envelope "$f" "${GOLDEN_LINE/N=4/N=+4}"'\n'
 refused "a cost that is not plain digits (N=+4)" "line 1 is not a usable entry" "$f"
+# The cost part has one spelling, N=<n>,r=<n>,p=<n>, the same one
+# parse_line() in passwd.c takes (review C5; the same cases are in
+# test_users_cost_grammar_is_strict in kernel/tests/test_boot_ssh.c).
+cost_case() {  # <dir name> <label> <cost text>
+    f=$(mk "$1" passwd); envelope "$f" "${GOLDEN_LINE/N=4,r=8,p=1/$3}"'\n'
+    refused "$2 ($3)" "line 1 is not a usable entry" "$f"
+}
+cost_case c-nosep  "a cost without separators"        'N=15r=8p=1'
+cost_case c-wrap   "a cost that wraps to 15 in 32 bits" 'N=4294967311,r=8,p=1'
+cost_case c-twice  "a cost field given twice"         'N=4,N=4,r=8,p=1'
+cost_case c-extra  "an unknown cost field"            'N=4,r=8,p=1,x=1'
+cost_case c-empty  "an empty cost field"              'N=4,,r=8,p=1'
+cost_case c-order  "cost fields in another order"     'r=8,N=4,p=1'
+cost_case c-trail  "a trailing comma"                 'N=4,r=8,p=1,'
+cost_case c-miss   "a missing cost field"             'N=4,r=8'
+cost_case c-nodig  "a cost field without digits"      'N=,r=8,p=1'
+cost_case c-long   "a cost of more than 3 digits"     'N=0004,r=8,p=1'
+cost_case c-pwrap  "a p that wraps to 1 in 32 bits"   'N=4,r=8,p=4294967297'
+f=$(mk c-ok passwd); envelope "$f" "${GOLDEN_LINE/N=4/N=15}"'\n'
+if tool check "$f" > "$T/out" 2>&1 && grep -q "1 user(s): tester" "$T/out"; then ok "check accepts the one spelling at the highest cost (N=15,r=8,p=1)"
+else fail "N=15,r=8,p=1 refused"; cat "$T/out"; fi
+# A key file whose public half is not the seed's (review C7): the kernel's
+# key_halves_match() refuses it at boot, so check must too.
+f=$(mk halves host_ed25519_key)
+python3 -I -c '
+import hashlib, struct, sys
+seed = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+pub = bytes.fromhex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")
+h = b"SLMSSH1\0" + struct.pack("<II", 1, 64)
+open(sys.argv[1], "wb").write(h + hashlib.sha256(h + seed + pub).digest() + seed + pub)' "$f"
+refused "a key whose public half is another key's (checksum correct)" "public half does not belong" "$f"
 f=$(mk nul passwd); envelope "$f" "$GOLDEN_LINE"'\n\x00'
 refused "a user file with a NUL byte" "NUL" "$f"
 f=$(mk zero passwd); envelope "$f" ''

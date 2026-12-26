@@ -730,10 +730,22 @@ salt), so a change of the file format on one side only fails:
 
 | Test | Where it runs | What it covers |
 |---|---|---|
-| `kernel/tests/test_boot_ssh.c` (31 cases; the 10 store cases only in `NET_SSHD=ON` test kernels) | `make test`, QEMU ARM64 and the Jetson suite | The envelope check and its bounds, the take-once record and its wipe, the EFI stub against a fake firmware (short reads, read errors, sizes, NVMe first, no second volume), and `host_key.c` / `passwd.c` on a boot with a record: used, missing, damaged, bad content, run-time changes in memory only, `/mnt/files` untouched; then the `/mnt/files` path with no record |
-| `scripts/tests/test-slmos-ssh-state.sh` | `make test` (`test-slmos-ssh-state`) | The host tool: known answers, file modes, no key or hash material printed, every refusal |
-| `scripts/tests/test-jetson-uefi-deploy.sh` | `make test` | `--ssh-state`, `--ssh-state-clear`, the `--check` listing, refusal on the host, staged copies deleted |
-| `scripts/test-qemu-uefi-ssh.sh` | `make test-qemu-uefi` (`test-qemu-uefi-ssh`; not in CI, which has no AAVMF) | Seven boots of a `NET_SSHD=ON` PE image under QEMU's UEFI firmware with `\slmos\ssh` good, absent, damaged, truncated and oversized; `ssh-keyscan` and password logins from the host |
+| `kernel/tests/test_boot_ssh.c` (38 cases; the 13 store cases only in `NET_SSHD=ON` test kernels) | `make test`, QEMU ARM64 and the Jetson suite; CI jobs `qemu-test-default` (25 cases) and `qemu-test-NET_SSHD=ON` (38) | The envelope check and its bounds, the take-once record and its wipe, the count of file bytes left in the loaded image's record, the EFI stub against a fake firmware (short reads, read errors, sizes, NVMe first, no second volume, a volume list or a volume the firmware fails on, more volumes than any fixed table), and `host_key.c` / `passwd.c` on a boot with a record: used, missing, damaged, undetermined, bad content, the one spelling of the scrypt cost, the key store under its lock, run-time changes in memory only with no tail or scratch copy left, `/mnt/files` untouched; then the `/mnt/files` path with no record |
+| `scripts/tests/test-slmos-ssh-state.sh` | `make host-unit-tests` (CI job `host-test`) and `make test` | The host tool: known answers, file modes, a directory open to other users refused, a key whose halves do not belong together refused, the cost spellings the kernel test has, no key or hash material printed, every refusal |
+| `scripts/tests/test-jetson-uefi-deploy.sh` | `make host-unit-tests` (CI job `host-test`) and `make test` | `--ssh-state`, `--ssh-state-clear`, the `--check` listing (a misplaced, truncated or odd file never has its bytes printed), refusal on the host, a local name that is not a readable regular file, the private staging directory, staged copies deleted when the upload or the connection fails, and the warning when they cannot be |
+| `scripts/check-efi-ssh-wired.py` (self-test `scripts/tests/test-check-efi-ssh-wired.sh`) | `make host-unit-tests` (CI job `host-test`) and `make test`: the source; CI job `qemu-test-NET_SSHD=ON`: the built test kernel (`--elf`) | `efi_stub_entry()` calls `efi_ssh_load(sys_table, &slmos_boot_ssh)` once, under `#if defined(NET_SSHD)` only, at the top level, between `efi_models_load()` and `efi_exit_boot()`; the built image has the `bl` |
+| `scripts/test-qemu-uefi-ssh.sh` | `make test-qemu-uefi` (`test-qemu-uefi-ssh`; **not in CI**, which has no AAVMF) | Eight boots of a `NET_SSHD=ON` PE image under QEMU's UEFI firmware with `\slmos\ssh` good (stub-relocated, fallback-relocated and in place), absent, damaged, truncated, oversized and with a bad user file; `ssh-keyscan` and password logins from the host, each with the client's own record of the authentication result |
+
+**What CI does and does not cover.** `test_boot_ssh.c` calls
+`efi_ssh_load()` itself against a fake firmware, so the QEMU suite passes
+with the stub's own call to it removed. The only test that boots through
+the real stub and firmware file protocols is `make test-qemu-uefi`, which
+CI does not run. `check-efi-ssh-wired` is the CI-run guard for that one
+call: it fails when the call is gone, moved out of `efi_stub_entry()`, put
+under another condition or placed after ExitBootServices. Everything else
+on the stub path (the firmware's real behaviour, the relocation, the
+logins) is covered only by `make test-qemu-uefi` on a developer host and by
+the board runs in `docs/evidence/1400-ssh-persist/`.
 
 A test kernel does not use the boot partition's SSH files:
 `test_harness_init()` wipes the EFI stub's record and marks the boot as one

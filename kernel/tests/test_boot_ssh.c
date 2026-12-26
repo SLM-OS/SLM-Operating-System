@@ -480,6 +480,42 @@ static void test_wipe_leaves_nothing_to_take(void)
     boot_ssh_wipe(NULL);
 }
 
+/* kernel_main's check of the loaded image's record after a relocation
+ * (review C8): it counts what the stub's wipe or boot.S's wipe left. */
+static void test_loaded_copy_check_counts_what_is_left(void)
+{
+    static struct boot_ssh_record loaded;
+    size_t left = 99;
+
+    /* No second copy: the stub read nothing, or the image did not move. */
+    TEST_ASSERT_FALSE(boot_ssh_loaded_copy_check(BOOT_SSH_LOADED_AT_NONE, &g_rec, &left));
+    TEST_ASSERT_EQUAL_UINT32(0, left);
+    TEST_ASSERT_FALSE(boot_ssh_loaded_copy_check(0, &g_rec, &left));
+    TEST_ASSERT_FALSE(boot_ssh_loaded_copy_check((uint64_t)(uintptr_t)&g_rec, &g_rec, &left));
+    TEST_ASSERT_FALSE(boot_ssh_loaded_copy_check((uint64_t)(uintptr_t)&loaded + 1u, &g_rec, &left));
+
+    /* A loaded record still holding both files is counted... */
+    rec_empty(&loaded);
+    rec_put(&loaded, BOOT_SSH_KIND_HOST_KEY, g_file, make_key_file(g_file));
+    rec_put(&loaded, BOOT_SSH_KIND_PASSWD, g_file, make_passwd_file(g_file, GOLDEN_LINE));
+    TEST_ASSERT_TRUE(boot_ssh_loaded_copy_check((uint64_t)(uintptr_t)&loaded, &g_rec, &left));
+    TEST_ASSERT_TRUE(left > 100u);
+    /* ...a single byte at either end of the range too... */
+    boot_ssh_wipe(&loaded);
+    loaded.key_data[0] = 1;
+    TEST_ASSERT_TRUE(boot_ssh_loaded_copy_check((uint64_t)(uintptr_t)&loaded, &g_rec, &left));
+    TEST_ASSERT_EQUAL_UINT32(1, left);
+    loaded.key_data[0] = 0;
+    ((uint8_t *)&loaded)[sizeof(loaded) - 1u] = 1;
+    TEST_ASSERT_TRUE(boot_ssh_loaded_copy_check((uint64_t)(uintptr_t)&loaded, &g_rec, &left));
+    TEST_ASSERT_EQUAL_UINT32(1, left);
+    ((uint8_t *)&loaded)[sizeof(loaded) - 1u] = 0;
+    /* ...and the headers, which both wipes keep, are not. */
+    TEST_ASSERT_TRUE(boot_ssh_loaded_copy_check((uint64_t)(uintptr_t)&loaded, &g_rec, &left));
+    TEST_ASSERT_EQUAL_UINT32(0, left);
+    TEST_ASSERT_TRUE(loaded.key.status != 0);
+}
+
 static void test_live_record_is_the_boots_and_in_data(void)
 {
     extern char __bss_start[], __bss_end[];
@@ -511,7 +547,7 @@ static void test_live_record_is_the_boots_and_in_data(void)
 /* Stub: efi_ssh_load() against a fake firmware                        */
 /* ------------------------------------------------------------------ */
 
-#define FAKE_VOLS       3
+#define FAKE_VOLS       40      /* more than the 32 the stub once stopped at */
 #define FAKE_HANDLES    16
 #define NO_FAULT        UINT64_MAX
 
@@ -528,6 +564,9 @@ struct fake_volume {
     bool nvme;
     bool has_dir;
     efi_status_t dir_error;     /* returned by Open of \slmos\ssh */
+    efi_status_t sfs_error;     /* returned by HandleProtocol(file system) */
+    bool sfs_null;              /* HandleProtocol succeeds with no protocol */
+    efi_status_t volume_error;  /* returned by OpenVolume */
     struct fake_file key;
     struct fake_file passwd;
 };
@@ -549,6 +588,9 @@ static struct {
     uint32_t key_opens;
     uint32_t bad;
     bool no_handles;
+    efi_status_t locate_error;  /* returned by LocateHandleBuffer */
+    bool locate_null;           /* LocateHandleBuffer succeeds with no list */
+    uint32_t volumes_opened;
 } fw;
 
 static efi_simple_file_system_protocol_t fake_sfs[FAKE_VOLS];
@@ -665,7 +707,12 @@ static efi_status_t fake_open(efi_file_protocol_t *self, efi_file_protocol_t **o
 static efi_status_t fake_open_volume(efi_simple_file_system_protocol_t *self,
                                      efi_file_protocol_t **root)
 {
-    *root = &fake_new_handle(&fw.vols[self - fake_sfs], 0)->p;
+    struct fake_volume *v = &fw.vols[self - fake_sfs];
+    if (v->volume_error != EFI_SUCCESS) {
+        return v->volume_error;
+    }
+    fw.volumes_opened++;
+    *root = &fake_new_handle(v, 0)->p;
     return EFI_SUCCESS;
 }
 
@@ -690,7 +737,10 @@ static efi_status_t fake_handle_protocol(efi_handle_t handle,
         return EFI_NOT_FOUND;
     }
     if (guid->data1 == SFS_DATA1) {
-        *out = &fake_sfs[idx];
+        if (v->sfs_error != EFI_SUCCESS) {
+            return v->sfs_error;
+        }
+        *out = v->sfs_null ? NULL : (void *)&fake_sfs[idx];
         return EFI_SUCCESS;
     }
     if (guid->data1 == DP_DATA1) {
@@ -710,6 +760,14 @@ static efi_status_t fake_locate_handle_buffer(uint32_t search,
     }
     if (fw.no_handles) {
         return EFI_NOT_FOUND;
+    }
+    if (fw.locate_error != EFI_SUCCESS) {
+        return fw.locate_error;
+    }
+    if (fw.locate_null) {
+        *n = fw.n_vols;
+        *out = NULL;
+        return EFI_SUCCESS;
     }
     for (uint32_t i = 0; i < fw.n_vols; i++) {
         fw.list[i] = &fw.vols[i];
@@ -925,6 +983,154 @@ static void test_stub_no_fallback_to_another_volume(void)
     assert_tidy();
 }
 
+/* Both files undetermined with the firmware's status, no file opened, and
+ * the kernel side refuses each (review C2). */
+static void assert_undetermined(efi_status_t want)
+{
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_UNDETERMINED, g_rec.key.status);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_UNDETERMINED, g_rec.passwd.status);
+    TEST_ASSERT_TRUE(g_rec.key.efi_status == want);
+    TEST_ASSERT_TRUE(g_rec.passwd.efi_status == want);
+    TEST_ASSERT_EQUAL_UINT32(0, g_rec.key.len);
+    TEST_ASSERT_EQUAL_UINT32(0, g_rec.passwd.len);
+    TEST_ASSERT_TRUE(all_zero(g_rec.key_data, sizeof(g_rec.key_data)));
+    TEST_ASSERT_TRUE(all_zero(g_rec.passwd_data, sizeof(g_rec.passwd_data)));
+    TEST_ASSERT_EQUAL_UINT32(0, fw.key_opens);
+    assert_tidy();
+
+    uint64_t status = 0;
+    uint32_t verdict = 0;
+    size_t len = 99;
+    uint8_t out[64];
+    TEST_ASSERT_EQUAL_INT(BOOT_SSH_TAKE_REFUSED,
+        boot_ssh_take(&g_rec, BOOT_SSH_KIND_HOST_KEY, out, sizeof(out), &len,
+                      &verdict, &status));
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_V_UNDETERMINED, verdict);
+    TEST_ASSERT_TRUE(status == want);
+    TEST_ASSERT_EQUAL_UINT32(0, len);
+    take_refused(BOOT_SSH_KIND_PASSWD, BOOT_SSH_V_UNDETERMINED);
+}
+
+static void test_stub_locate_failure_is_not_absent(void)
+{
+    size_t kn = make_key_file(g_file);
+
+    /* LocateHandleBuffer fails for a reason other than "no volumes". */
+    fw_reset();
+    struct fake_volume *v = add_volume(true, true);
+    set_file(&v->key, g_file, kn);
+    fw.locate_error = EFI_DEVICE_ERROR;
+    efi_ssh_load(&fake_st, &g_rec);
+    assert_undetermined(EFI_DEVICE_ERROR);
+
+    fw_reset();
+    v = add_volume(true, true);
+    set_file(&v->key, g_file, kn);
+    fw.locate_error = EFI_OUT_OF_RESOURCES;
+    efi_ssh_load(&fake_st, &g_rec);
+    assert_undetermined(EFI_OUT_OF_RESOURCES);
+
+    /* Success with no list is a failure too, and is not dereferenced. */
+    fw_reset();
+    v = add_volume(true, true);
+    set_file(&v->key, g_file, kn);
+    fw.locate_null = true;
+    efi_ssh_load(&fake_st, &g_rec);
+    assert_undetermined(EFI_DEVICE_ERROR);
+}
+
+static void test_stub_volume_that_will_not_open_is_not_skipped(void)
+{
+    size_t kn = make_key_file(g_file);
+
+    /* HandleProtocol fails on the NVMe volume; an SD volume has a
+     * readable key. The SD copy is not used. */
+    fw_reset();
+    struct fake_volume *nvme = add_volume(true, true);
+    set_file(&nvme->key, g_file, kn);
+    nvme->sfs_error = EFI_DEVICE_ERROR;
+    struct fake_volume *sd = add_volume(false, true);
+    set_file(&sd->key, g_file, kn);
+    efi_ssh_load(&fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
+    assert_undetermined(EFI_DEVICE_ERROR);
+
+    /* HandleProtocol succeeds and hands back no protocol. */
+    fw_reset();
+    nvme = add_volume(true, true);
+    set_file(&nvme->key, g_file, kn);
+    nvme->sfs_null = true;
+    sd = add_volume(false, true);
+    set_file(&sd->key, g_file, kn);
+    efi_ssh_load(&fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
+    assert_undetermined(EFI_DEVICE_ERROR);
+
+    /* OpenVolume fails on the NVMe volume. */
+    fw_reset();
+    nvme = add_volume(true, true);
+    set_file(&nvme->key, g_file, kn);
+    nvme->volume_error = EFI_OUT_OF_RESOURCES;
+    sd = add_volume(false, true);
+    set_file(&sd->key, g_file, kn);
+    efi_ssh_load(&fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
+    assert_undetermined(EFI_OUT_OF_RESOURCES);
+
+    /* The failing volume comes after one without the directory: still not
+     * "absent", whichever volume it is. */
+    fw_reset();
+    add_volume(true, false);
+    sd = add_volume(false, true);
+    set_file(&sd->key, g_file, kn);
+    sd->volume_error = EFI_DEVICE_ERROR;
+    efi_ssh_load(&fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(1, fw.volumes_opened);
+    assert_undetermined(EFI_DEVICE_ERROR);
+
+    /* A volume that would fail is not touched once an earlier one has the
+     * directory: the files it decided stand. */
+    fw_reset();
+    nvme = add_volume(true, true);
+    set_file(&nvme->key, g_file, kn);
+    sd = add_volume(false, true);
+    sd->volume_error = EFI_DEVICE_ERROR;
+    efi_ssh_load(&fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
+    TEST_ASSERT_EQUAL_UINT32(1, fw.volumes_opened);
+    assert_tidy();
+}
+
+static void test_stub_visits_every_volume(void)
+{
+    /* The only directory is on the last of 40 volumes: no handle limit
+     * drops it (the stub once stopped at 32). */
+    fw_reset();
+    size_t kn = make_key_file(g_file);
+    for (uint32_t i = 0; i < FAKE_VOLS - 1u; i++) {
+        add_volume(false, false);
+    }
+    struct fake_volume *last = add_volume(false, true);
+    set_file(&last->key, g_file, kn);
+    efi_ssh_load(&fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
+    TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.key_data, g_file, kn));
+    TEST_ASSERT_EQUAL_UINT32(FAKE_VOLS, fw.volumes_opened);
+    assert_tidy();
+
+    /* And 40 volumes without it are all asked before "absent". */
+    fw_reset();
+    for (uint32_t i = 0; i < FAKE_VOLS; i++) {
+        add_volume(i == 7u, false);
+    }
+    efi_ssh_load(&fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.key.status);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
+    TEST_ASSERT_EQUAL_UINT32(FAKE_VOLS, fw.volumes_opened);
+    assert_tidy();
+}
+
 static void test_stub_bounds_the_sizes(void)
 {
     static uint8_t big[BOOT_SSH_PASSWD_FILE_MAX + 4096u];
@@ -1128,6 +1334,13 @@ static void test_host_key_damaged_is_refused_not_replaced(void)
     rec_empty(&g_rec);
     g_rec.key.status = BOOT_SSH_TOO_BIG;
     expect_key_refused();
+    /* The firmware could not say whether the file is there (review C2):
+     * no key is made in its place either. */
+    rec_empty(&g_rec);
+    g_rec.key.status = BOOT_SSH_UNDETERMINED;
+    g_rec.key.efi_status = EFI_DEVICE_ERROR;
+    expect_key_refused();
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_V_UNDETERMINED, slmos_boot_ssh.key.verdict);
 
     /* A whole, correctly summed file whose public half belongs to another
      * private half. */
@@ -1166,6 +1379,54 @@ static void test_host_key_regenerate_lasts_this_boot(void)
     TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, host_key_load_or_generate(b));
     TEST_ASSERT_EQUAL_INT(0, memcmp(a, b, sizeof(a)));
     TEST_ASSERT_EQUAL_INT(HOST_KEY_ORIGIN_THIS_BOOT, host_key_origin());
+}
+
+/* Review C9: the boot report runs on the autostart path while a telnet
+ * shell may run `sshd start` or `sshd regenerate-host-key`. Every step
+ * that reads or writes the store's key runs under its lock, and the lock
+ * is free again afterwards. */
+static unsigned g_store_entries;
+static unsigned g_store_unlocked;
+static void store_hook(void)
+{
+    g_store_entries++;
+    if (!host_key_test_boot_lock_is_held()) {
+        g_store_unlocked++;
+    }
+}
+
+static void test_host_key_store_runs_under_its_lock(void)
+{
+    uint8_t a[HOST_KEY_RAW_BUF_LEN];
+
+    g_store_entries = 0;
+    g_store_unlocked = 0;
+    host_key_test_boot_store_hook = store_hook;
+
+    /* A key on the boot partition: report, load, regenerate, load. */
+    rec_empty(&g_rec);
+    rec_put(&g_rec, BOOT_SSH_KIND_HOST_KEY, g_file, make_key_file(g_file));
+    boot_with(&g_rec);
+    host_key_boot_report();
+    (void)host_key_load_or_generate(a);
+    (void)host_key_regenerate(a);
+    (void)host_key_load_or_generate(a);
+    /* No file: the load makes the key. */
+    rec_empty(&g_rec);
+    boot_with(&g_rec);
+    (void)host_key_load_or_generate(a);
+    /* A refused file. */
+    rec_empty(&g_rec);
+    g_rec.key.status = BOOT_SSH_READ_ERROR;
+    boot_with(&g_rec);
+    (void)host_key_load_or_generate(a);
+    (void)host_key_regenerate(a);
+
+    host_key_test_boot_store_hook = NULL;
+    /* 7 takes (one per call above) and 3 makes. */
+    TEST_ASSERT_EQUAL_UINT32(10, g_store_entries);
+    TEST_ASSERT_EQUAL_UINT32(0, g_store_unlocked);
+    TEST_ASSERT_FALSE(host_key_test_boot_lock_is_held());
 }
 
 static void test_users_come_from_the_record(void)
@@ -1273,6 +1534,53 @@ static void test_users_damaged_is_refused_not_half_used(void)
     rec_empty(&g_rec);
     g_rec.passwd.status = BOOT_SSH_TOO_BIG;
     expect_users_refused();
+    /* The firmware could not say whether the file is there (review C2):
+     * not "no users yet", which would let adduser start a new list. */
+    rec_empty(&g_rec);
+    g_rec.passwd.status = BOOT_SSH_UNDETERMINED;
+    g_rec.passwd.efi_status = EFI_DEVICE_ERROR;
+    expect_users_refused();
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_V_UNDETERMINED, slmos_boot_ssh.passwd.verdict);
+}
+
+/* Review C8: nothing of a salt or hash stays where it is no longer needed.
+ * The content check parses every line into a scratch area; a shorter list
+ * (deluser) must not leave the removed entry behind its new end. */
+static void test_users_check_and_shrink_leave_no_copy(void)
+{
+    /* Accepted file: the scratch held both parsed entries. */
+    rec_empty(&g_rec);
+    rec_put(&g_rec, BOOT_SSH_KIND_PASSWD, g_file,
+            make_passwd_file(g_file, GOLDEN_LINE
+                "other:$scrypt$N=4,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$"
+                "ZLW1hQzWlFXgL+rP77Ye2f2vXvQ0igfD9NciQU65FSw:0:/\n"));
+    boot_with(&g_rec);
+    passwd_boot_report();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify(GOLDEN_USER, GOLDEN_PASSWORD));
+    TEST_ASSERT_TRUE(passwd_test_boot_scratch_is_zero());
+    TEST_ASSERT_TRUE(passwd_test_boot_store_tail_is_zero());
+
+    /* Refused on its second line: the first line was parsed before. */
+    users_file(GOLDEN_LINE "not a passwd line\n");
+    boot_with(&g_rec);
+    passwd_boot_report();
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_REFUSED,
+                          passwd_verify(GOLDEN_USER, GOLDEN_PASSWORD));
+    TEST_ASSERT_TRUE(passwd_test_boot_scratch_is_zero());
+    TEST_ASSERT_TRUE(passwd_test_boot_store_tail_is_zero());
+
+    /* A list that grows and then shrinks. */
+    users_file(GOLDEN_LINE);
+    boot_with(&g_rec);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_adduser("second", "pw-two"));
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_adduser("third", "pw-three"));
+    TEST_ASSERT_TRUE(passwd_test_boot_store_tail_is_zero());
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_deluser("third"));
+    TEST_ASSERT_TRUE(passwd_test_boot_store_tail_is_zero());
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_deluser("second"));
+    TEST_ASSERT_TRUE(passwd_test_boot_store_tail_is_zero());
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify(GOLDEN_USER, GOLDEN_PASSWORD));
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_NOT_FOUND, passwd_verify("second", "pw-two"));
 }
 
 static void test_users_bad_content_is_refused(void)
@@ -1313,6 +1621,41 @@ static void test_users_bad_content_is_refused(void)
     boot_with(&g_rec);
     TEST_ASSERT_FALSE(passwd_any_users());
     TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_adduser("first", "pw"));
+}
+
+/* The cost part of a line has one spelling, "N=<n>,r=<n>,p=<n>", the one
+ * scripts/slmos-ssh-state.py also holds (review C5; the same cases are in
+ * scripts/tests/test-slmos-ssh-state.sh). Each file is whole and correctly
+ * summed, with a real salt and hash. */
+#define COST_TAIL   "$AAECAwQFBgcICQoLDA0ODw$" \
+                    "ZLW1hQzWlFXgL+rP77Ye2f2vXvQ0igfD9NciQU65FSw:0:/\n"
+static void test_users_cost_grammar_is_strict(void)
+{
+    static const char *const bad[] = {
+        "tester:$scrypt$N=15r=8p=1" COST_TAIL,              /* no separators */
+        "tester:$scrypt$N=4294967311,r=8,p=1" COST_TAIL,    /* wrapped to 15 */
+        "tester:$scrypt$N=4,N=4,r=8,p=1" COST_TAIL,         /* a field twice */
+        "tester:$scrypt$N=4,r=8,p=1,x=1" COST_TAIL,         /* unknown field */
+        "tester:$scrypt$N=4,,r=8,p=1" COST_TAIL,            /* empty field */
+        "tester:$scrypt$r=8,N=4,p=1" COST_TAIL,             /* another order */
+        "tester:$scrypt$N=4,r=8,p=1," COST_TAIL,            /* trailing comma */
+        "tester:$scrypt$N=4,r=8" COST_TAIL,                 /* a field missing */
+        "tester:$scrypt$N=,r=8,p=1" COST_TAIL,              /* no digits */
+        "tester:$scrypt$N=0004,r=8,p=1" COST_TAIL,          /* over 3 digits */
+        "tester:$scrypt$N=4,r=8,p=4294967297" COST_TAIL,    /* wrapped to 1 */
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        users_file(bad[i]);
+        expect_users_refused();
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_V_CONTENT, slmos_boot_ssh.passwd.verdict);
+    }
+    /* The one spelling is taken, and so is the highest cost allowed. */
+    users_file("tester:$scrypt$N=4,r=8,p=1" COST_TAIL);
+    boot_with(&g_rec);
+    TEST_ASSERT_TRUE(passwd_any_users());
+    users_file("tester:$scrypt$N=15,r=8,p=1" COST_TAIL);
+    boot_with(&g_rec);
+    TEST_ASSERT_TRUE(passwd_any_users());
 }
 
 static void test_files_store_is_untouched_without_the_stub(void)
@@ -1364,6 +1707,7 @@ int test_suite_boot_ssh(void)
     RUN_TEST(test_take_refuses_bad_files_and_bad_lengths);
     RUN_TEST(test_take_without_the_stub);
     RUN_TEST(test_wipe_leaves_nothing_to_take);
+    RUN_TEST(test_loaded_copy_check_counts_what_is_left);
 
     RUN_TEST(test_stub_delivers_both_files);
     RUN_TEST(test_stub_reads_in_short_pieces);
@@ -1372,6 +1716,9 @@ int test_suite_boot_ssh(void)
     RUN_TEST(test_stub_prefers_nvme);
     RUN_TEST(test_stub_read_error_is_recorded_and_wiped);
     RUN_TEST(test_stub_no_fallback_to_another_volume);
+    RUN_TEST(test_stub_locate_failure_is_not_absent);
+    RUN_TEST(test_stub_volume_that_will_not_open_is_not_skipped);
+    RUN_TEST(test_stub_visits_every_volume);
     RUN_TEST(test_stub_bounds_the_sizes);
 
 #if defined(NET_SSHD) && defined(ENABLE_BOOT_TESTS)
@@ -1381,11 +1728,14 @@ int test_suite_boot_ssh(void)
     RUN_TEST(test_host_key_missing_is_one_key_per_boot);
     RUN_TEST(test_host_key_damaged_is_refused_not_replaced);
     RUN_TEST(test_host_key_regenerate_lasts_this_boot);
+    RUN_TEST(test_host_key_store_runs_under_its_lock);
     RUN_TEST(test_users_come_from_the_record);
     RUN_TEST(test_users_run_time_changes_stay_in_memory);
     RUN_TEST(test_users_missing_file);
     RUN_TEST(test_users_damaged_is_refused_not_half_used);
+    RUN_TEST(test_users_check_and_shrink_leave_no_copy);
     RUN_TEST(test_users_bad_content_is_refused);
+    RUN_TEST(test_users_cost_grammar_is_strict);
     /* Back to the boot's own record, then the /mnt/files path as it was. */
     RUN_TEST(test_files_store_is_untouched_without_the_stub);
     passwd_test_log2_n = g_saved_log2_n;
