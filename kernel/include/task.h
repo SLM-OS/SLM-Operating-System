@@ -347,8 +347,9 @@ struct task {
      * returns on the next task's stack (sched_finish_switch), i.e. after
      * the last write to this task's context and the last use of its
      * stack. task_destroy() waits for 0 with a load-acquire before it
-     * frees the stack or lets the slot be reused. Uses the former
-     * padding word, so the layout is unchanged. */
+     * frees the stack or lets the slot be reused. If the CPU died in the
+     * task, sched_settle_dead_cpu() clears it, once PSCI says the CPU is
+     * off. Uses the former padding word, so the layout is unchanged. */
     uint32_t on_cpu;
 
 #ifdef CONFIG_AI_SCHEDULER
@@ -444,7 +445,9 @@ struct task {
      * after assigned_cpu). scheduler_terminate_task and task_kill never
      * mark such a task TERMINATED: they retry until it is queued. A READY
      * task on no queue with it clear was removed by scheduler_remove_task
-     * or never queued: its holder may terminate it. */
+     * or never queued: its holder may terminate it. If no queue takes the
+     * task (it is pinned to a CPU that is off for good), whoever holds it
+     * marks it TERMINATED itself (sched.c, end_unqueueable). */
     uint8_t in_transit;
     uint8_t _wait_pad[6];
 };
@@ -679,6 +682,33 @@ static inline bool task_counts_as_running(const struct task *t)
  * Returns NULL if the CPU index is out of range or no task is current.
  */
 struct task *task_current_on_cpu(uint32_t cpu);
+
+/*
+ * Whether the task that had this slot at `generation` can never execute
+ * another instruction: the slot was reclaimed, or the task has ended and no
+ * CPU is in it any more (TERMINATED alone is not enough: such a task may still
+ * be on its CPU until its next schedule()). A task that was running on a CPU
+ * that died is ended by sched_settle_dead_cpu() (sched.h), so this is the one
+ * test for it too. False says nothing.
+ */
+static inline bool task_is_over(const struct task *t, uint32_t generation)
+{
+    if (__atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) != generation) {
+        return true;
+    }
+    const task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+    return (st == TASK_TERMINATED || st == TASK_DESTROYED) &&
+           __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0;
+}
+
+/*
+ * For the restart of a CPU that died (sched.c). task_clear_current_on: no task
+ * is current on `cpu`, which is off or waits in secondary_init().
+ * task_restart: let `task`, which no CPU runs, begin again at `entry` with an
+ * empty stack; the caller queues it.
+ */
+void task_clear_current_on(uint32_t cpu);
+void task_restart(struct task *task, task_entry_t entry);
 
 /*
  * Create a user-mode (EL0) task.

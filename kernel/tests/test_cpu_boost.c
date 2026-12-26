@@ -793,13 +793,11 @@ static void test_boost_reused_task_slot_is_not_the_holder(void)
 }
 
 /* A prompt that faults on a Pi 5 secondary takes its CPU down with it: the
- * task stays RUNNING and on_cpu, but is current on no CPU once the CPU has
- * been brought back. */
+ * task stays RUNNING and on_cpu until the supervisor ends it, off its CPU
+ * (sched_settle_dead_cpu; test_cpu_supervisor.c has the real thing). */
 static void test_boost_task_lost_with_its_cpu(void)
 {
     static struct task lost;
-    /* The full period, so that the quick looks below fit well inside it. */
-    cpu_boost_set_period_for_test(CPU_BOOST_PERIOD_MS);
     setup_clock();
     memset(&lost, 0, sizeof(lost));
     lost.generation = 7u;
@@ -807,18 +805,12 @@ static void test_boost_task_lost_with_its_cpu(void)
     lost.on_cpu = 1u;
     TEST_ASSERT_TRUE(cpu_boost_begin_as_for_test(&lost) != 0u);
     TEST_ASSERT_TRUE(wait_clk("raised", HIGH_HZ));
-    /* Looks that follow each other at once prove nothing: the task could be
-     * in the middle of a context switch. */
-    for (uint32_t i = 0; i < 5u; i++) {
-        cpu_boost_end(cpu_boost_begin());
-        task_sleep_ms(10);
-    }
-    const uint32_t holders = status().holders;
-    const uint32_t hz = clk.hz;
-    cpu_boost_set_period_for_test(TEST_PERIOD_MS);
-    TEST_ASSERT_EQUAL_UINT32(1u, holders);
-    TEST_ASSERT_EQUAL_UINT32(HIGH_HZ, hz);
-    cpu_boost_end(cpu_boost_begin());   /* out of the long sleep */
+    /* A RUNNING task that is current nowhere can be in the middle of a
+     * context switch: it counts until somebody says that it is over. */
+    TEST_ASSERT_TRUE(clk_stays(HIGH_HZ));
+    TEST_ASSERT_EQUAL_UINT32(1u, status().holders);
+    __atomic_store_n(&lost.state, TASK_TERMINATED, __ATOMIC_RELEASE);
+    __atomic_store_n(&lost.on_cpu, 0u, __ATOMIC_RELEASE);
     ASSERT_RESTORED("task lost with its CPU");
     TEST_ASSERT_EQUAL_UINT32(1u, status().reaped);
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
@@ -1195,8 +1187,8 @@ static void test_boost_survives_a_killed_governor(void)
     teardown_prompt();
 }
 
-/* On a secondary it could be lost with its CPU, or with that CPU's run queue,
- * and would look alive for ever. CPU 0 is never powered off. */
+/* On a secondary it would stop for seconds, or end, whenever that CPU does.
+ * CPU 0 is never powered off. */
 static void test_boost_governor_stays_on_cpu_0(void)
 {
     setup_clock();

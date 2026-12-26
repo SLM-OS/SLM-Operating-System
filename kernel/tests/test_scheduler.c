@@ -6064,7 +6064,7 @@ static void test_cpu_data_online_flags(void)
     extern uint32_t cpu_count;
     for (uint32_t i = 0; i < cpu_count; i++) {
         smp_mb();
-        TEST_ASSERT_TRUE(cpu_data[i].online);
+        TEST_ASSERT_TRUE(cpu_is_online(i));
     }
 }
 
@@ -6095,7 +6095,7 @@ static void test_cpus_online_matches_flags(void)
 
     for (uint32_t i = 0; i < cpu_count; i++) {
         smp_mb();
-        if (cpu_data[i].online) {
+        if (cpu_is_online(i)) {
             flags_count++;
         }
     }
@@ -6119,7 +6119,7 @@ static void test_cpu_data_fields_consistent(void)
 
         TEST_ASSERT_EQUAL_UINT32(i, cpu_data[i].cpu_id);
         TEST_ASSERT_EQUAL_HEX64(cpu_logical_map[i], cpu_data[i].mpidr);
-        TEST_ASSERT_TRUE(cpu_data[i].online);
+        TEST_ASSERT_TRUE(cpu_is_online(i));
         TEST_ASSERT_TRUE(cpu_data[i].stack_top != NULL);
     }
 }

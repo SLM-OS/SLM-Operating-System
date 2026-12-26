@@ -193,9 +193,9 @@ empty again after one
 | Command | Available | Purpose |
 |---|---|---|
 | `canary` | All | Check the stack canary of every task |
-| `cpu` | All | Per-CPU state; on Jetson also the clock each core asks for and the speed measured |
+| `cpu` | All | Per-CPU state (`online`, `offline`, `retired`); on Jetson also the clock each core asks for and the speed measured |
 | `cpu ndiv <9-135>` | Jetson | Diagnostic: set every core's clock multiplier (MHz = 12.8 × NDIV) and switch to manual [clock mode](#clocks-jetson). Lasts until `clocks auto`, `clocks fixed` or a reboot |
-| `cpu resurrect <n>` | Pi 5 | Restart a secondary CPU that stopped. A supervisor does this on its own (`kernel/sched/cpu_supervisor.c`) |
+| `cpu resurrect <n>` | Pi 5 | Restart a secondary CPU that stopped. A supervisor does this on its own (`kernel/sched/cpu_supervisor.c`). Not one that is `retired`: it died three times within an hour, or with a scheduler lock held ([smp.md](smp.md)) |
 | `dtb` | All | Device tree values in use |
 | `ipc` | All | Message queue and shared buffer counters |
 | `mem [buddy [order] \| heapmax-reset]` | All | Page allocator and Rust heap; `buddy` shows the free lists, `heapmax-reset` clears the longest recorded heap-lock hold (recorded in `HEAP_STATS=ON` and test images only) |

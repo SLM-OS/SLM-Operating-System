@@ -248,10 +248,10 @@ static void handle_page_fault(struct trap_frame *tf, uint64_t esr, uint64_t far,
      * gates it from further instructions, so subsequent attempts
      * to dispatch work to this CPU cleanly fail (the CPU is
      * power-gated, not idling half-halted in a WFI that SEV
-     * might technically wake). This is part of the #216 recovery
-     * work: a future CPU 0 supervisor will detect the dormant
-     * core and resurrect it via psci_cpu_on; the clean-off state
-     * is the precondition that makes resurrection reliable.
+     * might technically wake). The supervisor on CPU 0
+     * (cpu_supervisor.c, #216) finds the CPU off, settles its
+     * tasks and starts it again; it can do that only because the
+     * CPU is really off.
      *
      * Not extended to Jetson / QEMU yet — their recovery stories
      * differ and need their own validation. */
@@ -265,7 +265,7 @@ static void handle_page_fault(struct trap_frame *tf, uint64_t esr, uint64_t far,
          * to %lu reads extra bytes from the arg register on
          * strict implementations. */
         uart_printf("\nCPU %lu offlining via PSCI — remaining CPUs "
-                    "continue (see #216 for auto-resurrection plan).\n",
+                    "continue, and cpu_supervisor restarts it.\n",
                     (unsigned long)current_cpu);
     }
     /* The dump is complete: let another CPU's dump start. */

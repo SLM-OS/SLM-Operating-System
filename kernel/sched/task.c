@@ -262,6 +262,76 @@ __asm__(
 );
 #endif /* !PLATFORM_X86_64 — x86-64 wrapper is in context.S */
 
+/* The context of a task that starts at `entry`, on an empty stack, when it is
+ * switched in for the first time. */
+static void init_first_context(struct task *task, task_entry_t entry, void *arg)
+{
+    /* Zero out the context first */
+    for (size_t i = 0; i < sizeof(task->context); i++) {
+        ((uint8_t *)&task->context)[i] = 0;
+    }
+
+#if defined(PLATFORM_X86_64)
+    /* SysV x86-64 requires RSP % 16 == 8 at function entry (the CALL
+     * that got there pushed an 8-byte return address onto a 16-aligned
+     * stack). switch_to reaches the first C frame (task_entry_trampoline,
+     * via task_entry_wrapper's tail-jmp) without a CALL, so reserve the
+     * return-address slot here. Entering with stack_top itself (16-
+     * aligned) made every SSE spill (`movaps` to the stack) #GP (#237). */
+    task->context.rsp = (uint64_t)task->stack_top - 8;
+    task->context.rip = (uint64_t)task_entry_wrapper;
+    task->context.rbp = 0;                              /* Frame pointer */
+    task->context.rflags = 0;                           /* IF=0: interrupts disabled */
+    task->context.rbx = (uint64_t)entry;                /* Entry function */
+    task->context.r12 = (uint64_t)arg;                  /* Argument */
+
+    /* FXSAVE area (D2 / P1-6). Zero the buffer so fxrstor on first
+     * switch restores an all-zero XMM/x87 state. Set FCW to the
+     * Intel i387 init value (0x037F) — round-to-nearest, unmasked
+     * precision/underflow/overflow/zero-divide/invalid, 53-bit
+     * precision. Per Intel SDM Vol. 1 §8.1.5, this matches the
+     * hardware-init state after a hard reset. */
+    for (size_t i = 0; i < sizeof(task->context.fxsave); i++) {
+        task->context.fxsave[i] = 0;
+    }
+    task->context.fxsave[0] = 0x7F;                     /* FCW low  */
+    task->context.fxsave[1] = 0x03;                     /* FCW high */
+    task->context.fxsave[24] = 0x80;                    /* MXCSR = 0x1F80 */
+    task->context.fxsave[25] = 0x1F;                    /* (SSE masks) */
+#else
+    task->context.sp = (uint64_t)task->stack_top;
+    task->context.x30 = (uint64_t)task_entry_wrapper;  /* Return address */
+    task->context.x29 = 0;                              /* Frame pointer */
+    task->context.daif = 0x080;  /* IRQ masked (DAIF I-bit set). Critical for
+                                  * correctness: context.S restores DAIF early
+                                  * in the switch sequence, before GP registers
+                                  * and SP are fully loaded. With DAIF=0, the
+                                  * timer ISR fires mid-restore and corrupts the
+                                  * partially restored context. Setting 0x080
+                                  * keeps IRQs masked until the task is fully
+                                  * running; task_entry_trampoline then
+                                  * unmasks (#1047; irq_restore alone never
+                                  * would, it restores the masked flags). */
+
+    /* Store entry point and arg in callee-saved registers for wrapper */
+    task->context.x19 = (uint64_t)entry;
+    task->context.x20 = (uint64_t)arg;
+    SLOT_TRACE(ST_CREATE_CTX_DONE, task, task->context.sp, task->context.x19,
+               task->context.x30);
+#endif /* PLATFORM_X86_64 */
+}
+
+void task_restart(struct task *task, task_entry_t entry)
+{
+    lockdep_task_free(task);
+    task_canary_init(task);
+    init_first_context(task, entry, NULL);
+    task->next = NULL;
+    task->entry_masked = 0;
+    task->state = TASK_READY;
+    __atomic_store_n(&task->on_cpu, 0, __ATOMIC_RELEASE);
+}
+
 /*
  * Create a new task with specified priority.
  */
@@ -343,61 +413,7 @@ struct task *task_create_with_priority(const char *name, task_entry_t entry,
     /* Plant canary at stack bottom — diagnostic for #601 Bug B. */
     task_canary_init(task);
 
-    /* Initialize CPU context */
-    /* Zero out the context first */
-    for (size_t i = 0; i < sizeof(task->context); i++) {
-        ((uint8_t *)&task->context)[i] = 0;
-    }
-
-    /* Set up initial context for first switch */
-#if defined(PLATFORM_X86_64)
-    /* SysV x86-64 requires RSP % 16 == 8 at function entry (the CALL
-     * that got there pushed an 8-byte return address onto a 16-aligned
-     * stack). switch_to reaches the first C frame (task_entry_trampoline,
-     * via task_entry_wrapper's tail-jmp) without a CALL, so reserve the
-     * return-address slot here. Entering with stack_top itself (16-
-     * aligned) made every SSE spill (`movaps` to the stack) #GP (#237). */
-    task->context.rsp = (uint64_t)task->stack_top - 8;
-    task->context.rip = (uint64_t)task_entry_wrapper;
-    task->context.rbp = 0;                              /* Frame pointer */
-    task->context.rflags = 0;                           /* IF=0: interrupts disabled */
-    task->context.rbx = (uint64_t)entry;                /* Entry function */
-    task->context.r12 = (uint64_t)arg;                  /* Argument */
-
-    /* FXSAVE area (D2 / P1-6). Zero the buffer so fxrstor on first
-     * switch restores an all-zero XMM/x87 state. Set FCW to the
-     * Intel i387 init value (0x037F) — round-to-nearest, unmasked
-     * precision/underflow/overflow/zero-divide/invalid, 53-bit
-     * precision. Per Intel SDM Vol. 1 §8.1.5, this matches the
-     * hardware-init state after a hard reset. */
-    for (size_t i = 0; i < sizeof(task->context.fxsave); i++) {
-        task->context.fxsave[i] = 0;
-    }
-    task->context.fxsave[0] = 0x7F;                     /* FCW low  */
-    task->context.fxsave[1] = 0x03;                     /* FCW high */
-    task->context.fxsave[24] = 0x80;                    /* MXCSR = 0x1F80 */
-    task->context.fxsave[25] = 0x1F;                    /* (SSE masks) */
-#else
-    task->context.sp = (uint64_t)task->stack_top;
-    task->context.x30 = (uint64_t)task_entry_wrapper;  /* Return address */
-    task->context.x29 = 0;                              /* Frame pointer */
-    task->context.daif = 0x080;  /* IRQ masked (DAIF I-bit set). Critical for
-                                  * correctness: context.S restores DAIF early
-                                  * in the switch sequence, before GP registers
-                                  * and SP are fully loaded. With DAIF=0, the
-                                  * timer ISR fires mid-restore and corrupts the
-                                  * partially restored context. Setting 0x080
-                                  * keeps IRQs masked until the task is fully
-                                  * running; task_entry_trampoline then
-                                  * unmasks (#1047; irq_restore alone never
-                                  * would, it restores the masked flags). */
-
-    /* Store entry point and arg in callee-saved registers for wrapper */
-    task->context.x19 = (uint64_t)entry;
-    task->context.x20 = (uint64_t)arg;
-    SLOT_TRACE(ST_CREATE_CTX_DONE, task, task->context.sp, task->context.x19,
-               task->context.x30);
-#endif /* PLATFORM_X86_64 */
+    init_first_context(task, entry, arg);
 
     /* No cleanup callback by default */
     task->cleanup = NULL;
@@ -902,6 +918,13 @@ void task_set_current(struct task *task)
 {
     uint32_t cpu = cpu_id();
     current_task[cpu].v = task;
+}
+
+void task_clear_current_on(uint32_t cpu)
+{
+    if (cpu < MAX_CPUS) {
+        current_task[cpu].v = NULL;
+    }
 }
 
 /*

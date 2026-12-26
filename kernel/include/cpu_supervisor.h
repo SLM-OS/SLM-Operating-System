@@ -24,8 +24,13 @@ struct cpu_supervisor_stats {
     uint64_t dormancy_warnings;                 /* times a CPU that is not off stood still for the threshold */
     uint32_t frozen_samples[MAX_CPUS];          /* current consecutive samples without scheduler activity */
     uint64_t resurrect_attempts[MAX_CPUS];      /* total psci_cpu_on calls */
-    uint64_t resurrect_successes[MAX_CPUS];     /* psci_cpu_on calls that PSCI accepted */
+    uint64_t resurrect_successes[MAX_CPUS];     /* restarts after which the CPU reported itself */
 };
+
+/* A CPU that dies this many times within this many seconds of uptime is not
+ * restarted any more: it stays off until a reboot (CPU_RETIRED, smp.h). */
+#define CPU_FAULT_LIMIT         3u
+#define CPU_FAULT_WINDOW_S      3600u
 
 /*
  * Start the supervisor. Spawns a task pinned to CPU 0 that looks at each
@@ -38,9 +43,11 @@ void cpu_supervisor_start(void);
 /*
  * Restart a secondary CPU that is off (psci_cpu_off after a fault, #216).
  * Asks PSCI AFFINITY_INFO first; unless the answer is OFF, nothing is
- * changed (#1686). For a CPU that is off: marks it offline, calls
- * psci_cpu_on() with secondary_entry, discards its run queue (the tasks on
- * it are lost) and waits up to RESURRECT_TIMEOUT_US for cpu_boot_flag.
+ * changed (#1686). For a CPU that is off: calls psci_cpu_on() with
+ * secondary_entry, settles and prints the tasks of the CPU's last life
+ * (sched_settle_dead_cpu, sched.h), and waits up to RESURRECT_TIMEOUT_US for
+ * cpu_boot_flag. A CPU that must not come back is retired instead: one that
+ * reached CPU_FAULT_LIMIT, or died with a lock held that a restart needs.
  *
  * Returns 0 on success (also when the boot flag did not come in time:
  * PSCI accepted the start), negative on failure:
@@ -48,8 +55,9 @@ void cpu_supervisor_start(void);
  *   -2: the CPU is on, or on its way up. Nothing was changed.
  *   -3: AFFINITY_INFO failed, so the CPU's state is unknown. Nothing was
  *       changed.
- *   -4: the CPU is off and psci_cpu_on() failed. It is left offline with
- *       an empty queue; the supervisor tries again.
+ *   -4: the CPU is off and psci_cpu_on() failed. Its tasks are settled and
+ *       it is left off; the supervisor tries again.
+ *   -5: the CPU is retired, now or before. It stays off until a reboot.
  *
  * Off Pi 5 this is a stub that returns -1 for any input, except in QEMU
  * ARM64 test kernels, which build the real code to test it.
@@ -57,6 +65,13 @@ void cpu_supervisor_start(void);
  * Call from task context only: it busy-waits.
  */
 int cpu_supervisor_resurrect(uint32_t cpu);
+
+/*
+ * Called by a secondary CPU in secondary_init(), just before it counts as
+ * running. If it was restarted, this is what makes the restart a success, and
+ * parallel loops may use the CPU again.
+ */
+void cpu_supervisor_cpu_reports(uint32_t cpu);
 
 /*
  * Snapshot the supervisor's diagnostic counters into `out`. `out`
@@ -75,6 +90,16 @@ void cpu_supervisor_seed_for_test(void);
 void cpu_supervisor_tick_for_test(void);
 /* Replace psci_affinity_info() for the supervisor; NULL puts it back. */
 void cpu_supervisor_set_affinity_info_for_test(int (*fn)(uint64_t mpidr));
+/* The same for psci_cpu_on(). */
+void cpu_supervisor_set_cpu_on_for_test(int (*fn)(uint64_t mpidr, uintptr_t entry,
+                                                  uintptr_t context));
+/* The tasks that the last death of a CPU touched, as printed. */
+struct sched_dead_list;
+const struct sched_dead_list *cpu_supervisor_last_dead_for_test(void);
+/* Make the recorded deaths of `cpu` older, or forget them. The second also
+ * lets a retired CPU, which is off, be started again. */
+void cpu_supervisor_age_faults_for_test(uint32_t cpu, uint32_t seconds);
+void cpu_supervisor_forget_faults_for_test(uint32_t cpu);
 #endif
 
 #endif /* CPU_SUPERVISOR_H */
