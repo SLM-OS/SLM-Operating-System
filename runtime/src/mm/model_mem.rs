@@ -63,6 +63,9 @@ pub enum AllocError {
     /// `MODEL_MEM_WEIGHT_MB` past `MAX_BLOCKS_PER_POOL × BLOCK_SIZE`
     /// requires bumping `MAX_BLOCKS_PER_POOL` in lockstep.
     Oversized,
+    /// `model_mem_reinit` found an allocated block. The pools are as they
+    /// were (#1868).
+    InUse,
 }
 
 // =============================================================================
@@ -72,14 +75,24 @@ pub enum AllocError {
 /// Opaque handle to allocated model memory.
 ///
 /// Contains block index, pool ID, and generation for validation.
+///
+/// Passed by value over the C ABI. The C copies of this struct
+/// (`kernel/src/syscall.c`, `kernel/src/shell_sys.c`, `kernel/tests/`) must
+/// have the same layout.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ModelHandle {
     block_index: u16,
     pool_id: u8,
-    generation: u8,
-    _reserved: u32,
+    _reserved: u8,
+    generation: u32,
 }
+
+const _: () = assert!(
+    core::mem::size_of::<ModelHandle>() == 8
+        && core::mem::align_of::<ModelHandle>() == 4
+        && core::mem::offset_of!(ModelHandle, generation) == 4
+);
 
 impl ModelHandle {
     /// Create a null/invalid handle.
@@ -87,15 +100,14 @@ impl ModelHandle {
         Self {
             block_index: 0xFFFF,
             pool_id: 0xFF,
-            generation: 0,
             _reserved: 0,
+            generation: 0,
         }
     }
 
     /// `(pool_id, block_index)`: the slot this handle names, whatever
-    /// its generation. The e2e replay (`mm::weight_cache`) keys its
-    /// residency on it, because the 8-bit generation wraps after 256
-    /// reuses of one slot and a stale handle then validates again.
+    /// its generation. The e2e replay (`mm::weight_cache`) uses it to
+    /// drop the previous owner of a slot from its residency map.
     #[cfg(feature = "ai_eviction")]
     pub(crate) fn slot(&self) -> (u8, u16) {
         (self.pool_id, self.block_index)
@@ -154,7 +166,11 @@ struct BlockSlot {
     refcount: u16,
     /// How many of the references are pins (`BlockPin`): in use right now.
     pins: u16,
-    generation: u8,
+    /// Goes up each time the slot is freed or its pool is set up again, and
+    /// never back: a handle is good only while its slot has the generation it
+    /// was made with. It would take 2^32 reuses of one slot to repeat a value
+    /// (it was 8 bits, 256 reuses, until #1524).
+    generation: u32,
     size_blocks: u8,    // Contiguous blocks (for future multi-block alloc)
     owner_task: u32,
 
@@ -177,8 +193,8 @@ struct BlockSlot {
     /// `set_access_pattern`; feeds the `predicted_reuse_dist` feature.
     access_pattern: u8,
     /// Which fill of the SLM weight pager (`slm::pager`) the slot holds; 0
-    /// for none. Never reused, unlike `generation`, which wraps after 256
-    /// reuses of the slot (#1524).
+    /// for none, so it also tells the pager's blocks from others. Never
+    /// reused.
     #[cfg(feature = "weight_pager")]
     serial: u64,
 }
@@ -282,10 +298,36 @@ impl MemoryPool {
         self.peak_usage = 0;
         self.read_only = read_only;
 
-        // Mark all blocks as free
-        for i in 0..self.block_count {
-            self.blocks[i] = BlockSlot::new();
+        self.retire_blocks();
+    }
+
+    /// Mark every slot as free and give it a new generation, so that no
+    /// handle made before this validates again (#1868). All
+    /// `MAX_BLOCKS_PER_POOL` slots, not only the first `block_count`: a
+    /// smaller pool can be followed by a larger one.
+    fn retire_blocks(&mut self) {
+        for slot in self.blocks.iter_mut() {
+            let generation = slot.generation.wrapping_add(1);
+            *slot = BlockSlot::new();
+            slot.generation = generation;
         }
+    }
+
+    /// The pool has no memory any more: no slots, and no handle validates.
+    /// The caller has freed the backing pages.
+    fn clear(&mut self) {
+        self.base_addr = 0;
+        self.block_count = 0;
+        self.free_count = 0;
+        self.peak_usage = 0;
+        self.read_only = false;
+        self.evictions_total = 0;
+        self.retire_blocks();
+    }
+
+    /// Whether any block is allocated, shared or pinned.
+    fn in_use(&self) -> bool {
+        self.blocks[..self.block_count].iter().any(|b| b.state != BlockState::Free)
     }
 
     /// Find and allocate a free block.
@@ -318,8 +360,8 @@ impl MemoryPool {
                 return Ok(ModelHandle {
                     block_index: i as u16,
                     pool_id,
-                    generation: self.blocks[i].generation,
                     _reserved: 0,
+                    generation: self.blocks[i].generation,
                 });
             }
         }
@@ -690,6 +732,19 @@ pub(crate) fn ensure_pools_for_tests() {
     });
 }
 
+/// Host tests: free every block of both pools, whoever holds it, so that a
+/// test that left blocks behind doesn't keep the next one from resizing the
+/// pools.
+#[cfg(all(test, feature = "ai_eviction"))]
+pub(crate) fn free_all_blocks_for_tests() {
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to the pool statics.
+    for pool in unsafe { [&mut *addr_of_mut!(WEIGHT_POOL), &mut *addr_of_mut!(WORKSPACE_POOL)] } {
+        pool.retire_blocks();
+        pool.free_count = pool.block_count;
+    }
+}
+
 /// Initialize model memory pools.
 ///
 /// Allocates memory from C PMM and sets up weight and workspace pools.
@@ -798,12 +853,21 @@ unsafe fn free_pool_backing(pool: *mut MemoryPool) {
 
 /// Tear down the current pools and re-create them at new sizes.
 ///
-/// **DESTRUCTIVE.** Frees the backing PMM pages, invalidating every
-/// outstanding `ModelHandle` — any model loaded before this call
-/// becomes garbage. Intended only for diagnostic harnesses (the #979
-/// `bench eviction-e2e` path) that must constrain the pool *after* a
-/// boot-time model preload has already sized it. Do not use for
-/// production model swapping.
+/// Intended only for diagnostic harnesses (the #979 `bench eviction-e2e`
+/// path, the SLM weight pager) that must constrain the pool *after* boot
+/// has already sized it.
+///
+/// Refused with `AllocError::InUse`, and nothing changed, while any block of
+/// either pool is allocated (#1868). The backing pages go back to the PMM
+/// here, so whoever holds a block (a loaded model, a load that still fills
+/// its block, an inference with a `BlockPin`) would lose its memory. The
+/// check and the teardown are one step under LOCK. An ONNX model whose
+/// blocks were evicted holds none, so callers also refuse while
+/// `loader::registry::count()` is not 0. That check is theirs, because the
+/// registry's lock must not be taken under theirs.
+///
+/// No handle from before the call validates after it: every slot gets a new
+/// generation.
 ///
 /// Idempotent w.r.t. an uninitialized pool: if nothing is initialized
 /// yet, this is just `model_mem_init`.
@@ -820,10 +884,15 @@ pub fn model_mem_reinit(weight_mb: usize, workspace_mb: usize) -> Result<(), All
             // taken out here and dropped after LOCK is released: freeing
             // its VecDeque takes the heap lock (#1093).
             unsafe {
+                if (*addr_of_mut!(WEIGHT_POOL)).in_use()
+                    || (*addr_of_mut!(WORKSPACE_POOL)).in_use()
+                {
+                    return Err(AllocError::InUse);
+                }
                 free_pool_backing(addr_of_mut!(WEIGHT_POOL));
                 free_pool_backing(addr_of_mut!(WORKSPACE_POOL));
-                *addr_of_mut!(WEIGHT_POOL) = MemoryPool::new();
-                *addr_of_mut!(WORKSPACE_POOL) = MemoryPool::new();
+                (*addr_of_mut!(WEIGHT_POOL)).clear();
+                (*addr_of_mut!(WORKSPACE_POOL)).clear();
                 #[cfg(feature = "ai_eviction")]
                 {
                     stale_tracker = (*addr_of_mut!(EVICTED_CONTENT_TRACKER)).take();
@@ -956,7 +1025,7 @@ fn evict_and_retry(pool_id: u8) -> Result<ModelHandle, AllocError> {
     // below can prove the slot is untouched since the snapshot.
     let (mut candidates, mut generations): (
         alloc::vec::Vec<eviction::BlockMeta>,
-        alloc::vec::Vec<u8>,
+        alloc::vec::Vec<u32>,
     ) = snapshot_pool_candidates(pool_id).into_iter().unzip();
 
     let mut stale_victims = 0usize;
@@ -1017,8 +1086,8 @@ fn evict_and_retry(pool_id: u8) -> Result<ModelHandle, AllocError> {
                 let h = ModelHandle {
                     block_index: slot_idx as u16,
                     pool_id,
-                    generation: generations[victim_idx],
                     _reserved: 0,
+                    generation: generations[victim_idx],
                 };
                 let freed = pool.blocks[slot_idx].is_evictable()
                     && pool.free(h).is_ok();
@@ -1129,14 +1198,14 @@ impl BlockPin {
 
 impl Drop for BlockPin {
     fn drop(&mut self) {
-        // Fails only if the pools were rebuilt since; nothing is left to undo.
+        // Fails only if someone freed the block once too often; nothing is
+        // left to undo. A pinned block keeps the pools from being rebuilt.
         let _ = with_pool(self.0, |pool| pool.unpin(self.0));
     }
 }
 
 /// The weight-pool calls of the SLM weight pager (`slm::pager`). A pager block
-/// is known by the serial number of its fill, never by its handle alone:
-/// a stale handle validates again after 256 reuses of the slot (#1524).
+/// is known by the serial number of its fill, never by its handle alone.
 #[cfg(feature = "weight_pager")]
 pub(crate) mod paged {
     use super::*;
@@ -1194,8 +1263,8 @@ pub(crate) mod paged {
                 let h = ModelHandle {
                     block_index: i as u16,
                     pool_id: POOL_WEIGHT,
-                    generation: pool.blocks[i].generation,
                     _reserved: 0,
+                    generation: pool.blocks[i].generation,
                 };
                 let _ = pool.free(h);
             }
@@ -1623,12 +1692,12 @@ fn pool_block_capacity(pool_id: Option<u8>) -> usize {
 #[cfg(feature = "ai_eviction")]
 fn snapshot_pool_candidates(
     pool_id: u8,
-) -> alloc::vec::Vec<(super::eviction::BlockMeta, u8)> {
+) -> alloc::vec::Vec<(super::eviction::BlockMeta, u32)> {
     if !is_initialized() {
         return alloc::vec::Vec::new();
     }
     // Allocate before taking LOCK (it masks IRQs); push never grows it.
-    let mut out: alloc::vec::Vec<(super::eviction::BlockMeta, u8)> =
+    let mut out: alloc::vec::Vec<(super::eviction::BlockMeta, u32)> =
         alloc::vec::Vec::with_capacity(pool_block_capacity(Some(pool_id)));
     let _g = LOCK.lock_irqsave();
     // SAFETY: LOCK held — exclusive access to pool statics.
@@ -1782,7 +1851,7 @@ mod eviction_tests {
     use super::*;
     use crate::mm::eviction::{self, BlockMeta, EvictionPolicy, PoolType};
     use alloc::boxed::Box;
-    use core::sync::atomic::{AtomicBool, AtomicU32};
+    use core::sync::atomic::{AtomicBool, AtomicU64};
 
     /// Tests here mutate the global pools + policy registry, so they
     /// must not interleave. Same TestSerialGuard pattern as
@@ -1826,6 +1895,7 @@ mod eviction_tests {
             } else {
                 None
             };
+            free_all_blocks_for_tests();
             model_mem_reinit(weight_mb, workspace_mb).expect("reinit");
             TestPools { prior }
         }
@@ -1835,6 +1905,7 @@ mod eviction_tests {
         fn drop(&mut self) {
             eviction::reset_to_default();
             if let Some((w, ws)) = self.prior {
+                free_all_blocks_for_tests();
                 let _ = model_mem_reinit(w, ws);
             }
         }
@@ -1848,7 +1919,7 @@ mod eviction_tests {
     struct EvictRacer {
         hot: ModelHandle,
         raced: bool,
-        realloced: &'static AtomicU32,
+        realloced: &'static AtomicU64,
     }
 
     impl EvictionPolicy for EvictRacer {
@@ -1874,7 +1945,7 @@ mod eviction_tests {
 
     #[test]
     fn stale_snapshot_victim_is_skipped_not_evicted() {
-        static REALLOCED: AtomicU32 = AtomicU32::new(0);
+        static REALLOCED: AtomicU64 = AtomicU64::new(0);
         let _s = TestSerialGuard::new();
         let _p = TestPools::new(4, 4);
         let h0 = alloc_workspace(BLOCK_SIZE).expect("alloc h0");
@@ -1987,7 +2058,7 @@ mod eviction_tests {
     /// `WeightLease::acquire` on another CPU would, then nominates it.
     struct ShareRacer {
         target: ModelHandle,
-        shared: &'static AtomicU32,
+        shared: &'static AtomicU64,
     }
 
     impl EvictionPolicy for ShareRacer {
@@ -2016,7 +2087,7 @@ mod eviction_tests {
     /// its refcount stays 2 and the eviction lands on slot 1.
     #[test]
     fn victim_shared_during_consult_is_not_evicted() {
-        static SHARED: AtomicU32 = AtomicU32::new(0);
+        static SHARED: AtomicU64 = AtomicU64::new(0);
         let _s = TestSerialGuard::new();
         let _p = TestPools::new(4, 4);
         let h0 = alloc_workspace(BLOCK_SIZE).expect("alloc h0");
@@ -2091,16 +2162,107 @@ mod eviction_tests {
         free(h1).expect("free h1");
     }
 
-    fn handle_bits(h: ModelHandle) -> u32 {
-        (h.block_index as u32) | ((h.pool_id as u32) << 16) | ((h.generation as u32) << 24)
+    /// #1868: a reinit gives every slot a new generation. The first block
+    /// after it lands in the slot the old handle names; the old handle must
+    /// not read, pin or free it. That includes a slot the pool in between was
+    /// too small to have.
+    #[test]
+    fn a_handle_from_before_a_reinit_never_validates_again() {
+        let _s = TestSerialGuard::new();
+        let _p = TestPools::new(4, 4);
+        let old: alloc::vec::Vec<_> = (0..2).map(|_| alloc_weights(BLOCK_SIZE).expect("alloc")).collect();
+        let old_ws = alloc_workspace(BLOCK_SIZE).expect("alloc ws");
+        for h in old.iter().chain([&old_ws]) {
+            free(*h).expect("free");
+        }
+        model_mem_reinit(2, 2).expect("smaller");
+        model_mem_reinit(4, 4).expect("back");
+
+        let new: alloc::vec::Vec<_> = (0..2).map(|_| alloc_weights(BLOCK_SIZE).expect("alloc")).collect();
+        let new_ws = alloc_workspace(BLOCK_SIZE).expect("alloc ws");
+        for (o, n) in old.iter().zip(&new).chain([(&old_ws, &new_ws)]) {
+            assert_eq!(o.block_index, n.block_index);
+            assert!(get_ptr(*o).is_none(), "{o:?} validates as {n:?}");
+            assert_eq!(BlockPin::new(*o).err(), Some(AllocError::StaleHandle));
+            assert_eq!(free(*o), Err(AllocError::StaleHandle));
+            assert!(get_ptr(*n).is_some());
+        }
+        for h in new.into_iter().chain([new_ws]) {
+            free(h).expect("free");
+        }
     }
 
-    fn handle_from_bits(b: u32) -> ModelHandle {
+    /// #1868, without the refusal in the way: the pools are set up again over
+    /// a block that is still allocated.
+    #[test]
+    fn setting_up_a_pool_again_retires_the_handles_in_use() {
+        let mut pool = alloc::boxed::Box::new(MemoryPool::new());
+        pool.init(BLOCK_SIZE, 1, true);
+        let old = pool.alloc(POOL_WEIGHT).expect("alloc");
+        pool.init(BLOCK_SIZE, 1, true);
+        let new = pool.alloc(POOL_WEIGHT).expect("alloc");
+        assert_eq!(old.block_index, new.block_index);
+        assert!(pool.get_ptr(old).is_none());
+        assert_eq!(pool.free(old), Err(AllocError::StaleHandle));
+        assert!(pool.get_ptr(new).is_some());
+    }
+
+    /// #1868: a reinit while a block is held, by its owner or by a pin alone,
+    /// is refused and leaves the block, its bytes and the pool sizes.
+    #[test]
+    fn a_reinit_is_refused_while_a_block_is_in_use() {
+        let _s = TestSerialGuard::new();
+        let _p = TestPools::new(4, 4);
+        let sizes = || (weight_pool_stats().total_blocks, workspace_pool_stats().total_blocks);
+
+        let h = alloc_weights(BLOCK_SIZE).expect("alloc");
+        let p = get_ptr(h).expect("ptr");
+        // SAFETY: the block is 2 MB and allocated to this test.
+        unsafe { p.write(0xA5) };
+        assert_eq!(model_mem_reinit(2, 2), Err(AllocError::InUse));
+        let pin = BlockPin::new(h).expect("pin");
+        free(h).expect("the owner goes, the pin stays");
+        assert_eq!(model_mem_reinit(2, 2), Err(AllocError::InUse));
+        assert_eq!(get_ptr(h), Some(p));
+        // SAFETY: pinned, so still allocated.
+        assert_eq!(unsafe { p.read() }, 0xA5);
+        assert_eq!(sizes(), (2, 2));
+        drop(pin);
+
+        let ws = alloc_workspace(BLOCK_SIZE).expect("alloc ws");
+        assert_eq!(model_mem_reinit(2, 2), Err(AllocError::InUse));
+        free(ws).expect("free");
+        assert_eq!(model_mem_reinit(2, 2), Ok(()));
+        assert_eq!(sizes(), (1, 1));
+    }
+
+    /// #1524: the generation had 8 bits, so the handle of a slot's first block
+    /// validated again after 256 reuses.
+    #[test]
+    fn a_handle_stays_stale_after_256_reuses_of_its_slot() {
+        let _s = TestSerialGuard::new();
+        let _p = TestPools::new(4, 4);
+        let first = alloc_weights(BLOCK_SIZE).expect("alloc");
+        free(first).expect("free");
+        for i in 1..=1024 {
+            let h = alloc_weights(BLOCK_SIZE).expect("alloc");
+            assert_eq!(h.block_index, first.block_index);
+            assert!(get_ptr(first).is_none(), "validates after {i} reuses");
+            assert_eq!(free(first), Err(AllocError::StaleHandle));
+            free(h).expect("free");
+        }
+    }
+
+    fn handle_bits(h: ModelHandle) -> u64 {
+        (h.block_index as u64) | ((h.pool_id as u64) << 16) | ((h.generation as u64) << 32)
+    }
+
+    fn handle_from_bits(b: u64) -> ModelHandle {
         ModelHandle {
             block_index: (b & 0xFFFF) as u16,
             pool_id: ((b >> 16) & 0xFF) as u8,
-            generation: (b >> 24) as u8,
             _reserved: 0,
+            generation: (b >> 32) as u32,
         }
     }
 }

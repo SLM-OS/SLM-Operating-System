@@ -72,6 +72,8 @@ impl Lab {
     }
 
     fn restore() {
+        // Blocks a test allocated itself would keep `off` from resizing.
+        model_mem::free_all_blocks_for_tests();
         let _ = off();
         session::reset_for_tests();
         registry::reset_for_tests();
@@ -470,8 +472,9 @@ fn unload_drops_the_models_blocks() {
     assert!(paged == logits(0, 1));
 }
 
-/// #1524: after 256 reuses of the slot, the handle of the block that was there
-/// first validates again. The pager must still see that the block is gone.
+/// #1524: with an 8-bit generation, the handle of the block that was there
+/// first validated again after 256 reuses of the slot. The pager sees that the
+/// block is gone, by the handle and by the fill's serial number.
 #[test]
 fn a_block_is_not_found_again_after_256_reuses_of_its_slot() {
     let lab = Lab::new(&[TINY.to_vec()]);
@@ -483,7 +486,7 @@ fn a_block_is_not_found_again_after_256_reuses_of_its_slot() {
     for i in 0..256 {
         read_block(0, 2 + i % 2).unwrap(); // slot 0 each time
     }
-    assert!(model_mem::get_ptr(first).is_some(), "the old handle does not validate; the test shows nothing");
+    assert!(model_mem::get_ptr(first).is_none(), "the old handle validates again");
     let faults = stats().faults;
     assert_eq!(faults, 258);
     in_step(0, |s| {
@@ -719,7 +722,20 @@ fn what_would_mix_with_the_pager_is_refused() {
     assert_eq!(off(), Err("a prompt is running"));
     assert_eq!(reset(), Err("a prompt is running"));
     drop(lease);
+
+    // #1868: neither `off` nor `on` takes a block away from another holder,
+    // and paging goes on after the refusal.
+    let other = model_mem::alloc_weights(BLOCK_SIZE).unwrap();
+    assert_eq!(off(), Err(POOLS_IN_USE));
+    assert!(active() && model_mem::get_ptr(other).is_some());
+    model_mem::free(other).unwrap();
+    logits(0, 1);
     assert_eq!(off(), Ok(()));
+    let other = model_mem::alloc_weights(BLOCK_SIZE).unwrap();
+    assert_eq!(on(4, None, false), Err(POOLS_IN_USE));
+    assert!(!active() && model_mem::get_ptr(other).is_some());
+    assert_eq!(model_mem::weight_pool_stats().total_blocks, before);
+    model_mem::free(other).unwrap();
 }
 
 // ---- a killed prompt -------------------------------------------------------

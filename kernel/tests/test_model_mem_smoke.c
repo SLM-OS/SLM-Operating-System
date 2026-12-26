@@ -43,8 +43,8 @@
 typedef struct {
     uint16_t block_index;
     uint8_t  pool_id;
-    uint8_t  generation;
-    uint32_t _reserved;
+    uint8_t  _reserved;
+    uint32_t generation;
 } SmokeModelHandle;
 
 extern SmokeModelHandle rust_model_alloc_weights(size_t size);

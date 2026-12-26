@@ -1488,18 +1488,23 @@ pub extern "C" fn rust_model_mem_init(weight_mb: u32, workspace_mb: u32) -> i32 
     }
 }
 
-/// Re-create the model-memory pools at new sizes (#979). DESTRUCTIVE:
-/// frees the backing pages, invalidating any loaded model. Intended for
+/// Re-create the model-memory pools at new sizes (#979). Intended for
 /// diagnostic harnesses (and the eviction-e2e test, which restores the
-/// boot sizes afterward). Returns 0 on success, -1 on failure.
+/// boot sizes afterward). Returns 0 on success, -2 if refused because an
+/// ONNX model is loaded or a block is in use (#1868; the pools stay as
+/// they were), -1 on another failure.
 #[no_mangle]
 pub extern "C" fn rust_model_mem_reinit(weight_mb: u32, workspace_mb: u32) -> i32 {
     #[cfg(feature = "weight_pager")]
     if pager_owns_pools("model memory resize") {
         return -1;
     }
+    if loader::registry::count() != 0 {
+        return -2;
+    }
     match mm::model_mem::model_mem_reinit(weight_mb as usize, workspace_mb as usize) {
         Ok(()) => 0,
+        Err(mm::AllocError::InUse) => -2,
         Err(_) => -1,
     }
 }
@@ -2088,8 +2093,9 @@ pub unsafe extern "C" fn rust_eviction_e2e_scenario_name(
 /// the simulator's 64+32 cache when those are 128 / 64). `block_kb` is
 /// the bytes read from `path` per fault (only when `do_read != 0`).
 ///
-/// Fills `out`, returns 0; negative on bad args / reset failure / bad
-/// scenario index / feature-off.
+/// Fills `out`, returns 0; -4 if refused because an ONNX model is loaded or
+/// a block of the pools is in use (#1868), another negative on bad args /
+/// reset failure / bad scenario index / feature-off.
 ///
 /// # Safety
 /// `path` must be a valid null-terminated C string; `out` must point at
@@ -2136,10 +2142,10 @@ pub unsafe extern "C" fn rust_eviction_e2e_trace(
 
         let block_len =
             core::cmp::min((block_kb.max(1) as usize) * 1024, mm::model_mem::BLOCK_SIZE);
-        if mm::weight_cache::reset(weight_mb, workspace_mb, &buf[..=len], block_len, do_read != 0)
-            != 0
-        {
-            return -2;
+        match mm::weight_cache::reset(weight_mb, workspace_mb, &buf[..=len], block_len, do_read != 0) {
+            0 => {}
+            mm::weight_cache::RESET_IN_USE => return -4,
+            _ => return -2,
         }
         match mm::weight_cache::run_scenario(scenario_idx) {
             Some(r) => {

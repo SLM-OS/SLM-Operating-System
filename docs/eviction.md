@@ -729,9 +729,11 @@ turns on the CPU path, sharing one pool:
   ([#1074](https://github.com/SLM-OS/SLM-Operating-System/issues/1074),
   open); on pi-5-2 `bench eviction-e2e --all --counts` completed on 3 of
   3 boots on 2026-12-14.
-- **The pool resize is destructive.** `bench eviction-e2e` reinitialises
-  the model pools (`rust_model_mem_reinit` frees the backing pages), so
-  a loaded model is lost; reboot before inference.
+- **The replay needs the model memory to itself.** `bench eviction-e2e`
+  resizes the model pools, so it is refused while an ONNX model is loaded
+  (`model unload` first) or a pool block is in use (#1868). The pools keep
+  the replay's size until a reboot; a model loaded afterwards has that much
+  room.
 - **`bench eviction` is deterministic since #1522.** It runs on logical
   ticks of 1 ms per access with pinned globals; before the fix XGBoost
   gave 214 faults on some boots and 108 on others (#1442). The fixed
@@ -1096,9 +1098,8 @@ All suites pass under `make test` on the three supported configs:
 - ☐🎫 The kernel's XGBoost gives 62.7 % on `multimodel_skew` where
   page-sim's reaches the optimum (50.6 %) —
   [#1530](https://github.com/SLM-OS/SLM-Operating-System/issues/1530).
-- ☐🎫 `model_mem`'s 8-bit slot generation wraps, so a handle that went
-  stale 256 reuses ago validates again (the review's replay is keyed on
-  slots; the allocator is unchanged) —
+- ✅ `model_mem`'s slot generation had 8 bits, so a handle that went stale
+  256 reuses ago validated again; it has 32 bits now —
   [#1524](https://github.com/SLM-OS/SLM-Operating-System/issues/1524).
 - ⏸️🎫 Promote XGBoost from opt-in to the default eviction policy —
   [#953](https://github.com/SLM-OS/SLM-Operating-System/issues/953).

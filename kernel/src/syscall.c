@@ -346,7 +346,7 @@ static int64_t sys_munmap_handler(struct trap_frame *frame)
 }
 
 /* SYS_TOUCH_BLOCK: Touch a model memory block (update LRU timestamp).
- * x0 = block_index (uint16), x1 = pool_id (uint8), x2 = generation (uint8).
+ * x0 = block_index (uint16), x1 = pool_id (uint8), x2 = generation (uint32).
  * Packed into a ModelHandle and forwarded to rust_model_touch.
  * Returns 0 on success, -1 on invalid handle. #123. */
 static int64_t sys_touch_block_handler(struct trap_frame *frame)
@@ -354,14 +354,15 @@ static int64_t sys_touch_block_handler(struct trap_frame *frame)
     /* Reconstruct ModelHandle from individual fields passed in
      * registers. User code cannot fabricate a valid handle without
      * the generation — stale or forged handles are caught by the
-     * Rust side's generation check. */
+     * Rust side's generation check. Same layout as ModelHandle in
+     * runtime/src/mm/model_mem.rs. */
     typedef struct { uint16_t block_index; uint8_t pool_id;
-                     uint8_t generation; uint32_t _reserved; } Handle;
+                     uint8_t _reserved; uint32_t generation; } Handle;
     Handle h;
     h.block_index = (uint16_t)frame->x0;
     h.pool_id     = (uint8_t)frame->x1;
-    h.generation  = (uint8_t)frame->x2;
     h._reserved   = 0;
+    h.generation  = (uint32_t)frame->x2;
 
     extern int rust_model_touch(Handle handle);
     return rust_model_touch(h);

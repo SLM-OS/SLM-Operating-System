@@ -34,7 +34,7 @@ use crate::inference::par;
 use crate::inference::quant::quant_row_bytes;
 use crate::kernel_ffi;
 use crate::mm::eviction::{self, PoolType};
-use crate::mm::model_mem::{self, paged, BlockPin, ModelHandle, BLOCK_SIZE};
+use crate::mm::model_mem::{self, paged, AllocError, BlockPin, ModelHandle, BLOCK_SIZE};
 use crate::slm::access_trace;
 use crate::slm::gguf::GgmlType;
 use crate::slm::registry::{self, LoadedSlm, SLM_MAX_SLOTS};
@@ -292,11 +292,15 @@ pub fn on(weight_mb: usize, sd: Option<[u64; SLM_MAX_SLOTS]>, verify_all: bool) 
         if home.0 == 0 {
             return Err("the model memory pools are not set up");
         }
-        if model_mem::model_mem_reinit(weight_mb, home.1).is_err() {
-            return Err(match model_mem::model_mem_reinit(home.0, home.1) {
-                Ok(()) => "no memory for a pool of that size; the old one is back",
-                Err(_) => "no memory for the pool, nor for the old one; reboot",
-            });
+        match model_mem::model_mem_reinit(weight_mb, home.1) {
+            Ok(()) => {}
+            Err(AllocError::InUse) => return Err(POOLS_IN_USE),
+            Err(_) => {
+                return Err(match model_mem::model_mem_reinit(home.0, home.1) {
+                    Ok(()) => "no memory for a pool of that size; the old one is back",
+                    Err(_) => "no memory for the pool, nor for the old one; reboot",
+                });
+            }
         }
         st.home_mb = home;
         st.verify_all = verify_all;
@@ -320,11 +324,17 @@ pub fn off() -> Result<(), &'static str> {
         if !repair(st) {
             return Err(WORKER_LEFT);
         }
-        ACTIVE.store(false, Ordering::Release);
+        // The resize is refused while a block is allocated (#1868). If one is
+        // not the pager's, the pager stays on, with nothing resident.
+        paged::free_all();
         forget_all(st);
+        let resized = model_mem::model_mem_reinit(st.home_mb.0, st.home_mb.1);
+        if resized == Err(AllocError::InUse) {
+            return Err(POOLS_IN_USE);
+        }
+        ACTIVE.store(false, Ordering::Release);
         st.bounce = Vec::new();
-        model_mem::model_mem_reinit(st.home_mb.0, st.home_mb.1)
-            .map_err(|_| "off, but there is no memory for the old pool; reboot")
+        resized.map_err(|_| "off, but there is no memory for the old pool; reboot")
     })
 }
 
@@ -369,6 +379,7 @@ fn forget_all(st: &mut State) {
     st.last = None;
 }
 
+const POOLS_IN_USE: &str = "something else holds a block of the model memory; try again";
 const WORKER_LEFT: &str = "a CPU worker of a killed prompt still reads the pool; try again";
 
 /// Clean up after a killed forward pass. False if one of its workers still

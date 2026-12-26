@@ -68,8 +68,9 @@ The boot code passes `MODEL_MEM_WEIGHT_MB` and `MODEL_MEM_WORKSPACE_MB` from
 The functions that take or return a `ModelHandle`, and the per-block metadata
 functions (`rust_model_touch`, `rust_model_set_metadata`,
 `rust_model_get_access_count` and others), exist for kernel tests and have no
-C header. `rust_model_mem_reinit()` recreates the pools and destroys every
-loaded ONNX model; only the eviction harness uses it.
+C header. `rust_model_mem_reinit()` recreates the pools with other sizes, for
+kernel tests. It returns -2 and changes nothing while an ONNX model is loaded or
+a pool block is in use, and -1 for any other failure.
 
 ---
 

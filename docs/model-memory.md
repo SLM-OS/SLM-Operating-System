@@ -114,13 +114,24 @@ swap or unload both are freed when the inference ends. Two limits:
 - An idle model is not pinned. A full pool can evict its blocks, also after
   `model pin`, and its next inference fails
   ([#1763](https://github.com/SLM-OS/SLM-Operating-System/issues/1763), open).
+- `model_mem_reinit` gives the pools a new size, for the eviction replay and
+  the weight pager. It returns `InUse` and changes nothing while a block of
+  either pool is allocated, pinned or not; its C entry point and the replay
+  also refuse while an ONNX model is loaded
+  ([#1868](https://github.com/SLM-OS/SLM-Operating-System/issues/1868)). The
+  blocks a killed inference left pinned (#1500) keep it refused until a
+  reboot.
+- A slot's generation goes up at each free and at each `model_mem_reinit`,
+  and never restarts. It has 32 bits, so a stale handle validates again only
+  after 2^32 reuses of its slot (256 before
+  [#1524](https://github.com/SLM-OS/SLM-Operating-System/issues/1524)).
 
 ```rust
 pub struct ModelHandle {       // opaque, 8 bytes
     block_index: u16,
     pool_id: u8,               // 0 = weight, 1 = workspace
-    generation: u8,            // bumped on free; a stale handle gets StaleHandle
-    _reserved: u32,
+    _reserved: u8,
+    generation: u32,           // a stale handle gets StaleHandle
 }
 
 pub struct PoolStats {
@@ -140,6 +151,7 @@ pub enum AllocError {
     NotInitialized,
     PmmFailed,        // the PMM could not supply the pool
     Oversized,        // pool larger than MAX_BLOCKS_PER_POOL blocks
+    InUse,            // reinit refused: a block is still allocated
 }
 ```
 

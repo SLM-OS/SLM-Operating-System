@@ -729,9 +729,14 @@ typedef struct {
  * trace:          replay scenario `scenario_idx`; sizes pools to
  *                 `weight_mb`/`workspace_mb` (128/64 matches the sim's
  *                 64+32-block cache); `block_kb` bytes read per fault
- *                 when `do_read != 0`. Fills `out`, returns 0; negative
- *                 on bad args / reset failure / bad index / feature-off.
+ *                 when `do_read != 0`. Fills `out`, returns 0;
+ *                 RUST_EVICTION_E2E_IN_USE if refused because an ONNX
+ *                 model is loaded or a pool block is in use (#1868);
+ *                 another negative on bad args / reset failure / bad
+ *                 index / feature-off.
  */
+#define RUST_EVICTION_E2E_IN_USE (-4)
+
 extern int32_t rust_eviction_e2e_scenario_count(void);
 extern int32_t rust_eviction_e2e_scenario_name(
     uint32_t idx, uint8_t *out, size_t cap);
