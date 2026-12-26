@@ -14,6 +14,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "uart.h"
+#include "x86_smp.h"        /* ACPI_MAX_CPUS, acpi_has_enabled_cpu */
 
 /* ---- ACPI Table Structures ---- */
 
@@ -86,7 +87,6 @@ struct madt_iso {
 
 /* ---- ACPI Discovery Results ---- */
 
-#define ACPI_MAX_CPUS       16
 #define ACPI_MAX_ISOS       16
 
 struct acpi_cpu_info {
@@ -332,13 +332,43 @@ uint32_t acpi_get_ioapic_address(void)
     return acpi_info.valid ? acpi_info.ioapic_address : 0xFEC00000;
 }
 
-uint32_t acpi_get_enabled_cpu_count(void)
+#if defined(ENABLE_BOOT_TESTS)
+static bool acpi_cpus_hidden;
+
+void acpi_hide_cpus_for_test(bool hide)
 {
-    if (!acpi_info.valid) return 1;
+    acpi_cpus_hidden = hide;
+}
+#endif
+
+/* Enabled CPUs that the MADT lists; 0 without a MADT. */
+static uint32_t acpi_enabled_cpus_listed(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    if (acpi_cpus_hidden) {
+        return 0;
+    }
+#endif
+    if (!acpi_info.valid) {
+        return 0;
+    }
     uint32_t count = 0;
     for (uint32_t i = 0; i < acpi_info.cpu_count; i++) {
-        if (acpi_info.cpus[i].enabled) count++;
+        if (acpi_info.cpus[i].enabled) {
+            count++;
+        }
     }
+    return count;
+}
+
+bool acpi_has_enabled_cpu(void)
+{
+    return acpi_enabled_cpus_listed() > 0;
+}
+
+uint32_t acpi_get_enabled_cpu_count(void)
+{
+    const uint32_t count = acpi_enabled_cpus_listed();
     return count > 0 ? count : 1;
 }
 

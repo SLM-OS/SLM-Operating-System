@@ -47,8 +47,8 @@
 #include "dtb.h"
 #if defined(PLATFORM_X86_64)
 #include "x86_lapic_consts.h"   /* LAPIC_TIMER_VECTOR */
-#include "x86_memmap.h"         /* x86_detected_ram_end */
-#include "x86_smp.h"            /* x86_cpu_count_from_madt */
+#include "x86_memmap.h"         /* x86_detected_ram_end, its source */
+#include "x86_smp.h"            /* x86_cpu_count_source */
 #endif
 #include "help.h"
 #include "sdhci.h"
@@ -5295,10 +5295,9 @@ int cmd_dtb(int argc, char *argv[])
     shell_puts("Device tree: none (x86-64 has none)\r\n\r\n");
     shell_puts("Found at boot:\r\n");
     shell_printf("  RAM end:      0x%lx (%s)\r\n", (unsigned long)x86_detected_ram_end,
-                 x86_ram_end_from_map ? "boot loader's memory map"
-                                      : "assumed: the loader gave no memory map");
+                 x86_ram_end_source());
     shell_printf("  CPUs:         %u (%s)\r\n\r\n", (unsigned)cpu_count,
-                 x86_cpu_count_from_madt ? "ACPI MADT" : "assumed: no usable ACPI MADT");
+                 x86_cpu_count_source());
     shell_puts("Platform constants (platform.h; timer: x86_lapic_consts.h):\r\n");
     shell_printf("  RAM base:     0x%lx\r\n", (unsigned long)RAM_BASE);
     shell_printf("  UART:         port 0x%lx, vector %u\r\n",

@@ -2421,7 +2421,23 @@ static void test_acpi_discovered_cpus(void)
     fw_cfg_select(FW_CFG_NB_CPUS);
     uint32_t guest_cpus = inb(FW_CFG_PORT_DATA);
     guest_cpus |= (uint32_t)inb(FW_CFG_PORT_DATA) << 8;
-    TEST_ASSERT_EQUAL_UINT32(guest_cpus, count);
+    TEST_ASSERT_EQUAL_UINT32(guest_cpus < ACPI_MAX_CPUS ? guest_cpus : ACPI_MAX_CPUS,
+                             count);
+}
+
+/*
+ * Test: a MADT without an enabled CPU gives an assumed 1, and is not
+ * reported as the source (#1867).
+ */
+static void test_acpi_no_enabled_cpu_is_an_assumed_one(void)
+{
+    TEST_ASSERT_TRUE(acpi_has_enabled_cpu());
+    acpi_hide_cpus_for_test(true);
+    const bool has = acpi_has_enabled_cpu();
+    const uint32_t count = acpi_get_enabled_cpu_count();
+    acpi_hide_cpus_for_test(false);
+    TEST_ASSERT_FALSE(has);
+    TEST_ASSERT_EQUAL_UINT32(1, count);
 }
 
 /*
@@ -4519,6 +4535,7 @@ int test_suite_x86_boot(void)
 
     /* ACPI + APIC tests */
     RUN_TEST(test_acpi_discovered_cpus);
+    RUN_TEST(test_acpi_no_enabled_cpu_is_an_assumed_one);
     RUN_TEST(test_acpi_lapic_address);
     RUN_TEST(test_acpi_ioapic_address);
     RUN_TEST(test_lapic_initialized);

@@ -11,9 +11,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* smp_init() took cpu_count from the ACPI MADT; false: no usable MADT, and
- * it assumed 1. */
+/* smp_init() took cpu_count from the ACPI MADT; false: no MADT, or none with
+ * an enabled CPU, and it assumed 1. */
 extern bool x86_cpu_count_from_madt;
+/* That as text, for the boot log and the `dtb` command. */
+const char *x86_cpu_count_source(void);
+
+/* acpi.c: MADT CPU entries kept; later ones are ignored. */
+#define ACPI_MAX_CPUS       16
+/* The MADT lists an enabled CPU. If not, acpi_get_enabled_cpu_count()
+ * returns an assumed 1. */
+bool acpi_has_enabled_cpu(void);
 
 /* Number of APs that entered ap_entry_64 with RSP % 16 != 8 (the SysV
  * function-entry alignment). Defined in platform_x86.c and checked by
@@ -21,6 +29,9 @@ extern bool x86_cpu_count_from_madt;
 extern volatile uint32_t x86_ap_entry_misaligned;
 
 #if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only (#1867): act as if the MADT listed no CPU. */
+void acpi_hide_cpus_for_test(bool hide);
+
 /* Test kernels only (#1550): 1 if the LAPIC timer vector was pending when
  * the AP was about to call scheduler_start(). */
 extern volatile uint32_t x86_ap_boot_tick_pending[];
