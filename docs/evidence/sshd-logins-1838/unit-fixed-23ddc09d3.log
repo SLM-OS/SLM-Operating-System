@@ -1,0 +1,214 @@
+S
+[BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40c66550
+
+========================================
+  SLM-OS v0.4.0 build 20261226084748 (68a4f8485-dirty)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL1 on QEMU virt
+[INFO] DTB parsed successfully at 0x40c66550
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x40000000 - 0x80000000 (1024 MB)
+  UART:      0x9000000 (IRQ 33)
+  GIC dist:  0x8000000
+  GIC cpu:   0x8010000
+  CPUs:      4
+  Timer IRQ: 30
+  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x40000000 - 0x4035f670
+  .data:   0x40920000 - 0x40949800
+  .bss:    0x40950000 - 0x42a32160
+  End:     0x42a40000
+  RAM:     0x40000000 - 0x80000000 (1024 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x409af000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x409aa003 (covers VA 0x0)
+  L1[1]: 0x409ab003 (covers VA 0x40000000)
+  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x40c66000-0x40c69000 (7976 bytes) is clear of every free block (heap starts 0x42a40000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x42a40000 - 0x80000000
+  Total pages:     251328 (1005312 KB)
+  Free pages:      251328 (1005312 KB)
+  Used pages:      0 (0 KB)
+  Reserved:        10816 pages (kernel)
+
+  Free list distribution:
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order 10 ( 4096 KB): 1 blocks
+    Order 12 (16384 KB): 1 blocks
+    Order 14 (65536 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 40 of 32 needed)
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x42c00000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: 00:01.0 BAR1 assigned 0x10010000 (size 0x1000)
+[INFO] pcie: 00:01.0 BAR4 assigned 0x10014000 (size 0x4000)
+[INFO] pcie: 00:02.0 BAR0 assigned 0x10018000 (size 0x100)
+[INFO] pcie: qemu-gpex backend, 3 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_large_block_fits_after_small_blocks_come_and_go,test_large_request_falls_back_small_one_does_not,test_many_small_alloc_free_roundtrip,test_check_without_memory_reports_nomem,test_two_checks_at_once_both_succeed,test_check_without_turn_reports_busy,test_guessing_checks_do_not_keep_right_password_out,test_killed_waiter_does_not_block_the_queue,test_auth_not_checked_is_not_wrong_password,test_auth_wait_ends_with_preauth_deadline repeat=1 source=build index=3839
+  [ITER 1/1]  [PASS] test_auth_not_checked_is_not_wrong_password (2075 us)
+  [ITER 1/1]  [PASS] test_auth_wait_ends_with_preauth_deadline (749 us)
+[WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+  two checks at once (N=2^15): rc 0 and 0, at most 1 at a time, 1 waited
+  [ITER 1/1]  [PASS] test_two_checks_at_once_both_succeed (39633975 us)
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>   no turn: rc -12 (100 ms wait) and -12 (no wait), 0 left in the queue, holder rc 0, later rc 0
+  [ITER 1/1]  [PASS] test_check_without_turn_reports_busy (1149731 us)
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+  no memory: rc -13 (right password) and -13 (wrong), later 0
+  [ITER 1/1]  [PASS] test_check_without_memory_reports_nomem (893680 us)
+  3 guessing tasks (18 wrong-password checks): right password rc 0 0 0 0 0, checks ahead 2 3 3 3 3, 1822 1947 1916 1975 1953 ms; at most 1 at a time
+  [ITER 1/1]  [PASS] test_guessing_checks_do_not_keep_right_password_out (11582584 us)
+  killed waiter: kill of the holder rc -4, of the waiter rc 0; next check rc 0 after 2448 ms, 1 dropped from the queue, holder rc 0
+  [ITER 1/1]  [PASS] test_killed_waiter_does_not_block_the_queue (2902683 us)
+  [ITER 1/1]  [PASS] test_many_small_alloc_free_roundtrip (739 us)
+  32 MB again with two 4 KB blocks live: fits
+  [ITER 1/1]  [PASS] test_large_block_fits_after_small_blocks_come_and_go (549 us)
+  [ITER 1/1]  [PASS] test_large_request_falls_back_small_one_does_not (480 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_large_block_fits_after_small_blocks_come_and_go: runs=1 passed=1 failed=0 ignored=0 us min=549 avg=549 max=549
+[FILTER] [PASS] test_large_request_falls_back_small_one_does_not: runs=1 passed=1 failed=0 ignored=0 us min=480 avg=480 max=480
+[FILTER] [PASS] test_many_small_alloc_free_roundtrip: runs=1 passed=1 failed=0 ignored=0 us min=739 avg=739 max=739
+[FILTER] [PASS] test_check_without_memory_reports_nomem: runs=1 passed=1 failed=0 ignored=0 us min=893680 avg=893680 max=893680
+[FILTER] [PASS] test_two_checks_at_once_both_succeed: runs=1 passed=1 failed=0 ignored=0 us min=39633975 avg=39633975 max=39633975
+[FILTER] [PASS] test_check_without_turn_reports_busy: runs=1 passed=1 failed=0 ignored=0 us min=1149731 avg=1149731 max=1149731
+[FILTER] [PASS] test_guessing_checks_do_not_keep_right_password_out: runs=1 passed=1 failed=0 ignored=0 us min=11582584 avg=11582584 max=11582584
+[FILTER] [PASS] test_killed_waiter_does_not_block_the_queue: runs=1 passed=1 failed=0 ignored=0 us min=2902683 avg=2902683 max=2902683
+[FILTER] [PASS] test_auth_not_checked_is_not_wrong_password: runs=1 passed=1 failed=0 ignored=0 us min=2075 avg=2075 max=2075
+[FILTER] [PASS] test_auth_wait_ends_with_preauth_deadline: runs=1 passed=1 failed=0 ignored=0 us min=749 avg=749 max=749
+
+[PDW] end of run: checks resume=8869 exit=8869 first-run=13 first-exit=13 owner=17764 early-ret=10505096
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/1815 exit=0/1815 first-run=0/2 first-exit=0/2 owner=0/3634 early-ret=0/10478201
+[PDW]   cpu1: resume=0/1456 exit=0/1456 first-run=0/5 first-exit=0/5 owner=0/2922 early-ret=0/8886
+[PDW]   cpu2: resume=0/4037 exit=0/4037 first-run=0/4 first-exit=0/4 owner=0/8082 early-ret=0/7826
+[PDW]   cpu3: resume=0/1561 exit=0/1561 first-run=0/2 first-exit=0/2 owner=0/3126 early-ret=0/10183
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Exiting via semihosting...
