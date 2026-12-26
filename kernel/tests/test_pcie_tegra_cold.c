@@ -757,6 +757,27 @@ static void test_c8_access_refused_until_enumerated(void)
     TEST_ASSERT_EQUAL_UINT32(gen, tegra_pcie_c8_generation());
 }
 
+/* #1875: `c8 off` on another CPU completes after pcietrain entered
+ * start_link and just before start_link owns the transition. A power check
+ * made anywhere before that point still sees C8 on. */
+static void test_c8_start_link_after_concurrent_power_off(void)
+{
+    mock_reset();
+    struct tegra_pcie_c8_result r;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
+    TEST_ASSERT_TRUE(tegra_pcie_c8_is_powered());
+    g_nev = 0;
+    uint32_t ltssm = 0;
+    tegra_pcie_c8_test_off_before_start_link(true);
+    int rc = pcie_tegra_start_link(100, &ltssm);
+    tegra_pcie_c8_test_off_before_start_link(false);
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_NOT_POWERED, rc);
+    TEST_ASSERT_EQUAL_INT(-1, first_index(is_c8_mmio));
+    TEST_ASSERT_FALSE(tegra_pcie_c8_link_is_up());
+    /* The refusal gave the transition lock back. */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
+}
+
 static void test_c8_noenum_run_leaves_endpoint_unusable(void)
 {
     mock_reset();
@@ -922,6 +943,7 @@ int test_suite_pcie_tegra_cold(void)
     RUN_TEST(test_c8_power_off_waits_for_endpoint_access);
     RUN_TEST(test_c8_power_off_drain_timeout_refuses);
     RUN_TEST(test_c8_access_refused_until_enumerated);
+    RUN_TEST(test_c8_start_link_after_concurrent_power_off);
     RUN_TEST(test_c8_access_refused_after_failed_enumeration);
     RUN_TEST(test_c8_noenum_run_leaves_endpoint_unusable);
     RUN_TEST(test_c8_diag_reads_hold_powered_bracket);

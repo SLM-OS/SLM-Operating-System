@@ -337,6 +337,24 @@ shared semaphore SS[0] set register and sends `CAMRTC_HSP_IRQ`; RCE answers by
 setting bit 0 of SS[0] and, optionally, an IRQ message of its own, which
 `camrtc_send_msg` drains (opcodes below 0x40 are one-way notifications).
 
+**Late replies (#1874).** RCE can answer after the caller has given up. Each
+ring and the HSP mailbox then record that a reply is owed, and nothing more is
+sent there until it has come, so it can't pass for the answer to the next
+request. The next caller waits for it once; if it does not come, that caller
+and later ones fail (later ones at once), with -6 on a ring and -4 on the
+mailbox.
+`slm.camera.imx219_session_reset()` forgets the owed replies, for an RCE that
+dropped a request. A ring reply that comes after that is recognised and
+dropped: control replies carry the request's transaction number, captures the
+VI channel id (word 1 of the message header, as in L4T) and the buffer index.
+Every session reset also halts the VI channel with `CAPTURE_CHANNEL_RESET_REQ`,
+and the reply to a capture is forgotten only if RCE confirms that. Until then
+VI may still write the frame buffer that all captures share, so captures stay
+refused, and so does a new channel; the reset can be repeated.
+A CH_SETUP that got no answer leaves the region as it is, because RCE may have
+bound it; the retry then takes `RTCPU_CH_ERR_ALREADY` (129) for success. The
+wait for a capture is 3.5 s: both 1.5 s timeouts of the descriptor plus 0.5 s.
+
 ---
 
 ## VI capture wire format
@@ -349,8 +367,10 @@ Messages (structs in `kernel/include/camrtc_capture.h`, ported from L4T's
 |---|---|---|---|
 | `CAPTURE_PHY_STREAM_OPEN_REQ` / `_RESP` | 0x36 / 0x37 | capture-control | stream 1, NVCSI port B, D-PHY |
 | `CAPTURE_CSI_STREAM_SET_CONFIG_REQ` / `_RESP` | 0x40 / 0x41 | capture-control | 2 lanes, 456000 kHz; the 104 B body zeroed so unused error masks are 0 |
-| `CAPTURE_CHANNEL_SETUP_REQ` / `_RESP` | 0x1E / 0x11 | capture-control | 272 B config: flags VIDEO, RAW, EMBDATA, CSI (0x10043; EMBDATA because the IMX219 sends embedded-data lines); VI unit 0; `vi_channel_mask = ~0` (RCE picks; it has returned channel 35, `vi_mask=0x800000000`); queue depth 1; no syncpoints, no GOS tables |
-| `CAPTURE_REQUEST_REQ` | 0x01 | capture | slot 0, with the channel's next sequence number |
+| `CAPTURE_CHANNEL_SETUP_REQ` / `_RESP` | 0x1E / 0x11 | capture-control | 272 B config: flags VIDEO, RAW, EMBDATA, CSI (0x10043; EMBDATA because the IMX219 sends embedded-data lines); VI unit 0; `vi_channel_mask = ~0` (RCE picks; it has returned channel 35, `vi_mask=0x800000000`); queue depth 16; no syncpoints, no GOS tables |
+| `CAPTURE_RESET_BARRIER_IND` | 0x03 | capture | header only, with the VI channel id; sent before `CHANNEL_RESET`, gets no reply |
+| `CAPTURE_CHANNEL_RESET_REQ` / `_RESP` | 0x12 / 0x13 | capture-control | the VI channel id in the header instead of a transaction (the reply carries it too); flag IMMEDIATE; answered once RCE's cleanup is complete |
+| `CAPTURE_REQUEST_REQ` | 0x01 | capture | the VI channel id in the header; the next of the 16 slots, with the channel's next sequence number |
 | `CAPTURE_STATUS_IND` | 0x02 | capture | RCE's completion; the slot's `capture_status` holds the result |
 
 The port matters: NVCSI port A was the no-SOF cause of #518, fixed in PR #813.
@@ -358,8 +378,9 @@ For ports A-D, `csi5_port_to_stream()` returns the port number, so port B is
 stream 1.
 
 **VI request region** (64 KB at `0xBDFD0000`): the request ring at offset 0
-(queue depth 1, 1024-byte slots) and the memoryinfo ring at `0x4000`
-(128-byte slots).
+(queue depth 16, 1024-byte slots) and the memoryinfo ring at `0x4000`
+(128-byte slots). One capture runs at a time; the slots are used in turn so
+that a late `CAPTURE_STATUS_IND` names another slot than the next capture.
 
 **Descriptor** (`vi_channel_config`, 160 B, at offset 64 of the capture
 descriptor; status block at offset 272):
@@ -375,7 +396,7 @@ descriptor; status block at offset 272):
   0x3f`, `vc_mask = 0xffff`; frame-id and DOL fields zero.
 
 **Surface addresses go in the memoryinfo ring**, not in
-`atomp.surface[].offset`, which VI5 ignores: slot 0's `surface[0]` gets the
+`atomp.surface[].offset`, which VI5 ignores: the slot's `surface[0]` gets the
 frame carveout IOVA `0xA1000000` and size, `surface[3]` (`VI_ATOMP_SURFACE_EMBEDDED`)
 the embedded-data surface. Only `atomp.surface_stride[]` goes in the descriptor.
 
@@ -442,7 +463,8 @@ setter still has the previous setting).
 
 **Locking.** A sleeping, priority-inheriting `pi_mutex`, because callers are
 concurrent (`csidiag`, `imx219`, the serial, telnet and SSH shells, and the
-non-admin Lua library) and a capture can wait up to about 2 s on RCE. A task
+non-admin Lua library) and a capture can wait up to 3.5 s on RCE, and as long
+again for an earlier capture whose reply is late. A task
 that already holds it is refused (`IMX219_SESS_ERR_RECURSIVE`) instead of
 hanging. A task killed while holding it leaves the camera locked until reboot
 (`pi_mutex` has no owner-death recovery). `camera_last_frame` (behind
@@ -573,6 +595,7 @@ centre and never reads them.
 | Capture status 14, `notify_bits` bits 25 and 46 | Frame-start timeout: the sensor is not streaming (the #1235 bug if the session plan skipped the restart) or the wrong NVCSI port |
 | `camrtc: hsp_rce DIMENSIONING=0x... — block unreachable` (WARN; the same register also prints as an INFO line on every good init) | The RCE HSP read 0 or all ones: RCE not powered or reset not released |
 | `RCE WATCHDOG FAILURE` on the console | The IVC handshake notified too fast (gotcha 2) |
+| `RCE still owes the reply to an earlier ...` | A request timed out and its answer has not come (#1874). Captures resume by themselves once it does; if they don't, `slm.camera.imx219_session_reset()` from `lua-admin`. If that prints `VI channel ... not halted`, repeat it: RCE can time out on one reset and accept the next. Power-cycle only if it keeps failing |
 | Captures fail after many `imx219_session_reset()` calls | The RCE VI channel pool (about 35) is used up; power-cycle |
 
 ---
