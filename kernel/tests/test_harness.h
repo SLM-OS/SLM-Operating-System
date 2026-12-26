@@ -100,6 +100,9 @@ int test_suite_blob_autoload(void);
 /* Boot-media gate + keep-alive ref tests (#414) */
 int test_suite_boot_media(void);
 
+/* Sessions on the boot FAT volume (#802) */
+int test_suite_boot_fat(void);
+
 /* Telnet IAC state machine tests */
 int test_suite_telnet(void);
 

@@ -1,0 +1,467 @@
+/*
+ * test_boot_fat.c - sessions on the boot FAT volume (#802)
+ *
+ * The card is a RAM disk behind operations that can fail, count, and hold a
+ * caller inside a read of file data, so that a second user can be started in
+ * the middle of the first one's work.
+ */
+
+#include "unity.h"
+#include "test_harness.h"
+#include "../include/blkdev.h"
+#include "../include/blob_autoload.h"
+#include "../include/boot_fat.h"
+#include "../include/boot_media.h"
+#include "../include/fat32.h"
+#include "../include/fs_lock.h"
+#include "../include/persistent_lfs_store.h"
+#include "../include/pmm.h"
+#include "../include/ramdisk.h"
+#include "../include/runtime_blob_file.h"
+#include "../include/sched.h"
+#include "../include/shell.h"
+#include "../include/smp.h"
+#include "../include/string.h"
+#include "../include/task.h"
+#include "../include/timer.h"
+#if defined(CONFIG_WEIGHT_PAGER)
+#include "../include/slm_pager_sd.h"
+#endif
+
+#define SEC          512u
+#define CARD_SECTORS (4u * 1024u * 1024u / SEC)
+#define VOL          "0:"
+#define FILE_BYTES   (32u * 1024u)
+#define PATH_A       "0:/a.bin"
+#define PATH_B       "0:/b.bin"
+#define FILL_A       0xAAu      /* every byte of a.bin */
+#define FILL_B       0xBBu
+
+static struct {
+    struct blkdev  dev;
+    struct blkdev *disk;
+    bool           fail_reads;
+    volatile bool  hold;            /* keep the next reader of a.bin ... */
+    volatile bool  holding;         /* ... and say that it is there */
+    uint32_t       writes, unsynced, max_unsynced;
+} card;
+
+static uint8_t g_work[4096];
+
+/* A failed assert returns from its own function only. */
+#define STEP(call) do { call; if (Unity.current_test_failed) { return; } } while (0)
+
+/* ---- Card ---- */
+
+static int card_read_op(struct blkdev *dev, uint32_t lba, uint32_t off, void *buf, uint32_t size)
+{
+    (void)dev;
+    if (card.fail_reads) {
+        return BLKDEV_ERR_IO;
+    }
+    const int rc = card.disk->ops->read(card.disk, lba, off, buf, size);
+    const uint8_t *b = buf;
+    if (card.hold && b[0] == FILL_A && b[size - 1] == FILL_A) {     /* a.bin's data */
+        card.holding = true;
+        for (int i = 0; i < 20000 && card.hold; i++) {
+            sleep_ms(1);
+        }
+    }
+    return rc;
+}
+
+static int card_prog_op(struct blkdev *dev, uint32_t lba, uint32_t off, const void *buf,
+                        uint32_t size)
+{
+    (void)dev;
+    card.writes++;
+    card.unsynced++;
+    if (card.unsynced > card.max_unsynced) {
+        card.max_unsynced = card.unsynced;
+    }
+    return card.disk->ops->prog(card.disk, lba, off, buf, size);
+}
+
+static int card_sync_op(struct blkdev *dev)
+{
+    (void)dev;
+    card.unsynced = 0;
+    return BLKDEV_OK;
+}
+
+static const struct blkdev_ops card_ops = {
+    .read = card_read_op,
+    .prog = card_prog_op,
+    .sync = card_sync_op,
+};
+
+static void put_file(const char *path, uint8_t fill)
+{
+    FIL fp;
+    UINT n = 0;
+
+    memset(g_work, fill, sizeof(g_work));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, path, FA_WRITE | FA_CREATE_ALWAYS));
+    for (uint32_t at = 0; at < FILE_BYTES; at += sizeof(g_work)) {
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_write(&fp, g_work, sizeof(g_work), &n));
+        TEST_ASSERT_EQUAL_UINT(sizeof(g_work), n);
+    }
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+}
+
+static void card_blank(void)
+{
+    memset(&card, 0, sizeof(card));
+    card.disk = ramdisk_create("boot_fat", SEC, CARD_SECTORS);
+    TEST_ASSERT_NOT_NULL(card.disk);
+    for (uint32_t lba = 0; lba < 64; lba++) {
+        memset(g_work, 0, SEC);
+        TEST_ASSERT_EQUAL_INT(BLKDEV_OK, card.disk->ops->prog(card.disk, lba, 0, g_work, SEC));
+    }
+    card.dev = *card.disk;
+    card.dev.ops = &card_ops;
+    boot_media_test_set_device(&card.dev);
+}
+
+/* A FAT partition with a.bin and b.bin on it. */
+static void card_create(void)
+{
+    LBA_t plist[] = { 100, 0, 0, 0 };
+    MKFS_PARM opt = { .fmt = FM_FAT, .n_fat = 2, .align = 1, .n_root = 0, .au_size = 4096 };
+    FATFS fs;
+
+    STEP(card_blank());
+    fatfs_disk_attach(&card.dev);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_fdisk(0, plist, g_work));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkfs(VOL, &opt, g_work, sizeof(g_work)));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, VOL, 1));
+    put_file(PATH_A, FILL_A);
+    put_file(PATH_B, FILL_B);
+    (void)f_mount(NULL, VOL, 0);
+    fatfs_disk_detach();
+}
+
+/* Also runs after a failed assert (RUN_FAT_TEST below). */
+static void card_destroy(void)
+{
+    card.hold = false;
+    if (boot_fat_session_held()) {
+        (void)boot_fat_session_end();
+    }
+    boot_media_test_clear_device();
+    if (card.disk) {
+        ramdisk_destroy(card.disk);
+    }
+    card.disk = NULL;
+}
+
+static enum boot_fat_status begin(struct boot_fat_volume *vol)
+{
+    return boot_fat_session_begin(BOOT_FAT_NORMAL, vol);
+}
+
+static bool volume_is_free(void)
+{
+    FILINFO fno;
+    return !boot_fat_session_held() && fatfs_disk_current() == NULL &&
+           f_stat(PATH_A, &fno) == FR_NOT_ENABLED;
+}
+
+/* ---- One task ---- */
+
+static void test_boot_fat_begin_and_end(void)
+{
+    struct boot_fat_volume vol;
+    FILINFO fno;
+
+    STEP(card_create());
+    for (int i = 0; i < 2; i++) {
+        TEST_ASSERT_EQUAL_INT(BOOT_FAT_OK, begin(&vol));
+        TEST_ASSERT_TRUE(boot_fat_session_held());
+        TEST_ASSERT_EQUAL_PTR(&card.dev, vol.card);
+        TEST_ASSERT_NOT_NULL(vol.fs);
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_stat(PATH_A, &fno));
+        TEST_ASSERT_TRUE(boot_fat_session_end());
+        TEST_ASSERT_TRUE(volume_is_free());
+    }
+}
+
+/* A begin that fails holds nothing and leaves FatFs without a volume: the old
+ * callers left a FATFS on their stack registered. */
+static void test_boot_fat_failed_begin_leaves_the_volume_free(void)
+{
+    struct boot_fat_volume vol;
+
+    boot_media_test_set_no_device(true);
+    const enum boot_fat_status none = begin(&vol);
+    boot_media_test_set_no_device(false);
+    TEST_ASSERT_EQUAL_INT(BOOT_FAT_NO_MEDIA, none);
+    TEST_ASSERT_TRUE(volume_is_free());
+
+    STEP(card_blank());
+    TEST_ASSERT_EQUAL_INT(BOOT_FAT_NO_VOLUME, begin(&vol));
+    TEST_ASSERT_NULL(vol.fs);
+    TEST_ASSERT_TRUE(volume_is_free());
+    card_destroy();
+
+    STEP(card_create());
+    card.fail_reads = true;
+    TEST_ASSERT_EQUAL_INT(BOOT_FAT_CARD_ERROR, begin(&vol));
+    TEST_ASSERT_TRUE(volume_is_free());
+    card.fail_reads = false;
+    TEST_ASSERT_EQUAL_INT(BOOT_FAT_OK, begin(&vol));
+    TEST_ASSERT_TRUE(boot_fat_session_end());
+}
+
+static void test_boot_fat_nested_and_unowned_use_is_refused(void)
+{
+    struct boot_fat_volume vol, inner;
+    FILINFO fno;
+
+    STEP(card_create());
+    TEST_ASSERT_FALSE(boot_fat_session_end());
+    TEST_ASSERT_EQUAL_INT(BOOT_FAT_OK, begin(&vol));
+    TEST_ASSERT_EQUAL_INT(BOOT_FAT_NESTED, begin(&inner));
+    TEST_ASSERT_NULL(inner.fs);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_stat(PATH_A, &fno));
+    TEST_ASSERT_TRUE(boot_fat_session_end());
+    TEST_ASSERT_FALSE(boot_fat_session_end());
+    TEST_ASSERT_TRUE(volume_is_free());
+}
+
+static void test_boot_fat_ordered_syncs_after_every_write(void)
+{
+    struct boot_fat_volume vol;
+
+    STEP(card_create());
+    TEST_ASSERT_EQUAL_INT(BOOT_FAT_OK, boot_fat_session_begin(BOOT_FAT_ORDERED, &vol));
+    TEST_ASSERT_EQUAL_PTR(&card.dev, vol.card);
+    card.writes = card.unsynced = card.max_unsynced = 0;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkdir("0:/ordered"));
+    TEST_ASSERT_TRUE(boot_fat_session_end());
+    TEST_ASSERT_TRUE(card.writes > 1);
+    TEST_ASSERT_EQUAL_UINT(1, card.max_unsynced);
+
+    TEST_ASSERT_EQUAL_INT(BOOT_FAT_OK, begin(&vol));
+    card.unsynced = card.max_unsynced = 0;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkdir("0:/normal"));
+    TEST_ASSERT_TRUE(boot_fat_session_end());
+    TEST_ASSERT_TRUE(card.max_unsynced > 1);
+}
+
+/* ---- Two tasks ---- */
+
+struct user {
+    const char   *name;
+    bool        (*work)(void);      /* true: it got the right result */
+    bool          ok;
+    volatile bool done;
+    struct task  *task;
+    uint32_t      gen;
+};
+
+static bool read_file(const char *path, uint8_t fill)
+{
+    uint8_t *buf = NULL;
+    size_t len = 0, pages = 0;
+
+    if (runtime_blob_read_fat_buf(path, &buf, &len, &pages) != RUNTIME_BLOB_FILE_OK) {
+        return false;
+    }
+    bool ok = len == FILE_BYTES;
+    for (size_t i = 0; ok && i < len; i++) {
+        ok = buf[i] == fill;
+    }
+    pmm_free_pages(buf, pages);
+    return ok;
+}
+
+static bool read_a(void)
+{
+    return read_file(PATH_A, FILL_A);
+}
+
+static bool read_b(void)
+{
+    return read_file(PATH_B, FILL_B);
+}
+
+static void user_task(void *arg)
+{
+    struct user *u = arg;
+    u->ok = u->work();
+    __atomic_store_n(&u->done, true, __ATOMIC_RELEASE);
+    task_exit();
+}
+
+static bool user_start(struct user *u, uint32_t cpu)
+{
+    u->done = false;
+    u->ok = false;
+    u->task = task_create(u->name, user_task, u);
+    if (!u->task) {
+        return false;
+    }
+    u->task->cpu_affinity = cpu < cpus_online ? cpu : 0;
+    u->gen = u->task->generation;
+    scheduler_add_task(u->task);
+    return true;
+}
+
+static bool wait_flag(volatile bool *flag)
+{
+    for (int i = 0; i < 5000 && !__atomic_load_n(flag, __ATOMIC_ACQUIRE); i++) {
+        sleep_ms(1);
+    }
+    return *flag;
+}
+
+/* False when the user got through instead. */
+static bool user_waits(const struct user *u)
+{
+    for (int i = 0; i < 5000 && !__atomic_load_n(&u->done, __ATOMIC_ACQUIRE); i++) {
+        if (__atomic_load_n(&u->task->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
+            u->task->wait_kind == TASK_WAIT_PI_MUTEX) {
+            return true;
+        }
+        sleep_ms(1);
+    }
+    return false;
+}
+
+/* The defect of #802: the second user mounted over the first one's volume and
+ * detached the card, and the first one's next read failed. */
+static void test_boot_fat_second_user_waits_for_the_first(void)
+{
+    static struct user a = { .name = "fat_a", .work = read_a };
+    static struct user b = { .name = "fat_b", .work = read_b };
+
+    STEP(card_create());
+    card.hold = true;
+    TEST_ASSERT_TRUE(user_start(&a, 1));
+    const bool held = wait_flag(&card.holding);
+    const bool b_started = user_start(&b, 0);
+    const bool b_waits = b_started && user_waits(&b);
+    card.hold = false;
+    const bool a_done = wait_flag(&a.done);
+    const bool b_done = b_started && wait_flag(&b.done);
+    TEST_ASSERT_TRUE(held);
+    TEST_ASSERT_TRUE(a_done);
+    TEST_ASSERT_TRUE(b_done);
+    TEST_ASSERT_TRUE(a.ok);
+    TEST_ASSERT_TRUE(b.ok);
+    TEST_ASSERT_TRUE(b_waits);
+    TEST_ASSERT_TRUE(volume_is_free());
+}
+
+/* A kill cannot leave the volume taken: the holder is refused, and a waiter
+ * leaves the queue. */
+static void test_boot_fat_kill_does_not_lock_the_volume(void)
+{
+    static struct user a = { .name = "fat_a", .work = read_a };
+    static struct user b = { .name = "fat_b", .work = read_b };
+
+    STEP(card_create());
+    card.hold = true;
+    TEST_ASSERT_TRUE(user_start(&a, 1));
+    const bool held = wait_flag(&card.holding);
+    const int kill_holder = held ? task_kill(a.task, a.gen) : TASK_KILL_GONE;
+    const bool b_waits = user_start(&b, 0) && user_waits(&b);
+    const int kill_waiter = b_waits ? task_kill(b.task, b.gen) : TASK_KILL_GONE;
+    card.hold = false;
+    const bool a_done = wait_flag(&a.done);
+    TEST_ASSERT_TRUE(held);
+    TEST_ASSERT_TRUE(b_waits);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_HOLDS_LOCK, kill_holder);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_waiter);
+    TEST_ASSERT_TRUE(a_done);
+    TEST_ASSERT_TRUE(a.ok);
+    TEST_ASSERT_FALSE(b.done);
+    TEST_ASSERT_TRUE(read_b());
+}
+
+static bool use_autoload(void)
+{
+    char path[64];
+    (void)blob_autoload_get("sched", "mlp", path, sizeof(path));
+    return true;
+}
+
+static bool use_files_store(void)
+{
+    struct blkdev *dev = NULL;
+    return persistent_lfs_store_open("boot_fat", &dev) == PLFS_NOT_FOUND && dev == NULL;
+}
+
+static bool use_kernel_cmd(void)
+{
+    char line[] = "kernel status";
+    return shell_execute(line) == 0;
+}
+
+#if defined(CONFIG_WEIGHT_PAGER)
+static bool use_pager(void)
+{
+    const char *path[SLM_PAGER_SLOTS] = { 0 };
+    uint64_t seq[SLM_PAGER_SLOTS];
+    char why[96];
+    const int rc = slm_pager_sd_open(path, seq, why, sizeof(why));
+    slm_pager_sd_close();
+    return rc == 0;
+}
+#endif
+
+/* Every user of the volume waits while another task has it, and works after.
+ * The Hailo replay is not in QEMU builds; make check-boot-fat covers it. */
+static void test_boot_fat_every_user_waits(void)
+{
+    static struct user users[] = {
+        { .name = "fat_blob", .work = read_a },
+        { .name = "fat_autoload", .work = use_autoload },
+        { .name = "fat_store", .work = use_files_store },
+        { .name = "fat_kernel", .work = use_kernel_cmd },
+#if defined(CONFIG_WEIGHT_PAGER)
+        { .name = "fat_pager", .work = use_pager },
+#endif
+    };
+    const uint32_t bad_callers = fs_lock_bad_callers();
+    struct boot_fat_volume vol;
+    FILINFO fno;
+
+    STEP(card_create());
+    /* `ktest` runs this under the shell mutation lock, which `kernel` takes. */
+    const bool paused = shell_mutation_pause();
+    for (size_t i = 0; i < sizeof(users) / sizeof(users[0]); i++) {
+        struct user *u = &users[i];
+        const bool begun = begin(&vol) == BOOT_FAT_OK;
+        const bool started = begun && user_start(u, 1);
+        const bool waits = started && user_waits(u);
+        const bool intact = begun && f_stat(PATH_A, &fno) == FR_OK;
+        const bool ended = begun && boot_fat_session_end();
+        const bool done = started && wait_flag(&u->done);
+        if (!waits || !intact || !ended || !done || !u->ok) {
+            shell_mutation_resume(paused);
+            TEST_FAIL_MESSAGE(u->name);
+            return;
+        }
+    }
+    shell_mutation_resume(paused);
+    TEST_ASSERT_EQUAL_UINT(bad_callers, fs_lock_bad_callers());
+    TEST_ASSERT_TRUE(volume_is_free());
+}
+
+/* Named RUN_*_TEST for scripts/gen-test-index.py. */
+#define RUN_FAT_TEST(test) do { RUN_TEST(test); card_destroy(); } while (0)
+
+int test_suite_boot_fat(void)
+{
+    UNITY_BEGIN();
+    RUN_FAT_TEST(test_boot_fat_begin_and_end);
+    RUN_FAT_TEST(test_boot_fat_failed_begin_leaves_the_volume_free);
+    RUN_FAT_TEST(test_boot_fat_nested_and_unowned_use_is_refused);
+    RUN_FAT_TEST(test_boot_fat_ordered_syncs_after_every_write);
+    RUN_FAT_TEST(test_boot_fat_second_user_waits_for_the_first);
+    RUN_FAT_TEST(test_boot_fat_kill_does_not_lock_the_volume);
+    RUN_FAT_TEST(test_boot_fat_every_user_waits);
+    return UNITY_END();
+}

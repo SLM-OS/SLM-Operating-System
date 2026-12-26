@@ -2,13 +2,12 @@
 
 #include "slm_pager_sd.h"
 #include "blkdev.h"
+#include "boot_fat.h"
 #include "boot_media.h"
-#include "fat32.h"
 #include "pmm.h"
 #include "slm_ffi.h"
 #include "string.h"
 #include "uart.h"
-#include "../lib/fatfs/ff.h"
 
 #define SECTOR 512u
 
@@ -85,6 +84,8 @@ int slm_pager_sd_open(const char *const path[SLM_PAGER_SLOTS],
                       uint64_t seq[SLM_PAGER_SLOTS], char *why, size_t why_len)
 {
     slm_pager_sd_close();
+    /* The pager's own reference: it reads the card's sectors until it is
+     * closed, long after the session below has ended. */
     struct blkdev *dev = boot_media_acquire();
     if (!dev) {
         uart_snprintf(why, why_len, "no SD card on this board");
@@ -98,25 +99,24 @@ int slm_pager_sd_open(const char *const path[SLM_PAGER_SLOTS],
     sd_dev = dev;
 
     int rc = 0;
-    FATFS fs;
-    fatfs_disk_attach(dev);
-    if (f_mount(&fs, "0:", 1) != FR_OK) {
+    struct boot_fat_volume vol;
+    if (boot_fat_session_begin(BOOT_FAT_NORMAL, &vol) != BOOT_FAT_OK) {
         uart_snprintf(why, why_len, "no FAT volume on the SD card");
-        rc = -1;
+        slm_pager_sd_close();
+        return -1;
     }
     for (uint32_t i = 0; rc == 0 && i < SLM_PAGER_SLOTS; i++) {
         seq[i] = 0;
         if (!path[i]) {
             continue;
         }
-        const char *err = open_file(&fs, path[i], i, &seq[i]);
+        const char *err = open_file(vol.fs, path[i], i, &seq[i]);
         if (err) {
             uart_snprintf(why, why_len, "%s (model %u): %s", path[i], (unsigned)i, err);
             rc = -1;
         }
     }
-    (void)f_mount(NULL, "0:", 0);
-    fatfs_disk_detach();
+    (void)boot_fat_session_end();
     if (rc != 0) {
         slm_pager_sd_close();
     }
