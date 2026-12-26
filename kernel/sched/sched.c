@@ -1331,33 +1331,9 @@ static void add_to_cpu_queue_locked(struct task *task, uint32_t cpu)
 
     SLOT_TRACE(ST_ADD, task, cpu, __builtin_return_address(0), 0);
     task->assigned_cpu = cpu;
-    /* Queued now, so no longer in a mover's or waker's hands (#1241,
-     * sched-1 S3 r3). Release: a reader that sees 0 with acquire also sees
-     * the assigned_cpu above (scheduler_terminate_task's owner test).
-     *
-     * Stored unconditionally, on purpose. Round 4 stored it only when the
-     * flag was set (a plain load and a branch first), which keeps the
-     * store-release off the bench context path but is correct only if the
-     * thread that set the flag makes the enqueue, or one ordered after it
-     * by an acquire. Measured on jetson-nano-2 (sched-1 S3 r5, 4 + 4
-     * alternating boots, docs/evidence/sched1-s3-r5/): the conditional form
-     * cost 7.17 ns per bench ipc same round trip (t -13.4) and saved
-     * nothing measurable on bench context (0.67 ns, inside the boot
-     * spread). The unconditional store needs no such invariant. */
-    __atomic_store_n(&task->in_transit, 0, __ATOMIC_RELEASE);
 
     /* Update effective priority based on deadline before insertion */
     update_deadline_boost(task);
-
-    /* Empty queue - just add */
-    if (!rq->head) {
-        task->next = NULL;
-        RQ_LINK_ORDER();
-        rq->head = task;
-        rq->tail = task;
-        rq->ready_count++;
-        return;
-    }
 
     /* Find insertion point: insert before first task with LOWER priority */
     struct task *prev = NULL;
@@ -1385,6 +1361,24 @@ static void add_to_cpu_queue_locked(struct task *task, uint32_t cpu)
     }
 
     rq->ready_count++;
+    RACE_INJECT_POINT(RI_S3_ENQUEUE_LINKED);
+
+    /* Queued now, so no longer in a mover's or waker's hands (#1241,
+     * sched-1 S3 r3). Not before it is linked: if this CPU stops in between,
+     * the mark is what finds the task (sched_settle_dead_cpu, #1883).
+     * Release: a reader that sees 0 with acquire also sees
+     * the assigned_cpu above (scheduler_terminate_task's owner test).
+     *
+     * Stored unconditionally, on purpose. Round 4 stored it only when the
+     * flag was set (a plain load and a branch first), which keeps the
+     * store-release off the bench context path but is correct only if the
+     * thread that set the flag makes the enqueue, or one ordered after it
+     * by an acquire. Measured on jetson-nano-2 (sched-1 S3 r5, 4 + 4
+     * alternating boots, docs/evidence/sched1-s3-r5/): the conditional form
+     * cost 7.17 ns per bench ipc same round trip (t -13.4) and saved
+     * nothing measurable on bench context (0.67 ns, inside the boot
+     * spread). The unconditional store needs no such invariant. */
+    __atomic_store_n(&task->in_transit, 0, __ATOMIC_RELEASE);
 }
 
 /*
@@ -3519,8 +3513,6 @@ static void dead_list_add(struct sched_dead_list *out, struct task *t,
 static void end_dead_task(struct task *t, struct sched_dead_list *out)
 {
     const bool lost = !lock_survived(&t->wait_lock.lock);
-    t->slot_fate = lost || __atomic_load_n(&t->pi_mutexes_held, __ATOMIC_RELAXED) != 0
-                       ? TASK_SLOT_LOST : TASK_SLOT_ORPHAN;
     if (lost) {
         /* The CPU was inspecting the task itself, so nobody else gets to it,
          * and it is on no queue (the CPU is being retired) and in no wait. */
@@ -3537,6 +3529,11 @@ static void end_dead_task(struct task *t, struct sched_dead_list *out)
         dead_list_add(out, t, SCHED_DEAD_STUCK);
         return;
     }
+    /* Not before it has ended: until then an unlock on another CPU can hand a
+     * mutex to a task that died while it was blocking on it. on_cpu keeps the
+     * slot meanwhile. */
+    t->slot_fate = lost || __atomic_load_n(&t->pi_mutexes_held, __ATOMIC_RELAXED) != 0
+                       ? TASK_SLOT_LOST : TASK_SLOT_ORPHAN;
     dead_list_add(out, t, SCHED_DEAD_RUNNING);
     __atomic_store_n(&t->on_cpu, 0, __ATOMIC_RELEASE);
 }

@@ -216,10 +216,10 @@ static void restart_if_off(uint32_t cpu, struct restart_result *res)
         res->locks_ok = sched_dead_cpu_ok(cpu);
         res->faults = count_faults(cpu);
         if (!res->locks_ok || res->faults >= CPU_FAULT_LIMIT) {
-            if (before == CPU_ONLINE) {
+            if (before != CPU_FAULTED) {
                 /* The CPU did not report that it stops, as every path to
-                 * CPU_OFF does, and there is no CPU_ON here whose answer
-                 * could show that PSCI is wrong. */
+                 * CPU_OFF does (it runs, or is still starting), and there is
+                 * no CPU_ON here whose answer could show that PSCI is wrong. */
                 res->doubtful = true;
                 sched_cpu_not_dead(cpu);
                 smp_set_cpu_state(cpu, before);

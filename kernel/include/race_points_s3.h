@@ -51,4 +51,7 @@
  * it wakes the worker (#1772: the owner killed in between). */
 #define RI_S3_PAR_WAKE           408u
 
+/* add_to_cpu_queue_locked: the task is linked, in_transit still set. */
+#define RI_S3_ENQUEUE_LINKED     409u
+
 #endif /* SLMOS_RACE_POINTS_S3_H */

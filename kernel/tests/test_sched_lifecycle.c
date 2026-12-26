@@ -2449,6 +2449,51 @@ static void test_terminate_vs_wake_enqueue(void)
     TEST_ASSERT_EQUAL_UINT32(0, not_terminated);
 }
 
+/* The enqueue keeps in_transit until the task is linked, so that a task is
+ * never without a queue and without a mark (#1883: its CPU can die there). */
+static volatile uint32_t s3_link_armed;
+
+static void s3_act_enqueue_held(void)
+{
+    /* Armed here with interrupts masked: no other enqueue takes the delay. */
+    irq_flags_t flags = irq_save();
+    race_inject_arm(RI_S3_ENQUEUE_LINKED, 3000u, 1, 1);
+    S3_ST(&s3_link_armed, 1u);
+    sched_test_enqueue(s3_act_task, 1);
+    irq_restore(flags);
+}
+
+static void test_in_transit_until_linked(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    struct task *actor = s3_actor_start(1);
+    struct task *t = task_create_with_priority("s3_T", s3_target_entry, NULL,
+                                               TASK_PRIORITY_LOW);
+    TEST_ASSERT_TRUE(actor != NULL && t != NULL);
+    t->cpu_affinity = 1;
+    t->in_transit = 2;
+    s3_act_task = t;
+    S3_ST(&s3_link_armed, 0u);
+    const uint32_t r = s3_act_go(s3_act_enqueue_held);
+    bool armed, held;
+    S3_SPIN_UNTIL(armed, S3_LD(&s3_link_armed) != 0, 1000000u);
+    S3_SPIN_UNTIL(held, race_inject_delays(RI_S3_ENQUEUE_LINKED) >= 1, 1000000u);
+    const bool linked = sched_cpu_rq(1)->head == t;
+    const uint32_t mark = S3_LD(&t->in_transit);
+    const bool done = s3_act_wait(r, 2000000u);
+    const uint32_t after = S3_LD(&t->in_transit);
+    race_inject_disarm(RI_S3_ENQUEUE_LINKED);
+    s3_actor_stop(actor);
+    s3_reap("s3_T", t);
+    TEST_ASSERT_TRUE(armed && held && done);
+    TEST_ASSERT_TRUE(linked);
+    TEST_ASSERT_EQUAL_UINT32(2, mark);
+    TEST_ASSERT_EQUAL_UINT32(0, after);
+}
+
 /* ----------------------------------------------------------------------------
  * scheduler_terminate_task against the real movers (sched-1 S3 r3 critic
  * defect 1). test_terminate_in_transit_ready takes T with the test helper
@@ -3590,6 +3635,7 @@ int test_suite_sched_lifecycle(void)
     RUN_TEST(test_kill_vs_wake);
     RUN_TEST(test_kill_vs_pi_fast_lock);
     RUN_TEST(test_terminate_vs_wake_enqueue);
+    RUN_TEST(test_in_transit_until_linked);
     RUN_TEST(test_terminate_vs_real_steal);
     RUN_TEST(test_migrate_stolen_mid_migration);
     RUN_TEST(test_terminate_vs_real_rebalance);

@@ -1167,6 +1167,13 @@ static void test_too_many_faults_retire_the_cpu(void)
     int false_off = 0;
     sv_fake_psci(PSCI_AFF_OFF, UINT32_MAX);
     const bool untouched = sv_held_case("false OFF at the limit", 0, &false_off, &attempts);
+    /* The same while it starts. */
+    sv_fake_psci(PSCI_AFF_OFF, UINT32_MAX);
+    smp_set_cpu_state(cpu, CPU_STARTING);
+    const int starting_off = cpu_supervisor_resurrect(cpu);
+    const enum cpu_state starting = cpu_state(cpu);
+    smp_set_cpu_state(cpu, CPU_ONLINE);
+    cpu_supervisor_set_affinity_info_for_test(NULL);
     rc[4] = sv_die_once(cpu, 4, &pinned);
     const enum cpu_state after = cpu_state(cpu);
     const int state = psci_affinity_info(cpu_logical_map[cpu]);
@@ -1202,6 +1209,8 @@ static void test_too_many_faults_retire_the_cpu(void)
     TEST_ASSERT_TRUE(ran);
     TEST_ASSERT_EQUAL_INT(-2, false_off);
     TEST_ASSERT_TRUE_MESSAGE(untouched, "a CPU that runs was retired");
+    TEST_ASSERT_EQUAL_INT(-2, starting_off);
+    TEST_ASSERT_EQUAL_INT(CPU_STARTING, starting);
     TEST_ASSERT_EQUAL_INT(-5, rc[4]);
     TEST_ASSERT_EQUAL_INT(CPU_RETIRED, after);
     TEST_ASSERT_EQUAL_INT(CPU_RETIRED, later);

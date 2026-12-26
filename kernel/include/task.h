@@ -444,7 +444,7 @@ struct task {
      * enqueue (#1241, critic r2 defect 1). Set under the source rq_lock or
      * the wait's lock, before READY is visible; cleared by
      * add_to_cpu_queue_locked under the destination rq_lock (release,
-     * after assigned_cpu). scheduler_terminate_task and task_kill never
+     * once it is linked). scheduler_terminate_task and task_kill never
      * mark such a task TERMINATED: they retry until it is queued. A READY
      * task on no queue with it clear was removed by scheduler_remove_task
      * or never queued: its holder may terminate it. If no queue takes the
@@ -454,7 +454,8 @@ struct task {
      * sched_settle_dead_cpu() finds a task that died in its hands. A waker may
      * itself move, so it stores 1: CPU 0, which nothing outlives. */
     uint8_t in_transit;
-    uint8_t slot_fate;          /* enum task_slot_fate, set before TERMINATED */
+    uint8_t slot_fate;          /* enum task_slot_fate, set before the task is
+                                 * over (task_is_over) */
     uint8_t _wait_pad[5];
 };
 
