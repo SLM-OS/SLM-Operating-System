@@ -830,7 +830,7 @@ static void test_shell_dtb_names_each_source(void)
     x86_ram_end_from_map = from_map;
     x86_cpu_count_from_madt = from_madt;
     TEST_ASSERT_EQUAL_INT(0, rc);
-    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "(assumed: the loader gave no memory map)"));
+    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "(assumed: no usable memory map)"));
     TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "(assumed: no usable ACPI MADT)"));
 #else
     const char *tree = strstr(shell_out_buf, "Device tree: ");

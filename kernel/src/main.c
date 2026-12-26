@@ -89,7 +89,8 @@ static void print_memory_info(void)
     uart_printf("  .data:   %p - %p\n", &__data_start, &__data_end);
     uart_printf("  .bss:    %p - %p\n", &__bss_start, &__bss_end);
     uart_printf("  End:     %p\n", &__kernel_end);
-    uart_printf("  RAM:     %p - %p (%u MB)\n",
+    /* The window this build supports, not the RAM found on the machine. */
+    uart_printf("  RAM window: %p - %p (%u MB, platform.h)\n",
                 (void *)RAM_BASE,
                 (void *)(RAM_BASE + RAM_SIZE),
                 RAM_SIZE / (1024 * 1024));

@@ -160,7 +160,7 @@ and a 1 GB RAM window. An earlier parser was meant to read these values from the
 it never matched a node, so every boot used the constants; it was removed.
 
 x86-64 has no device tree: its RAM end comes from the boot loader's memory map and its CPU
-count from the ACPI MADT. Without a memory map it assumes 1 GB, and without a usable MADT one
+count from the ACPI MADT. Without a usable memory map it assumes 1 GB, and without a usable MADT one
 CPU; `dtb` then says that the value is assumed. The timer is the LAPIC timer, on
 `LAPIC_TIMER_VECTOR` (48, `x86_lapic_consts.h`).
 

@@ -624,7 +624,7 @@ bool x86_ram_end_from_map;
 const char *x86_ram_end_source(void)
 {
     return x86_ram_end_from_map ? "boot loader's memory map"
-                                : "assumed: the loader gave no memory map";
+                                : "assumed: no usable memory map";
 }
 
 /* Assumed end of RAM when the loader gave no memory map (bzImage entry):

@@ -44,7 +44,8 @@ size_t x86_ram_regions(uintptr_t lo, uintptr_t hi,
 
 /* End of RAM, capped at what vmm_init mapped. Set by vmm_init. */
 extern uintptr_t x86_detected_ram_end;
-/* It came from the loader's map; false: no map, an assumed 1 GB. */
+/* It came from the loader's map; false: no map, or none with usable RAM, and
+ * about 1 GB is assumed. */
 extern bool x86_ram_end_from_map;
 /* That as text, for the boot log and the `dtb` command. */
 const char *x86_ram_end_source(void);
