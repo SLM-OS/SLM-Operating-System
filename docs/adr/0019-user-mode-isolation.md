@@ -469,6 +469,17 @@ until stage 3. An uploaded model loses the GPU for the time between the two stag
 - *Stop rule.* SmolLM2 decode on the Pi 5 (43.8 tok/s measured, 2026-12-22) more than
   1 % slower. The likely cause would be TLB misses on 4 KB pages, and the fix 2 MB
   blocks for the KV cache too.
+- *Note, 2026-12-25: a newer figure; the rule above is unchanged.* The 43.8 tok/s are out of
+  date. They were measured with one thread on pi-5-1. The final measurement
+  ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170), PR #1856) gives
+  **45.08 ± 0.16 tok/s with one thread**, the mean of the 4 counted of 5 cold boots
+  (44.94 ± 0.35 over all five). With three threads, now the Pi 5's default, it is
+  85.38 ± 2.28 (4 counted boots). Conditions: pi-5-2 with an active cooler, its fan at full
+  speed, a 27 W supply, commit `4e526d56c`
+  ([evidence](../evidence/pi5-cpu-cooler/README.md)). The change from 43.8 is not a
+  speed-up that was measured: board, cooling, supply and commit differ. **The rule's outcome
+  does not change,** because stage 2 has not started and nothing has been measured against it.
+  With 45.08 as the base, the 1 % limit lies at 44.6 tok/s instead of 43.4.
 
 **Stage 3: GPU inference from the model process** ([#1675](https://github.com/SLM-OS/SLM-Operating-System/issues/1675), not started). Section 3.5. The
 parser, tokenizer and sampler leave the Jetson kernel, and uploaded models may use the
@@ -562,7 +573,7 @@ figures of jetson-nano-2; the 53.65 tok/s in the table was its first version.
 |---|---|
 | Qwen2.5-1.5B on the Jetson, 53.92 tok/s; 16-19 % faster than llama.cpp and Ollama | 53.9 tok/s: 4.8 µs on 18.5 ms is 0.03 %. At the stage 3 limit, 53.65 tok/s, the lead would be 15.6-18.5 % |
 | Where SLM-OS is behind already: Llama-3.2-1B on the Jetson (57.12 against 67.52 tok/s), time to first token, CPU decode on the Pi 5 | Slightly further behind: 0.03 % on the GPU, up to 1 % on the CPU |
-| SmolLM2 on the Pi 5, one thread, 33.7 tok/s (43.8 since #1633) | 43.4-43.8 tok/s |
+| SmolLM2 on the Pi 5, one thread, 33.7 tok/s (45.1 in the final measurement of 2026-12-25: active cooler, 27 W supply; see the note under stage 2) | 44.6-45.1 tok/s |
 | Time to first token, 76 ms (64-token prompt) | 76-77 ms in an open session; about 20 ms more for a session's first prompt, 0.37 s without a spare process |
 | Energy per token, 0.5458 J against llama.cpp's 0.5533 J and Ollama's 0.5506 J | 0.546 J. **This is the claim most at risk.** The lead over llama.cpp is 1.4 %; against Ollama it is 0.9 % and the README already claims no difference. A wait that polls instead of sleeping could remove it. The GPU wait therefore stays in the kernel, as it is |
 | Idle power, 9.84 W (Jetson), 3.32 W (Pi 5) | Unchanged if every service sleeps until an event; stages 1 and 5 measure it |
@@ -604,8 +615,8 @@ Until stage 1 has shipped, the README's limit stands as written.
 
 The planning value for one system call is 0.4 µs, and for a round trip of 256 bytes
 3.6 µs on one CPU and 5.6 µs across CPUs, by the same rule. They were set from the
-measurement of 2026-12-23; none of the figures of 2026-12-25 exceeds its planning value,
-so they stay. The first version planned with estimates of 0.35, 2 and 4 µs, all of which
+measurement of 2026-12-23; none of the figures of 2026-12-25 in the table exceeds its
+planning value, so they stay. The first version planned with estimates of 0.35, 2 and 4 µs, all of which
 the Pi 5 exceeds; every figure derived from them has been recalculated. At `clocks fixed`
 the Jetson is faster than the planning values. At its idle clocks (one run, at
 `417febf3a`) a system call takes about the planning value, 0.40 to 0.42 µs, but round
@@ -616,7 +627,7 @@ The measured figures are means of 5 cold boots on jetson-nano-1 at fixed clocks 
 pi-5-2 at its idle clock ([method and results](../benchmarks.md#user-mode-system-call-and-round-trip-ubench),
 [captures](../evidence/user-bench-1673/README.md)), taken on 2026-12-25 at commit
 `ed0d32524`. The first measurement, of 2026-12-23 at `417febf3a`, differs from them by
-about 3 % at most in these rows; it is given in `benchmarks.md`. The figures leave out
+about 3 % at most in these rows; all of it is given with the captures. The figures leave out
 PAN, the fault fixup, object references, quotas, the check for a pending kill and
 matching a reply to its client, so stage 1's calls will cost somewhat more. The figure closest to stage 1's stop
 rule, 256 bytes on the Pi 5, has 0.47 µs left, about 0.16 µs for each of its three calls.
@@ -703,7 +714,8 @@ user-mode figures in Cost basis were added from `docs/evidence/user-bench-1673/`
 sources, read at `50548717`:
 
 - Costs: `docs/results.md`, `docs/perf/context-switch.md`,
-  `docs/evidence/neon-rest-1633/README.md` (43.8 tok/s),
+  `docs/evidence/neon-rest-1633/README.md` (43.8 tok/s), for the note of 2026-12-25
+  `docs/evidence/pi5-cpu-cooler/README.md` (45.08 tok/s),
   `kernel/net/lwip_slm.c` (network CPU use, from `docs/evidence/nic-25/`).
 - EL0 state: `kernel/src/syscall.c`, `kernel/arch/arm64/vectors.S` (`el0_irq`),
   `kernel/sched/preempt.c`, `kernel/mm/vmm.c` (`vmm_create_user_l1`, the QEMU PCIe

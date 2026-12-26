@@ -32,9 +32,8 @@ regression to file; a different number is not.
   path). The firmware is NVIDIA-proprietary and not in the repo.
   Equivalent QEMU build works for everything except the GPU consumer
   toggle's success path (no Jetson GA10B in QEMU).
-* Telnet reachable: `nc <JETSON_IP> 2323`. A UEFI-direct Jetson has two
-  interfaces, `eth0` (onboard RJ45) and `usb0` (USB Ethernet), each with
-  its own DHCP address; use the one labctl lists or the one `ifconfig`
+* Telnet reachable: `nc <JETSON_IP> 2323`. The address is that of `eth0`,
+  the onboard RJ45: use the one labctl lists or the one `ifconfig`
   shows. The shell prompt appears immediately.
 * `/mnt/files` is mounted (LittleFS, on the SD card on a Pi 5,
   #1551; on the other platforms a RAM disk, whose files are lost at reboot).
@@ -363,4 +362,4 @@ strings so drift is visible without comparing screenshots.
 
 ---
 
-*Last updated: 17 December 2026 (D2 batch 11c: telemetry page, `tel.inf` sources, launch without inference and non-blocking publishes checked against the code; 8 December, batch 5: eviction GPU toggle wired, sample numbers labelled illustrative, `slm` path pointer, two Jetson NICs)*
+*Last updated: 25 December 2026 (Jetson network address); 17 December 2026 (D2 batch 11c: telemetry page, `tel.inf` sources, launch without inference and non-blocking publishes checked against the code; 8 December, batch 5: eviction GPU toggle wired, sample numbers labelled illustrative, `slm` path pointer, two Jetson NICs)*

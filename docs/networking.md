@@ -6,7 +6,8 @@ drivers behind them, on every platform.
 **Status.** Networking is built by default on every platform (QEMU ARM64,
 x86-64, Pi 5, Jetson). On the Jetson both interfaces work after a UEFI-direct
 boot: `eth0` (the onboard RJ45, an RTL8168H on PCIe C8, #25) and `usb0` (a USB
-CDC-ECM adapter). On the Pi 5, `eth0` (Cadence MACB) gets a lease and carries
+CDC-ECM adapter). The lab's two Jetsons use the RJ45 only: their USB adapters were
+removed in December 2026. On the Pi 5, `eth0` (Cadence MACB) gets a lease and carries
 the shell, but bulk traffic collapses (#1425). x86-64 has virtio-net in QEMU
 only; the test PC's NIC has no driver (#243).
 
@@ -242,9 +243,10 @@ and the session.
 
 ### Jetson Orin Nano (UEFI-direct)
 
-1. **Cables.** Plug the RJ45 into a switch with a DHCP server for `eth0`. For
-   `usb0`, an RTL8153 USB Ethernet adapter is the validated device (CDC-ECM
-   configuration 2) in a USB Type-A port; the validated setups have it
+1. **Cables.** Plug the RJ45 into a switch with a DHCP server for `eth0`; the
+   lab boards use nothing else. An optional USB adapter gives `usb0`: an
+   RTL8153 is the validated device (CDC-ECM
+   configuration 2) in a USB Type-A port; the validated setups had it
    behind a USB 2.0 hub (on jetson-nano-2 hub `0bda:5489` port 3, root
    port 6, `evidence/usb0-1318/README.md`), and the driver binds the first
    CDC-ECM device on a one-tier hub. Other CDC-ECM adapters are untested.
@@ -269,7 +271,8 @@ and the session.
 3. **Console.** The serial console (UARTC, 115200 8N1;
    [`jetson-boot.md`](jetson-boot.md#serial-console)) shows the network coming
    up. The shell prompt appears before the leases arrive, because DHCP waits
-   for carrier on each interface (from a jetson-nano-2 boot,
+   for carrier on each interface (from a jetson-nano-2 boot with a USB
+   adapter; without one the `usb0` lines are missing,
    [`evidence/nic-25/final/slmos/final_image_c5e1e44e/raw/boot_console_slmos.txt`](evidence/nic-25/final/slmos/final_image_c5e1e44e/raw/boot_console_slmos.txt)):
 
    ```
@@ -320,9 +323,9 @@ and the session.
      2323 can create an SSH user (#1518). The SSH password gate protects
      nothing while the telnet shell is running.
 6. **Lab boards.** The lab's addresses, consoles and the scripted check of
-   both interfaces (`--net-smoke`: DHCP, ping, ARP, the telnet shell, SSH,
+   the RJ45 (`--net-smoke`: DHCP, ping, ARP, the telnet shell, SSH,
    iperf3) are in [`lab-operations.md`](lab-operations.md#jetson-networking-smoke-test).
-   Three smoke runs after #1333 (jetson-nano-2, 2026-12-03) passed 12 of 12 checks each
+   Three smoke runs after #1333 (jetson-nano-2, 2026-12-03, `eth0` and `usb0`) passed 12 of 12 checks each
    ([`evidence/usb0-1318/raw/smoke-run1.txt`](evidence/usb0-1318/raw/smoke-run1.txt)
    to `smoke-run3.txt`).
 
@@ -1723,8 +1726,8 @@ boots from IFR firmware; nothing is loaded), the xHCI driver enumerates the
 USB 2.0 hub in front of the adapter (`0bda:5489` on jetson-nano-2) with
 `ADDRESS_DEVICE` BSR=0, and `cdc_ecm` binds the
 first downstream device that offers a CDC-ECM configuration (#1084). The
-validated adapter is an RTL8153 (configuration 2) on hub port 3 in the lab
-setups; a
+validated adapter is an RTL8153 (configuration 2), on hub port 3 in the lab
+setups until the adapters were removed in December 2026; a
 low-speed HID device on another port is skipped (#575). Hubs of hubs,
 several NICs and other USB classes are not supported (#384).
 
@@ -1906,7 +1909,7 @@ skip only by a name listed in `test_net_skip.h` (pi-5-1's missing carrier,
 
 On hardware, `scripts/tests/jetson-uefi-net-smoke.sh` (the deploy skill's
 `--net-smoke`) checks DHCP, ping, ARP, the telnet shell, SSH and iperf3 on
-both Jetson interfaces ([`lab-operations.md`](lab-operations.md#jetson-networking-smoke-test)).
+the Jetson interfaces it is given; on the lab boards that is `eth0` ([`lab-operations.md`](lab-operations.md#jetson-networking-smoke-test)).
 
 ---
 
@@ -1932,4 +1935,4 @@ The original hardware-driver roadmap is archived in
 
 ---
 
-*Last updated: 14 December 2026*
+*Last updated: 25 December 2026*

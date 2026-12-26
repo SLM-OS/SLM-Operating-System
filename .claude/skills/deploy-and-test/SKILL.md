@@ -229,7 +229,15 @@ A boot that reaches `slmos>` may print these and still pass. Compare the message
 | `[slm] gguf parse: bad magic` | test kernel only, on the same line as `[PASS] test_load_rejects_non_gguf_bytes` or `[PASS] test_take_pages_caller_frees_on_failure` | #1623 |
 | `[gguf] metadata arrays nested too deep, max levels =4`, `[gguf]   at file offset =85`, then `[slm] gguf parse: unknown meta type tag` | test kernel only, once each, before the stack inventory and `[PASS] test_load_rejects_deeply_nested_arrays` | #1623 |
 | `[slm] gguf parse: bad magic`, then `slm load: failed to parse /boot/models/<name>.gguf` | test kernel only, on a board with a model under `/boot/models`, just before `[PASS] test_slm_load_is_zero_copy_and_unload_keeps_pages` | #1623 |
-| `Failed to start DHCP client on <interface>` (`eth0` on a Pi 5, `usb0` on a Jetson) | test kernel only, just before `[PASS] test_net_dhcp_start_failure_clears_pending_state` | #1623 |
+| `Failed to start DHCP client on eth0` | test kernel only, just before `[PASS] test_net_dhcp_start_failure_clears_pending_state` | #1623 |
+
+### Known `[WARN]` lines
+
+These don't need a report. A `[WARN]` line never fails a boot by itself, but report any that isn't listed here.
+
+| `[WARN]` line | Known only when | Issue |
+|---|---|---|
+| `xhci: ADDRESS_DEVICE(BSR=0) cc=4`, `usb_core: device_open failed`, `usb_core: hotplug enumerate failed rc=-1` | jetson-nano-1 and jetson-nano-2, once per boot, after `usb_core: hub has no connected downstream device` and `xhci: reusing already-enabled U0 PORTSC[5]`. The driver enumerates the onboard USB hub (`0bda:5489`, root port 6), finds nothing plugged into it, and then enumerates the same hub a second time, which fails. Seen since the USB network dongles were removed. On another root port, or with a device plugged into the hub, it is a new warning | #1852 |
 
 ## Step 4: Run shell commands
 
@@ -371,12 +379,12 @@ Either way, report pass/fail with the failure pattern, for example "failed at bo
 
 ## Networking smoke mode (`--net-smoke`, Jetson UEFI-direct)
 
-Checks both NICs after a UEFI-direct boot: eth0 (onboard RJ45, RTL8168) and usb0 (USB Ethernet). For each: DHCP bound, ping, ARP (the reply comes from that NIC's MAC), TCP shell (port 2323), SSH (port 2222) and iperf3 (port 5201). The board-side steps go through labctl serial; the host half is `scripts/tests/jetson-uefi-net-smoke.sh`.
+Checks the onboard RJ45 (`eth0`, RTL8168) after a UEFI-direct boot. The lab Jetsons have no `usb0`: their USB network dongles were removed in December 2026. The checks: DHCP bound, ping, ARP (the reply comes from that NIC's MAC), TCP shell (port 2323), SSH (port 2222) and iperf3 (port 5201). The board-side steps go through labctl serial; the host half is `scripts/tests/jetson-uefi-net-smoke.sh`.
 
 1. Build with `NET_SSHD=ON` (the default build has no SSH daemon and no `adduser`; pass `--no-ssh` to the script otherwise) and boot it (Steps 1-3; the session image keeps the board's default untouched).
-2. `serial_send(port_name=<sbc>, data="ifconfig", capture_until="slmos>", capture_timeout=10)` until both interfaces show `flags=UP,DHCP(bound)` (eth0 binds a few seconds after the prompt). Save the reply to a scratchpad file.
+2. `serial_send(port_name=<sbc>, data="ifconfig", capture_until="slmos>", capture_timeout=10)` until `eth0` shows `flags=UP,DHCP(bound)` (it binds a few seconds after the prompt). Save the reply to a scratchpad file.
 3. Make a random password for this run, then `adduser root <pw>` (the reply must say `adduser root: ok`) and `iperf3d start`.
-4. `scripts/tests/jetson-uefi-net-smoke.sh --ifconfig <file> --require eth0,usb0 --password <pw>` (set `IPERF3=` if iperf3 is not on PATH). It prints one line per check and `net-smoke: PASS` or `net-smoke: FAIL (<n> checks failed)`. The SSH check logs in with the password and sends `net status` on stdin (SLM-OS's sshd starts its shell for an exec request too, so `ssh host <cmd>` does not run `<cmd>`).
+4. `scripts/tests/jetson-uefi-net-smoke.sh --ifconfig <file> --require eth0 --password <pw>` (set `IPERF3=` if iperf3 is not on PATH; without `--require eth0` the script also asks for `usb0` and fails, #1860). It prints one line per check and `net-smoke: PASS` or `net-smoke: FAIL (<n> checks failed)`. The SSH check logs in with the password and sends `net status` on stdin (SLM-OS's sshd starts its shell for an exec request too, so `ssh host <cmd>` does not run `<cmd>`).
 5. On a failure, `net status` on the serial shell, and report it with the script's output.
 6. Clean up: `iperf3d stop`. The user stays until the next boot: `deluser` refuses to remove the last user, and `/mnt/files` is RAM-backed on Jetson, so Step 5's power cycle or shutdown clears it.
 

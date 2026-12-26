@@ -119,8 +119,9 @@ In the lab, each Jetson's console is a **CP2102 USB-to-UART adapter**
 port (read from labctl on 2026-12-08: `jetson-nano-1` on `port-2-3`,
 `jetson-nano-2` on `port-2-1`, both CP2102 bridges, 115200 baud). The console
 is not a USB cable to the board's USB-C port: that port is a device-mode port,
-connected to the lab host for USB Force Recovery (it enumerates as
-`0955:7523 NVIDIA Corp. APX` in recovery). labctl records the adapter, not the
+used for USB Force Recovery (it enumerates as
+`0955:7523 NVIDIA Corp. APX` in recovery); only `jetson-nano-1`'s is cabled to
+the lab host (owner, 2026-12-25). labctl records the adapter, not the
 board-side pins it is wired to; the carrier board specification (linked under
 References) has the debug UART pinout. Capture the console only through labctl
 (`serial_capture`, `serial_send`). An earlier lab note found that CH340
@@ -366,4 +367,4 @@ More symptoms and causes: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-di
 ---
 
 *Created: December 2025*
-*Last updated: 8 December 2026 — console wiring read from labctl (CP2102 adapters, not the USB-C port), 4 GiB ESP, boot times from the deploy skill, 45 s rule, deploy recipe moved to the deploy guide (docs refresh D2 batch 5)*
+*Last updated: 25 December 2026 (which board's USB-C port is cabled); 8 December 2026 — console wiring read from labctl (CP2102 adapters, not the USB-C port), 4 GiB ESP, boot times from the deploy skill, 45 s rule, deploy recipe moved to the deploy guide (docs refresh D2 batch 5)*

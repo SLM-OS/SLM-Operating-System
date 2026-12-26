@@ -66,6 +66,14 @@ This page absorbs the former `performance.md` and
   after a warm reset decoded 3-10 % slower on jetson-nano-1; the cause is not known
   ([#1541](https://github.com/SLM-OS/SLM-Operating-System/issues/1541),
   [results](results.md#benchmark-from-cold-power-on-boots-only-1541)).
+- **Cooling on the Pi 5.** A speed or energy figure states the cooling and the fan's
+  state for both sides, as
+  [`pi5-cpu-final/METHOD.md`](evidence/pi5-cpu-final/METHOD.md) does. pi-5-2 has an
+  active cooler since 2026-12-24, pi-5-1 has none. Under SLM-OS the fan always runs at
+  full speed, about 1 W at the wall
+  ([#1859](https://github.com/SLM-OS/SLM-Operating-System/issues/1859)); Raspberry Pi OS
+  as it comes keeps it off below 50 °C
+  ([boards](lab-operations.md#raspberry-pi-5-boards)).
 - **Boards.** jetson-nano-1 (Jetson Orin Nano Super developer kit, 8 GB),
   pi-5-2 (Raspberry Pi 5, 8 GB), and jetson-nano-2 (same kit) for the
   language-model GPU speeds. Each comparison is on one board.
