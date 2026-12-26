@@ -8,18 +8,21 @@
 
 #include "unity.h"
 #include "test_harness.h"
+#include "../include/arch.h"
 #include "../include/blkdev.h"
 #include "../include/blob_autoload.h"
 #include "../include/boot_fat.h"
 #include "../include/boot_media.h"
 #include "../include/fat32.h"
 #include "../include/fs_lock.h"
+#include "../include/kernel_cmd.h"
 #include "../include/persistent_lfs_store.h"
 #include "../include/pmm.h"
 #include "../include/ramdisk.h"
 #include "../include/runtime_blob_file.h"
 #include "../include/sched.h"
 #include "../include/shell.h"
+#include "../include/shell_session.h"
 #include "../include/smp.h"
 #include "../include/string.h"
 #include "../include/task.h"
@@ -36,17 +39,50 @@
 #define PATH_B       "0:/b.bin"
 #define FILL_A       0xAAu      /* every byte of a.bin */
 #define FILL_B       0xBBu
+#define AUTOLOAD_BLOB "0:/slmstore/autoload/eviction-xgboost.blob"
 
 static struct {
     struct blkdev  dev;
     struct blkdev *disk;
     bool           fail_reads;
-    volatile bool  hold;            /* keep the next reader of a.bin ... */
-    volatile bool  holding;         /* ... and say that it is there */
+    bool           hold;            /* keep the next reader of a.bin ... */
+    bool           holding;         /* ... and say that it is there (both atomic) */
     uint32_t       writes, unsynced, max_unsynced;
 } card;
 
 static uint8_t g_work[4096];
+
+/* A second task that uses the volume. */
+struct user {
+    const char  *name;
+    bool       (*work)(void);       /* true: it got the right result */
+    bool         ok;
+    bool         done;              /* atomic; the last thing the task writes */
+    struct task *task;
+    uint32_t     gen;
+};
+
+/* The users of this test that have not been killed. */
+static struct user *g_users[8];
+static uint32_t g_user_count;
+
+static void flag_set(bool *flag, bool value)
+{
+    __atomic_store_n(flag, value, __ATOMIC_RELEASE);
+}
+
+static bool flag_get(const bool *flag)
+{
+    return __atomic_load_n(flag, __ATOMIC_ACQUIRE);
+}
+
+static bool wait_flag(const bool *flag)
+{
+    for (int i = 0; i < 5000 && !flag_get(flag); i++) {
+        sleep_ms(1);
+    }
+    return flag_get(flag);
+}
 
 /* A failed assert returns from its own function only. */
 #define STEP(call) do { call; if (Unity.current_test_failed) { return; } } while (0)
@@ -61,9 +97,9 @@ static int card_read_op(struct blkdev *dev, uint32_t lba, uint32_t off, void *bu
     }
     const int rc = card.disk->ops->read(card.disk, lba, off, buf, size);
     const uint8_t *b = buf;
-    if (card.hold && b[0] == FILL_A && b[size - 1] == FILL_A) {     /* a.bin's data */
-        card.holding = true;
-        for (int i = 0; i < 20000 && card.hold; i++) {
+    if (flag_get(&card.hold) && b[0] == FILL_A && b[size - 1] == FILL_A) {  /* a.bin's data */
+        flag_set(&card.holding, true);
+        for (int i = 0; i < 20000 && flag_get(&card.hold); i++) {
             sleep_ms(1);
         }
     }
@@ -109,8 +145,21 @@ static void put_file(const char *path, uint8_t fill)
     TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
 }
 
+static void put_text(const char *path, const char *text)
+{
+    FIL fp;
+    UINT n = 0;
+
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, path, FA_WRITE | FA_CREATE_ALWAYS));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_write(&fp, text, (UINT)strlen(text), &n));
+    TEST_ASSERT_EQUAL_UINT(strlen(text), n);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+}
+
 static void card_blank(void)
 {
+    /* Not over a card that card_destroy() had to leave to a stuck task. */
+    TEST_ASSERT_NULL(card.disk);
     memset(&card, 0, sizeof(card));
     card.disk = ramdisk_create("boot_fat", SEC, CARD_SECTORS);
     TEST_ASSERT_NOT_NULL(card.disk);
@@ -123,20 +172,30 @@ static void card_blank(void)
     boot_media_test_set_device(&card.dev);
 }
 
-/* A FAT partition with a.bin and b.bin on it. */
-static void card_create(void)
+static void card_format(FATFS *fs)
 {
     LBA_t plist[] = { 100, 0, 0, 0 };
     MKFS_PARM opt = { .fmt = FM_FAT, .n_fat = 2, .align = 1, .n_root = 0, .au_size = 4096 };
+
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_fdisk(0, plist, g_work));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkfs(VOL, &opt, g_work, sizeof(g_work)));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(fs, VOL, 1));
+    STEP(put_file(PATH_A, FILL_A));
+    STEP(put_file(PATH_B, FILL_B));
+    /* What the autoload and `kernel status` users look for. */
+    STEP(put_text("0:/kernel_2712.img", "kernel"));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkdir("0:/slmstore"));
+    put_text("0:/slmstore/blob_autoload.conf", "eviction xgboost " AUTOLOAD_BLOB " 123 89abcdef\n");
+}
+
+/* A FAT partition with a.bin and b.bin on it. */
+static void card_create(void)
+{
     FATFS fs;
 
     STEP(card_blank());
     fatfs_disk_attach(&card.dev);
-    TEST_ASSERT_EQUAL_INT(FR_OK, f_fdisk(0, plist, g_work));
-    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkfs(VOL, &opt, g_work, sizeof(g_work)));
-    TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, VOL, 1));
-    put_file(PATH_A, FILL_A);
-    put_file(PATH_B, FILL_B);
+    card_format(&fs);
     (void)f_mount(NULL, VOL, 0);
     fatfs_disk_detach();
 }
@@ -144,11 +203,20 @@ static void card_create(void)
 /* Also runs after a failed assert (RUN_FAT_TEST below). */
 static void card_destroy(void)
 {
-    card.hold = false;
+    flag_set(&card.hold, false);
     if (boot_fat_session_held()) {
         (void)boot_fat_session_end();
     }
     boot_media_test_clear_device();
+    bool idle = true;
+    for (uint32_t i = 0; i < g_user_count; i++) {
+        idle = wait_flag(&g_users[i]->done) && idle;
+    }
+    g_user_count = 0;
+    if (!idle) {        /* it may still use the card: keep the memory */
+        unity_fail(__FILE__, __LINE__, "a user of the volume never finished");
+        return;
+    }
     if (card.disk) {
         ramdisk_destroy(card.disk);
     }
@@ -251,15 +319,6 @@ static void test_boot_fat_ordered_syncs_after_every_write(void)
 
 /* ---- Two tasks ---- */
 
-struct user {
-    const char   *name;
-    bool        (*work)(void);      /* true: it got the right result */
-    bool          ok;
-    volatile bool done;
-    struct task  *task;
-    uint32_t      gen;
-};
-
 static bool read_file(const char *path, uint8_t fill)
 {
     uint8_t *buf = NULL;
@@ -289,37 +348,59 @@ static bool read_b(void)
 static void user_task(void *arg)
 {
     struct user *u = arg;
-    u->ok = u->work();
-    __atomic_store_n(&u->done, true, __ATOMIC_RELEASE);
+    const bool irqs_on = arch_irqs_enabled();   /* what a session needs */
+    u->ok = u->work() && irqs_on;
+    flag_set(&u->done, true);
     task_exit();
+}
+
+/* `cpu` if a task there runs with interrupts on, else CPU 0: the cooperative
+ * Pi 5 and Jetson builds keep them off on the other CPUs. */
+static uint32_t user_cpu(uint32_t cpu)
+{
+#if !defined(PLATFORM_X86_64)
+    if (!task_entry_unmasks_irq(cpu)) {
+        return 0;
+    }
+#endif
+    return cpu < cpus_online ? cpu : 0;
 }
 
 static bool user_start(struct user *u, uint32_t cpu)
 {
-    u->done = false;
+    if (g_user_count == sizeof(g_users) / sizeof(g_users[0])) {
+        return false;
+    }
+    flag_set(&u->done, false);
     u->ok = false;
     u->task = task_create(u->name, user_task, u);
     if (!u->task) {
         return false;
     }
-    u->task->cpu_affinity = cpu < cpus_online ? cpu : 0;
+    u->task->cpu_affinity = user_cpu(cpu);
     u->gen = u->task->generation;
+    g_users[g_user_count++] = u;
     scheduler_add_task(u->task);
     return true;
 }
 
-static bool wait_flag(volatile bool *flag)
+/* A killed task has nothing left to wait for. */
+static int user_kill(struct user *u)
 {
-    for (int i = 0; i < 5000 && !__atomic_load_n(flag, __ATOMIC_ACQUIRE); i++) {
-        sleep_ms(1);
+    const int rc = task_kill(u->task, u->gen);
+    for (uint32_t i = 0; rc == TASK_KILL_OK && i < g_user_count; i++) {
+        if (g_users[i] == u) {
+            g_users[i] = g_users[--g_user_count];
+            break;
+        }
     }
-    return *flag;
+    return rc;
 }
 
 /* False when the user got through instead. */
 static bool user_waits(const struct user *u)
 {
-    for (int i = 0; i < 5000 && !__atomic_load_n(&u->done, __ATOMIC_ACQUIRE); i++) {
+    for (int i = 0; i < 5000 && !flag_get(&u->done); i++) {
         if (__atomic_load_n(&u->task->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
             u->task->wait_kind == TASK_WAIT_PI_MUTEX) {
             return true;
@@ -337,12 +418,12 @@ static void test_boot_fat_second_user_waits_for_the_first(void)
     static struct user b = { .name = "fat_b", .work = read_b };
 
     STEP(card_create());
-    card.hold = true;
+    flag_set(&card.hold, true);
     TEST_ASSERT_TRUE(user_start(&a, 1));
     const bool held = wait_flag(&card.holding);
     const bool b_started = user_start(&b, 0);
     const bool b_waits = b_started && user_waits(&b);
-    card.hold = false;
+    flag_set(&card.hold, false);
     const bool a_done = wait_flag(&a.done);
     const bool b_done = b_started && wait_flag(&b.done);
     TEST_ASSERT_TRUE(held);
@@ -362,13 +443,13 @@ static void test_boot_fat_kill_does_not_lock_the_volume(void)
     static struct user b = { .name = "fat_b", .work = read_b };
 
     STEP(card_create());
-    card.hold = true;
+    flag_set(&card.hold, true);
     TEST_ASSERT_TRUE(user_start(&a, 1));
     const bool held = wait_flag(&card.holding);
-    const int kill_holder = held ? task_kill(a.task, a.gen) : TASK_KILL_GONE;
+    const int kill_holder = held ? user_kill(&a) : TASK_KILL_GONE;
     const bool b_waits = user_start(&b, 0) && user_waits(&b);
-    const int kill_waiter = b_waits ? task_kill(b.task, b.gen) : TASK_KILL_GONE;
-    card.hold = false;
+    const int kill_waiter = b_waits ? user_kill(&b) : TASK_KILL_GONE;
+    flag_set(&card.hold, false);
     const bool a_done = wait_flag(&a.done);
     TEST_ASSERT_TRUE(held);
     TEST_ASSERT_TRUE(b_waits);
@@ -376,15 +457,15 @@ static void test_boot_fat_kill_does_not_lock_the_volume(void)
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_waiter);
     TEST_ASSERT_TRUE(a_done);
     TEST_ASSERT_TRUE(a.ok);
-    TEST_ASSERT_FALSE(b.done);
+    TEST_ASSERT_FALSE(flag_get(&b.done));
     TEST_ASSERT_TRUE(read_b());
 }
 
 static bool use_autoload(void)
 {
     char path[64];
-    (void)blob_autoload_get("sched", "mlp", path, sizeof(path));
-    return true;
+    return blob_autoload_get("eviction", "xgboost", path, sizeof(path)) == 0 &&
+           strcmp(path, AUTOLOAD_BLOB) == 0;
 }
 
 static bool use_files_store(void)
@@ -393,10 +474,50 @@ static bool use_files_store(void)
     return persistent_lfs_store_open("boot_fat", &dev) == PLFS_NOT_FOUND && dev == NULL;
 }
 
+static char g_out[1024];
+static size_t g_out_len;
+
+static void out_write(struct shell_io *io, const char *buf, size_t len)
+{
+    (void)io;
+    for (size_t i = 0; i < len && g_out_len < sizeof(g_out) - 1u; i++) {
+        g_out[g_out_len++] = buf[i];
+    }
+    g_out[g_out_len] = '\0';
+}
+
+static void out_flush(struct shell_io *io)
+{
+    (void)io;
+}
+
+static int out_read(struct shell_io *io)
+{
+    (void)io;
+    return -1;      /* no input: end of file */
+}
+
+/* In a session of its own, to see what the command says about the card. */
 static bool use_kernel_cmd(void)
 {
-    char line[] = "kernel status";
-    return shell_execute(line) == 0;
+    static struct shell_io io = {
+        .read_char = out_read,
+        .try_read_char = out_read,
+        .write = out_write,
+        .flush = out_flush,
+    };
+    struct shell_session *sess = shell_session_alloc();
+    if (!sess) {
+        return false;
+    }
+    g_out_len = 0;
+    g_out[0] = '\0';
+    sess->io = &io;
+    shell_session_bind(task_current(), sess);
+    const int rc = shell_execute("kernel status");
+    shell_session_unbind(task_current());
+    shell_session_free(sess);
+    return rc == 0 && strstr(g_out, "kernel_2712.img (6 bytes)") != NULL;
 }
 
 #if defined(CONFIG_WEIGHT_PAGER)
@@ -456,6 +577,7 @@ static void test_boot_fat_every_user_waits(void)
 int test_suite_boot_fat(void)
 {
     UNITY_BEGIN();
+    kernel_cmd_register_shell();    /* the shell may not have started yet */
     RUN_FAT_TEST(test_boot_fat_begin_and_end);
     RUN_FAT_TEST(test_boot_fat_failed_begin_leaves_the_volume_free);
     RUN_FAT_TEST(test_boot_fat_nested_and_unowned_use_is_refused);
