@@ -760,7 +760,9 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   (10 s per check). Measured on the boards (2026-12-26, build `23ddc09d3`,
   40 logins each beside three clients that kept sending a wrong password):
   a login took at most 1.4 s on jetson-nano-1 (0.7 s alone) and at most
-  2.3 s on pi-5-2 (1.0 to 1.3 s alone), key exchange included.
+  2.3 s on pi-5-2 (1.0 to 1.3 s alone), key exchange included. The
+  Jetson ran in the clock governor's auto mode, as a login normally does,
+  not `clocks fixed`; its times are what a client sees, not a benchmark.
   `test_guessing_checks_do_not_keep_right_password_out` checks the count,
   and `make test-sshd-logins` a login beside three clients that keep
   sending a wrong password.

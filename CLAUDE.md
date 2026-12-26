@@ -173,6 +173,12 @@ make test-sshd-jitter-only  # QEMU ARM64: boots a NET_SSHD=ON autostart kernel
                      #   checks sshd starts (#1648, docs/security.md
                      #   "Jitter-only boots"); not part of `make test`, CI
                      #   runs it in the qemu-test-NET_SSHD=ON job
+make test-sshd-logins  # QEMU ARM64: boots a NET_SSHD=ON kernel and logs in
+                     #   over SSH from the host, 2 to 4 logins at the same
+                     #   moment and logins beside guessing clients (#1838,
+                     #   docs/testing.md "Simultaneous SSH logins"); needs
+                     #   ssh and sshpass, about an hour, an otherwise idle
+                     #   host; not part of `make test` or CI
 
 # x86-64 platform:
 make kernel PLATFORM=X86_64    # Build for x86-64 (bare-metal, linked at 0x100000)

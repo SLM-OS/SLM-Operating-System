@@ -123,7 +123,7 @@ the Pi 5 it is on the SD card (#1551).
 | `passwd <name> <new-password>` | Set a user's password; the old one is not asked for. Open sessions are not ended |
 | `deluser <name>` | Remove a user; refuses to remove the last one. Open sessions of that user are not ended (`sshd stop` ends all) |
 | `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
-| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also closes every open SSH session. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
+| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also closes every open SSH session. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed, and `pw_not_checked=` once a login's password check could not be done (#1838) |
 | `sshd fingerprint` | The host key's SHA-256 fingerprint |
 | `sshd regenerate-host-key` | Make and save a new host key. Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console. If the key cannot be saved the command fails and sshd keeps the old key; if only the last sync of the rename failed, the card may already hold the new key, so the fingerprint can change at the next boot. The command also returns an error when the new key was saved but its `.pub` file was not |
 
@@ -370,7 +370,7 @@ these drops as `timeouts=` (they also count in `kex_fail`).
 
 Concurrency knobs:
 
-- `g_mod_lock` (module spinlock) — protects `g_conns[]` slot allocation, `g_active` / `g_kex_completed` / `g_kex_failed` / `g_last_kex_err` / `g_last_kex_cpu` counter mutates, and `conn_close_locked`. Idempotent on double-close.
+- `g_mod_lock` (module spinlock) — protects `g_conns[]` slot allocation, `g_active` / `g_kex_completed` / `g_kex_failed` / `g_last_kex_err` / `g_last_kex_cpu` / `g_auth_not_checked` counter mutates, and `conn_close_locked`. Idempotent on double-close.
 - per-conn `c->lock` — protects the RX ring (`rx_head` / `rx_tail` / `rx[]` / `peer_closed`).
 - lwIP core lock — `rx_pending`, the received bytes that do not fit the 8 KB ring yet. After a lost segment is sent again, lwIP delivers everything it held behind it as one chain, which can be larger than the ring (#1687). `on_tcp_recv` keeps the rest there, and `wolf_io_recv` refills the ring from it before each read. The receive window is given back only for bytes that reached the ring. While part of a chain waits, a further chain is refused and lwIP offers it again.
 - shell-task pinning to CPU 0 — keeps UART output ordering consistent with the existing console.

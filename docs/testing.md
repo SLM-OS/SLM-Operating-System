@@ -1142,9 +1142,13 @@ SSHPASS=<password> python3 scripts/sshd-logins.py <board-ip> -u <user> \
 ```
 
 Results of 2026-12-26 (build `23ddc09d3`), raw files in
-`docs/evidence/sshd-logins-1838/`: QEMUFIG; jetson-nano-1 153 of 153 and 40 of 40 beside
-three guessing clients (148 guesses, all denied); pi-5-2 153 of 153 and 40
-of 40 (124 guesses, all denied). With the queue taken out, a 6-round QEMU
+`docs/evidence/sshd-logins-1838/`: QEMU 153 of 153 in 51 rounds (34 of 34
+with 2 at once, 51 of 51 with 3, 68 of 68 with 4; the slowest login of a
+round of 4 took 51.6 s) and 5 of 5 beside three guessing clients (40.8 to
+54.3 s against a bound of 59.3 s; 19 guesses, all denied); jetson-nano-1
+153 of 153 and 40 of 40 beside three guessing clients (148 guesses, all
+denied), in the clock governor's auto mode; pi-5-2 153 of 153 and 40 of 40
+(124 guesses, all denied). With the queue taken out, a 6-round QEMU
 run let 6 of 18 logins in.
 
 The same behaviour at the function level is in the test kernel

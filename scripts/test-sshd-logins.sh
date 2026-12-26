@@ -73,6 +73,9 @@ cleanup() {
     wait "$QEMU_PID" 2>/dev/null || true
     exec 9>&- || true
     rm -f "$FIFO"
+    # The password itself is on the console (the adduser line): keep it out
+    # of what is left behind, on every way out.
+    sed -i "s/$SSHPASS/<password>/g" "$LOG" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -122,9 +125,6 @@ refuse "[PASSWD] wc_scrypt failed"
 refuse "password not checked"
 refuse "[ERROR]"
 refuse "PANIC"
-# The password itself is on the console (the adduser line): keep it out of
-# what is left behind.
-sed -i "s/$SSHPASS/<password>/g" "$LOG"
 
 if [ "$fail" -ne 0 ]; then
     echo "test-sshd-logins: FAIL — console in $LOG, logins in $RESULT" >&2

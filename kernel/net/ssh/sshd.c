@@ -272,8 +272,9 @@ static int sshd_userauth_passwd(uint8_t auth_type,
     int result = sshd_auth_result(rc);
     if (result == WOLFSSH_USERAUTH_WOULD_BLOCK) {
         if (c == NULL) {
-            /* No session task to disconnect the client: end the login
-             * attempt without the "wrong password" answer at least. */
+            /* No session to record the outcome in, so nobody would send
+             * the disconnect: the client gets the ordinary failure answer.
+             * Not reached: on_accept always sets the callback context. */
             return WOLFSSH_USERAUTH_REJECTED;
         }
         c->auth_not_checked = rc;
