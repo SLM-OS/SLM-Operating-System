@@ -660,22 +660,34 @@ static void test_component_does_not_load_twice(void)
     TEST_ASSERT_EQUAL_UINT32(before + 1u, after);
 }
 
+/* `component send` as the shell runs it: the sender yields until the answer
+ * comes, so it must not run above the echo task's IDLE priority. */
+static int send_echo(void)
+{
+    struct task *self = task_current();
+    const uint8_t prio = self->priority;
+    task_set_priority(self, TASK_PRIORITY_IDLE);
+    const int rc = shell_execute("component send hello");
+    task_set_priority(self, prio);
+    return rc;
+}
+
 /* Against a killed echo task a message must be refused at once, not after the
  * 5 s wait for an answer, and a new one must answer. */
 static void test_echo_after_kill(void)
 {
     TEST_ASSERT_TRUE(component_run("echo") >= 0);
-    TEST_ASSERT_EQUAL_INT(0, shell_execute("component send hello"));
+    TEST_ASSERT_EQUAL_INT(0, send_echo());
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_named("echo"));
     task_sleep_ms(20);
     const uint64_t t0 = timer_get_count();
-    const int rc = shell_execute("component send hello");
+    const int rc = send_echo();
     const uint64_t ms = (timer_get_count() - t0) * 1000u / timer_get_frequency();
     TEST_ASSERT_EQUAL_INT(-1, rc);
     TEST_ASSERT_TRUE_MESSAGE(ms < 2000u, "a killed echo task still counts as running (#1871)");
 
     TEST_ASSERT_TRUE(component_run("echo") >= 0);
-    TEST_ASSERT_EQUAL_INT(0, shell_execute("component send again"));
+    TEST_ASSERT_EQUAL_INT(0, send_echo());
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_named("echo"));
 }
 #endif
