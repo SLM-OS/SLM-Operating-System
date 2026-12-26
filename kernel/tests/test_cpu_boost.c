@@ -2019,9 +2019,11 @@ static void clocks_entry(void *arg)
     job.done = true;
 }
 
-/* Sleep, and let CPU 0 count as idle for the busy-CPU rule. It never idles
- * here: QEMU's shell polls the UART with yield(). The Jetson's shell sleeps
- * (input_wait.h), which test_input_wait.c checks. */
+/* Sleep, and let CPU 0 count as idle for the busy-CPU rule. On the Pi 5 and on
+ * x86-64 hardware it never idles here: the shell polls the UART with yield().
+ * On QEMU and the Jetson the shell sleeps (input_wait.h), so CPU 0's own idle
+ * time is counted as well; cpu_is_busy() takes more idle time than the window
+ * as no load. Either way these tests cannot see CPU 0's load. */
 static void quiet_sleep_ms(uint32_t ms)
 {
     const uint64_t t0 = timer_get_count();
@@ -2159,7 +2161,8 @@ static void test_jet_clocks_command(void)
 
 /* ---- Busy CPUs: three clocks, CPU and EMC follow them (#39) ---- */
 
-/* Every wait below is quiet_sleep_ms(), or CPU 0 would be the busy one. */
+/* Every wait below is quiet_sleep_ms(), or CPU 0 would be the busy one where
+ * the shell polls without sleeping. */
 #define BUSY_PERIOD_MS  40u     /* four ticks per window */
 #define BUSY_HOLD_MS    60u
 #define QUICK_PERIOD_MS 20u     /* where no CPU has to be found busy */

@@ -1,7 +1,7 @@
 /*
  * uart_pl011.c - PL011 UART driver for SLM-OS
  *
- * Supports: QEMU virt machine, Raspberry Pi 5
+ * Supports: QEMU virt machine (the Raspberry Pi 5 uses uart_rp1.c)
  *
  * The PL011 is ARM's PrimeCell UART with 16-entry FIFOs.
  * On QEMU, baud rate configuration is ignored (virtual serial).
@@ -15,6 +15,7 @@
  */
 
 #include "platform.h"
+#include "input_wait.h"
 #include "uart.h"
 
 #ifndef UART_TYPE_PL011
@@ -99,14 +100,17 @@ void uart_putc(char c)
 /*
  * Receive a single character.
  * Blocks until receive FIFO has data.
- * Yields to scheduler while waiting so other tasks can run.
+ * While it waits it yields for a short grace, then sleeps a tick at a time
+ * (input_wait.h), so a guest at a quiet prompt does not keep a host core
+ * busy. This driver is built for QEMU only, and QEMU holds input back while
+ * the FIFO is full, so nothing is lost during a sleep.
  */
 char uart_getc(void)
 {
-    /* Wait until receive FIFO is not empty, yielding to let other tasks run */
+    struct input_wait wait = INPUT_WAIT_INIT;
+
     while (UART_REG(PL011_FR) & PL011_FR_RXFE) {
-        extern void yield(void);
-        yield();
+        input_wait_pause(&wait);
     }
 
     return (char)(UART_REG(PL011_DR) & 0xFF);
