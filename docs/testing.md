@@ -503,7 +503,7 @@ fingerprint mismatch, no prompt, no `SSHPASS`.
   and the stack-overflow panic inside `schedule()`. They stay stopped, so it is
   only in `FAULT_DUMP_SELFTEST=ON` kernels and runs alone, on ARM64 and x86-64:
   `make test FAULT_DUMP_SELFTEST=ON TEST_FILTER=test_workers_on_cpus_that_stop`.
-  No CI job builds such a kernel, so this is a manual check: run it on both
+  No CI job runs this test, so it is a manual check: run it on both
   architectures after a change to `cpu_par.c`, `fault_dump.c` or an exception
   or panic path.
 - `make runtime-test` splits each op, and the golden model, over 1 to 9 real
