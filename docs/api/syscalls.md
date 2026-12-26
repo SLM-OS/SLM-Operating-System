@@ -77,9 +77,13 @@ Kernels built with `USER_BENCH=ON` (ARM64 test kernels, and production images
 only on request) also answer the numbers `0x100` to `0x10b`, which belong to
 the `ubench` command
 ([`../benchmarks.md`](../benchmarks.md#user-mode-system-call-and-round-trip-ubench)).
-They are not an interface for programs: all but the two empty calls (`0x100`,
-`0x106`) return -1 to any task that `ubench` did not start. They are listed in
-`kernel/include/bench_user.h`.
+They are not an interface for programs: all but the empty call (`0x100`)
+return -1 to any task that `ubench` did not start. They are listed in
+`kernel/include/bench_user.h`; `0x103`, `0x104` and `0x106` were the calls
+without the kernel's checks and are no longer answered (#1673). Test kernels
+also answer `0x200` (`SYS_TEST_DIRECT_READ`), a deliberately wrong handler
+that the PAN tests call ([Pointer checks](#pointer-checks)); it is not in any
+other image.
 
 ---
 
@@ -112,14 +116,19 @@ int sys_send(const char *topic, const char *data, uint32_t len);
 |---|---|---|
 | `topic` | `x0` | NUL-terminated topic; the NUL must be within the first `MSG_ROUTER_TOPIC_LEN` (16) bytes |
 | `data` | `x1` | NUL-terminated payload |
-| `len` | `x2` | Payload size **including** the NUL: `data[len - 1]` must be 0 |
+| `len` | `x2` | Payload size **including** the NUL, 1 to 512: `data[len - 1]` must be 0 |
 
-Publishes through the Rust message router (`msg_router_publish()`) and waits
-for the subscribers to acknowledge, up to 5 seconds.
+The kernel copies the topic (up to its NUL) and the `len` payload bytes into
+its own memory, checks the copies, publishes them through the Rust message
+router (`msg_router_publish()`) and waits for the subscribers to acknowledge,
+up to 5 seconds.
 
-**Returns** the number of subscribers that acknowledged. 0 means that nobody
-did, or that the topic or payload was too long for the router. -1 means that
-an argument was rejected.
+**Returns** the number of subscribers that acknowledged; 0 means that nobody
+did. -1 means that an argument was rejected: a pointer the kernel could not
+read ([Pointer checks](#pointer-checks)), a topic without a NUL in its first
+16 bytes, `len` 0, a payload whose last byte is not 0, or `len` above 512.
+The router's payloads are at most 511 bytes; before #1673 a longer one
+returned 0 instead of -1.
 
 ### SYS_RECV (3)
 
@@ -147,7 +156,10 @@ the call returns -1 for every EL0 task (#1568).
 
 **Returns** 0 if a message was copied. -1 means that none was waiting, that the
 task runs no component, or that an argument was rejected; `len` 0 is rejected.
-No message is taken in any of these cases.
+No message is taken in any of these cases. That includes a buffer the kernel
+cannot write (unmapped or read-only memory, [Pointer checks](#pointer-checks)):
+the copy fails, the message is not acknowledged, and the next call gets it
+again. The caller's buffers may then hold part of it.
 
 ### SYS_INFER (4)
 
@@ -160,14 +172,21 @@ int sys_infer(uint32_t model_idx, const void *input, uint32_t in_len,
 |---|---|---|
 | `model_idx` | `x0` | Index in the model registry |
 | `input` | `x1` | 32-bit float input |
-| `in_len` | `x2` | Number of input floats |
+| `in_len` | `x2` | Number of input floats, 1 to 65536 (`SYS_INFER_MAX_FLOATS`) |
 | `output` | `x3` | 32-bit float output buffer |
-| `out_len` | `x4` | Size of `output` in floats |
+| `out_len` | `x4` | Size of `output` in floats, 1 to 65536 |
 
-Runs the model with `rust_infer()`.
+Copies the input into kernel memory, runs the model on the copy with
+`rust_infer()` and copies the floats the model produced back to `output`. The
+rest of `output` is left as it was. The limit of 65536 floats (256 KiB) per
+buffer is new with the copies (#1673); the largest model input in the tree is
+the 784-float MNIST image.
 
-**Returns** the number of floats written, -1 if an argument was rejected, or
--2 if the inference engine failed.
+**Returns** the number of floats written, -1 if an argument was rejected (a
+length of 0 or above the limit, or a pointer the kernel could not use,
+[Pointer checks](#pointer-checks)) or no kernel memory was left for the
+copies, or -2 if the inference engine failed. A model index the registry does
+not have is the engine's error.
 
 ### SYS_SLEEP (5)
 
@@ -183,8 +202,10 @@ Blocks the task for at least `ms` milliseconds (`slm_sleep_ms()`). Returns 0.
 void sys_log(const char *str, uint32_t len);
 ```
 
-Prints up to 256 characters of `str`. A longer string is cut. The kernel
-returns 0, or -1 if the pointer was rejected; the stub discards it.
+Prints up to 256 characters of `str`. A longer string is cut, and only the
+bytes that are printed have to be readable. The kernel returns 0, or -1 if
+`len` is 0 or the pointer was rejected ([Pointer checks](#pointer-checks));
+the stub discards it.
 
 ### SYS_TOUCH_BLOCK (7)
 
@@ -292,24 +313,45 @@ registers (`q0`-`q31`, `FPCR`, `FPSR`) above the struct.
 ## Pointer checks
 
 ```c
-static int validate_user_ptr(const void *ptr, size_t len);
+int  copy_from_user(void *dst, const void *usrc, size_t len);   /* 0 or -1 */
+int  copy_to_user(void *udst, const void *src, size_t len);     /* 0 or -1 */
+long strncpy_from_user(char *dst, const char *usrc, size_t max);
+bool user_range_ok(uint64_t va, uint64_t len);
 ```
 
-Returns 1 if the pointer may be used, 0 if not. It rejects:
+(`kernel/include/uaccess.h`, `kernel/src/uaccess.c`,
+`kernel/arch/arm64/user_copy.S`; ADR 0019 stage 1 part (a), #1673.)
 
-1. a NULL pointer or a zero length;
-2. a range that wraps around the end of the address space;
-3. any call without a current task that has a stack.
+No handler uses a pointer from EL0 directly. Each copies its arguments into
+kernel memory with these routines, once, and checks the copy; results go back
+the same way. A routine first checks that the whole range lies in the user
+window (`0x4000000000` to `0x8000000000`), then reads or writes it with the
+unprivileged instructions `LDTR` / `STTR`, which the CPU checks with the
+calling task's own EL0 permissions. A call therefore returns -1, and does
+nothing else, when a pointer is:
 
-It accepts every other address, including kernel and unmapped ones. #29
-tracks a check against the task's own mappings.
+1. NULL, or anywhere else outside the user window: every kernel address is
+   outside it;
+2. inside the window but not mapped in the calling task;
+3. read-only for the task where the kernel has to write;
+4. the start of a range that leaves the task's mapping part of the way
+   (the bytes before that point may have been copied).
 
-**A bad pointer that passes this check stops the CPU.** The kernel reads user
-memory directly, so the fault is a kernel fault: `handle_page_fault()` prints
-a dump and halts instead of ending the task
-([`../mmu.md`](../mmu.md#page-faults)). A fault that the task takes itself at
-EL0 ends only the task.
+A fault inside a copy is not a kernel fault: `user_copy_fixup()` finds the
+faulting instruction in the copy routines' exception table, the routine
+returns -1 and the kernel goes on. A fault anywhere else in the kernel still
+prints a dump and halts ([`../mmu.md`](../mmu.md#page-faults)); a fault that
+the task takes itself at EL0 ends only the task.
+
+The kernel runs with Privileged Access Never set, so kernel code that reads
+or writes a user address in any other way faults instead of working
+([`../security.md`](../security.md#user-memory-and-speculation)). `SYS_MMAP`,
+`SYS_MUNMAP` and `SYS_TOUCH_BLOCK` take addresses and handles as numbers and
+do not read user memory.
+
+Tests: `kernel/tests/test_uaccess.c` (each pointer kind against each call
+from the kernel side, and from a real EL0 program), `kernel/tests/test_syscall.c`.
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 25 December 2026*

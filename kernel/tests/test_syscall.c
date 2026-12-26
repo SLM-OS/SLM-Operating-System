@@ -344,18 +344,76 @@ static void test_syscall_boundary(void)
     TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
 }
 
+/*
+ * User memory for the handler tests below (#1673).
+ *
+ * A handler takes its pointer arguments through copy_from_user() and
+ * copy_to_user(), which refuse every address outside the user window: a
+ * pointer to the test's own (kernel) buffers would be refused before the
+ * check the test is about. So the arguments live in a user task's stack
+ * page, which EL0 may read and write. The test writes and reads that page
+ * through the kernel's own address for it (`page`), and passes its user
+ * address (SC_UVA) to the handler. The task is never queued; it is made
+ * current, with its table loaded and interrupts masked, for the length of
+ * the call (see dispatch_as() below for why masked).
+ */
+#define SC_UVA(off)     (USER_STACK_PAGE_VA + (uint64_t)(off))
+
+struct sc_user {
+    struct task *t;
+    uint8_t *page;          /* the kernel's view of the page at SC_UVA(0) */
+};
+
+static bool sc_user_begin(struct sc_user *u)
+{
+    extern void user_smoke_main(void *arg);
+    u->t = task_create_user("sc-user", (task_entry_t)user_smoke_main, NULL, 4);
+    if (!u->t) {
+        return false;
+    }
+    u->page = (uint8_t *)(uintptr_t)u->t->user_stack_phys;
+    memset(u->page, 0, PAGE_SIZE);
+    return true;
+}
+
+static void sc_user_end(struct sc_user *u)
+{
+    u->t->state = TASK_TERMINATED;
+    task_destroy(u->t);
+    u->t = NULL;
+}
+
+static int64_t sc_user_call(struct sc_user *u, struct trap_frame *f)
+{
+    extern void task_set_current(struct task *task);
+    irq_flags_t flags = irq_save();
+    struct task *prev = task_current();
+    task_set_current(u->t);
+    vmm_user_addrspace_switch(u->t->user_l1_pa, u->t->user_asid);
+    syscall_dispatch(f);
+    vmm_user_addrspace_switch(vmm_boot_l1_pa(), VMM_KERNEL_ASID);
+    task_set_current(prev);
+    irq_restore(flags);
+    return (int64_t)f->x0;
+}
+
 /* Test: SYS_LOG writes to UART without crash */
 static void test_syscall_log(void)
 {
+    static const char text[] = "[test] syscall log\r\n";
+    struct sc_user u;
     struct trap_frame frame;
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
+    memcpy(u.page, text, sizeof(text));
     memset(&frame, 0, sizeof(frame));
     frame.x8 = SYS_LOG;
-    frame.x0 = (uint64_t)"[test] syscall log\r\n";
-    frame.x1 = 20;
+    frame.x0 = SC_UVA(0);
+    frame.x1 = sizeof(text) - 1;
 
-    syscall_dispatch(&frame);
+    int64_t rc = sc_user_call(&u, &frame);
+    sc_user_end(&u);
 
-    TEST_ASSERT_EQUAL_INT64(0, (int64_t)frame.x0);
+    TEST_ASSERT_EQUAL_INT64(0, rc);
 }
 
 /* Test: SYS_SLEEP with 0ms completes immediately */
@@ -390,144 +448,153 @@ static void test_syscall_infer_invalid_model(void)
 }
 
 /* Test: SYS_INFER rejects in_len that would overflow `in_len * sizeof(float)`
- * before the validate_user_ptr bounds check. Regression for IPC-C1. */
+ * (and is above SYS_INFER_MAX_FLOATS). Regression for IPC-C1. The pointers
+ * are good user pointers, so only the length can be what is refused. */
 static void test_syscall_infer_overflow_in_len(void)
 {
+    struct sc_user u;
     struct trap_frame frame;
-    /* A small scratch buffer — the input pointer must be non-NULL so that
-     * validate_user_ptr only fails due to the overflow guard, not a NULL
-     * pointer. */
-    uint32_t scratch[4] = {0};
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
 
     memset(&frame, 0, sizeof(frame));
     frame.x8 = SYS_INFER;
     frame.x0 = 0;                      /* model idx */
-    frame.x1 = (uint64_t)scratch;      /* input */
+    frame.x1 = SC_UVA(0);              /* input */
     frame.x2 = 0x40000001;             /* in_len: triggers in_len > UINT32_MAX/4 */
-    frame.x3 = (uint64_t)scratch;      /* output */
+    frame.x3 = SC_UVA(64);             /* output */
     frame.x4 = 1;                      /* out_len */
 
-    syscall_dispatch(&frame);
+    int64_t rc = sc_user_call(&u, &frame);
+    sc_user_end(&u);
 
-    TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
+    TEST_ASSERT_EQUAL_INT64(-1, rc);
 }
 
 /* Test: SYS_INFER rejects out_len overflow symmetrically. Regression for IPC-C1. */
 static void test_syscall_infer_overflow_out_len(void)
 {
+    struct sc_user u;
     struct trap_frame frame;
-    uint32_t scratch[4] = {0};
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
 
     memset(&frame, 0, sizeof(frame));
     frame.x8 = SYS_INFER;
     frame.x0 = 0;
-    frame.x1 = (uint64_t)scratch;
+    frame.x1 = SC_UVA(0);
     frame.x2 = 1;
-    frame.x3 = (uint64_t)scratch;
+    frame.x3 = SC_UVA(64);
     frame.x4 = 0x40000001;             /* out_len triggers the overflow guard */
 
-    syscall_dispatch(&frame);
+    int64_t rc = sc_user_call(&u, &frame);
+    sc_user_end(&u);
 
-    TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
+    TEST_ASSERT_EQUAL_INT64(-1, rc);
 }
 
 /* Test: SYS_RECV with a NULL topic_out fails validation. Regression for IPC-M2. */
 static void test_syscall_recv_null_topic_out(void)
 {
+    struct sc_user u;
     struct trap_frame frame;
-    char data_buf[64];
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
     memset(&frame, 0, sizeof(frame));
-    memset(data_buf, 0, sizeof(data_buf));
 
     frame.x8 = SYS_RECV;
     frame.x0 = 0;                      /* topic_out = NULL */
-    frame.x1 = (uint64_t)data_buf;
-    frame.x2 = sizeof(data_buf);
+    frame.x1 = SC_UVA(64);
+    frame.x2 = 64;
     frame.x3 = 0;
 
-    syscall_dispatch(&frame);
+    int64_t rc = sc_user_call(&u, &frame);
+    sc_user_end(&u);
 
-    TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
+    TEST_ASSERT_EQUAL_INT64(-1, rc);
 }
 
 /* Test: SYS_SEND rejects data that is not NUL-terminated within `len`.
  * Regression for IPC-H2. */
 static void test_syscall_send_missing_nul(void)
 {
+    struct sc_user u;
     struct trap_frame frame;
-    char topic[] = "t\0xxxxxxxxxxxxx";  /* NUL within MSG_ROUTER_TOPIC_LEN */
-    /* Data buffer intentionally lacks a NUL in the last byte. */
-    char data[4] = {'a', 'b', 'c', 'd'};
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
+    u.page[0] = 't';                    /* topic "t": NUL within MSG_ROUTER_TOPIC_LEN */
+    /* Data intentionally lacks a NUL in the last byte of `len`. */
+    memcpy(u.page + 64, "abcd", 4);
 
     memset(&frame, 0, sizeof(frame));
     frame.x8 = SYS_SEND;
-    frame.x0 = (uint64_t)topic;
-    frame.x1 = (uint64_t)data;
-    frame.x2 = sizeof(data);           /* last byte is 'd', not '\0' */
+    frame.x0 = SC_UVA(0);
+    frame.x1 = SC_UVA(64);
+    frame.x2 = 4;                      /* last byte is 'd', not '\0' */
 
-    syscall_dispatch(&frame);
+    int64_t rc = sc_user_call(&u, &frame);
+    sc_user_end(&u);
 
-    TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
+    TEST_ASSERT_EQUAL_INT64(-1, rc);
 }
 
 /* Test: SYS_SEND rejects len == 0. Regression for IPC-H2. */
 static void test_syscall_send_zero_len(void)
 {
+    struct sc_user u;
     struct trap_frame frame;
-    char topic[] = "t\0xxxxxxxxxxxxx";
-    char data = 0;
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
+    u.page[0] = 't';
 
     memset(&frame, 0, sizeof(frame));
     frame.x8 = SYS_SEND;
-    frame.x0 = (uint64_t)topic;
-    frame.x1 = (uint64_t)&data;
+    frame.x0 = SC_UVA(0);
+    frame.x1 = SC_UVA(64);
     frame.x2 = 0;
 
-    syscall_dispatch(&frame);
+    int64_t rc = sc_user_call(&u, &frame);
+    sc_user_end(&u);
 
-    TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
+    TEST_ASSERT_EQUAL_INT64(-1, rc);
 }
 
 /* Test: SYS_SEND rejects a topic buffer with no NUL terminator in the first
  * MSG_ROUTER_TOPIC_LEN bytes. Regression for IPC-H2. */
 static void test_syscall_send_topic_no_nul(void)
 {
+    struct sc_user u;
     struct trap_frame frame;
-    /* 16 bytes, no NUL byte anywhere. */
-    char topic[16];
-    memset(topic, 'x', sizeof(topic));
-    char data[] = "hi";
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
+    /* 32 bytes, no NUL byte anywhere in the topic's 16. */
+    memset(u.page, 'x', 32);
+    memcpy(u.page + 64, "hi", 3);
 
     memset(&frame, 0, sizeof(frame));
     frame.x8 = SYS_SEND;
-    frame.x0 = (uint64_t)topic;
-    frame.x1 = (uint64_t)data;
-    frame.x2 = sizeof(data);
+    frame.x0 = SC_UVA(0);
+    frame.x1 = SC_UVA(64);
+    frame.x2 = 3;
 
-    syscall_dispatch(&frame);
+    int64_t rc = sc_user_call(&u, &frame);
+    sc_user_end(&u);
 
-    TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
+    TEST_ASSERT_EQUAL_INT64(-1, rc);
 }
 
 /* Test: SYS_RECV returns -1 for a task that runs no component */
 static void test_syscall_recv_no_message(void)
 {
+    struct sc_user u;
     struct trap_frame frame;
-    char topic_buf[16];
-    char data_buf[64];
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
     memset(&frame, 0, sizeof(frame));
-    memset(topic_buf, 0, sizeof(topic_buf));
-    memset(data_buf, 0, sizeof(data_buf));
 
     frame.x8 = SYS_RECV;
-    frame.x0 = (uint64_t)topic_buf;
-    frame.x1 = (uint64_t)data_buf;
-    frame.x2 = sizeof(data_buf);
+    frame.x0 = SC_UVA(0);
+    frame.x1 = SC_UVA(64);
+    frame.x2 = 64;
     frame.x3 = 0;  /* No timeout */
 
-    syscall_dispatch(&frame);
+    int64_t rc = sc_user_call(&u, &frame);
+    sc_user_end(&u);
 
-    TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
+    TEST_ASSERT_EQUAL_INT64(-1, rc);
 }
 
 /* ============================================================================
@@ -705,64 +772,10 @@ static int64_t dispatch_as(struct task *t, struct trap_frame *f)
     return (int64_t)f->x0;
 }
 
-/* #1079: syscall handlers read user memory directly, so the kernel must
- * run with PSTATE.PAN=0 and SCTLR.SPAN=1 (SPAN=0 sets PAN on every
- * exception taken to the kernel's EL). Checks the invariant on every CPU,
- * since Jetson secondaries get SPAN=1 from firmware rather than boot.S.
- * The #1079 failure came from state a kexec from Linux left on Jetson
- * (a boot path removed in #1252), which QEMU can't produce; `mmaptest`
- * on hardware remains the end-to-end check. */
-#define PAN_CHECK_RAN_ON_PINNED_CPU  (1U << 0)
-#define PAN_CHECK_SPAN_SET           (1U << 1)
-#define PAN_CHECK_PAN_CLEAR          (1U << 2)
-#define PAN_CHECK_ALL                (PAN_CHECK_RAN_ON_PINNED_CPU | \
-                                      PAN_CHECK_SPAN_SET | PAN_CHECK_PAN_CLEAR)
-
-static volatile uint32_t pan_check_result[MAX_CPUS];
-static volatile uint32_t pan_check_done[MAX_CPUS];
-
-static void pan_check_task(void *arg)
-{
-    uint32_t pinned = (uint32_t)(uintptr_t)arg;
-    uint32_t result = 0;
-    uint64_t sctlr, pan;
-
-    __asm__ volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
-    __asm__ volatile("mrs %0, pan" : "=r"(pan));
-    if (cpu_id() == pinned) {
-        result |= PAN_CHECK_RAN_ON_PINNED_CPU;
-    }
-    if (sctlr & SCTLR_SPAN) {
-        result |= PAN_CHECK_SPAN_SET;
-    }
-    if ((pan & PSTATE_PAN) == 0) {
-        result |= PAN_CHECK_PAN_CLEAR;
-    }
-    pan_check_result[pinned] = result;
-    pan_check_done[pinned] = 1;
-}
-
-static void test_kernel_pan_not_armed(void)
-{
-    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
-        pan_check_result[cpu] = 0;
-        pan_check_done[cpu] = 0;
-        struct task *t = task_create("pan_check", pan_check_task,
-                                     (void *)(uintptr_t)cpu);
-        TEST_ASSERT_NOT_NULL(t);
-        task_set_affinity(t, cpu);
-        scheduler_add_task_to_cpu(t, cpu);
-    }
-
-    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
-        /* Wall-clock bound: the old 100,000 yields lasted 230 ms on Pi 5
-         * with the NC axis (2.3 us per yield, C1 run 2); 1 s floor. */
-        (void)test_wait_u32_nonzero("pan_check", &pan_check_done[cpu],
-                                    TEST_WAIT_S(1));
-        TEST_ASSERT_TRUE_MESSAGE(pan_check_done[cpu], "PAN check task never ran");
-        TEST_ASSERT_EQUAL_UINT32(PAN_CHECK_ALL, pan_check_result[cpu]);
-    }
-}
+/* The PAN state of every CPU (#1079's test_kernel_pan_not_armed checked
+ * PAN clear and SPAN set here, when handlers read user memory directly) is
+ * now checked the other way round, PAN set and SPAN clear, by
+ * test_cpu_security_on_every_cpu in test_uaccess.c (#1673). */
 
 /* Test (mmap): a page mapped via sys_mmap shows up in the per-task
  * L1 with VMM_FLAG_PMM_OWNED set, advances the cursor, and is
@@ -1226,44 +1239,50 @@ static void test_el0_recv_after_component_slot_reused(void)
  * nothing and leaves the message. len 1 takes the message and gives "". */
 static void test_syscall_recv_smallest_buffers(void)
 {
-    char topic[MSG_ROUTER_TOPIC_LEN];
-    char buf[2] = { 'X', 'X' };
+    /* The caller is a user task that runs the component; topic at SC_UVA(0),
+     * the two-byte buffer at SC_UVA(64) (see sc_user above). */
+    struct sc_user u;
     struct trap_frame frame;
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
+    char *buf = (char *)u.page + 64;
+    buf[0] = 'X';
+    buf[1] = 'X';
     int idx = el0_register_last("recv-len");
-    TEST_ASSERT_TRUE(idx >= 0);
-    (void)component_set_task((uint32_t)idx, task_current()->id);
+    if (idx < 0) {
+        sc_user_end(&u);
+        TEST_FAIL_MESSAGE("no component slot");
+    }
+    (void)component_set_task((uint32_t)idx, u.t->id);
     (void)msg_router_subscribe("/el0/len", idx);
     (void)msg_router_publish_nowait((const uint8_t *)"/el0/len", (const uint8_t *)"hi");
 
     memset(&frame, 0, sizeof(frame));
     frame.x8 = SYS_RECV;
-    frame.x0 = (uint64_t)topic;
-    frame.x1 = (uint64_t)buf;
+    frame.x0 = SC_UVA(0);
+    frame.x1 = SC_UVA(64);
     frame.x2 = 0;
-    syscall_dispatch(&frame);
-    int64_t rc0 = (int64_t)frame.x0;
+    int64_t rc0 = sc_user_call(&u, &frame);
     bool untouched = buf[0] == 'X';
     bool waiting = msg_router_receive(idx, NULL) != NULL;
 
-    frame.x0 = (uint64_t)topic;
+    frame.x0 = SC_UVA(0);
     frame.x2 = 1;
-    syscall_dispatch(&frame);
-    int64_t rc1 = (int64_t)frame.x0;
+    int64_t rc1 = sc_user_call(&u, &frame);
     bool taken = msg_router_receive(idx, NULL) == NULL;
+    bool one_nul = buf[0] == '\0' && buf[1] == 'X';
 
     /* A component with nothing waiting. */
-    frame.x0 = (uint64_t)topic;
-    syscall_dispatch(&frame);
-    int64_t rc2 = (int64_t)frame.x0;
+    frame.x0 = SC_UVA(0);
+    int64_t rc2 = sc_user_call(&u, &frame);
 
     msg_router_unsubscribe_all(idx);
     (void)component_unregister((uint32_t)idx);
+    sc_user_end(&u);
     TEST_ASSERT_EQUAL_INT64(-1, rc0);
     TEST_ASSERT_TRUE_MESSAGE(untouched, "SYS_RECV with len 0 wrote to the buffer");
     TEST_ASSERT_TRUE_MESSAGE(waiting, "SYS_RECV with len 0 took the message");
     TEST_ASSERT_EQUAL_INT64(0, rc1);
-    TEST_ASSERT_TRUE_MESSAGE(buf[0] == '\0' && buf[1] == 'X',
-                             "SYS_RECV with len 1 must write one NUL");
+    TEST_ASSERT_TRUE_MESSAGE(one_nul, "SYS_RECV with len 1 must write one NUL");
     TEST_ASSERT_TRUE_MESSAGE(taken, "SYS_RECV with len 1 left the message");
     TEST_ASSERT_EQUAL_INT64(-1, rc2);
 }
@@ -1643,7 +1662,6 @@ int test_suite_syscall(void)
 
 #if !defined(PLATFORM_X86_64)
     /* User task creation */
-    RUN_TEST(test_kernel_pan_not_armed);
     RUN_TEST(test_task_create_user_sets_flag);
     RUN_TEST(test_task_create_kernel_leaves_user_l1_zero);
     RUN_TEST(test_task_destroy_frees_user_l1);

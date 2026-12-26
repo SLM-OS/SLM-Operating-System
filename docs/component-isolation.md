@@ -104,9 +104,10 @@ An asynchronous external abort. `el0_serror_handler()` calls
    aborts) and the saved processor state.
 3. Calls `task_exit()`. The scheduler picks another task.
 
-This contains a fault taken **at EL0**. A fault taken in the kernel while it
-serves a syscall is a kernel fault and stops the CPU; see
-[Pointer Validation](#pointer-validation).
+This contains a fault taken **at EL0**. A fault the kernel takes on a bad
+pointer argument while it serves a syscall is fixed up and the call returns
+-1 ([Pointer Validation](#pointer-validation)); any other fault taken in the
+kernel is a kernel fault and stops the CPU.
 
 ---
 
@@ -155,19 +156,29 @@ pointer.
 
 ## Pointer Validation
 
-Syscall handlers call `validate_user_ptr(ptr, len)` before they use a pointer
-from EL0. It rejects NULL, zero length and a range that wraps around. **Any
-other address passes**, including kernel addresses and unmapped ones. So an
-EL0 task can:
+Syscall handlers never use a pointer from EL0 directly (ADR 0019 stage 1
+part (a), #1673). They copy arguments in with `copy_from_user()` and results
+out with `copy_to_user()` (`kernel/include/uaccess.h`). Both check that the
+range lies in the user window and then access it with `LDTR` / `STTR`, which
+the CPU checks against the calling task's own mappings and permissions. A
+pointer that is NULL, a kernel address, unmapped, read-only where the kernel
+must write, or that runs off the task's mapping makes the call return -1; the
+fault inside the copy is fixed up and the kernel continues
+([`api/syscalls.md`](api/syscalls.md#pointer-checks)). So an EL0 task can no
+longer:
 
-- make the kernel read or write kernel memory on its behalf;
-- stop a CPU by passing an unmapped address, because the fault is then taken
-  in the kernel.
+- make the kernel read or write kernel memory through a pointer argument;
+- stop a CPU by passing an unmapped address.
 
-EL0 tasks are therefore protected against their own mistakes, not yet a
-boundary against hostile code. Checking pointers against the calling task's
-mappings is #29. [ADR 0019](adr/0019-user-mode-isolation.md) (accepted, no stage
-shipped yet) describes how EL0 tasks would become such a boundary.
+The kernel also runs with Privileged Access Never set, so a handler that
+forgot the copy routines faults instead of working, and the entry from EL0
+clears the branch history ([`security.md`](security.md#user-memory-and-speculation)).
+
+This is one part of one stage. EL0 tasks are still not a boundary against
+hostile code: the ten calls of this page have no handles, rights or limits,
+and everything else runs in the kernel.
+[ADR 0019](adr/0019-user-mode-isolation.md) describes the rest; #1673 tracks
+stage 1.
 
 ---
 
@@ -177,7 +188,9 @@ shipped yet) describes how EL0 tasks would become such a boundary.
 - **Components run in the kernel.** The component runtime
   (`kernel/src/component_runtime.c`) creates ordinary kernel tasks, so a
   crashing component can still bring down the system.
-- **User pointers are not checked** against the task's mappings (#29).
+- **No handles, rights or limits.** Pointer arguments are checked (above),
+  but any EL0 task may make any of the ten calls with any numbers (#1673
+  parts (b) and (c)).
 - **x86-64:** no user mode. `task_create_user()` is ARM64 only.
 - **No restart:** a faulting EL0 task is ended and not restarted.
 
@@ -204,4 +217,4 @@ How the per-task address spaces were built up is recorded in
 
 ---
 
-*Last updated: 22 December 2026*
+*Last updated: 25 December 2026*

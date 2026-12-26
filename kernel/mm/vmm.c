@@ -14,6 +14,8 @@
 #include "cache.h"
 #include "dtb.h"
 #include "ncmem.h"     /* NC_MEM_BASE for the Pi 5 layout assert */
+#include "kbuf.h"      /* KBUF_VA_BASE/LIMIT: the slots filled on demand */
+#include "boot_models.h"
 #include <stddef.h>
 
 /*
@@ -122,6 +124,14 @@ static struct {
     uint32_t l2_tables_used;
     uint32_t blocks_mapped;
 } vmm_state;
+
+/* Set, under vmm_lock, when the first user table copies the kernel's level-1
+ * slots; read under vmm_lock where a slot would be filled (vmm.h). */
+static bool vmm_l1_closed;
+
+#if defined(ENABLE_BOOT_TESTS)
+void (*vmm_test_on_late_l1_fill)(uint64_t l1_idx);
+#endif
 
 /*
  * ==========================================================================
@@ -551,6 +561,23 @@ int vmm_ensure_kernel_l2_table(uint64_t virt)
         return -1;
     }
 
+    /* An empty slot. Once a user table exists it holds a copy of the
+     * kernel's slots without this one: the fill would be invisible under
+     * that table (#1673, vmm.h "closed"). vmm_kernel_l1_prepare() fills
+     * every slot that is filled on demand, so reaching this is a bug. */
+    if (vmm_l1_closed) {
+        spin_unlock_irqrestore(&vmm_lock, flags_save);
+#if defined(ENABLE_BOOT_TESTS)
+        if (vmm_test_on_late_l1_fill) {
+            vmm_test_on_late_l1_fill(l1_idx);
+            return -1;
+        }
+#endif
+        panic("vmm: kernel level-1 slot %lu filled after the first user process "
+              "(VA 0x%lx); user tables made before would not have it",
+              (unsigned long)l1_idx, (unsigned long)virt);
+    }
+
     /* Allocate + zero a new L2 table, install it as a TABLE
      * descriptor. The L2 entries themselves are all INVALID; the
      * subsequent `vmm_map_block` calls fill them in. Cache-clean
@@ -726,12 +753,17 @@ int vmm_create_user_l1(uint64_t *out_pa)
      * table pointer (or 1 GB block descriptor); the pointed-to L2
      * tables are shared with the boot L1 and other per-task L1s.
      * Kernel-side mapping changes that go through L2-level edits
-     * propagate to all per-task L1s for free. Direct boot-L1 edits
-     * do NOT propagate — see "per-task L1 mirroring drift" risk in
-     * docs/archive/plans/pi5-el0-execution-plan.md. */
+     * propagate to all per-task L1s for free. A boot-L1 edit would not,
+     * so there is none after this point: the copy and the close are one
+     * step under vmm_lock, and a slot is either filled before the copy
+     * and in it, or refused afterwards (vmm_ensure_kernel_l2_table
+     * panics; ADR 0019 section 1, #1673). */
+    irq_flags_t l1_flags = spin_lock_irqsave(&vmm_lock);
     for (size_t i = 0; i < USER_L1_FIRST; i++) {
         user_l1[i] = l1_table[i];
     }
+    vmm_l1_closed = true;
+    spin_unlock_irqrestore(&vmm_lock, l1_flags);
 
     /* Zero user-region entries — task_create_user (PR-3) populates. */
     for (size_t i = USER_L1_FIRST; i < USER_L1_LIMIT; i++) {
@@ -745,6 +777,92 @@ int vmm_create_user_l1(uint64_t *out_pa)
     cache_clean_range(user_l1, TABLE_SIZE);
 
     *out_pa = (uint64_t)(uintptr_t)page;
+    return 0;
+}
+
+bool vmm_kernel_l1_closed(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&vmm_lock);
+    bool closed = vmm_l1_closed;
+    spin_unlock_irqrestore(&vmm_lock, flags);
+    return closed;
+}
+
+uint32_t vmm_kernel_l1_slots_used(void)
+{
+    uint32_t used = 0;
+
+    irq_flags_t flags = spin_lock_irqsave(&vmm_lock);
+    for (size_t i = 0; i < USER_L1_FIRST; i++) {
+        if ((l1_table[i] & PTE_TYPE_MASK) != PTE_TYPE_INVALID) {
+            used++;
+        }
+    }
+    spin_unlock_irqrestore(&vmm_lock, flags);
+    return used;
+}
+
+/* One late mapping of the boot report: print it and count a missing one. */
+static int l1_prepare_check(const char *what, uint64_t va)
+{
+    bool mapped = vmm_is_mapped(va);
+
+    uart_printf("  %s at 0x%lx (slot %lu): %s\n", what, (unsigned long)va,
+                (unsigned long)L1_INDEX(va), mapped ? "mapped" : "NOT MAPPED");
+    return mapped ? 0 : 1;
+}
+
+int vmm_kernel_l1_prepare(void)
+{
+    int missing = 0;
+    int failed = 0;
+
+    /* The kbuf window is the only range whose level-1 slots are filled on
+     * demand (vmm_ensure_kernel_l2_table from kbuf.c). Install all of its
+     * level-2 tables now: 4 KB each, empty until kbuf maps a block. */
+    for (uint64_t va = KBUF_VA_BASE; va < KBUF_VA_LIMIT; va += L1_BLOCK_SIZE) {
+        if (vmm_ensure_kernel_l2_table(va) != 0) {
+            failed++;
+        }
+    }
+
+    uart_printf("vmm: kernel level-1 table: %u of %u slots in use before the "
+                "first user process\n",
+                vmm_kernel_l1_slots_used(), (unsigned)USER_L1_FIRST);
+    uart_printf("  kbuf window slots %lu-%lu: %s\n",
+                (unsigned long)L1_INDEX(KBUF_VA_BASE),
+                (unsigned long)L1_INDEX(KBUF_VA_LIMIT - 1),
+                failed ? "NOT ALL FILLED" : "filled");
+
+    /* Late mappings: made after vmm_init's static tables, from what the
+     * firmware handed over. Each must be in place by now. */
+    const void *dtb = dtb_get_blob();
+    if (dtb) {
+        missing += l1_prepare_check("firmware DTB", (uint64_t)(uintptr_t)dtb);
+    }
+    for (uint32_t i = 0; i < slmos_boot_models.count &&
+                         i < BOOT_MODELS_MAX; i++) {
+        const struct boot_model *m = &slmos_boot_models.models[i];
+        if (m->size == 0) {
+            continue;
+        }
+        missing += l1_prepare_check("boot model", m->phys);
+        missing += l1_prepare_check("boot model end", m->phys + m->size - 1);
+    }
+#if defined(PLATFORM_QEMU_VIRT)
+    missing += l1_prepare_check("PCIe config window (alias)", QEMU_ECAM_KVA);
+#elif defined(PLATFORM_JETSON_ORIN_NANO)
+    missing += l1_prepare_check("PCIe C8 config window", TEGRA_PCIE_C8_CFG_BASE);
+    missing += l1_prepare_check("PCIe C8 BAR window", RTL8169_BAR_WINDOW_BASE);
+#elif defined(PLATFORM_RASPI5)
+    missing += l1_prepare_check("PCIe root complex", PCIE_RC_BASE);
+#endif
+
+    if (failed || missing) {
+        ERROR("vmm: kernel level-1 table not complete (%d kbuf slots failed, "
+              "%d late mappings missing)", failed, missing);
+        return -1;
+    }
     return 0;
 }
 
@@ -1536,6 +1654,10 @@ static void vmm_map_firmware_dtb(void)
         uint64_t l2_idx = L2_INDEX((first_l2 + t) << BLOCK_SHIFT);
         l2_fw_dtb[l2_idx] = make_table_desc((uint64_t)(uintptr_t)l3_fw_dtb[t]);
     }
+    if (vmm_l1_closed) {
+        /* Runs from vmm_init, long before a user table can exist. */
+        panic("vmm: firmware DTB mapped after the first user process");
+    }
     l1_table[l1_idx] = make_table_desc((uint64_t)(uintptr_t)l2_fw_dtb);
     vmm_state.l2_tables_used++;
 
@@ -1684,10 +1806,10 @@ static void vmm_setup_platform(void)
      *     (L1[0]). 375 blocks.
      *   - ECAM:       0x40_10000000..0x40_1fffffff (256 MB of high
      *     config space). Covered by a 1 GB L1 block descriptor at
-     *     L1[256] mapping 0x40_00000000..0x40_3fffffff as Device
-     *     memory. This is wasteful (only 256 MB is used) but lets
-     *     the PCIe backend read ECAM using the raw PA as a VA
-     *     without needing a dedicated L2 table.
+     *     L1[QEMU_ECAM_L1_SLOT] mapping 0x40_00000000..0x40_3fffffff
+     *     as Device memory. This is wasteful (only 256 MB is used)
+     *     but needs no dedicated L2 table. The PCIe backend reads
+     *     ECAM at the alias QEMU_ECAM_KVA, not at the raw PA.
      * Source: `qemu-system-aarch64 -machine virt,dumpdtb=...`
      * (pcie-ecam `reg = <0x40 0x10000000 0x00 0x10000000>`).
      */
@@ -1697,12 +1819,20 @@ static void vmm_setup_platform(void)
         vmm_state.blocks_mapped++;
     }
     {
-        /* 1 GB L1 block covering 0x40_00000000..0x40_3fffffff. */
-        uint64_t ecam_l1_idx = 0x4010000000UL >> 30;  /* = 256 */
-        l1_table[ecam_l1_idx] = make_l1_block_desc(0x4000000000UL,
-                                                   VMM_FLAG_READ |
-                                                   VMM_FLAG_WRITE |
-                                                   VMM_FLAG_DEVICE);
+        /* 1 GB L1 block for PA 0x40_00000000..0x40_3fffffff, at a kernel
+         * alias below the user window (#1673, ADR 0019 3.2). Its own
+         * address is level-1 slot 256, the first slot of the user window:
+         * a user table has the process's entry there, so a kernel access
+         * to the window under a user table would have reached user
+         * memory. The alias is slot QEMU_ECAM_L1_SLOT, which every user
+         * table copies with the other kernel slots; the backend
+         * (pcie_qemu_gpex.c) uses QEMU_ECAM_KVA. Slot 256 stays empty. */
+        _Static_assert(QEMU_ECAM_L1_SLOT < USER_L1_FIRST,
+                       "the ECAM alias must be a kernel slot");
+        l1_table[QEMU_ECAM_L1_SLOT] = make_l1_block_desc(QEMU_ECAM_PA & ~(L1_BLOCK_SIZE - 1),
+                                                         VMM_FLAG_READ |
+                                                         VMM_FLAG_WRITE |
+                                                         VMM_FLAG_DEVICE);
         vmm_state.blocks_mapped += 512;
     }
 #endif

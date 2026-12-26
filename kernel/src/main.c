@@ -8,6 +8,7 @@
 #include "debug.h"
 #include "pmm.h"
 #include "vmm.h"
+#include "cpu_security.h"
 #include "ncmem.h"
 #include "task.h"
 #include "sched.h"
@@ -477,6 +478,11 @@ void kernel_main(void *dtb)
      */
     __asm__ volatile("msr daifclr, #0xc\n\tisb" ::: "memory");  /* D + A */
 
+    /* PAN on, SPAN and DSSBS off, CSV3 read, on the boot CPU (#1673,
+     * cpu_security.h). The MMU has just come on; no user mapping exists
+     * yet. Each secondary does the same in secondary_init. */
+    cpu_security_init_this_cpu(0);
+
     /* Check the model files the EFI stub read and keep their pages out
      * of the buddy allocator (ADR 0002). Empty on every other boot path. */
     boot_models_reserve();
@@ -562,6 +568,11 @@ void kernel_main(void *dtb)
     /* Initialize SMP and boot secondary CPUs */
     uart_puts("\n");
     smp_init();
+
+#if !defined(PLATFORM_X86_64)
+    /* What each CPU read and set for the user-mode boundary (#1673). */
+    cpu_security_report();
+#endif
 
 #if defined(PLATFORM_RASPI5)
     /* Enable UART RX interrupts (after GIC + SMP init) */
@@ -865,6 +876,11 @@ void kernel_main(void *dtb)
      * allocations (Rust heap, model memory) are complete. The memory for
      * /mnt/files is allocated after it, by files_init(). */
     uart_puts("\n");
+#if !defined(PLATFORM_X86_64)
+    /* Complete the kernel's level-1 table before anything can start a user
+     * process; the first user table closes it (#1673, vmm.h). */
+    (void)vmm_kernel_l1_prepare();
+#endif
     scheduler_init();
 
     /* #414: now that scheduler is up and secondary CPUs have

@@ -17,54 +17,50 @@
 #include "vmm.h"
 #include "pmm.h"
 #include "string.h"
+#include "uaccess.h"
+#include "nospec.h"
+#include "slm_runner.h"     /* MSG_ROUTER_MAX_PAYLOAD */
 #if defined(CONFIG_USER_BENCH)
 #include "bench_user.h"
 #endif
 #include <stdint.h>
 #include <stddef.h>
 
-/*
- * Scan a user buffer for a NUL byte within [0, max_len). The pointer
- * has passed validate_user_ptr(), which doesn't check it is mapped, so
- * this can still fault on a bad pointer (#29). Returns 1 if a NUL was
- * found, 0 otherwise.
- */
-static int user_str_has_nul(const char *p, size_t max_len)
-{
-    for (size_t i = 0; i < max_len; i++) {
-        if (p[i] == '\0') return 1;
-    }
-    return 0;
-}
-
 /* ============================================================================
- * Pointer Validation
+ * User memory
+ *
+ * No handler below reads or writes a user pointer directly. Each copies its
+ * arguments into kernel memory with copy_from_user() or strncpy_from_user(),
+ * once, and checks the copy; results go back with copy_to_user()
+ * (kernel/include/uaccess.h, ADR 0019 section 3.2). A pointer that is NULL, a
+ * kernel address, unmapped, read-only where the call writes, or whose range
+ * runs off its mapping makes the call return -1. The kernel runs with
+ * PSTATE.PAN set, so a direct access here would fault.
  * ============================================================================ */
 
-/*
- * Basic user pointer validation.
- *
- * Only rejects NULL, empty ranges, overflow and a task with no stack, so
- * any other address passes, including kernel addresses.
- * Future: validate against the task's own page tables (#29).
- */
-static int validate_user_ptr(const void *ptr, size_t len)
+/* Longest SYS_SEND payload, NUL included: the router's limit. */
+#define SYS_SEND_MAX_LEN    (MSG_ROUTER_MAX_PAYLOAD + 1u)
+
+/* Bytes of one SYS_LOG call that are printed; the rest is ignored. */
+#define SYS_LOG_MAX_LEN     256u
+
+/* A page-aligned kernel buffer of at least `bytes`, zeroed; NULL if there is
+ * no memory. Freed with sys_buf_free() and the same size. */
+static void *sys_buf_alloc(size_t bytes)
 {
-    if (!ptr || len == 0) return 0;  /* NULL or empty: rejected */
+    void *p = pmm_alloc_pages((bytes + PAGE_SIZE - 1) / PAGE_SIZE);
 
-    struct task *t = task_current();
-    if (!t || !t->stack_base) return 0;
+    if (p) {
+        memset(p, 0, (bytes + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE);
+    }
+    return p;
+}
 
-    uintptr_t start = (uintptr_t)ptr;
-    uintptr_t end = start + len;
-
-    /* Overflow check */
-    if (end < start) return 0;
-
-    /* No range check: any other address passes, including kernel */
-    /* addresses. #29 tracks restricting this to the task's mappings. */
-    (void)t;
-    return 1;
+static void sys_buf_free(void *p, size_t bytes)
+{
+    if (p) {
+        pmm_free_pages(p, (bytes + PAGE_SIZE - 1) / PAGE_SIZE);
+    }
 }
 
 /* ============================================================================
@@ -100,23 +96,26 @@ static int64_t sys_yield_handler(struct trap_frame *frame)
 /* SYS_SEND: Publish a message to a topic */
 static int64_t sys_send_handler(struct trap_frame *frame)
 {
-    const char *topic = (const char *)frame->x0;
-    const char *data = (const char *)frame->x1;
+    const char *utopic = (const char *)frame->x0;
+    const char *udata = (const char *)frame->x1;
     uint32_t len = (uint32_t)frame->x2;
+    char topic[MSG_ROUTER_TOPIC_LEN];
+    char data[SYS_SEND_MAX_LEN];
 
-    /* Topic: must be a NUL-terminated C string within the router's
-     * topic-name window. Sanity-check the window (not whether it's mapped,
-     * see #29) before scanning, then require a terminator within it. */
-    if (!validate_user_ptr(topic, MSG_ROUTER_TOPIC_LEN)) {
-        return -1;
-    }
-    if (!user_str_has_nul(topic, MSG_ROUTER_TOPIC_LEN)) {
+    /* Topic: a NUL-terminated C string within the router's topic-name
+     * window. Bytes after its NUL are not read. */
+    if (strncpy_from_user(topic, utopic, sizeof(topic)) < 0) {
         return -1;
     }
 
     /* Data: caller-sized, but the Rust router treats it as a C string.
-     * Require non-empty and explicit NUL in the final byte. */
-    if (len == 0 || !validate_user_ptr(data, len) || data[len - 1] != '\0') {
+     * Require non-empty and an explicit NUL in the final byte. A payload
+     * over the router's limit was dropped by the router before; it is an
+     * error now, because the copy has a fixed size. */
+    if (len == 0 || len > sizeof(data)) {
+        return -1;
+    }
+    if (copy_from_user(data, udata, len) != 0 || data[len - 1] != '\0') {
         return -1;
     }
 
@@ -134,17 +133,24 @@ static int64_t sys_send_handler(struct trap_frame *frame)
  * The component can be replaced between the lookup and the receive, and the
  * caller would then take the replacement's message: #1568 must close that
  * window before an EL0 task can be a component.
+ *
+ * Both ranges are checked against the user window before a message is
+ * looked for. If a copy to the caller then faults (unmapped or read-only
+ * memory), the call returns -1 and the message is not acknowledged: it is
+ * still there for the next call.
  */
 static int64_t sys_recv_handler(struct trap_frame *frame)
 {
     char *topic_out = (char *)frame->x0;
     char *buf = (char *)frame->x1;
     uint32_t len = (uint32_t)frame->x2;
+    char topic[MSG_ROUTER_TOPIC_LEN] = { 0 };
 
-    if (len == 0 || !validate_user_ptr(buf, len)) {
+    if (len == 0 || !buf || !user_range_ok((uint64_t)(uintptr_t)buf, len)) {
         return -1;
     }
-    if (!validate_user_ptr(topic_out, MSG_ROUTER_TOPIC_LEN)) {
+    if (!topic_out ||
+        !user_range_ok((uint64_t)(uintptr_t)topic_out, MSG_ROUTER_TOPIC_LEN)) {
         return -1;
     }
 
@@ -157,17 +163,23 @@ static int64_t sys_recv_handler(struct trap_frame *frame)
 
     /* Use the Rust message router receive */
     extern const uint8_t *msg_router_receive(int32_t component_idx, uint8_t *topic_out);
-    const uint8_t *data = msg_router_receive(comp_idx, (uint8_t *)topic_out);
+    const uint8_t *data = msg_router_receive(comp_idx, (uint8_t *)topic);
     if (!data) {
         return -1;  /* No message available */
     }
 
+    /* The message stays in the kernel's mailbox until the acknowledgement
+     * below, so `data` is kernel memory that does not change here. */
     uint32_t n = 0;
     while (n < len - 1 && data[n]) {
-        buf[n] = (char)data[n];
         n++;
     }
-    buf[n] = '\0';
+    const char nul = '\0';
+    if (copy_to_user(buf, data, n) != 0 ||
+        copy_to_user(buf + n, &nul, 1) != 0 ||
+        copy_to_user(topic_out, topic, sizeof(topic)) != 0) {
+        return -1;  /* Not acknowledged: the message is kept */
+    }
 
     /* Acknowledge receipt */
     extern void msg_router_ack(int32_t component_idx);
@@ -184,17 +196,39 @@ static int64_t sys_infer_handler(struct trap_frame *frame)
     void *output = (void *)frame->x3;
     uint32_t out_len = (uint32_t)frame->x4;
 
-    /* Reject lengths that would overflow `len * sizeof(float)` before the
-     * validate_user_ptr bounds check. */
-    if (in_len > UINT32_MAX / 4 || out_len > UINT32_MAX / 4) {
+    /* The engine works on kernel copies, so both lengths are bounded: an
+     * empty buffer and one over SYS_INFER_MAX_FLOATS are refused. That
+     * also keeps `len * sizeof(float)` from overflowing. */
+    if (in_len == 0 || out_len == 0 ||
+        in_len > SYS_INFER_MAX_FLOATS || out_len > SYS_INFER_MAX_FLOATS) {
         return -1;
     }
-    if (!validate_user_ptr(input, in_len * 4) || !validate_user_ptr(output, out_len * 4)) {
+    const size_t in_bytes = (size_t)in_len * sizeof(float);
+    const size_t out_bytes = (size_t)out_len * sizeof(float);
+
+    /* Refuse an output range outside the user window before the model
+     * runs; whether it is mapped and writable shows at the copy back. */
+    if (!output || !user_range_ok((uint64_t)(uintptr_t)output, out_bytes)) {
         return -1;
     }
 
-    return rust_infer(model_idx, (const float *)input, in_len,
-                      (float *)output, out_len);
+    void *in = sys_buf_alloc(in_bytes);
+    void *out = sys_buf_alloc(out_bytes);       /* zeroed: nothing of the kernel's leaves */
+    int64_t rc = -1;
+    if (in && out && copy_from_user(in, input, in_bytes) == 0) {
+        rc = rust_infer(model_idx, (const float *)in, in_len, (float *)out, out_len);
+        /* rc is the number of floats the model produced. Only those go
+         * back, as before; the rest of the caller's buffer is untouched. */
+        if (rc >= 0) {
+            const size_t made = (size_t)rc < out_len ? (size_t)rc : out_len;
+            if (copy_to_user(output, out, made * sizeof(float)) != 0) {
+                rc = -1;
+            }
+        }
+    }
+    sys_buf_free(in, in_bytes);
+    sys_buf_free(out, out_bytes);
+    return rc;
 }
 
 /* SYS_SLEEP: Sleep for N milliseconds */
@@ -208,15 +242,22 @@ static int64_t sys_sleep_handler(struct trap_frame *frame)
 /* SYS_LOG: Write a string to the kernel UART */
 static int64_t sys_log_handler(struct trap_frame *frame)
 {
-    const char *str = (const char *)frame->x0;
+    const char *ustr = (const char *)frame->x0;
     uint32_t len = (uint32_t)frame->x1;
+    char str[SYS_LOG_MAX_LEN];
 
-    if (!validate_user_ptr(str, len)) {
+    if (len == 0) {
+        return -1;
+    }
+    /* Only the bytes that are printed are copied, and only those must be
+     * readable. */
+    const uint32_t n = len < SYS_LOG_MAX_LEN ? len : SYS_LOG_MAX_LEN;
+    if (copy_from_user(str, ustr, n) != 0) {
         return -1;
     }
 
     /* Print character by character (safe, bounded) */
-    for (uint32_t i = 0; i < len && i < 256; i++) {
+    for (uint32_t i = 0; i < n; i++) {
         uart_putc(str[i]);
     }
     return 0;
@@ -394,6 +435,19 @@ void syscall_dispatch(struct trap_frame *frame)
     bench_user_saw(sysno);
 #endif
     if (sysno >= SYS_MAX) {
+#if defined(ENABLE_BOOT_TESTS)
+        /* A handler written the wrong way: it dereferences its user pointer
+         * instead of copying through uaccess.h. Boot-test kernels only; the
+         * PAN tests call it (test_uaccess.c). With PAN set the load faults
+         * and the call returns -1; the byte itself only if PAN is off. */
+        if (sysno == SYS_TEST_DIRECT_READ) {
+            /* The window check stays, so the call can read no kernel byte. */
+            frame->x0 = (uint64_t)(int64_t)(user_range_ok(frame->x0, 1)
+                ? user_direct_read_for_test((const void *)(uintptr_t)frame->x0)
+                : -1);
+            return;
+        }
+#endif
 #if defined(CONFIG_USER_BENCH)
         if (bench_user_syscall(sysno, frame)) {     /* `ubench` (#1673) */
             return;
@@ -406,7 +460,9 @@ void syscall_dispatch(struct trap_frame *frame)
         return;
     }
 
-    syscall_handler_t handler = syscall_table[sysno];
+    /* The call number is a process's value and indexes a table of function
+     * pointers: mask it after the bounds check above (nospec.h). */
+    syscall_handler_t handler = syscall_table[array_index_nospec(sysno, SYS_MAX)];
     if (!handler) {
         frame->x0 = (uint64_t)(int64_t)-1;
         return;

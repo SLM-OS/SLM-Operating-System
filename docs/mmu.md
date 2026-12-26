@@ -82,8 +82,10 @@ there so that the buffer is virtually contiguous.
 0x8000000000 └───────────────────────────────────┘ USER_VA_LIMIT
 ```
 
-In the boot table the user window is empty, with one exception: QEMU maps the
-PCIe configuration space (ECAM) at `0x4000000000`, the first user L1 entry.
+In the boot table the user window is empty on every platform. QEMU's PCIe
+configuration space (ECAM) lies at physical `0x4010000000`, which as an
+identity mapping would be the first user L1 entry; the kernel maps it at the
+alias `QEMU_ECAM_KVA` (`0x3FD0000000`, L1 entry 255) instead (#1673).
 
 ### Kernel mappings per platform
 
@@ -120,7 +122,7 @@ to a constant (both in `kernel/tests/test_pmm.c`).
 
 | Platform | RAM | Other |
 |---|---|---|
-| QEMU | L1[1], 2 MB blocks | L1[0] peripherals; L1[256] ECAM |
+| QEMU | L1[1], 2 MB blocks | L1[0] peripherals; L1[255] ECAM (an alias, physical `0x4010000000`) |
 | Jetson | L1[2] and L1[3], 2 MB blocks without the OP-TEE range; L1[4] to L1[8], 1 GB blocks; one non-cacheable 2 MB block | L1[0] peripherals; L1[1] SYSRAM; L1[212] RTL8168 BAR |
 | Pi 5 | L1[0], which holds the image, 2 MB blocks; L1[1] and L1[2], 1 GB blocks; L1[3], 2 MB blocks with the last one non-cacheable | L1[64] PCIe and SD; L1[65] GIC and SoC; L1[110] PCIe x1 window, filled when a BAR is mapped; L1[124] RP1 |
 
@@ -135,7 +137,27 @@ An EL0 task gets its own L1 table from `vmm_create_user_l1()`. Entries 0-255
 are copied from the boot table, so the kernel stays mapped while the task
 runs; entries 256-511 start empty. The copies point to the same L2 tables, so
 a later kernel change inside an existing L2 table is seen by every task. A
-new entry in the boot L1 table itself is not.
+new entry in the boot L1 table itself would not be, so there is none
+(ADR 0019 section 1, #1673):
+
+- `vmm_kernel_l1_prepare()`, called from `kernel_main` before
+  `scheduler_init()`, fills the entries that used to be filled on demand: the
+  32 of the kernel-buffer window (`KBUF_VA_BASE` to `KBUF_VA_LIMIT`,
+  `kernel/mm/kbuf.c`), each with an empty L2 table (32 pages, 128 KB). It
+  then prints how many of the 256 kernel entries are in use and checks that
+  each late mapping of the platform is there: the firmware device tree, every
+  boot model's first and last byte, and the PCIe windows (QEMU: the ECAM
+  alias; Jetson: the C8 configuration window and the RTL8168 BAR window;
+  Pi 5: the PCIe root complex). A missing one is an `[ERROR]` line.
+- The first `vmm_create_user_l1()` closes the table: the copy and the close
+  are one step under `vmm_lock`. From then on `vmm_ensure_kernel_l2_table()`
+  on an empty entry panics (`vmm: kernel level-1 slot N filled after the
+  first user process`). Mapping into an entry that exists is unaffected.
+
+A boot prints, for example on QEMU,
+`vmm: kernel level-1 table: 35 of 256 slots in use before the first user
+process`. Tests: `test_kernel_l1_is_closed_after_the_first_process`
+(`kernel/tests/test_uaccess.c`).
 
 | Address | Constant | Contents |
 |---|---|---|
@@ -167,12 +189,22 @@ How a task is created and what it may call is in
 ### The kernel and user pointers
 
 While a syscall runs, the calling task's table is still in TTBR0, so the
-kernel reads user memory through the same addresses. SLM-OS does that with
-ordinary loads and stores (there is no `copy_from_user`), so Privileged
-Access Never must be off. On Jetson `boot.S` sets `SCTLR_EL1.SPAN` and clears
-`PSTATE.PAN` on the boot CPU, so that this does not depend on what the
-firmware left (#1079). Checking user pointers properly and then turning PAN on
-is #29.
+kernel reaches user memory through the same addresses. It does so only in
+`copy_from_user()` and `copy_to_user()` (`kernel/include/uaccess.h`), which
+check the range against the user window and then use `LDTR` / `STTR`: the CPU
+applies the task's EL0 permissions to those accesses, at EL1 (QEMU) and at
+EL2 with E2H and TGE set (the boards). A fault in one of them resumes at a
+fixup address and the routine returns an error
+([`api/syscalls.md`](api/syscalls.md#pointer-checks)).
+
+Every other kernel access to a user address faults, because the kernel runs
+with Privileged Access Never set (#1673): each CPU clears `SCTLR.SPAN`, so
+every exception entry sets `PSTATE.PAN`, and sets `PSTATE.PAN` itself for the
+code that runs before the first exception (`cpu_security_init_this_cpu()`,
+`kernel/arch/arm64/cpu_security.c`; on Jetson `boot.S` does the same on the
+boot CPU before any C code, so that the state never depends on what the
+firmware left, #1079). Until #1673 the handlers read user memory with ordinary
+loads and PAN had to be off.
 
 ---
 
@@ -351,7 +383,8 @@ The handlers are in `kernel/arch/arm64/exceptions.c`.
 | Where the fault happened | Handler | Result |
 |---|---|---|
 | At EL0 | `el0_sync_handler()` → `handle_user_fault()` | diagnostics, then `task_exit()`; the kernel continues |
-| In the kernel, including inside a syscall | `el1_sync_handler()` → `handle_page_fault()` | diagnostics, then the CPU stops |
+| In `copy_from_user()` / `copy_to_user()`, on the user address | `el1_sync_handler()` → `user_copy_fixup()` | the copy returns -1 and the syscall an error; nothing is printed ([above](#the-kernel-and-user-pointers)) |
+| Anywhere else in the kernel, including inside a syscall | `el1_sync_handler()` → `handle_page_fault()` | diagnostics, then the CPU stops |
 
 A CPU that stops is powered off through PSCI on Pi 5 and waits in a `wfi` loop
 elsewhere. The kernel dump looks like this:
@@ -449,4 +482,4 @@ static, in `entry64.S`.
 
 ---
 
-*Last updated: 22 December 2026*
+*Last updated: 25 December 2026*

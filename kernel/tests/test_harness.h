@@ -224,6 +224,7 @@ int test_suite_gpu_compute(void);
 
 /* Syscall infrastructure tests (dispatch, trap frame, user task creation) */
 int test_suite_syscall(void);
+int test_suite_uaccess(void);         /* test_uaccess.c: checked user copies, PAN, closed level-1 table, per-CPU speculation set-up (#1673) */
 
 /* `ubench`, EL0 system call and round trip bench (USER_BENCH=ON, #1673) */
 int test_suite_bench_user(void);

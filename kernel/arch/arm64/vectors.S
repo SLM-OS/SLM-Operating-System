@@ -352,6 +352,32 @@ exception_vectors:
 #endif
 
 /*
+ * Clear the branch history on entry from EL0 (Spectre-BHB; ADR 0019
+ * section 1, #1673). A process can train the branch history so that an
+ * indirect branch in the kernel is predicted to a place of its choosing.
+ * This is Linux's loop (__mitigate_spectre_bhb_loop, arch/arm64): a number
+ * of taken branches that overwrites the history, 24 rounds on Cortex-A76 and
+ * 32 on Cortex-A78AE, then the barrier Linux uses on cores without SB.
+ * spectre_bhb_rounds is the number for this machine's cores, set at boot
+ * and never 0 (kernel/arch/arm64/cpu_security.c).
+ *
+ * Runs right after save_regs in all four EL0 vectors, before the first
+ * indirect branch or return the kernel makes for the process. save_regs has
+ * no branch. x0 and the flags are free here: both are in the frame.
+ * scripts/check-ubench-code.py checks that every kernel image has the loop
+ * in each of the four.
+ */
+.macro CLEAR_BRANCH_HISTORY
+    adrp    x0, spectre_bhb_rounds
+    ldr     w0, [x0, #:lo12:spectre_bhb_rounds]
+1:  b       . + 4
+    subs    x0, x0, #1
+    b.ne    1b
+    dsb     nsh
+    isb
+.endm
+
+/*
  * Hang - unhandled exceptions
  */
 hang:
@@ -504,6 +530,7 @@ el1_serror:
 el0_sync:
     DIAG_BUMP_VEC 0x00
     save_regs
+    CLEAR_BRANCH_HISTORY
     mov     x0, sp              /* Pass trap frame pointer */
     bl      el0_sync_handler    /* C handler: SVC dispatch or fault */
     restore_regs
@@ -512,6 +539,7 @@ el0_sync:
 el0_irq:
     DIAG_BUMP_VEC 0x08
     save_regs
+    CLEAR_BRANCH_HISTORY
     LOCKDEP_IRQ_ENTER
     bl      el1_irq_handler     /* Reuse EL1 IRQ handler (timer preemption) */
     LOCKDEP_IRQ_EXIT
@@ -529,6 +557,7 @@ el0_irq:
 el0_fiq:
     DIAG_BUMP_VEC 0x10
     save_regs
+    CLEAR_BRANCH_HISTORY
     LOCKDEP_IRQ_ENTER
     mov     x0, sp
     bl      el1_fiq_handler     /* Reuse EL1 FIQ handler (diag) */
@@ -543,6 +572,7 @@ el0_fiq:
 el0_serror:
     DIAG_BUMP_VEC 0x18
     save_regs
+    CLEAR_BRANCH_HISTORY
     mov     x0, sp
     bl      el0_serror_handler  /* C handler: terminate the task */
     restore_regs

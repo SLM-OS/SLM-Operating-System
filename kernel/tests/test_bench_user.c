@@ -123,7 +123,7 @@ static int64_t dispatch_here(uint64_t nr)
 static void check_refuses_this_task(void)
 {
     static const uint64_t nrs[] = {
-        SYS_UB_MARK, SYS_UB_DONE, SYS_UB_CALL_PLAIN, SYS_UB_REPLY_WAIT_PLAIN,
+        SYS_UB_MARK, SYS_UB_DONE,
         SYS_UB_PROBE, SYS_UB_PLANNED, SYS_UB_CALL, SYS_UB_REPLY_WAIT,
         SYS_UB_RECEIVE, SYS_UB_REPLY,
     };
@@ -136,9 +136,10 @@ static void check_refuses_this_task(void)
 /* ---- Before any run ---- */
 
 /* The suite's first test, and it starts no run itself, so in the suite and
- * filtered on its own it makes hardened calls that no run has prepared. The
+ * filtered on its own it makes calls that no run has prepared. The vectors'
  * history loop counts down from the number of rounds: from 0 it would run
- * 2^64 times, so that is checked before the calls are made. */
+ * 2^64 times, so the number every EL0 entry uses is checked here. The
+ * numbers of the calls that were removed are not answered. */
 static void test_ubench_hardened_call_before_any_run(void)
 {
     if (bench_user_runs_started() != 0) {
@@ -146,9 +147,11 @@ static void test_ubench_hardened_call_before_any_run(void)
     }
     const uint32_t rounds = bench_user_history_rounds();
     TEST_ASSERT_TRUE_MESSAGE(rounds == 24u || rounds == 32u,
-                             "a hardened call would not end: wrong number of rounds");
-    const int64_t r = dispatch_here(SYS_UB_NULL_BHB);
-    TEST_ASSERT_EQUAL_INT64(0, r);
+                             "an entry from EL0 would not end: wrong number of rounds");
+    TEST_ASSERT_EQUAL_INT64(0, dispatch_here(SYS_UB_NULL));
+    TEST_ASSERT_EQUAL_INT64(-1, dispatch_here(SYS_UB_BASE + 3));
+    TEST_ASSERT_EQUAL_INT64(-1, dispatch_here(SYS_UB_BASE + 4));
+    TEST_ASSERT_EQUAL_INT64(-1, dispatch_here(SYS_UB_BASE + 6));
     check_refuses_this_task();
 }
 
@@ -247,24 +250,22 @@ static void check_calls_none(uint32_t who)
     TEST_ASSERT_EQUAL_UINT32(0, bench_user_cpus_seen(who));     /* set at every call */
 }
 
-/* Rounds of Linux's branch-history loop per hardened call, written out here
- * and not read from the bench. */
+/* Rounds of Linux's branch-history loop per entry from EL0, written out here
+ * and not read from the bench. The loop is in the vectors (vectors.S);
+ * test_cpu_security.c and check-ubench-code.py check that it is there. */
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #define ROUNDS  32u     /* Cortex-A78AE */
 #else
 #define ROUNDS  24u     /* Cortex-A76: the Pi 5 and QEMU */
 #endif
 
-static void check_work(uint64_t hardened_calls, uint64_t lookups,
-                       uint64_t ldtr_in, uint64_t sttr_out, uint64_t plain_each_way)
+/* Bytes that went through copy_from_user() and copy_to_user(). */
+static void check_work(uint64_t lookups, uint64_t copied_in, uint64_t copied_out)
 {
     const struct bench_user_work w = bench_user_work_done();
-    TEST_ASSERT_EQUAL_UINT64(ROUNDS * hardened_calls, w.rounds);
     TEST_ASSERT_EQUAL_UINT64(lookups, w.lookups);
-    TEST_ASSERT_EQUAL_UINT64(ldtr_in, w.ldtr_in);
-    TEST_ASSERT_EQUAL_UINT64(sttr_out, w.sttr_out);
-    TEST_ASSERT_EQUAL_UINT64(plain_each_way, w.plain_in);
-    TEST_ASSERT_EQUAL_UINT64(plain_each_way, w.plain_out);
+    TEST_ASSERT_EQUAL_UINT64(copied_in, w.copied_in);
+    TEST_ASSERT_EQUAL_UINT64(copied_out, w.copied_out);
 }
 
 /* The stamps of an IPC run, and the figures they give. A trip is timed from
@@ -307,24 +308,19 @@ static void check_ipc_run(enum bench_user_ipc_mode mode, uint32_t bytes,
     const uint32_t trips = 32u + timed + 1u;
     const uint64_t copied = 2ull * trips * bytes;
     const struct call_count c[] = {
-        { mode == BENCH_USER_IPC_PLAIN ? SYS_UB_CALL_PLAIN : SYS_UB_CALL, trips },
+        { SYS_UB_CALL, trips },
         { SYS_UB_DONE, 1 },
     };
     const struct call_count s[] = {
         { SYS_UB_DONE, 1 },
-        { mode == BENCH_USER_IPC_SEPARATE ? SYS_UB_RECEIVE :
-          mode == BENCH_USER_IPC_COMBINED ? SYS_UB_REPLY_WAIT :
-          SYS_UB_REPLY_WAIT_PLAIN, trips + 1u },
+        { mode == BENCH_USER_IPC_SEPARATE ? SYS_UB_RECEIVE : SYS_UB_REPLY_WAIT,
+          trips + 1u },
         { SYS_UB_REPLY, trips },
     };
     check_calls(0, client, c, 2);
     check_calls(1, server, s, mode == BENCH_USER_IPC_SEPARATE ? 3 : 2);
-    if (mode == BENCH_USER_IPC_PLAIN) {
-        check_work(0, 0, 0, 0, copied);
-    } else {
-        const uint32_t calls = (mode == BENCH_USER_IPC_SEPARATE ? 3u : 2u) * trips + 1u;
-        check_work(calls, calls, copied, copied, 0);
-    }
+    const uint32_t calls = (mode == BENCH_USER_IPC_SEPARATE ? 3u : 2u) * trips + 1u;
+    check_work(calls, copied, copied);
     check_trip_stamps(c[0].nr, mode == BENCH_USER_IPC_SEPARATE, timed, f);
 }
 
@@ -332,14 +328,12 @@ static void check_ipc_run(enum bench_user_ipc_mode mode, uint32_t bytes,
  * bench's own table is what is checked. */
 static const struct {
     uint32_t nr;
-    uint32_t hardened;  /* 1: clears the history */
+    uint32_t hardened;  /* 1: a planned call (handle, checked copy) */
     uint32_t bytes;     /* copied in, after a handle lookup */
     const char *line;   /* how its line begins */
 } sys_want[] = {
     [BENCH_USER_NULL]        = { SYS_UB_NULL,     0, 0,
-                                 "  null (today's path)       mean " },
-    [BENCH_USER_NULL_BHB]    = { SYS_UB_NULL_BHB, 1, 0,
-                                 "  + branch history cleared  mean " },
+                                 "  null                      mean " },
     [BENCH_USER_PLANNED_16]  = { SYS_UB_PLANNED,  1, 16,
                                  "  + handle, 16 bytes in     mean " },
     [BENCH_USER_PLANNED_256] = { SYS_UB_PLANNED,  1, 256,
@@ -390,8 +384,7 @@ static void check_syscall_run(uint32_t v, uint32_t cpu, uint32_t calls,
     };
     check_calls(0, cpu, c, 3);
     check_calls_none(1);
-    check_work((uint64_t)sys_want[v].hardened * made, sys_want[v].bytes ? made : 0u,
-               (uint64_t)sys_want[v].bytes * made, 0, 0);
+    check_work(sys_want[v].bytes ? made : 0u, (uint64_t)sys_want[v].bytes * made, 0);
     /* Every word, not only the two that the program itself checks. */
     TEST_ASSERT_EQUAL_UINT64((uint64_t)sys_want[v].bytes / 8u * made,
                              bench_user_work_done().planned_right);
@@ -449,7 +442,7 @@ static void check_ipc(uint32_t server_cpu)
         struct bench_user_ipc_result r;
         int rc = ipc_run(server_cpu, sizes[i / modes], mode, trips, TIMEOUT_MS, &r);
         TEST_ASSERT_EQUAL_INT(BENCH_OK, rc);
-        TEST_ASSERT_EQUAL_UINT32(mode == BENCH_USER_IPC_PLAIN, r.bhb_rounds == 0);
+        TEST_ASSERT_EQUAL_UINT32(ROUNDS, r.bhb_rounds);
         TEST_ASSERT_EQUAL_UINT32(0, r.wrong_cpu[0] + r.wrong_cpu[1]);
         check_ssb(r.ssb_kernel[0], r.ssb_el0[0]);
         check_ssb(r.ssb_kernel[1], r.ssb_el0[1]);
@@ -534,6 +527,10 @@ static void test_ubench_calls_refuse_bad_arguments(void)
     const uint64_t ok = USER_STACK_PAGE_VA;     /* mapped, below the frames */
     const uint64_t kva = (uint64_t)(uintptr_t)kernel_words;
     const uint64_t end = USER_VA_LIMIT;
+    /* The stack is one page, the highest mapping of a bench task: the page
+     * after it is not mapped, and neither is anything 1 GB further up. */
+    const uint64_t ok_end = USER_STACK_PAGE_VA + 4096u;
+    const uint64_t unmapped = USER_VA_BASE + (128ull << 30);
     const uint32_t gen = UB_HANDLE_GEN;
     const struct {
         uint64_t nr, a0, a1, a2, a3, a4;
@@ -581,9 +578,12 @@ static void test_ubench_calls_refuse_bad_arguments(void)
         { SYS_UB_RECEIVE, UB_HANDLE(5, gen - 1), ok, 8, 0, 0, UB_E_STALE, "receive: stale handle" },
         { SYS_UB_RECEIVE, UB_H_PROBE, kva, 8, 0, 0, UB_E_PTR, "receive: kernel buffer" },
         { SYS_UB_RECEIVE, UB_H_PROBE, end - 8, 16, 0, 0, UB_E_PTR, "receive: straddles the end" },
-        { SYS_UB_CALL_PLAIN, 0, kva, 8, ok, 8, UB_E_PTR, "plain call: kernel request" },
-        { SYS_UB_CALL_PLAIN, 0, ok, 264, ok, 8, UB_E_SIZE, "plain call: length over the limit" },
-        { SYS_UB_REPLY_WAIT_PLAIN, 0, ok, 8, kva, 8, UB_E_PTR, "plain reply_wait: kernel buffer" },
+        /* Inside the window, so only the copy itself can refuse them: the
+         * fault fixup of copy_from_user() and copy_to_user() (uaccess.h). */
+        { SYS_UB_PLANNED, UB_H_STREAM, unmapped, 16, 0, 0, UB_E_PTR, "unmapped page" },
+        { SYS_UB_PLANNED, UB_H_STREAM, ok_end - 8, 16, 0, 0, UB_E_PTR, "runs off the mapped page" },
+        { SYS_UB_REPLY, UB_H_PROBE, unmapped, 8, 0, 0, UB_E_PTR, "reply: unmapped page" },
+        { SYS_UB_CALL, UB_H_CLIENT, unmapped, 8, ok, 8, UB_E_PTR, "call: unmapped request" },
     };
     enum { N = sizeof(c) / sizeof(c[0]) };
     static struct bench_user_probe p[N];
@@ -946,10 +946,10 @@ static void note_verdict(uint64_t total_ns, uint64_t n)
 static void want_syscalls(uint32_t cpu, uint32_t calls)
 {
     static const uint32_t order[] = {
-        BENCH_USER_NULL, BENCH_USER_NULL_BHB, BENCH_USER_PLANNED_16,
+        BENCH_USER_NULL, BENCH_USER_PLANNED_16,
         BENCH_USER_PLANNED_256, BENCH_USER_YIELD,
     };
-    for (uint32_t i = 0; i < 5; i++) {
+    for (uint32_t i = 0; i < 4; i++) {
         verb.run[verb.n++] = (struct want_run){
             .which = order[i], .cpu = cpu, .count = calls };
     }
@@ -958,9 +958,9 @@ static void want_syscalls(uint32_t cpu, uint32_t calls)
 static void want_trips(uint32_t client, uint32_t server, uint32_t trips, uint32_t bytes)
 {
     static const uint32_t order[] = {
-        BENCH_USER_IPC_SEPARATE, BENCH_USER_IPC_COMBINED, BENCH_USER_IPC_PLAIN,
+        BENCH_USER_IPC_SEPARATE, BENCH_USER_IPC_COMBINED,
     };
-    for (uint32_t i = 0; i < 3; i++) {
+    for (uint32_t i = 0; i < 2; i++) {
         verb.run[verb.n++] = (struct want_run){
             .ipc = true, .which = order[i], .bytes = bytes, .cpu = client,
             .server_cpu = server, .count = trips };
@@ -1017,7 +1017,7 @@ static void expect_syscalls(uint32_t cpu, uint32_t calls)
     EXPECT_LINE("System call from EL0 and back, %lu calls per batch, 200 batches,"
                 " ns per call:", (unsigned long)calls);
     expect_cpu(cpu);
-    for (uint32_t i = 0; i < 5; i++) {
+    for (uint32_t i = 0; i < 4; i++) {
         const struct want_run *w = &verb.run[verb.shown++];
         const struct figures *f = &w->f;
         const uint64_t all = calls * 200u;
@@ -1028,11 +1028,10 @@ static void expect_syscalls(uint32_t cpu, uint32_t calls)
                     TENTHS(f->max_ns * 10u / calls),
                     TENTHS((f->stamp_ns * 10u + calls - 1u) / calls), (unsigned long)all);
         if (i == 0) {
+            EXPECT_LINE("    (history loop on entry from EL0: %lu rounds, dsb nsh, isb;"
+                        " in every line)", (unsigned long)ROUNDS);
             expect_ssb(cpu);
-        } else if (i == 1) {
-            EXPECT_LINE("    (history loop: %lu rounds, dsb nsh, isb; in every line below"
-                        " but SYS_YIELD)", (unsigned long)ROUNDS);
-        } else if (i == 2 || i == 3) {
+        } else if (i == 1 || i == 2) {
             expect_verdict(w, all, 600);
         }
     }
@@ -1043,7 +1042,7 @@ static void expect_syscalls(uint32_t cpu, uint32_t calls)
 static void expect_trips(uint32_t client, uint32_t server, uint32_t trips, uint32_t lines)
 {
     static const char *const how[] = {
-        "receive + reply   mean ", "reply_wait        mean ", "reply_wait, plain mean ",
+        "receive + reply   mean ", "reply_wait        mean ",
     };
     EXPECT_LINE("Round trip between two EL0 tasks, client CPU %lu, server CPU %lu, %lu"
                 " round trips, ns:", (unsigned long)client, (unsigned long)server,
@@ -1054,14 +1053,13 @@ static void expect_trips(uint32_t client, uint32_t server, uint32_t trips, uint3
     }
     EXPECT_LINE("  receive + reply: the server's calls as planned, three system calls a"
                 " trip.");
-    EXPECT_LINE("  reply_wait: both in one, two a trip; plain: and nothing hardened. To"
-                " compare.");
+    EXPECT_LINE("  reply_wait: both in one, two a trip. To compare.");
     for (uint32_t i = 0; i < lines; i++) {
         const struct want_run *w = &verb.run[verb.shown++];
         const struct figures *f = &w->f;
         const char *rest;
         EXPECT_START(rest, "  %3lu bytes, %s%lu.%lu  min %lu  p50 %lu  p99 %lu  max %lu"
-                     "  (n=%lu, switched in ", (unsigned long)w->bytes, how[i % 3u],
+                     "  (n=%lu, switched in ", (unsigned long)w->bytes, how[i % 2u],
                      TENTHS(f->total_ns * 10u / trips), (unsigned long)f->min_ns,
                      (unsigned long)f->p50_ns, (unsigned long)f->p99_ns,
                      (unsigned long)f->max_ns, (unsigned long)trips);
@@ -1128,8 +1126,8 @@ static void test_ubench_prints_what_ran(void)
     bench_user_test_default = 0;
     expect_rule();
     expect_syscalls(1, 150);
-    expect_trips(1, 1, 150, 9);
-    expect_trips(1, 2, 150, 9);
+    expect_trips(1, 1, 150, 6);
+    expect_trips(1, 2, 150, 6);
     expect_end();
 }
 
@@ -1148,14 +1146,14 @@ static void test_ubench_arguments_choose_what_runs(void)
     want_trips(bench_cpu(), bench_cpu(), 30, 40);
     run_wanted(5, "ipc", "same", "30", "40");
     expect_rule();
-    expect_trips(bench_cpu(), bench_cpu(), 30, 3);
+    expect_trips(bench_cpu(), bench_cpu(), 30, 2);
     expect_end();
 
     if (cpu_count > 2) {
         memset(&verb, 0, sizeof(verb));
         want_trips(1, 2, 30, 256);
         run_wanted(5, "ipc", "cross", "30", "256");
-        expect_trips(1, 2, 30, 3);
+        expect_trips(1, 2, 30, 2);
         expect_end();
     }
 }
@@ -1165,7 +1163,7 @@ static void check_failures_print_no_figure(void)
 {
     static const char why[] = "FAILED: a task did not run on its stated CPU";
     static const char *const how[] = {
-        "receive + reply   ", "reply_wait        ", "reply_wait, plain ",
+        "receive + reply   ", "reply_wait        ",
     };
     const uint32_t cpu = bench_cpu();
     const char *rest;
@@ -1182,7 +1180,7 @@ static void check_failures_print_no_figure(void)
     expect_rule();
     EXPECT_START(rest, "System call from EL0 and back, 20 calls per batch");
     expect_cpu(0);
-    for (uint32_t v = 0; v < 5; v++) {
+    for (uint32_t v = 0; v < BENCH_USER_VARIANTS; v++) {
         EXPECT_LINE("%.28s%s", sys_want[v].line, why);
     }
     expect_rule();
@@ -1190,7 +1188,7 @@ static void check_failures_print_no_figure(void)
     expect_cpu(cpu);
     EXPECT_START(rest, "  receive + reply: ");
     EXPECT_START(rest, "  reply_wait: ");
-    for (uint32_t m = 0; m < 3; m++) {
+    for (uint32_t m = 0; m < BENCH_USER_IPC_MODES; m++) {
         EXPECT_LINE("   64 bytes, %s%s", how[m], why);
         EXPECT_START(rest, "    requests 53, received 53, switched in ");
     }
@@ -1217,7 +1215,7 @@ static void check_offline_prints_why(void)
     expect_rule();
     EXPECT_START(rest, "System call from EL0 and back, 20 calls per batch");
     EXPECT_START(rest, "  CPU 1 runs at 0 MHz");
-    for (uint32_t v = 0; v < 5; v++) {
+    for (uint32_t v = 0; v < BENCH_USER_VARIANTS; v++) {
         EXPECT_LINE("%.28s%s", sys_want[v].line, why);
     }
     expect_rule();
@@ -1227,7 +1225,6 @@ static void check_offline_prints_why(void)
     EXPECT_START(rest, "  reply_wait: ");
     EXPECT_LINE("   64 bytes, receive + reply   %s", why);
     EXPECT_LINE("   64 bytes, reply_wait        %s", why);
-    EXPECT_LINE("   64 bytes, reply_wait, plain %s", why);
     TEST_ASSERT_EQUAL_STRING("", out.next);
 }
 

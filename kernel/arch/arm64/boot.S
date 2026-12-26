@@ -880,26 +880,33 @@ real_start:
 
 .Ljetson_post_setup:
     /*
-     * Boot invariant: SCTLR.SPAN=1 and PSTATE.PAN=0, set here rather than
-     * taken from whatever ran on this CPU before. Kernel code reads user
-     * pointers directly (no copy_from_user, #29), so PAN must be SLM-OS's
-     * own decision. SPAN=0 re-arms PAN on every exception taken to this
-     * EL, and then each syscall that dereferences a user pointer takes a
-     * level-3 permission fault. UEFI-direct already enters with SPAN=1,
-     * PAN=0, so on the supported path this changes nothing; it guards
-     * against an entry state that differs.
+     * Boot invariant: SCTLR.SPAN=0 and PSTATE.PAN=1, set here rather than
+     * taken from whatever ran on this CPU before. The kernel reaches user
+     * memory only through copy_from_user() and copy_to_user(), whose
+     * unprivileged accesses PAN does not apply to (#1673, ADR 0019 3.2);
+     * every other kernel access to it must fault, on this CPU from the
+     * first instruction that could make one. UEFI-direct enters with
+     * SPAN=1 and PAN=0, so on the supported path this changes both.
      *
-     * History (#1079): the removed Linux kexec entry (#1252) reached here
-     * with SPAN=0 and PAN=1 on the boot CPU (SCTLR 0x30401805), and every
-     * syscall faulted on CPU 0.
+     * cpu_security_init_this_cpu() (kernel/arch/arm64/cpu_security.c)
+     * sets the same state again on every CPU of every ARM64 platform, the
+     * secondaries included, and is what the other platforms rely on. This
+     * block stays so that the Jetson's PAN state is SLM-OS's own decision
+     * before any C code runs.
      *
-     * Both are needed: setting SPAN leaves the current PSTATE.PAN
+     * History (#1079, #29): until #1673 the invariant was the opposite,
+     * SPAN=1 and PAN=0, because handlers read user pointers directly. The
+     * removed Linux kexec entry (#1252) reached here with SPAN=0 and PAN=1
+     * (SCTLR 0x30401805), and every syscall took a level-3 permission
+     * fault on CPU 0.
+     *
+     * Both are needed: clearing SPAN leaves the current PSTATE.PAN
      * alone. SCTLR_EL1 is SCTLR_EL2 here on the E2H=1 path.
      */
     mrs     x10, sctlr_el1
-    orr     x10, x10, #(1 << 23)           /* SPAN: leave PAN alone on entry */
+    bic     x10, x10, #(1 << 23)           /* SPAN=0: set PAN on every entry */
     msr     sctlr_el1, x10
-    msr     pan, xzr                       /* PSTATE.PAN = 0 */
+    msr     pan, #1                        /* PSTATE.PAN = 1 */
     isb
 #endif
 

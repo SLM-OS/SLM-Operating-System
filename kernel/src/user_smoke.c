@@ -198,6 +198,70 @@ void user_abi_fault_main(void *arg)
     sys_exit(0);
 }
 
+/* A system call with any number and pointers, for the bad-pointer program. */
+SLMOS_USER_SYSCALL_INLINE int64_t user_abi_raw(uint64_t nr, uint64_t a0, uint64_t a1,
+                                               uint64_t a2, uint64_t a3, uint64_t a4)
+{
+    register uint64_t x0 __asm__("x0") = a0;
+    register uint64_t x1 __asm__("x1") = a1;
+    register uint64_t x2 __asm__("x2") = a2;
+    register uint64_t x3 __asm__("x3") = a3;
+    register uint64_t x4 __asm__("x4") = a4;
+    register uint64_t x8 __asm__("x8") = nr;
+    __asm__ volatile("svc #0" : "+r"(x0)
+                     : "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x8) : "memory");
+    return (int64_t)x0;
+}
+
+/*
+ * Every system call that takes a pointer, called from EL0 with a pointer the
+ * kernel must refuse (#1673, kernel/tests/test_uaccess.c). `arg` is a kernel
+ * address. Reports one character per call, in the order of
+ * USER_ABI_BADPTR_WANT: '-' for a negative result, '0' for 0, '+' for
+ * anything else. The program reaching its report at all shows that neither
+ * it nor the kernel was stopped.
+ */
+void user_abi_badptr_main(void *arg) USER_SMOKE_SECTION;
+void user_abi_badptr_main(void *arg)
+{
+    const uint64_t kernel = (uint64_t)(uintptr_t)arg;
+    const uint64_t unmapped = USER_ABI_UNMAPPED_VA;
+    const uint64_t topic = (uint64_t)(uintptr_t)user_abi_topic;     /* read-only */
+    volatile char ok[8];
+    volatile char out[USER_ABI_REPORT_LEN];
+    for (int i = 0; i < 8; i++) {
+        ok[i] = (i == 7) ? '\0' : (i == 6) ? '\n' : 'a';
+    }
+    const uint64_t good = (uint64_t)(uintptr_t)ok;
+    /* The last bytes of the stack page: the page after it is not mapped. */
+    const uint64_t straddle = USER_ABI_STACK_END - 2u;
+    int n = 0;
+    /* One statement per call, not a table: a table would be copied from the
+     * kernel's .rodata, which EL0 cannot read. */
+#define BADPTR_CALL(nr, a0, a1, a2, a3, a4) do { \
+        const int64_t r_ = user_abi_raw((nr), (a0), (a1), (a2), (a3), (a4)); \
+        out[n++] = (r_ < 0) ? '-' : (r_ == 0) ? '0' : '+'; \
+    } while (0)
+    BADPTR_CALL(SYS_LOG, 0, 4, 0, 0, 0);                    /* NULL */
+    BADPTR_CALL(SYS_LOG, kernel, 4, 0, 0, 0);               /* kernel address */
+    BADPTR_CALL(SYS_LOG, unmapped, 4, 0, 0, 0);             /* not mapped */
+    BADPTR_CALL(SYS_LOG, straddle, 4, 0, 0, 0);             /* runs off its page */
+    BADPTR_CALL(SYS_SEND, 0, good, 8, 0, 0);                /* topic NULL */
+    BADPTR_CALL(SYS_SEND, topic, unmapped, 8, 0, 0);        /* data not mapped */
+    BADPTR_CALL(SYS_SEND, topic, kernel, 8, 0, 0);          /* data in the kernel */
+    BADPTR_CALL(SYS_RECV, topic, good, 8, 0, 0);            /* topic_out read-only */
+    BADPTR_CALL(SYS_RECV, good, kernel, 8, 0, 0);           /* buffer in the kernel */
+    BADPTR_CALL(SYS_INFER, 0, unmapped, 1, good, 1);        /* input not mapped */
+    BADPTR_CALL(SYS_INFER, 0, good, 1, kernel, 1);          /* output in the kernel */
+    BADPTR_CALL(SYS_INFER, 0, good, 1, topic, 1);           /* output read-only */
+    BADPTR_CALL(SYS_TEST_DIRECT_READ, good, 0, 0, 0, 0);    /* a handler without the copy */
+    BADPTR_CALL(SYS_LOG, good, 7, 0, 0, 0);                 /* valid, after all of them */
+#undef BADPTR_CALL
+    out[n] = '\0';
+    (void)sys_send(user_abi_topic, (const char *)out, USER_ABI_BADPTR_CALLS + 1u);
+    sys_exit(0);
+}
+
 /*
  * One sys_recv() into a buffer filled with 'X'. Reports '0' or '-' for the
  * return value, then the buffer, with '.' for a NUL.

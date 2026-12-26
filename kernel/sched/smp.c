@@ -18,6 +18,7 @@
 #include "cache.h"
 #include "tegra_cpufreq.h"
 #include "vmm.h"        /* secondary_mmu_* */
+#include "cpu_security.h"
 
 #include <stddef.h>
 
@@ -506,6 +507,12 @@ void secondary_init(uint32_t logical_cpu_id)
      * CPU 0's `cpu` shell command can confirm this CPU landed at the
      * expected EL (EL2h with VHE on Pi 5/Jetson, EL1h on QEMU). */
     cpu_record_current_el(logical_cpu_id);
+
+#if !defined(PLATFORM_X86_64)
+    /* PAN on, SPAN and DSSBS off, CSV3 read (#1673, cpu_security.h). Before
+     * this CPU reports itself online, so it never runs a task without. */
+    cpu_security_init_this_cpu(logical_cpu_id);
+#endif
 
     /* #137: confirm the trampoline's MPIDR fold produces this CPU's
      * logical id. Panics early on platforms where the formula

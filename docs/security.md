@@ -11,8 +11,10 @@ is in [`ssh.md`](ssh.md).
 
 SLM-OS is a research kernel. It is not hardened, and it should run only on
 a network where every host is trusted. [ADR 0019](adr/0019-user-mode-isolation.md)
-(accepted 2026-12-23) sets a threat model and a staged move to user-mode processes;
-no stage of it has shipped.
+(accepted 2026-12-23) sets a threat model and a staged move to user-mode processes.
+Of its stage 1, part (a) has shipped (checked user copies, PAN, the closed
+kernel level-1 table and the speculation set-up, #1673); no stage is complete,
+and nothing below is a boundary against hostile code yet.
 
 - **No isolation (#29).** Every shell, local or remote, runs in the kernel
   with full privileges, and there are no users with different rights
@@ -23,12 +25,16 @@ no stage of it has shipped.
   `lua-admin -e "print(slm.task_create ~= nil, slm.shell_exec ~= nil)"`
   printed `true true`. Only `lua` and `admin` use the safe binding set
   ([`lua.md`](lua.md)).
-- **User pointers are read directly.** A syscall handler checks a pointer
-  with `validate_user_ptr()` (`kernel/src/syscall.c`), which rejects only
-  NULL, zero length and wrap-around, and then uses it from kernel code. A
-  kernel address passes. There is no `copy_from_user`, and the CPU feature that would
-  catch a stray access (PAN) is off (#29;
-  [`component-isolation.md`](component-isolation.md)).
+- **User pointers are checked, and that is all of ADR 0019 that has
+  shipped.** Since stage 1 part (a) (#1673) a syscall handler reaches user
+  memory only through `copy_from_user()` and `copy_to_user()`, the kernel
+  runs with PAN set, and the entry from EL0 clears the branch history
+  ([User memory and speculation](#user-memory-and-speculation)). An EL0 task
+  can no longer make the kernel read or write kernel memory through a
+  pointer argument, or stop a CPU with an unmapped one. Nothing else has
+  changed: there are no processes, handles or limits yet, the shells still
+  run in the kernel, and the ten old calls are still there, so the first
+  bullet stands.
 - **The telnet shell is unauthenticated and starts at boot on the Pi 5 and
   the Jetson.** `NET_TELNETD_AUTOSTART` defaults to ON there: port 2323 on
   every interface gives anyone who can reach it the full shell, with no

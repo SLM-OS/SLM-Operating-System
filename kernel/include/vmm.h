@@ -65,6 +65,18 @@
 #define USER_VA_LIMIT       ((uint64_t)USER_L1_LIMIT * L1_BLOCK_SIZE)
 
 /*
+ * QEMU virt's PCIe configuration window (ECAM) is at PA 0x40_1000_0000,
+ * which as a virtual address is level-1 slot 256: the first slot of the user
+ * window. The kernel therefore maps the window's 1 GB block at an alias in
+ * its own part of the table and never at its own address (#1673, ADR 0019
+ * section 3.2). Only the QEMU PCIe backend uses it.
+ */
+#define QEMU_ECAM_PA        0x4010000000UL
+#define QEMU_ECAM_L1_SLOT   255                  /* last kernel slot */
+#define QEMU_ECAM_KVA       ((uint64_t)QEMU_ECAM_L1_SLOT * L1_BLOCK_SIZE + \
+                             (QEMU_ECAM_PA & (L1_BLOCK_SIZE - 1)))
+
+/*
  * #697 PR-4 — fixed user-VA layout for the smoke EL0 task.
  *
  * Two 4 KB pages at the bottom of the user window:
@@ -328,6 +340,43 @@ int vmm_map_block(uint64_t virt, uint64_t phys, uint32_t flags);
 int vmm_ensure_kernel_l2_table(uint64_t virt);
 
 /*
+ * The kernel's level-1 table is complete before the first user process and
+ * closed from then on (#1673, ADR 0019 section 3.2).
+ *
+ * A user table gets a copy of the kernel's level-1 entries when it is made
+ * (vmm_create_user_l1). An entry the kernel added later would be missing
+ * from every table made before, and a kernel access through it while such a
+ * table is loaded would fault, or on a slot in the user window reach user
+ * memory. So:
+ *
+ *   vmm_kernel_l1_prepare()   kernel_main calls it once, after the last
+ *       boot-time mapping and before the scheduler starts. It installs the
+ *       level-2 tables of every slot the kernel fills on demand (the kbuf
+ *       window, the only one), checks that the platform's late mappings are
+ *       in place (firmware DTB, boot models, PCIe windows) and prints the
+ *       slots in use. Returns 0, or -1 if a table could not be allocated or
+ *       a late mapping is missing; both are reported.
+ *   vmm_create_user_l1()      closes the table when it makes the first copy.
+ *   afterwards                filling an empty kernel slot panics.
+ *
+ * Level-2 and level-3 edits below an existing slot stay allowed: those
+ * tables are shared, so every user table sees them.
+ */
+int vmm_kernel_l1_prepare(void);
+
+/* True once the first user table has been made. */
+bool vmm_kernel_l1_closed(void);
+
+/* Kernel level-1 slots in use, counted from the table itself. */
+uint32_t vmm_kernel_l1_slots_used(void);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* If not NULL: called with the slot instead of the panic, and the fill is
+ * then refused with -1. For the test of the rule only. */
+extern void (*vmm_test_on_late_l1_fill)(uint64_t l1_idx);
+#endif
+
+/*
  * Unmap a 2MB block from the kernel address space.
  *
  * @virt: Virtual address (must be 2MB aligned)
@@ -386,18 +435,17 @@ bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len);
  * contain L2 table pointers) — the underlying L2 tables are shared
  * with the kernel boot L1 and other per-task L1s. This means any
  * kernel-side mapping change must go through L2-level edits to
- * propagate to existing per-task L1s; direct boot-L1 edits do NOT
- * propagate. This invariant is documented in
- * docs/archive/plans/pi5-el0-execution-plan.md "Risks" section.
+ * propagate to existing per-task L1s; a direct boot-L1 edit would not
+ * propagate, so the first call closes the kernel's level-1 table: every
+ * slot the kernel uses must be filled before it (vmm_kernel_l1_prepare()
+ * fills those that used to be filled on demand), and filling an empty
+ * slot afterwards panics (ADR 0019 section 1, #1673).
  *
- * Concurrency precondition: caller must hold the kernel's VMM
- * serialisation contract. SLM-OS does not maintain a vmm-wide lock;
- * the existing convention is that mutations of l1_table happen
- * single-threaded (boot, or under per-subsystem locks for runtime
- * mappings like PCIe BAR setup). vmm_create_user_l1 reads l1_table,
- * so it inherits that contract — torn reads if a concurrent writer
- * mutates l1_table mid-copy. PR-3 callers must respect this when
- * deciding when to call task_create_user.
+ * Concurrency: the copy of l1_table and the close are one step under
+ * vmm_lock, the lock the one run-time l1_table writer takes
+ * (vmm_ensure_kernel_l2_table; the others run inside vmm_init, on the
+ * boot CPU), so the copy is never torn and no slot can be filled
+ * between the copy and the close. The caller must not hold vmm_lock.
  *
  * @out_pa: Output — physical address of the new L1 page (caller-owned).
  *          Pass to vmm_destroy_user_l1 when done.

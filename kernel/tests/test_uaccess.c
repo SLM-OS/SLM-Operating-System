@@ -1,0 +1,931 @@
+/*
+ * test_uaccess.c - Tests of ADR 0019 stage 1 part (a) (#1673): the checked
+ * user copies and their fault fixup, PAN, the closed kernel level-1 table
+ * and the per-CPU speculation set-up. ARM64, boot-test kernels.
+ *
+ * Most tests call a handler or a copy routine from the test's own task while
+ * a user task is made current and its page table is loaded (ua_enter()). The
+ * user task is never queued: it only lends its address space, in which the
+ * stack page is mapped read-write for EL0 and the .text.user page read-only.
+ * The kernel reaches the same two pages through its own identity mapping,
+ * which is how the tests set up and inspect user memory. test_el0_* runs a
+ * real EL0 program, so those calls come through the vectors.
+ */
+
+#include "test_harness.h"
+#include "unity.h"
+
+#if defined(ENABLE_BOOT_TESTS)
+
+#include "arch.h"
+#include "component.h"
+#include "cpu_security.h"
+#include "kbuf.h"
+#include "nospec.h"
+#include "sched.h"
+#include "slm_ffi.h"
+#include "slm_runner.h"     /* MSG_ROUTER_MAX_PAYLOAD */
+#include "smp.h"
+#include "spinlock.h"
+#include "string.h"
+#include "syscall.h"
+#include "task.h"
+#include "test_wait.h"
+#include "timer.h"
+#include "trap.h"
+#include "uaccess.h"
+#include "uart.h"
+#include "user_abi_test.h"
+#include "vmm.h"
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(USER_ABI_STACK_END == USER_STACK_TOP, "the EL0 program's stack end");
+_Static_assert(USER_ABI_UNMAPPED_VA > USER_MMAP_VA_START + (1ull << 30) &&
+               USER_ABI_UNMAPPED_VA < USER_VA_LIMIT, "the EL0 program's unmapped address");
+
+extern void task_set_current(struct task *task);
+extern void user_smoke_main(void *arg);
+extern char __text_user_start[];
+
+extern int msg_router_subscribe(const char *topic_name, int component_idx);
+extern void msg_router_unsubscribe_all(int component_idx);
+extern const uint8_t *msg_router_receive(int32_t component_idx, uint8_t *topic_out);
+extern void msg_router_ack(int32_t component_idx);
+extern int msg_router_publish_nowait(const uint8_t *topic_name, const uint8_t *data);
+
+/* Equal as 64-bit integers, with a message that says what it means. */
+#define UA_EQUAL_MSG(want, got, msg) \
+    TEST_ASSERT_TRUE_MESSAGE((int64_t)(want) == (int64_t)(got), msg)
+
+/* ---- A user address space to call from ---- */
+
+#define UA_STACK    USER_STACK_PAGE_VA      /* read-write for EL0 */
+#define UA_TEXT     USER_TEXT_VA            /* read-only for EL0 */
+#define UA_UNMAPPED USER_ABI_UNMAPPED_VA    /* in the window, no mapping */
+
+/* ESR_ELx of a data abort from the kernel's own level. */
+#define ESR_EC(esr)         (((esr) >> 26) & 0x3Fu)
+#define ESR_EC_DABT_SAME    0x25u
+#define ESR_FSC_CLASS(esr)  ((esr) & 0x3Cu)
+#define FSC_TRANSLATION     0x04u
+#define FSC_PERMISSION      0x0Cu
+#define ESR_WNR             (1u << 6)
+
+struct ua {
+    struct task *t;
+    uint8_t *stack;         /* the kernel's view of the page at UA_STACK */
+    const uint8_t *text;    /* the kernel's view of the page at UA_TEXT */
+    struct task *prev;
+    irq_flags_t flags;
+};
+
+static bool ua_begin(struct ua *u)
+{
+    memset(u, 0, sizeof(*u));
+    u->t = task_create_user("uaccess", (task_entry_t)user_smoke_main, NULL,
+                            TASK_PRIORITY_NORMAL);
+    if (!u->t) {
+        return false;
+    }
+    u->stack = (uint8_t *)(uintptr_t)u->t->user_stack_phys;
+    u->text = (const uint8_t *)__text_user_start;
+    memset(u->stack, 0, PAGE_SIZE);
+    return true;
+}
+
+static void ua_end(struct ua *u)
+{
+    if (u->t) {
+        u->t->state = TASK_TERMINATED;
+        task_destroy(u->t);
+        u->t = NULL;
+    }
+}
+
+/*
+ * Between ua_enter() and ua_leave() the user task is current and its table
+ * is loaded, with interrupts masked: the test still runs on its own task's
+ * stack, so a tick must not switch tasks here (as dispatch_as() in
+ * test_syscall.c). No assertion in between: a failing one would not return.
+ */
+static void ua_enter(struct ua *u)
+{
+    u->flags = irq_save();
+    u->prev = task_current();
+    task_set_current(u->t);
+    vmm_user_addrspace_switch(u->t->user_l1_pa, u->t->user_asid);
+}
+
+static void ua_leave(struct ua *u)
+{
+    vmm_user_addrspace_switch(vmm_boot_l1_pa(), VMM_KERNEL_ASID);
+    task_set_current(u->prev);
+    irq_restore(u->flags);
+}
+
+static int64_t ua_call(struct ua *u, uint64_t nr, uint64_t a0, uint64_t a1,
+                       uint64_t a2, uint64_t a3, uint64_t a4)
+{
+    struct trap_frame f;
+    memset(&f, 0, sizeof(f));
+    f.x8 = nr;
+    f.x0 = a0;
+    f.x1 = a1;
+    f.x2 = a2;
+    f.x3 = a3;
+    f.x4 = a4;
+    ua_enter(u);
+    syscall_dispatch(&f);
+    ua_leave(u);
+    return (int64_t)f.x0;
+}
+
+/* What the copy layer refused since `before`. */
+struct ua_delta {
+    uint64_t refused, fixed, esr, far;
+};
+
+static struct ua_delta ua_since(struct uaccess_stats before)
+{
+    const struct uaccess_stats now = uaccess_stats_get();
+    return (struct ua_delta){ now.range_refused - before.range_refused,
+                              now.faults_fixed - before.faults_fixed,
+                              now.last_esr, now.last_far };
+}
+
+/* ---- The index mask ---- */
+
+/* Test: array_index_nospec() leaves an index below the size alone and makes
+ * any other 0. part (c) will use it for handle indexes. */
+static void test_nospec_index_mask(void)
+{
+    volatile uint64_t size = 10;
+    for (volatile uint64_t i = 0; i < 10; i++) {
+        TEST_ASSERT_EQUAL_UINT64(i, array_index_nospec(i, size));
+    }
+    static const uint64_t out[] = { 10, 11, 0x100, 1ull << 32, 1ull << 63, UINT64_MAX };
+    for (uint32_t k = 0; k < sizeof(out) / sizeof(out[0]); k++) {
+        volatile uint64_t i = out[k];
+        TEST_ASSERT_EQUAL_UINT64(0, array_index_nospec(i, size));
+    }
+    volatile uint64_t none = 0;
+    volatile uint64_t zero = 0;
+    TEST_ASSERT_EQUAL_UINT64(0, array_index_nospec(zero, none));
+    TEST_ASSERT_EQUAL_UINT64(UINT64_MAX, array_index_mask_nospec(zero, size));
+    TEST_ASSERT_EQUAL_UINT64(0, array_index_mask_nospec(size, size));
+}
+
+/* ---- The range check ---- */
+
+static void test_user_range_ok_bounds(void)
+{
+    TEST_ASSERT_TRUE(user_range_ok(USER_VA_BASE, 1));
+    TEST_ASSERT_TRUE(user_range_ok(USER_VA_BASE, 0));
+    TEST_ASSERT_TRUE(user_range_ok(USER_VA_LIMIT - 1, 1));
+    TEST_ASSERT_TRUE(user_range_ok(USER_VA_BASE, USER_VA_LIMIT - USER_VA_BASE));
+    TEST_ASSERT_TRUE(user_range_ok(USER_VA_LIMIT, 0));
+
+    TEST_ASSERT_FALSE(user_range_ok(0, 1));
+    TEST_ASSERT_FALSE(user_range_ok(0, 0));
+    TEST_ASSERT_FALSE(user_range_ok(USER_VA_BASE - 1, 1));
+    TEST_ASSERT_FALSE(user_range_ok(USER_VA_BASE - 1, 2));
+    TEST_ASSERT_FALSE(user_range_ok(USER_VA_LIMIT, 1));
+    TEST_ASSERT_FALSE(user_range_ok(USER_VA_LIMIT - 1, 2));
+    TEST_ASSERT_FALSE(user_range_ok(USER_VA_BASE, USER_VA_LIMIT - USER_VA_BASE + 1));
+    TEST_ASSERT_FALSE(user_range_ok(USER_VA_BASE + 8, UINT64_MAX));       /* wraps */
+    TEST_ASSERT_FALSE(user_range_ok(UINT64_MAX, 1));
+    TEST_ASSERT_FALSE(user_range_ok(UINT64_MAX - 7, 16));                 /* wraps */
+    TEST_ASSERT_FALSE(user_range_ok(KERNEL_VA_BASE + USER_VA_BASE, 8));   /* high half */
+}
+
+/* ---- The copies ---- */
+
+/* Test: bytes arrive unchanged in both directions at every length and
+ * alignment the three loops of user_copy.S take (32-byte, 8-byte, byte), and
+ * nothing next to the range is written. */
+static void test_copy_user_copies_every_length(void)
+{
+    static uint8_t kbuf[400];
+    static uint8_t want[400];
+    struct ua u;
+    uint32_t bad_in = 0, bad_out = 0, bad_rc = 0, bad_guard = 0;
+    TEST_ASSERT_TRUE(ua_begin(&u));
+    for (uint32_t off = 0; off < 9; off++) {
+        for (uint32_t len = 0; len <= 300; len += (len < 70 ? 1 : 37)) {
+            for (uint32_t i = 0; i < sizeof(want); i++) {
+                want[i] = (uint8_t)(i * 7u + len + off);
+            }
+            /* In: the kernel's view writes the page, the copy reads it. */
+            memset(u.stack, 0xEE, 512);
+            memcpy(u.stack + 64 + off, want, len);
+            memset(kbuf, 0xAA, sizeof(kbuf));
+            ua_enter(&u);
+            int rc_in = copy_from_user(kbuf + 8, (const void *)(UA_STACK + 64 + off), len);
+            ua_leave(&u);
+            bad_rc += rc_in != 0;
+            bad_in += memcmp(kbuf + 8, want, len) != 0;
+            bad_guard += kbuf[7] != 0xAA || kbuf[8 + len] != 0xAA;
+
+            /* Out: the copy writes the page, the kernel's view reads it. */
+            memset(u.stack, 0xEE, 512);
+            ua_enter(&u);
+            int rc_out = copy_to_user((void *)(UA_STACK + 64 + off), want, len);
+            ua_leave(&u);
+            bad_rc += rc_out != 0;
+            bad_out += memcmp(u.stack + 64 + off, want, len) != 0;
+            bad_guard += u.stack[64 + off - 1] != 0xEE || u.stack[64 + off + len] != 0xEE;
+        }
+    }
+    ua_end(&u);
+    TEST_ASSERT_EQUAL_UINT32(0, bad_rc);
+    TEST_ASSERT_EQUAL_UINT32(0, bad_in);
+    TEST_ASSERT_EQUAL_UINT32(0, bad_out);
+    TEST_ASSERT_EQUAL_UINT32(0, bad_guard);
+}
+
+/* Test: a range that is not inside the user window is refused by the check,
+ * before any access. One of the addresses is the kernel's own address of the
+ * very page that the caller may use through its user address. */
+static void test_copy_user_refuses_ranges_outside_the_window(void)
+{
+    struct ua u;
+    uint8_t kbuf[16] = { 0 };
+    TEST_ASSERT_TRUE(ua_begin(&u));
+    const struct {
+        uint64_t va, len;
+    } c[] = {
+        { 0, 8 },                                       /* NULL */
+        { (uint64_t)(uintptr_t)u.stack, 8 },            /* the page's kernel address */
+        { KERNEL_VA_BASE + (uint64_t)(uintptr_t)u.stack, 8 },   /* and its high alias */
+        { USER_VA_BASE - 4, 8 },                        /* straddles the start */
+        { USER_VA_LIMIT - 4, 8 },                       /* straddles the end */
+        { USER_VA_LIMIT, 1 },
+        { UINT64_MAX - 3, 8 },                          /* wraps */
+        { UA_STACK, UINT64_MAX },
+    };
+    enum { N = sizeof(c) / sizeof(c[0]) };
+    int rc_in[N], rc_out[N];
+    const struct uaccess_stats before = uaccess_stats_get();
+    ua_enter(&u);
+    for (uint32_t i = 0; i < N; i++) {
+        rc_in[i] = copy_from_user(kbuf, (const void *)(uintptr_t)c[i].va, c[i].len);
+        rc_out[i] = copy_to_user((void *)(uintptr_t)c[i].va, kbuf, c[i].len);
+    }
+    ua_leave(&u);
+    const struct ua_delta d = ua_since(before);
+    ua_end(&u);
+    for (uint32_t i = 0; i < N; i++) {
+        TEST_ASSERT_EQUAL_INT(-1, rc_in[i]);
+        TEST_ASSERT_EQUAL_INT(-1, rc_out[i]);
+    }
+    TEST_ASSERT_EQUAL_UINT64(2u * N, d.refused);
+    TEST_ASSERT_EQUAL_UINT64(0, d.fixed);       /* none of them reached an access */
+}
+
+/* Test: an address inside the window that the caller's page table does not
+ * allow faults in the copy, and the fixup turns the fault into -1: a page
+ * that is not mapped, a range that runs off its page into one that is not,
+ * and a store to a read-only page. A load from the read-only page works. */
+static void test_copy_user_fault_returns_an_error(void)
+{
+    struct ua u;
+    static uint8_t kbuf[64];
+    TEST_ASSERT_TRUE(ua_begin(&u));
+    memset(u.stack + PAGE_SIZE - 8, 0x5A, 8);
+    memset(kbuf, 0x11, sizeof(kbuf));
+
+    struct uaccess_stats s0 = uaccess_stats_get();
+    ua_enter(&u);
+    int unmapped_in = copy_from_user(kbuf, (const void *)UA_UNMAPPED, 16);
+    ua_leave(&u);
+    const struct ua_delta d_unmapped_in = ua_since(s0);
+
+    s0 = uaccess_stats_get();
+    ua_enter(&u);
+    int unmapped_out = copy_to_user((void *)UA_UNMAPPED, kbuf, 16);
+    ua_leave(&u);
+    const struct ua_delta d_unmapped_out = ua_since(s0);
+
+    /* 5 bytes on the stack page, then the page after it. */
+    s0 = uaccess_stats_get();
+    ua_enter(&u);
+    int straddle_in = copy_from_user(kbuf, (const void *)(USER_STACK_TOP - 5), 40);
+    ua_leave(&u);
+    const struct ua_delta d_straddle_in = ua_since(s0);
+
+    s0 = uaccess_stats_get();
+    ua_enter(&u);
+    int straddle_out = copy_to_user((void *)(USER_STACK_TOP - 5), kbuf, 40);
+    ua_leave(&u);
+    const struct ua_delta d_straddle_out = ua_since(s0);
+
+    s0 = uaccess_stats_get();
+    const uint8_t text0 = u.text[0];
+    ua_enter(&u);
+    int readonly_out = copy_to_user((void *)UA_TEXT, kbuf, 8);
+    ua_leave(&u);
+    const struct ua_delta d_readonly_out = ua_since(s0);
+    const bool text_kept = u.text[0] == text0;
+
+    s0 = uaccess_stats_get();
+    ua_enter(&u);
+    int readonly_in = copy_from_user(kbuf, (const void *)UA_TEXT, 32);
+    ua_leave(&u);
+    const struct ua_delta d_readonly_in = ua_since(s0);
+    const bool text_read = memcmp(kbuf, u.text, 32) == 0;
+    ua_end(&u);
+
+    TEST_ASSERT_EQUAL_INT(-1, unmapped_in);
+    TEST_ASSERT_EQUAL_UINT64(1, d_unmapped_in.fixed);
+    TEST_ASSERT_EQUAL_UINT64(0, d_unmapped_in.refused);
+    TEST_ASSERT_EQUAL_HEX32(ESR_EC_DABT_SAME, ESR_EC(d_unmapped_in.esr));
+    TEST_ASSERT_EQUAL_HEX32(FSC_TRANSLATION, ESR_FSC_CLASS(d_unmapped_in.esr));
+    TEST_ASSERT_EQUAL_HEX64(UA_UNMAPPED, d_unmapped_in.far);
+
+    TEST_ASSERT_EQUAL_INT(-1, unmapped_out);
+    TEST_ASSERT_EQUAL_UINT64(1, d_unmapped_out.fixed);
+    TEST_ASSERT_EQUAL_HEX32(FSC_TRANSLATION, ESR_FSC_CLASS(d_unmapped_out.esr));
+    TEST_ASSERT_TRUE(d_unmapped_out.esr & ESR_WNR);
+
+    /* The fault is reported at the first byte that is not mapped. */
+    TEST_ASSERT_EQUAL_INT(-1, straddle_in);
+    TEST_ASSERT_EQUAL_UINT64(1, d_straddle_in.fixed);
+    TEST_ASSERT_EQUAL_HEX32(FSC_TRANSLATION, ESR_FSC_CLASS(d_straddle_in.esr));
+    TEST_ASSERT_EQUAL_HEX64(USER_STACK_TOP, d_straddle_in.far);
+    TEST_ASSERT_EQUAL_INT(-1, straddle_out);
+    TEST_ASSERT_EQUAL_UINT64(1, d_straddle_out.fixed);
+    TEST_ASSERT_EQUAL_HEX64(USER_STACK_TOP, d_straddle_out.far);
+
+    TEST_ASSERT_EQUAL_INT(-1, readonly_out);
+    TEST_ASSERT_EQUAL_UINT64(1, d_readonly_out.fixed);
+    TEST_ASSERT_EQUAL_HEX32(FSC_PERMISSION, ESR_FSC_CLASS(d_readonly_out.esr));
+    TEST_ASSERT_TRUE(d_readonly_out.esr & ESR_WNR);
+    TEST_ASSERT_EQUAL_HEX64(UA_TEXT, d_readonly_out.far);
+    TEST_ASSERT_TRUE_MESSAGE(text_kept, "a refused store changed the read-only page");
+
+    TEST_ASSERT_EQUAL_INT(0, readonly_in);
+    TEST_ASSERT_EQUAL_UINT64(0, d_readonly_in.fixed);
+    TEST_ASSERT_TRUE(text_read);
+}
+
+/* Test: strncpy_from_user() stops at the NUL, reads nothing after it (a
+ * string that ends with its page is fine), and tells a missing NUL from a
+ * fault. */
+static void test_strncpy_from_user(void)
+{
+    struct ua u;
+    char k[16];
+    TEST_ASSERT_TRUE(ua_begin(&u));
+    memcpy(u.stack + 16, "topic", 6);
+    memset(u.stack + 64, 'x', 16);                      /* no NUL in 16 */
+    memcpy(u.stack + 96, "0123456789abcde", 16);        /* NUL is the 16th byte */
+    memcpy(u.stack + PAGE_SIZE - 3, "ab", 3);           /* ends with the page */
+    memset(u.stack + PAGE_SIZE - 40, 'y', 37);
+
+    memset(k, '#', sizeof(k));
+    ua_enter(&u);
+    long plain = strncpy_from_user(k, (const char *)(UA_STACK + 16), 16);
+    ua_leave(&u);
+    const bool plain_ok = strcmp(k, "topic") == 0 && k[6] == '#';
+
+    ua_enter(&u);
+    long no_nul = strncpy_from_user(k, (const char *)(UA_STACK + 64), 16);
+    long last = strncpy_from_user(k, (const char *)(UA_STACK + 96), 16);
+    ua_leave(&u);
+    const bool last_ok = strcmp(k, "0123456789abcde") == 0;
+
+    const struct uaccess_stats s0 = uaccess_stats_get();
+    ua_enter(&u);
+    long at_end = strncpy_from_user(k, (const char *)(USER_STACK_TOP - 3), 16);
+    ua_leave(&u);
+    const struct ua_delta d_end = ua_since(s0);
+    const bool end_ok = strcmp(k, "ab") == 0;
+
+    const struct uaccess_stats s1 = uaccess_stats_get();
+    ua_enter(&u);
+    /* 'a', 'b' and no NUL before the page ends: the next byte faults. */
+    u.stack[PAGE_SIZE - 1] = 'c';
+    long off_page = strncpy_from_user(k, (const char *)(USER_STACK_TOP - 3), 16);
+    long null = strncpy_from_user(k, NULL, 16);
+    long kernel = strncpy_from_user(k, (const char *)u.stack, 16);
+    long unmapped = strncpy_from_user(k, (const char *)UA_UNMAPPED, 16);
+    long window_end = strncpy_from_user(k, (const char *)USER_VA_LIMIT, 16);
+    ua_leave(&u);
+    const struct ua_delta d_bad = ua_since(s1);
+    ua_end(&u);
+
+    TEST_ASSERT_EQUAL_INT64(5, plain);
+    TEST_ASSERT_TRUE(plain_ok);
+    TEST_ASSERT_EQUAL_INT64(-2, no_nul);
+    TEST_ASSERT_EQUAL_INT64(15, last);
+    TEST_ASSERT_TRUE(last_ok);
+    TEST_ASSERT_EQUAL_INT64(2, at_end);
+    TEST_ASSERT_TRUE(end_ok);
+    UA_EQUAL_MSG(0, d_end.fixed, "it read past the string's NUL");
+    TEST_ASSERT_EQUAL_INT64(-1, off_page);
+    TEST_ASSERT_EQUAL_INT64(-1, null);
+    TEST_ASSERT_EQUAL_INT64(-1, kernel);
+    TEST_ASSERT_EQUAL_INT64(-1, unmapped);
+    TEST_ASSERT_EQUAL_INT64(-1, window_end);
+    TEST_ASSERT_EQUAL_UINT64(2, d_bad.fixed);       /* off_page, unmapped */
+    TEST_ASSERT_EQUAL_UINT64(3, d_bad.refused);     /* null, kernel, window_end */
+}
+
+/* ---- Every system call that takes a pointer ---- */
+
+/*
+ * Test: SYS_LOG, SYS_SEND, SYS_RECV and SYS_INFER with a NULL, a kernel, an
+ * unmapped and a page-straddling pointer in each pointer argument, and a
+ * read-only one in each argument the call writes through, return an error;
+ * the same calls with good pointers work, before and after. (The other calls
+ * take no pointer: SYS_MMAP's hint is not used as one.) `how` says which part
+ * of the copy layer must have refused: 'r' the range check, 'f' the fault
+ * fixup, 'h' the handler's own check of the window before anything is
+ * copied, '-' nothing (a good call).
+ *
+ * SYS_RECV's cases here are those refused before a message is looked for;
+ * test_sys_recv_keeps_the_message_when_the_copy_faults has the others.
+ * SYS_INFER runs without a model, so a good call returns an error too; its
+ * input is copied before the model is looked up, which the counters show.
+ */
+static void test_syscalls_refuse_bad_pointers(void)
+{
+    struct ua u;
+    TEST_ASSERT_TRUE(ua_begin(&u));
+    const uint64_t kva = (uint64_t)(uintptr_t)u.stack;      /* same page, kernel address */
+    const uint64_t ok = UA_STACK + 256;
+    const uint64_t topic = UA_STACK + 512;
+    const uint64_t off_page = USER_STACK_TOP - 2;
+    memcpy(u.stack + 256, "hello\n", 7);                    /* a C string of 7 bytes */
+    memcpy(u.stack + 512, "/ua/none", 9);
+    memset(u.stack + PAGE_SIZE - 2, 'z', 2);
+
+    const struct {
+        uint64_t nr, a0, a1, a2, a3, a4;
+        bool fails;
+        char how;
+        const char *what;
+    } c[] = {
+        { SYS_LOG, ok, 6, 0, 0, 0, false, '-', "log: good" },
+        { SYS_LOG, 0, 6, 0, 0, 0, true, 'r', "log: NULL" },
+        { SYS_LOG, kva, 6, 0, 0, 0, true, 'r', "log: kernel" },
+        { SYS_LOG, UA_UNMAPPED, 6, 0, 0, 0, true, 'f', "log: unmapped" },
+        { SYS_LOG, off_page, 6, 0, 0, 0, true, 'f', "log: runs off its page" },
+        { SYS_LOG, USER_VA_LIMIT - 2, 6, 0, 0, 0, true, 'r', "log: runs off the window" },
+
+        { SYS_SEND, topic, ok, 7, 0, 0, false, '-', "send: good" },
+        { SYS_SEND, 0, ok, 7, 0, 0, true, 'r', "send: topic NULL" },
+        { SYS_SEND, kva + 512, ok, 7, 0, 0, true, 'r', "send: topic kernel" },
+        { SYS_SEND, UA_UNMAPPED, ok, 7, 0, 0, true, 'f', "send: topic unmapped" },
+        { SYS_SEND, off_page, ok, 7, 0, 0, true, 'f', "send: topic runs off its page" },
+        { SYS_SEND, topic, 0, 7, 0, 0, true, 'r', "send: data NULL" },
+        { SYS_SEND, topic, kva + 256, 7, 0, 0, true, 'r', "send: data kernel" },
+        { SYS_SEND, topic, UA_UNMAPPED, 7, 0, 0, true, 'f', "send: data unmapped" },
+        { SYS_SEND, topic, off_page, 7, 0, 0, true, 'f', "send: data runs off its page" },
+        /* The handler's own rules, on good pointers (IPC-H2). */
+        { SYS_SEND, topic, ok, 6, 0, 0, true, '-', "send: last byte not NUL" },
+        { SYS_SEND, topic, ok, 0, 0, 0, true, '-', "send: length 0" },
+        { SYS_SEND, topic, ok, MSG_ROUTER_MAX_PAYLOAD + 2u, 0, 0, true, '-',
+          "send: longer than a message" },
+        { SYS_SEND, UA_STACK + 1024, ok, 7, 0, 0, true, '-', "send: topic without NUL" },
+
+        { SYS_RECV, 0, ok, 8, 0, 0, true, 'h', "recv: topic_out NULL" },
+        { SYS_RECV, kva, ok, 8, 0, 0, true, 'h', "recv: topic_out kernel" },
+        { SYS_RECV, USER_VA_LIMIT - 8, ok, 8, 0, 0, true, 'h', "recv: topic_out off the window" },
+        { SYS_RECV, topic, 0, 8, 0, 0, true, 'h', "recv: buffer NULL" },
+        { SYS_RECV, topic, kva, 8, 0, 0, true, 'h', "recv: buffer kernel" },
+        { SYS_RECV, topic, USER_VA_LIMIT - 4, 8, 0, 0, true, 'h', "recv: buffer off the window" },
+
+        { SYS_INFER, 0, 0, 2, ok, 2, true, 'r', "infer: input NULL" },
+        { SYS_INFER, 0, kva, 2, ok, 2, true, 'r', "infer: input kernel" },
+        { SYS_INFER, 0, UA_UNMAPPED, 2, ok, 2, true, 'f', "infer: input unmapped" },
+        { SYS_INFER, 0, off_page, 2, ok, 2, true, 'f', "infer: input runs off its page" },
+        { SYS_INFER, 0, ok, 2, 0, 2, true, 'h', "infer: output NULL" },
+        { SYS_INFER, 0, ok, 2, kva, 2, true, 'h', "infer: output kernel" },
+        { SYS_INFER, 0, ok, 2, USER_VA_LIMIT - 4, 2, true, 'h', "infer: output off the window" },
+        { SYS_INFER, 0, ok, 0x40000001u, ok, 1, true, 'h', "infer: input length overflows" },
+        { SYS_INFER, 0, ok, 1, ok, 0x40000001u, true, 'h', "infer: output length overflows" },
+
+        { SYS_LOG, ok, 6, 0, 0, 0, false, '-', "log: good, after all of them" },
+        { SYS_SEND, topic, ok, 7, 0, 0, false, '-', "send: good, after all of them" },
+    };
+    memset(u.stack + 1024, 'q', MSG_ROUTER_TOPIC_LEN);      /* a topic without NUL */
+
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        const struct uaccess_stats s0 = uaccess_stats_get();
+        const int64_t r = ua_call(&u, c[i].nr, c[i].a0, c[i].a1, c[i].a2, c[i].a3, c[i].a4);
+        const struct ua_delta d = ua_since(s0);
+        bool good = c[i].fails ? r == -1 : r >= 0;
+        switch (c[i].how) {
+        case 'r': good = good && d.refused == 1 && d.fixed == 0; break;
+        case 'f': good = good && d.refused == 0 && d.fixed == 1; break;
+        default:  good = good && d.refused == 0 && d.fixed == 0; break;
+        }
+        if (!good) {
+            wrong++;
+            uart_printf("[uaccess] %s: returned %ld, range refused %lu, faults fixed %lu\n",
+                        c[i].what, (long)r, (unsigned long)d.refused,
+                        (unsigned long)d.fixed);
+        }
+    }
+    ua_end(&u);
+    UA_EQUAL_MSG(0, wrong, "a system call took a bad pointer");
+}
+
+/* Register a component in the registry's last slot (as el0_register_last()
+ * in test_syscall.c: stale component tasks poll the low indexes). */
+static int ua_register_last(const char *name)
+{
+    uint32_t fillers = 0;
+    int idx;
+    do {
+        idx = component_register(name, "1.0", COMPONENT_TYPE_SERVICE, TASK_PRIORITY_NORMAL);
+        if (idx >= 0 && idx != COMPONENT_MAX_COUNT - 1) {
+            fillers |= 1u << idx;
+        }
+    } while (idx >= 0 && idx != COMPONENT_MAX_COUNT - 1);
+    for (uint32_t i = 0; i < COMPONENT_MAX_COUNT; i++) {
+        if (fillers & (1u << i)) {
+            (void)component_unregister(i);
+        }
+    }
+    return idx;
+}
+
+/* Test: SYS_RECV whose copy to the caller faults returns an error and leaves
+ * the message for the next call; with good pointers that call then gets it.
+ * Each pointer argument: unmapped, read-only, running off its page. */
+static void test_sys_recv_keeps_the_message_when_the_copy_faults(void)
+{
+    struct ua u;
+    TEST_ASSERT_TRUE(ua_begin(&u));
+    int idx = ua_register_last("ua-recv");
+    if (idx < 0 || component_set_task((uint32_t)idx, u.t->id) != 0) {
+        (void)component_unregister((uint32_t)idx);
+        ua_end(&u);
+        TEST_FAIL_MESSAGE("could not make the user task a component");
+    }
+    (void)msg_router_subscribe("/ua/recv", idx);
+    (void)msg_router_publish_nowait((const uint8_t *)"/ua/recv", (const uint8_t *)"payload");
+
+    const uint64_t buf = UA_STACK + 128, topic = UA_STACK + 512;
+    const struct {
+        uint64_t topic_out, buf, len;
+        const char *what;
+    } c[] = {
+        { topic, UA_UNMAPPED, 16, "buffer unmapped" },
+        { topic, UA_TEXT, 16, "buffer read-only" },
+        { topic, USER_STACK_TOP - 3, 16, "buffer runs off its page" },
+        { UA_UNMAPPED, buf, 16, "topic_out unmapped" },
+        { UA_TEXT, buf, 16, "topic_out read-only" },
+        { USER_STACK_TOP - 4, buf, 16, "topic_out runs off its page" },
+    };
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        const struct uaccess_stats s0 = uaccess_stats_get();
+        const int64_t r = ua_call(&u, SYS_RECV, c[i].topic_out, c[i].buf, c[i].len, 0, 0);
+        const struct ua_delta d = ua_since(s0);
+        const bool waiting = msg_router_receive(idx, NULL) != NULL;
+        if (r != -1 || d.fixed != 1 || !waiting) {
+            wrong++;
+            uart_printf("[uaccess] recv, %s: returned %ld, faults fixed %lu, message %s\n",
+                        c[i].what, (long)r, (unsigned long)d.fixed,
+                        waiting ? "kept" : "LOST");
+        }
+    }
+    memset(u.stack + 128, 'X', 16);
+    const int64_t got = ua_call(&u, SYS_RECV, topic, buf, 16, 0, 0);
+    const bool payload = memcmp(u.stack + 128, "payload", 8) == 0 && u.stack[136] == 'X';
+    const bool named = strcmp((const char *)u.stack + 512, "/ua/recv") == 0;
+    const bool taken = msg_router_receive(idx, NULL) == NULL;
+
+    msg_router_unsubscribe_all(idx);
+    (void)component_unregister((uint32_t)idx);
+    ua_end(&u);
+    UA_EQUAL_MSG(0, wrong, "SYS_RECV with a bad pointer");
+    TEST_ASSERT_EQUAL_INT64(0, got);
+    TEST_ASSERT_TRUE_MESSAGE(payload, "the kept message did not arrive whole");
+    TEST_ASSERT_TRUE(named);
+    TEST_ASSERT_TRUE(taken);
+}
+
+/* ---- PAN ---- */
+
+/* Test: a handler that reads its user pointer with a plain load, not through
+ * copy_from_user(), faults. The byte is there and readable for EL0, as the
+ * checked copy of the same address shows, so what stops the load is PAN: a
+ * permission fault on a read, at that address. */
+static void test_direct_user_read_faults_under_pan(void)
+{
+    struct ua u;
+    uint8_t byte = 0;
+    TEST_ASSERT_TRUE(ua_begin(&u));
+    u.stack[300] = 0x5C;
+    const struct uaccess_stats s0 = uaccess_stats_get();
+    const int64_t direct = ua_call(&u, SYS_TEST_DIRECT_READ, UA_STACK + 300, 0, 0, 0, 0);
+    const struct ua_delta d = ua_since(s0);
+    ua_enter(&u);
+    const int checked = copy_from_user(&byte, (const void *)(UA_STACK + 300), 1);
+    ua_leave(&u);
+    ua_end(&u);
+
+    UA_EQUAL_MSG(0, checked, "the checked copy of the same byte failed");
+    TEST_ASSERT_EQUAL_HEX8(0x5C, byte);
+    UA_EQUAL_MSG(-1, direct,
+        "a handler read user memory without the copy routines: PAN is not on");
+    TEST_ASSERT_EQUAL_UINT64(1, d.fixed);
+    TEST_ASSERT_EQUAL_HEX32(ESR_EC_DABT_SAME, ESR_EC(d.esr));
+    TEST_ASSERT_EQUAL_HEX32(FSC_PERMISSION, ESR_FSC_CLASS(d.esr));
+    TEST_ASSERT_FALSE(d.esr & ESR_WNR);
+    TEST_ASSERT_EQUAL_HEX64(UA_STACK + 300, d.far);
+}
+
+/* ---- The same from EL0 ---- */
+
+#define UA_REPORT_IDX       61      /* a router index no component or test uses */
+#define UA_REPORT_WAIT_MS   5000u
+
+static uint32_t ua_ms_since(uint64_t start)
+{
+    return (uint32_t)((timer_get_count() - start) * 1000u / timer_get_frequency());
+}
+
+/* Test: an EL0 program makes every pointer-taking call with a pointer the
+ * kernel must refuse, through the real vectors, and the careless test
+ * handler; each returns an error, the valid call after them works, and the
+ * program gets to its report: neither it nor the kernel was stopped. */
+static void test_el0_bad_pointers_return_errors(void)
+{
+    static uint8_t kernel_bytes[16] = "kernel secret!!";
+    char r[USER_ABI_REPORT_LEN] = { 0 };
+    struct task *t = task_create_user("el0-badptr", user_abi_badptr_main,
+                                      kernel_bytes, TASK_PRIORITY_NORMAL);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_EQUAL_INT(0, msg_router_subscribe(USER_ABI_TOPIC, UA_REPORT_IDX));
+    const uint32_t id = t->id;
+    bool reported = false;
+    scheduler_add_task(t);
+    for (uint64_t start = timer_get_count();
+         !reported && ua_ms_since(start) < UA_REPORT_WAIT_MS;) {
+        const uint8_t *msg = msg_router_receive(UA_REPORT_IDX, NULL);
+        if (msg) {
+            for (int i = 0; i < USER_ABI_REPORT_LEN - 1 && msg[i]; i++) {
+                r[i] = (char)msg[i];
+            }
+            msg_router_ack(UA_REPORT_IDX);
+            reported = true;
+        } else {
+            task_sleep_ms(1);
+        }
+    }
+    msg_router_unsubscribe_all(UA_REPORT_IDX);
+    for (uint64_t w = timer_get_count(); ua_ms_since(w) < UA_REPORT_WAIT_MS;) {
+        const struct task *cur = task_get(id);
+        if (!cur || cur->state == TASK_TERMINATED) {
+            break;
+        }
+        task_sleep_ms(1);
+    }
+    uart_printf("[uaccess] EL0 bad pointers: report '%s', expected '%s'\n", r,
+                USER_ABI_BADPTR_WANT);
+    TEST_ASSERT_TRUE_MESSAGE(reported, "the EL0 program never reported");
+    TEST_ASSERT_EQUAL_STRING(USER_ABI_BADPTR_WANT, r);
+}
+
+/* ---- The kernel's level-1 table ---- */
+
+static volatile uint32_t ua_late_fills;
+static volatile uint64_t ua_late_slot;
+
+static void ua_on_late_fill(uint64_t l1_idx)
+{
+    ua_late_slot = l1_idx;
+    ua_late_fills++;
+}
+
+/* Test: once a user table exists, the kernel's level-1 table is closed. A
+ * fill of an empty slot reaches the panic (the hook stands in for it here)
+ * and changes nothing; the slots the kernel fills on demand, the kbuf
+ * window's, were all filled before, so asking for one of them is no fill;
+ * a user table has exactly the kernel's slots; the kernel has nothing in the
+ * user window. */
+static void test_kernel_l1_is_closed_after_the_first_process(void)
+{
+    struct ua u;
+    TEST_ASSERT_TRUE(ua_begin(&u));             /* at the latest, this is the first */
+    TEST_ASSERT_TRUE(vmm_kernel_l1_closed());
+
+    const uint64_t *kernel_l1 = (const uint64_t *)(uintptr_t)vmm_boot_l1_pa();
+    const uint64_t *user_l1 = (const uint64_t *)(uintptr_t)u.t->user_l1_pa;
+    uint32_t differ = 0, in_user_window = 0, kbuf_empty = 0;
+    int64_t empty = -1;
+    for (uint32_t i = 0; i < USER_L1_FIRST; i++) {
+        differ += kernel_l1[i] != user_l1[i];
+        if (kernel_l1[i] == 0) {
+            empty = i;                          /* the highest empty kernel slot */
+        }
+    }
+    for (uint32_t i = USER_L1_FIRST; i < USER_L1_LIMIT; i++) {
+        in_user_window += kernel_l1[i] != 0;
+    }
+    for (uint64_t va = KBUF_VA_BASE; va < KBUF_VA_LIMIT; va += L1_BLOCK_SIZE) {
+        kbuf_empty += kernel_l1[L1_INDEX(va)] == 0;
+    }
+    const uint32_t used = vmm_kernel_l1_slots_used();
+
+    ua_late_fills = 0;
+    ua_late_slot = UINT64_MAX;
+    vmm_test_on_late_l1_fill = ua_on_late_fill;
+    const int late = empty >= 0 ? vmm_ensure_kernel_l2_table((uint64_t)empty << 30) : -2;
+    const uint32_t fills_after_late = ua_late_fills;
+    const int kbuf_first = vmm_ensure_kernel_l2_table(KBUF_VA_BASE);
+    const int kbuf_last = vmm_ensure_kernel_l2_table(KBUF_VA_LIMIT - L1_BLOCK_SIZE);
+    const uint32_t fills_after_kbuf = ua_late_fills;
+    vmm_test_on_late_l1_fill = NULL;
+    const bool still_empty = empty >= 0 && kernel_l1[empty] == 0;
+    const uint32_t used_after = vmm_kernel_l1_slots_used();
+    ua_end(&u);
+
+    UA_EQUAL_MSG(0, differ, "a user table lacks a kernel slot");
+    UA_EQUAL_MSG(0, in_user_window,
+                                     "the kernel maps something in the user window");
+    UA_EQUAL_MSG(0, kbuf_empty, "a kbuf slot was not filled at boot");
+    TEST_ASSERT_TRUE_MESSAGE(empty >= 0, "no empty kernel slot to try");
+    UA_EQUAL_MSG(-1, late, "a level-1 slot was filled after the first process");
+    UA_EQUAL_MSG(1, fills_after_late, "the late fill did not reach the panic");
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)empty, ua_late_slot);
+    TEST_ASSERT_TRUE(still_empty);
+    TEST_ASSERT_EQUAL_INT(0, kbuf_first);
+    TEST_ASSERT_EQUAL_INT(0, kbuf_last);
+    TEST_ASSERT_EQUAL_UINT32(1, fills_after_kbuf);
+    TEST_ASSERT_EQUAL_UINT32(used, used_after);
+#if defined(PLATFORM_QEMU_VIRT)
+    /* The PCIe configuration window: at its alias, not at its own address. */
+    TEST_ASSERT_TRUE(QEMU_ECAM_L1_SLOT < USER_L1_FIRST);
+    TEST_ASSERT_TRUE(L1_INDEX(QEMU_ECAM_PA) >= USER_L1_FIRST);
+    TEST_ASSERT_TRUE(vmm_is_mapped(QEMU_ECAM_KVA));
+    TEST_ASSERT_FALSE(vmm_is_mapped(QEMU_ECAM_PA));
+#endif
+}
+
+/* ---- Speculation set-up on every CPU ---- */
+
+struct ua_cpu_seen {
+    volatile uint32_t done;
+    uint32_t ran_on;
+    uint64_t pfr0, mmfr1, pfr1, midr, sctlr, pan;
+};
+static struct ua_cpu_seen ua_seen[MAX_CPUS];
+
+static void ua_cpu_task(void *arg)
+{
+    struct ua_cpu_seen *s = &ua_seen[(uint32_t)(uintptr_t)arg];
+    s->ran_on = cpu_id();
+    __asm__ volatile("mrs %0, id_aa64pfr0_el1" : "=r"(s->pfr0));
+    __asm__ volatile("mrs %0, id_aa64mmfr1_el1" : "=r"(s->mmfr1));
+    __asm__ volatile("mrs %0, id_aa64pfr1_el1" : "=r"(s->pfr1));
+    __asm__ volatile("mrs %0, midr_el1" : "=r"(s->midr));
+    __asm__ volatile("mrs %0, sctlr_el1" : "=r"(s->sctlr));
+    __asm__ volatile("mrs %0, pan" : "=r"(s->pan));
+    __atomic_store_n(&s->done, 1, __ATOMIC_RELEASE);
+}
+
+/* Test: every CPU read its own CSV3 field at boot (the record equals what a
+ * task pinned there reads now), runs kernel code with PAN set and SPAN
+ * clear, and leaves speculative store bypass off in handlers (DSSBS clear).
+ * On a board every core must report CSV3 other than 0; QEMU's CPU model is
+ * reported only. The history loop's rounds are the core's. */
+static void test_cpu_security_on_every_cpu(void)
+{
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        memset(&ua_seen[cpu], 0, sizeof(ua_seen[cpu]));
+        struct task *t = task_create("ua_cpu", ua_cpu_task, (void *)(uintptr_t)cpu);
+        TEST_ASSERT_NOT_NULL(t);
+        task_set_affinity(t, cpu);
+        scheduler_add_task_to_cpu(t, cpu);
+    }
+    uint32_t rounds_max = 0;
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        (void)test_wait_u32_nonzero("ua_cpu", &ua_seen[cpu].done, TEST_WAIT_S(2));
+        TEST_ASSERT_TRUE_MESSAGE(ua_seen[cpu].done, "the per-CPU task never ran");
+        const struct ua_cpu_seen *s = &ua_seen[cpu];
+        const struct cpu_security rec = cpu_security_get(cpu);
+        uart_printf("[uaccess] CPU %u: MIDR 0x%08lx CSV3=%u CSV2=%u PAN=%u SSBS=%u, "
+                    "SCTLR.SPAN=%u SCTLR.DSSBS=%u PSTATE.PAN=%u, %u rounds\n",
+                    cpu, (unsigned long)rec.midr, rec.csv3, rec.csv2, rec.pan, rec.ssbs,
+                    (unsigned)((s->sctlr >> 23) & 1u), (unsigned)((s->sctlr >> 44) & 1u),
+                    (unsigned)((s->pan >> 22) & 1u), rec.bhb_rounds);
+        TEST_ASSERT_EQUAL_UINT32(cpu, s->ran_on);
+        UA_EQUAL_MSG(1, rec.done, "a CPU did not read its CSV3");
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)(s->pfr0 >> 60), rec.csv3);
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)((s->pfr0 >> 56) & 0xFu), rec.csv2);
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)((s->mmfr1 >> 20) & 0xFu), rec.pan);
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)((s->pfr1 >> 4) & 0xFu), rec.ssbs);
+        TEST_ASSERT_EQUAL_HEX64(s->midr, rec.midr);
+        TEST_ASSERT_TRUE_MESSAGE(rec.pan != 0, "the core has no PAN");
+        UA_EQUAL_MSG(0, s->sctlr & SCTLR_SPAN,
+                                         "SCTLR.SPAN is set: exceptions would not set PAN");
+        TEST_ASSERT_TRUE_MESSAGE((s->pan & PSTATE_PAN) != 0, "PSTATE.PAN is clear in a task");
+        UA_EQUAL_MSG(0, (s->sctlr >> 44) & 1u,
+                                         "SCTLR.DSSBS is set: handlers would allow store bypass");
+        const uint32_t part = (uint32_t)(s->midr >> 4) & 0xFFFu;
+        const uint32_t want = part == 0xD0Bu ? BHB_ROUNDS_CORTEX_A76 :
+                              part == 0xD42u ? BHB_ROUNDS_CORTEX_A78AE : BHB_ROUNDS_MAX;
+        TEST_ASSERT_EQUAL_UINT32(want, rec.bhb_rounds);
+        rounds_max = rec.bhb_rounds > rounds_max ? rec.bhb_rounds : rounds_max;
+#if !defined(PLATFORM_QEMU_VIRT)
+        TEST_ASSERT_TRUE_MESSAGE(rec.csv3 != 0, "a board core reports CSV3 = 0");
+#endif
+    }
+    TEST_ASSERT_EQUAL_UINT32(rounds_max, spectre_bhb_rounds);
+    TEST_ASSERT_TRUE(cpu_security_user_allowed());
+}
+
+/* Test: with a core that reports CSV3 = 0 (said by the test switch: no lab
+ * core does), no user process is created, by either way of creating one;
+ * without it they are again. */
+static void test_no_user_process_when_csv3_is_zero(void)
+{
+    static const uint8_t not_an_elf[64] = { 0x7F, 'E', 'L', 'F' };
+    cpu_security_test_csv3_zero = 1;
+    const bool allowed = cpu_security_user_allowed();
+    struct task *t = task_create_user("ua-refused", (task_entry_t)user_smoke_main, NULL,
+                                      TASK_PRIORITY_NORMAL);
+    struct task *e = task_create_user_elf("ua-refused-elf", not_an_elf, sizeof(not_an_elf),
+                                          TASK_PRIORITY_NORMAL);
+    cpu_security_test_csv3_zero = 0;
+    struct task *after = task_create_user("ua-allowed", (task_entry_t)user_smoke_main, NULL,
+                                          TASK_PRIORITY_NORMAL);
+    const bool refused = !t && !e;
+    struct task *made[] = { t, e, after };
+    for (uint32_t i = 0; i < 3; i++) {
+        if (made[i]) {
+            made[i]->state = TASK_TERMINATED;
+            task_destroy(made[i]);
+        }
+    }
+    TEST_ASSERT_FALSE(allowed);
+    TEST_ASSERT_TRUE_MESSAGE(refused, "a user process was created with CSV3 = 0");
+    TEST_ASSERT_NOT_NULL_MESSAGE(after, "user processes stayed refused");
+}
+
+/* Test: each of the four vectors for exceptions from EL0 clears the branch
+ * history before it calls anything: Linux's loop (b .+4; subs; b.ne; dsb
+ * nsh; isb) is there, counting a register loaded from spectre_bhb_rounds,
+ * before the first BL. The entries are followed from the vector table, so
+ * this is the code an exception from EL0 runs. */
+extern char exception_vectors[];
+
+static void test_el0_vectors_clear_the_branch_history(void)
+{
+    static const char *const name[4] = { "sync", "irq", "fiq", "serror" };
+    for (uint32_t v = 0; v < 4; v++) {
+        const uint32_t *slot =
+            (const uint32_t *)((uintptr_t)exception_vectors + 0x400u + 0x80u * v);
+        TEST_ASSERT_EQUAL_HEX32(0x14000000u, slot[0] & 0xFC000000u);    /* b <entry> */
+        const int32_t imm26 = (int32_t)(slot[0] << 6) >> 6;
+        const uint32_t *code = (const uint32_t *)((uintptr_t)slot + ((int64_t)imm26 << 2));
+        bool found = false;
+        for (uint32_t i = 0; i + 4 < 200 && !found; i++) {
+            if ((code[i] & 0xFC000000u) == 0x94000000u) {
+                break;                                                  /* bl: too late */
+            }
+            const uint32_t reg = code[i + 1] & 0x1Fu;
+            found = code[i] == 0x14000001u &&                           /* b .+4 */
+                    code[i + 1] == (0xF1000400u | reg << 5 | reg) &&    /* subs xN, xN, #1 */
+                    code[i + 2] == 0x54FFFFC1u &&                       /* b.ne to the b */
+                    code[i + 3] == 0xD503379Fu &&                       /* dsb nsh */
+                    code[i + 4] == 0xD5033FDFu;                         /* isb */
+        }
+        if (!found) {
+            uart_printf("[uaccess] no history loop in the EL0 %s vector\n", name[v]);
+        }
+        TEST_ASSERT_TRUE_MESSAGE(found, "an EL0 vector does not clear the branch history");
+    }
+    TEST_ASSERT_TRUE(spectre_bhb_rounds == BHB_ROUNDS_CORTEX_A76 ||
+                     spectre_bhb_rounds == BHB_ROUNDS_CORTEX_A78AE);
+}
+
+int test_suite_uaccess(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_nospec_index_mask);
+    RUN_TEST(test_user_range_ok_bounds);
+    RUN_TEST(test_copy_user_copies_every_length);
+    RUN_TEST(test_copy_user_refuses_ranges_outside_the_window);
+    RUN_TEST(test_copy_user_fault_returns_an_error);
+    RUN_TEST(test_strncpy_from_user);
+    RUN_TEST(test_syscalls_refuse_bad_pointers);
+    RUN_TEST(test_sys_recv_keeps_the_message_when_the_copy_faults);
+    RUN_TEST(test_direct_user_read_faults_under_pan);
+    RUN_TEST(test_el0_bad_pointers_return_errors);
+    RUN_TEST(test_kernel_l1_is_closed_after_the_first_process);
+    RUN_TEST(test_cpu_security_on_every_cpu);
+    RUN_TEST(test_no_user_process_when_csv3_is_zero);
+    RUN_TEST(test_el0_vectors_clear_the_branch_history);
+    return UNITY_END();
+}
+
+#endif /* ENABLE_BOOT_TESTS */
