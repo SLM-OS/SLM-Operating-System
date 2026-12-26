@@ -743,6 +743,20 @@ pub(crate) fn free_all_blocks_for_tests() {
     }
 }
 
+/// The blocks of a weight and a workspace pool of these sizes, or why such
+/// pools can't be. `MemoryPool::init` would silently `count.min(MAX)` and give
+/// back a smaller pool than the caller asked for.
+fn pool_blocks(weight_mb: usize, workspace_mb: usize) -> Result<(usize, usize), AllocError> {
+    if weight_mb % 2 != 0 || workspace_mb % 2 != 0 {
+        return Err(AllocError::AlignmentError);
+    }
+    let blocks = (weight_mb / 2, workspace_mb / 2);
+    if blocks.0 > MAX_BLOCKS_PER_POOL || blocks.1 > MAX_BLOCKS_PER_POOL {
+        return Err(AllocError::Oversized);
+    }
+    Ok(blocks)
+}
+
 /// Initialize model memory pools.
 ///
 /// Allocates memory from C PMM and sets up weight and workspace pools.
@@ -764,20 +778,8 @@ pub(crate) fn free_all_blocks_for_tests() {
 ///   created them during this call. They are left alone: writing over them
 ///   would lose their pages and any block in use (#1868).
 pub fn model_mem_init(weight_mb: usize, workspace_mb: usize) -> Result<(), AllocError> {
-    // Validate sizes are 2MB aligned
-    if weight_mb % 2 != 0 || workspace_mb % 2 != 0 {
-        return Err(AllocError::AlignmentError);
-    }
-
-    let weight_blocks = weight_mb / 2;
-    let workspace_blocks = workspace_mb / 2;
-
-    // Reject oversized requests up front, before touching PMM. The
-    // pool's `init` would otherwise silently `count.min(MAX)` and
-    // give back a smaller pool than the caller asked for.
-    if weight_blocks > MAX_BLOCKS_PER_POOL || workspace_blocks > MAX_BLOCKS_PER_POOL {
-        return Err(AllocError::Oversized);
-    }
+    // Up front, before touching PMM.
+    let (weight_blocks, workspace_blocks) = pool_blocks(weight_mb, workspace_mb)?;
 
     // Allocate weight pool (power-of-2 pages work well with buddy allocator)
     // 256 MB = 65536 pages = order 16, exactly power of 2
@@ -888,9 +890,15 @@ pub fn pools_in_use() -> bool {
 /// `loader::registry::count()` is not 0. That check is theirs, because the
 /// registry's lock must not be taken under theirs.
 ///
-/// Of two reinits at once, the first to publish its pools wins, and the
-/// other one returns `InUse` (see `model_mem_init`). No claim is held in
-/// between, so a task killed there does not block later calls.
+/// Sizes that no pool can have are refused first, with the pools left alone.
+/// If the PMM has no memory for a possible size, there are no pools
+/// afterwards; a call with a smaller one sets them up again.
+///
+/// Of two reinits that get their pages at the same time, the first to publish
+/// its pools wins, and the other one returns `InUse` (see `model_mem_init`).
+/// A reinit that starts after that replaces them as usual, if they are not in
+/// use. No claim is held in between, so a task killed there does not block
+/// later calls.
 ///
 /// No handle from before the call validates after it: every slot gets a new
 /// generation.
@@ -898,6 +906,7 @@ pub fn pools_in_use() -> bool {
 /// Idempotent w.r.t. an uninitialized pool: if nothing is initialized
 /// yet, this is just `model_mem_init`.
 pub fn model_mem_reinit(weight_mb: usize, workspace_mb: usize) -> Result<(), AllocError> {
+    pool_blocks(weight_mb, workspace_mb)?;
     #[cfg(feature = "ai_eviction")]
     let stale_tracker: Option<super::eviction::EvictedContentTracker>;
     {
@@ -2258,6 +2267,21 @@ mod eviction_tests {
         free(ws).expect("free");
         assert_eq!(model_mem_reinit(2, 2), Ok(()));
         assert_eq!(sizes(), (1, 1));
+    }
+
+    /// A size no pool can have must not cost the pools that are there.
+    #[test]
+    fn a_reinit_with_an_impossible_size_leaves_the_pools_alone() {
+        let _s = TestSerialGuard::new();
+        let _p = TestPools::new(4, 4);
+        let too_big = (MAX_BLOCKS_PER_POOL + 1) * 2;
+        for (w, ws, e) in [(3, 4, AllocError::AlignmentError), (4, 3, AllocError::AlignmentError),
+                           (too_big, 4, AllocError::Oversized), (4, too_big, AllocError::Oversized)] {
+            assert_eq!(model_mem_reinit(w, ws), Err(e));
+            assert_eq!(weight_pool_stats().free_blocks, 2);
+            assert_eq!(workspace_pool_stats().free_blocks, 2);
+        }
+        free(alloc_weights(BLOCK_SIZE).expect("alloc")).expect("free");
     }
 
     /// #1868: a second reinit runs while the first one gets its pages, and a
