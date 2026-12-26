@@ -14,6 +14,9 @@
 #              fingerprint; a password login works, a wrong password does
 #              not; nothing under /mnt/files or /boot, from the console or
 #              from the SSH session
+#   fallback   the same files with the stub's copy vetoed, so boot.S copies
+#              the image with the caches off: the files are used, and the
+#              loaded image's copy of them reads back as zero
 #   good-2     the same ESP booted in place: the same fingerprint again;
 #              then `deluser` and `sshd regenerate-host-key` on the console
 #              each say "until the next reboot", the removed user can no

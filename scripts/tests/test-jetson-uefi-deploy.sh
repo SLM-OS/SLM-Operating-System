@@ -511,7 +511,7 @@ if python3 -I "$STATE" keygen "$SD" > "$T/keygen.out" 2>&1 \
     : > "$LOG"; rm -f "$T/fsck_count"
     if run --check 192.0.2.1 && ! has '^mount ro=0' \
        && grep -q "esp:   slmos/ssh/host_ed25519_key  *112 .*fingerprint $fp\$" "$T/out" \
-       && grep -q "esp:   slmos/ssh/passwd .*users: tester\$" "$T/out" && ! leaks; then
+       && grep -q "esp:   slmos/ssh/passwd .*users: tester (line shape checked; cost values and repeated names are not checked here)\$" "$T/out" && ! leaks; then
         ok "--check: lists slmos/ssh with the public fingerprint and the user names, no contents"
     else fail "--check: slmos/ssh listing"; show; fi
     # check_marks <label> <regex the passwd line must match>: the file now

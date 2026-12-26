@@ -500,7 +500,9 @@ unstage() {
     local f
     for f in "${staged_secret[@]+"${staged_secret[@]}"}"; do
         rm -f "$f"
-        rmdir "${f%/*}" 2>/dev/null || true
+        # Only the private staging directory this run made, never a
+        # directory a --put file happened to be staged in.
+        case "${f%/*}" in */slmos-ssh.??????????) rmdir "${f%/*}" 2>/dev/null || true ;; esac
     done
 }
 trap unstage EXIT
@@ -663,7 +665,9 @@ if [ "$mode" = check ]; then
         if [ "$bad" -ne 0 ]; then
             note="$lines user(s); a name has other characters than A-Z a-z 0-9 . _ -, so no names shown"; return
         fi
-        note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ')"
+        # The line shape is checked above; the cost values and repeated
+        # names are not (scripts/slmos-ssh-state.py check does both).
+        note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ') (line shape checked; cost values and repeated names are not checked here)"
     }
     ssh_seen=0
     for f in "$mnt"/slmos/ssh/*; do

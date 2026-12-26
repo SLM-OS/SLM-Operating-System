@@ -225,7 +225,9 @@ not have is removed from the ESP. `--ssh-state-clear` removes both.
 the key's public fingerprint and the user names, never the contents. It
 derives the fingerprint and the names only from a file that passed the
 boot's own envelope checks under the name it has, and names only from a
-user file in which every line is a user line; anything else is listed with
+user file in which every line is a user line (it checks the shape of each
+line, not the cost values or repeated names, and says so on the line; the
+boot and `slmos-ssh-state.py check` check those); anything else is listed with
 its size, its sha256 prefix and the reason (a key file saved under the name
 `passwd`, for example, is reported as a file of the other kind, and none of
 its bytes is printed).

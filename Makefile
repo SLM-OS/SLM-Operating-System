@@ -1174,11 +1174,14 @@ test-qemu-uefi:
 # "The host key and users on a Jetson"): builds a NET_SSHD=ON
 # NET_SSHD_AUTOSTART=ON QEMU_VIRT kernel (the build directory of
 # test-sshd-jitter-only, the same options) and boots its PE image under
-# QEMU's UEFI firmware with \slmos\ssh good, absent, damaged, truncated and
-# oversized (scripts/test-qemu-uefi-ssh.sh); an OpenSSH client on the host
-# checks the fingerprint and logs in. Part of `make test-qemu-uefi`; needs
-# sshpass besides what that target needs. Not in CI, like test-qemu-uefi (no
-# AAVMF there).
+# QEMU's UEFI firmware with \slmos\ssh good (stub relocation, boot.S fallback
+# relocation and in place), absent, damaged, truncated, oversized and with a
+# bad user file (scripts/test-qemu-uefi-ssh.sh, 8 boots); an OpenSSH client
+# on the host checks the fingerprint and logs in. The script first checks its
+# own login checks, and works in a new run.XXXXXX directory under
+# $(BUILD_DIR)/qemu-uefi-ssh, kept when a case fails. Part of
+# `make test-qemu-uefi`; needs sshpass besides what that target needs. Not in
+# CI, like test-qemu-uefi (no AAVMF there).
 .PHONY: test-qemu-uefi-ssh
 test-qemu-uefi-ssh:
 	@test "$(PLATFORM)" = QEMU_VIRT || { echo "test-qemu-uefi-ssh: QEMU_VIRT only"; exit 2; }
