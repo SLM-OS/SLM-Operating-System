@@ -22,6 +22,10 @@
  *     printing: after FAULT_DUMP_STALL_MS of silence they go out without
  *     the UART lock, so a holder that stops mid-dump cannot silence the
  *     console.
+ *   - A fault or a panic() inside a dump does not start another dump:
+ *     its handler gets FAULT_DUMP_NESTED and calls
+ *     fault_dump_nested_halt(), which prints one line and stops the CPU
+ *     (#1866). What the first dump printed stays the last word.
  *
  * Callers run with IRQs masked. Before vmm_init sets spinlock_hw_enabled
  * (pre-MMU, only the boot CPU runs) the lock is skipped: exclusive
@@ -55,8 +59,29 @@ struct fault_dump_lock {
     volatile uint64_t progress;     /* holder's counter value at its last line */
 };
 
-/* Start a dump on this CPU (IRQs already masked). Idempotent per CPU. */
-fault_dump_entry_t fault_dump_begin(void);
+/* Start a dump on this CPU (IRQs already masked). On FAULT_DUMP_NESTED this
+ * CPU was dumping already: the caller must not dump, but call
+ * fault_dump_nested_halt(). Every other result means "dump now": STALLED,
+ * CAPPED and NOLOCK only say that no lock keeps other CPUs' dumps out, a
+ * line saying so has been printed, and fault_dump_end() releases only what
+ * was taken. A handler that has begun its dump and ends in a panic calls
+ * panic_in_dump() (debug.h), not panic(). */
+[[nodiscard]] fault_dump_entry_t fault_dump_begin(void);
+
+/* The answer to FAULT_DUMP_NESTED: print one line, end this CPU's dump
+ * (locks released, CPU offline unless it is CPU 0) and halt. Uses only its
+ * arguments and this file's static state, so it reads nothing the first
+ * fault can have damaged. A fault in here too ends without a line, and one
+ * after that halts at once, so the depth is bounded.
+ *   what      a string literal: what happened inside the dump
+ *   pc        ELR / RIP of the nested fault
+ *   syndrome  ESR on ARM64, the vector on x86-64
+ *   addr      FAR on ARM64, CR2 on x86-64 */
+[[noreturn]] void fault_dump_nested_halt(const char *what, uint64_t pc,
+                                         uint64_t syndrome, uint64_t addr);
+
+/* How often `cpu` entered fault_dump_nested_halt() since boot. */
+uint32_t fault_dump_nested(uint32_t cpu);
 
 /* End this CPU's dump: release the lock and UART lock if held, stop
  * prefixing. Call after the last line, right before halting, and never
@@ -64,7 +89,7 @@ fault_dump_entry_t fault_dump_begin(void);
  * stopped (cpu_par_cpu_lost, #1170). */
 void fault_dump_end(void);
 
-/* Number of dumps that reached fault_dump_end() since boot. */
+/* Number of dumps that ended (fault_dump_end(), or a nested halt) since boot. */
 uint32_t fault_dump_completed(void);
 
 /* Lock primitive, exposed for tests. `me` is the caller's CPU id.
@@ -102,6 +127,15 @@ bool fault_dump_holder_silent(void);
  * it (kernel/tests/test_fault_dump.c). */
 extern volatile uint32_t fault_dump_selftest_stop_cpu;
 #define FAULT_DUMP_SELFTEST_STOP_LINES 12u
+
+/* Selftest only: CPU (id + 1, 0 = off) that faults or panics inside its own
+ * dump, at the end of a line, from line FAULT_DUMP_SELFTEST_NEST_LINES on.
+ * It does so nest_limit times at most, so that a kernel that starts a new
+ * dump each time still comes to an end; nest_hits counts them. */
+extern volatile uint32_t fault_dump_selftest_nest_cpu;
+extern volatile uint32_t fault_dump_selftest_nest_hits;
+void fault_dump_selftest_reset_nest(uint32_t limit, bool panics);
+#define FAULT_DUMP_SELFTEST_NEST_LINES 6u
 #endif
 
 #endif /* FAULT_DUMP_H */

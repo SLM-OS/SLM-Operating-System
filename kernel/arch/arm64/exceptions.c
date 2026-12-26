@@ -306,9 +306,12 @@ void el1_sync_handler(struct trap_frame *tf)
 
     /* Every other EL1 synchronous exception ends in a dump and a halt. Mask
      * IRQs and take the dump lock first, so the SLOT_TRACE lines below
-     * and the page-fault or panic dump stay together (fault_dump.h). */
+     * and the page-fault or panic dump stay together (fault_dump.h). A
+     * fault inside this CPU's own dump gets one line and no new dump. */
     __asm__ volatile("msr daifset, #0xF");
-    (void)fault_dump_begin();
+    if (fault_dump_begin() == FAULT_DUMP_NESTED) {
+        fault_dump_nested_halt("fault", tf->elr, esr, far);
+    }
 
 #if defined(CONFIG_SLOT_TRACE)
     /* #1213 slot trace: the first EL1 synchronous exception dumps every
@@ -337,14 +340,15 @@ void el1_sync_handler(struct trap_frame *tf)
         /* Never returns */
     }
 
-    /* All other synchronous exceptions */
-    panic("EL1 Synchronous Exception\n\n"
-          "  EC:    0x%x (%s)\n"
-          "  ESR:   0x%lx\n"
-          "  FAR:   0x%lx\n"
-          "  ELR:   0x%lx\n"
-          "  SPSR:  0x%lx",
-          ec, decode_ec(ec), esr, far, tf->elr, tf->spsr);
+    /* All other synchronous exceptions: the panic goes on in the dump begun
+     * above. */
+    panic_in_dump("EL1 Synchronous Exception\n\n"
+                  "  EC:    0x%x (%s)\n"
+                  "  ESR:   0x%lx\n"
+                  "  FAR:   0x%lx\n"
+                  "  ELR:   0x%lx\n"
+                  "  SPSR:  0x%lx",
+                  ec, decode_ec(ec), esr, far, tf->elr, tf->spsr);
 }
 
 /*

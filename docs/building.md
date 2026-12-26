@@ -343,7 +343,7 @@ five kinds of job:
 | `qemu-test-default`, `qemu-test-NET_SSHD=ON`, `qemu-test-steal-races`, `qemu-test-board-config` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` and board-config jobs pass `RUNTIME_TEST=OFF`; `STEAL_RACES=ON` the forced-window race tests; board-config the suite with `AI_SCHED=ON WORK_STEALING=ON`, the scheduler options both boards ship, #1702), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
 | `qemu-test-el0-preempt` | The EL0 preemption tests alone on QEMU ARM64 with `SECONDARY_PREEMPT=ON`, the boards' preemption path (#1673), through the same script, then a check that the kernel has that path | **Yes**: any failing test fails the job |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (#1616): the test kernel from a GRUB ISO, `make test-x86-memmap` first, with `TEST_TIMEOUT=600`, through the same script | **Yes**: any failing test fails the job |
-| `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` for the platform (#1396, `docs/testing.md` "Cross-CPU Wake Tests") | **Yes** |
+| `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` for the platform (#1396, `docs/testing.md` "Cross-CPU Wake Tests"), then `make test-fault-dump` (#1866, "Fault Dumps") | **Yes** |
 | `host-test` | `make -k host-unit-tests` with the host `gcc` and `clang-tidy` (without the ARM toolchain or QEMU; `-k` runs every test so each failure shows) | **Yes** |
 
 **Cells allowed to fail.** The `plan` job in the workflow holds the list,

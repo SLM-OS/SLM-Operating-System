@@ -541,7 +541,7 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 | `qemu-test-board-config` | the same with `AI_SCHED=ON WORK_STEALING=ON` and `RUNTIME_TEST=OFF` (the scheduler options both boards ship, #1702) | **Yes** |
 | `qemu-test-el0-preempt` | only the EL0 preemption tests, with `SECONDARY_PREEMPT=ON`, the boards' preemption path ("Preemption of EL0 code" below, #1673) | **Yes** |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (GRUB ISO, `isa-debug-exit`) with `TEST_TIMEOUT=600`, `make test-x86-memmap` included (#1616) | **Yes** |
-| `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` ("Cross-CPU Wake Tests" below); the X86_64 job also `make test-x86-memmap` | **Yes** |
+| `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` ("Cross-CPU Wake Tests" below) and `make test-fault-dump` ("Fault Dumps"); the X86_64 job also `make test-x86-memmap` | **Yes** |
 | `host-test` | `make -k host-unit-tests` | **Yes** |
 
 Every `qemu-test` job goes through `scripts/ci/make_test_quarantine.sh`,
@@ -940,6 +940,19 @@ exception dump. `fault_dump_end()` also tells the CPU pool that this CPU has
 stopped (`cpu_par_cpu_lost()`, #1170), so a caller must not return to the task
 after it.
 
+- **A fault inside a dump ends it (#1866).** `fault_dump_begin()` returns
+  `FAULT_DUMP_NESTED` when this CPU is dumping already, and every caller then
+  calls `fault_dump_nested_halt()`: one line with ESR, ELR and FAR (the vector,
+  RIP and CR2 on x86-64), the locks released, the CPU offline and halted. It
+  does not start a new dump, so the first one is the last thing in the log and
+  a fault that repeats cannot use up the stack. A `panic()` inside a dump, such
+  as a failed `ASSERT` in a helper, ends the same way. If printing that line
+  faults, the CPU releases the locks without printing and halts. The ARM64
+  synchronous handler, which begins its dump and then panics for everything but
+  an abort, calls `panic_in_dump()` for that reason. The other results
+  (`STALLED`, `CAPPED`, `NOLOCK`) mean that the dump goes on without the lock,
+  as below. On Pi 5 a CPU halted this way stays in WFI and is not switched off,
+  so the CPU supervisor does not restart it.
 - **One dump at a time.** A CPU that faults while another dumps waits for
   the dump lock until the holder finishes, or until the holder has printed
   nothing for 50 ms, measured on the generic timer counter (TSC on x86-64),
@@ -971,8 +984,9 @@ after it.
   polls with no change the wait ends.
 - **x86-64.** The exception handler in `kernel/arch/x86_64/idt.c` and
   `panic()` use the same lock and prefixes, with the TSC as the counter.
-  The lock-primitive tests run in the x86-64 suite; the forced double
-  fault below is ARM64 only, so concurrent x86-64 dumps are untested.
+  The lock-primitive tests run in the x86-64 suite and the nested-fault test
+  below runs on x86-64 too; the two concurrent dumps below are ARM64 only,
+  so concurrent x86-64 dumps are untested.
 
 `kernel/tests/test_fault_dump.c` tests the lock on private instances (free,
 nested, silent holder times out at the stall bound, printing holder holds
@@ -985,6 +999,13 @@ and checks that both dumps complete, then faults CPU 3 and stops it for good
 prints within 1 s. The harness runs only those two tests, because CPUs 1 to
 3 stay halted. With `SLOT_TRACE=ON` as well, the first fault goes through
 `slot_trace_dump()`, which ends the run through semihosting.
+
+`make test-fault-dump` (QEMU ARM64, or `PLATFORM=X86_64`) runs these with
+real faults, and the `test-sched-wake` CI jobs run it on both platforms.
+Its first boot is `test_fault_dump_nested_halts_with_one_line` (#1866): CPUs 1
+to 3 each dump and go wrong inside the dump (one data abort, a data abort at
+the end of every line, one `panic()`), and each must stop after one dump with
+its locks released. On ARM64 a second boot runs the two tests above.
 
 ### PMM Free-List Verification (every build)
 

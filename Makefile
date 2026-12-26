@@ -2419,6 +2419,28 @@ else
 endif
 endif
 
+# Fault dumps with real faults (docs/testing.md "Fault Dumps"), QEMU ARM64 or
+# PLATFORM=X86_64, in a FAULT_DUMP_SELFTEST=ON test kernel of its own:
+#   nested  a fault and a panic() inside a dump (#1866)
+#   two     ARM64 only: two dumps at once, and a dump whose CPU stops
+# Each stops CPUs 1 to 3 for good, so each is a boot.
+FAULT_DUMP_TESTS_TWO := test_fault_dump_two_cpus_concurrent,test_fault_dump_holder_stops_console_continues
+
+.PHONY: test-fault-dump
+test-fault-dump:
+ifneq ($(filter RASPI5 JETSON_ORIN_NANO,$(PLATFORM)),)
+	@echo "test-fault-dump runs in QEMU only (PLATFORM=QEMU_VIRT or X86_64)"; exit 1
+else
+	@$(MAKE) --no-print-directory _sched-wake-run SW_TARGET=test-fault-dump SW_NAME=fault-nested \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-fault-dump FAULT_DUMP_SELFTEST=ON \
+	    TEST_FILTER=test_fault_dump_nested_halts_with_one_line TEST_REPEAT=1
+ifneq ($(PLATFORM),X86_64)
+	@$(MAKE) --no-print-directory _sched-wake-run SW_TARGET=test-fault-dump SW_NAME=fault-two \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-fault-dump FAULT_DUMP_SELFTEST=ON \
+	    TEST_FILTER=$(FAULT_DUMP_TESTS_TWO) TEST_REPEAT=1
+endif
+endif
+
 .PHONY: _sched-wake-run
 _sched-wake-run: SW_LOG = $(BUILD_DIR)/sched-wake-$(SW_NAME)$(SW_SUFFIX).log
 ifeq ($(PLATFORM),X86_64)
@@ -2446,7 +2468,7 @@ endif
 		-m $(QEMU_TEST_MEMORY) -nographic \
 		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
 		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
-	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-own\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|x86-highbar\|\[AP-START\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
+	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-own\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|x86-highbar\|\[AP-START\]\|fault_dump selftest\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
 	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
 	   grep -aq "\[FILTER\].*\(\[FAIL\]\|ignored=[1-9]\)" $(SW_LOG); then \
 		echo "[FAIL] $(or $(SW_TARGET),test-sched-wake) $(SW_NAME) (qemu rc=$$rc, $(SW_LOG))"; exit 1; \

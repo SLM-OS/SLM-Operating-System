@@ -15,6 +15,10 @@
  * waits for both dumps. The harness then runs only that test, because
  * CPUs 1 and 2 stay halted. The run log is the evidence: two complete
  * dumps, one after the other, every line prefixed with its CPU.
+ *
+ * test_fault_dump_nested_halts_with_one_line (#1866, same option, ARM64 and
+ * x86-64) stops CPUs 1 to 3 too, so it needs a boot of its own:
+ * `make test-fault-dump` runs both sets.
  */
 
 #include "unity.h"
@@ -176,12 +180,94 @@ static void test_fault_dump_idle_state(void)
     TEST_ASSERT_FALSE(fault_dump_this_cpu());
 }
 
-#if defined(FAULT_DUMP_SELFTEST) && !defined(PLATFORM_X86_64)
+#if defined(FAULT_DUMP_SELFTEST)
 #include "../include/task.h"
 #include "../include/sched.h"
 #include "../include/uart.h"
 
 extern bool uart_lock_is_held(void);   /* kprintf.c test hook */
+
+/* #1866: a fault or a panic() inside a dump is answered with one line and a
+ * halt, not with a new dump. fault_dump.c's selftest hook goes wrong inside
+ * the dump of each CPU in turn, `limit` times if it is let. */
+struct nest_case {
+    const char *name;
+    bool     breakpoint;    /* first fault: breakpoint (panic_in_dump() on
+                             * ARM64), else a data abort */
+    bool     panics;        /* inside the dump: panic(), else a data abort */
+    uint32_t limit;
+    uint32_t hits;          /* expected: how often it went wrong */
+};
+
+static const struct nest_case nest_cases[] = {
+    { "fault once",         false, false, 1u, 1u },
+    /* The nested line's own end faults as well: no second line, no loop. */
+    { "fault at each line", true,  false, 8u, 2u },
+    { "panic once",         false, true,  1u, 1u },
+};
+#define NEST_CASES (sizeof(nest_cases) / sizeof(nest_cases[0]))
+
+static void nest_fault_task(void *arg)
+{
+    const struct nest_case *c = arg;
+    (void)irq_save();
+    __atomic_store_n(&fault_dump_selftest_nest_cpu, cpu_id() + 1u, __ATOMIC_RELEASE);
+    if (c->breakpoint) {
+#if defined(PLATFORM_X86_64)
+        __asm__ volatile("int3");
+#else
+        __asm__ volatile("brk #0x7");
+#endif
+    } else {
+        (void)*(volatile uint64_t *)(uintptr_t)0x00007F0000000000ULL;
+    }
+    for (;;) {
+    }
+}
+
+static void test_fault_dump_nested_halts_with_one_line(void)
+{
+    if (cpu_count < NEST_CASES + 1u) {
+        TEST_IGNORE_MESSAGE("needs CPUs 1 to 3");
+        return;
+    }
+    const uint64_t f = timer_get_frequency();
+    for (uint32_t i = 0; i < NEST_CASES; i++) {
+        const struct nest_case *c = &nest_cases[i];
+        const uint32_t cpu = i + 1u;
+        const uint32_t done = fault_dump_completed();
+
+        fault_dump_selftest_nest_cpu = 0;
+        fault_dump_selftest_reset_nest(c->limit, c->panics);
+        struct task *t = task_create("fd_nest", nest_fault_task, (void *)(uintptr_t)c);
+        TEST_ASSERT_NOT_NULL(t);
+        scheduler_add_task_to_cpu(t, cpu);
+
+        /* The dump ends, and nothing follows it: a kernel that starts a new
+         * dump for each fault is still printing or has ended several. */
+        const uint64_t t0 = timer_get_count();
+        while (fault_dump_completed() == done && timer_get_count() - t0 < 20u * f) {
+        }
+        timer_busy_wait_us(200000u);
+        fault_dump_selftest_nest_cpu = 0;
+
+        uart_printf("[fault_dump selftest] nested on cpu%u (%s): went wrong %u times, "
+                    "%u nested halts, %u dumps ended\n", cpu, c->name,
+                    fault_dump_selftest_nest_hits, fault_dump_nested(cpu),
+                    fault_dump_completed() - done);
+        TEST_ASSERT_EQUAL_UINT32(c->hits, fault_dump_selftest_nest_hits);
+        TEST_ASSERT_EQUAL_UINT32(c->hits, fault_dump_nested(cpu));
+        TEST_ASSERT_EQUAL_UINT32(done + 1u, fault_dump_completed());
+        /* It gave everything back, and is out of placement. */
+        TEST_ASSERT_EQUAL_UINT32(0, fault_dump_cpus);
+        TEST_ASSERT_FALSE(fault_dump_holder_silent());
+        TEST_ASSERT_FALSE(uart_lock_is_held());
+        TEST_ASSERT_FALSE(cpu_data[cpu].online);
+    }
+}
+#endif
+
+#if defined(FAULT_DUMP_SELFTEST) && !defined(PLATFORM_X86_64)
 
 static volatile uint32_t fd_ready[2];
 static volatile uint32_t fd_cpu[2];
@@ -239,6 +325,9 @@ static void test_fault_dump_two_cpus_concurrent(void)
     uart_printf("[fault_dump selftest] dumps completed: %u of 2\n",
                 fault_dump_completed() - before);
     TEST_ASSERT_EQUAL_UINT32(2, fault_dump_completed() - before);
+    /* The BRK's panic went on in the dump its handler had begun (#1866). */
+    TEST_ASSERT_EQUAL_UINT32(0, fault_dump_nested(fd_cpu[0]));
+    TEST_ASSERT_EQUAL_UINT32(0, fault_dump_nested(fd_cpu[1]));
 }
 
 /* A dump holder that stops mid-dump, holding the dump lock and the UART
@@ -325,6 +414,9 @@ int test_suite_fault_dump(void)
 #if defined(FAULT_DUMP_SELFTEST) && !defined(PLATFORM_X86_64)
     RUN_TEST(test_fault_dump_two_cpus_concurrent);
     RUN_TEST(test_fault_dump_holder_stops_console_continues);
+#endif
+#if defined(FAULT_DUMP_SELFTEST)
+    RUN_TEST(test_fault_dump_nested_halts_with_one_line);
 #endif
 
     return UnityEnd();

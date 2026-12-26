@@ -145,15 +145,24 @@ static void dump_registers(void)
 }
 #endif /* PLATFORM_X86_64 */
 
-/*
- * Panic - halt the system with an error message.
- *
- * Prints a panic message and register dump to UART, then halts.
- */
-void panic(const char *fmt, ...)
+/* panic() was called by a dump that is being printed (an ASSERT in a helper,
+ * say). `caller` is where; the other values are the last exception's. */
+static void __attribute__((noreturn)) nested_panic(uint64_t caller)
 {
-    va_list args;
+#if defined(PLATFORM_X86_64)
+    uint64_t cr2;
+    __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
+    /* No vector: this was a call. 0xff is none of the CPU's exceptions. */
+    fault_dump_nested_halt("panic() call (vector 255, RIP = caller)", caller, 0xff, cr2);
+#else
+    fault_dump_nested_halt("panic() call (ELR = caller, ESR/FAR = last exception)",
+                           caller, read_esr_el1(), read_far_el1());
+#endif
+}
 
+/* Mask interrupts and take this CPU out of placement. */
+static void panic_enter(void)
+{
     /* Disable interrupts to prevent further issues */
 #if defined(PLATFORM_X86_64)
     __asm__ volatile("cli");
@@ -166,18 +175,48 @@ void panic(const char *fmt, ...)
     if (cpu_id() != 0) {
         smp_set_cpu_online(cpu_id(), false);
     }
+}
+
+static void panic_dump_and_halt(const char *fmt, va_list args)
+    __attribute__((noreturn));
+
+/*
+ * Panic - halt the system with an error message.
+ *
+ * Prints a panic message and register dump to UART, then halts.
+ */
+void panic(const char *fmt, ...)
+{
+    panic_enter();
 
     /* One dump at a time, every line tagged with this CPU (fault_dump.h). */
-    (void)fault_dump_begin();
+    if (fault_dump_begin() == FAULT_DUMP_NESTED) {
+        nested_panic((uint64_t)(uintptr_t)__builtin_return_address(0));
+    }
 
+    va_list args;
+    va_start(args, fmt);
+    panic_dump_and_halt(fmt, args);
+}
+
+/* For a handler whose dump is already open (debug.h). */
+void panic_in_dump(const char *fmt, ...)
+{
+    panic_enter();
+
+    va_list args;
+    va_start(args, fmt);
+    panic_dump_and_halt(fmt, args);
+}
+
+static void panic_dump_and_halt(const char *fmt, va_list args)
+{
     uart_puts_unlocked("\n\n");
     uart_puts_unlocked("*********************************\n");
     uart_puts_unlocked("***      KERNEL PANIC         ***\n");
     uart_puts_unlocked("*********************************\n\n");
 
-    va_start(args, fmt);
     uart_vprintf(fmt, args);  /* vprintf is already unlocked */
-    va_end(args);
 
     uart_puts_unlocked("\n\n");
     dump_registers();

@@ -17,6 +17,13 @@
 void panic(const char *fmt, ...) __attribute__((noreturn));
 
 /*
+ * The same for an exception handler that has already called
+ * fault_dump_begin(): the panic goes on in that dump. panic() would take
+ * the open dump for a nested one and print only a line (fault_dump.h).
+ */
+void panic_in_dump(const char *fmt, ...) __attribute__((noreturn));
+
+/*
  * Debug print macro.
  * Only active when DEBUG is defined (not NDEBUG).
  * Automatically prefixes with [DEBUG] and file:line info.
