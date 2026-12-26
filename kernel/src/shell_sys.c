@@ -5598,7 +5598,8 @@ int cmd_xhci(int argc, char *argv[])
  * Per-consumer GPU enable toggle (admin & telemetry suite, M2). M3+
  * unlocks each consumer in turn — until then `on` returns the
  * configured rejection reason. `off` always succeeds. `status` (and
- * the bare `gpu use`) prints a tabular summary of all three flags. */
+ * the bare `gpu use`) prints a tabular summary of all three flags and
+ * whether the dispatch breaker (gpu_breaker.h) is open. */
 static int cmd_gpu_use(int argc, char *argv[])
 {
     if (argc < 3 || strcmp(argv[2], "status") == 0) {
@@ -5615,6 +5616,10 @@ static int cmd_gpu_use(int argc, char *argv[])
         shell_printf("  inference    %s   (last change %lu ms)\r\n",
                      st.inference ? "ON " : "off",
                      (unsigned long)st.inference_change_ms);
+        shell_printf("  breaker      %s\r\n",
+                     slm_gpu_dispatch_breaker_is_tripped()
+                         ? "open (pipelines run on the CPU until a probe succeeds)"
+                         : "closed");
         return 0;
     }
 

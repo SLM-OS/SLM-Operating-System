@@ -38,7 +38,8 @@
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #include "../gpu/nvidia/ga10b_bringup.h"   /* slm_gpu_call_locked */
-#include "../gpu/nvidia/ga10b_channel_handoff.h"   /* GA10B_PIPELINE_KIND_COUNT */
+#include "../gpu/nvidia/ga10b_cold_pipelines.h"   /* the pipeline store */
+#include "task.h"   /* task_sleep_ms */
 #endif
 
 /* ---- The state machine on its own (#1870) ---- */
@@ -356,34 +357,137 @@ static void test_no_pipeline_is_not_asked_for_on_every_mnist_call(void)
 }
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
+#define MNIST_IN_FLOATS 784u
+static float g_mnist_zeros[MNIST_IN_FLOATS];
+
+/* Stage an MNIST input: the byte copy (Rust's path) or the fill. */
+static int stage_mnist(bool fill)
+{
+    const uint32_t kind = GA10B_PIPELINE_KIND_MNIST;
+    return fill ? slm_gpu_set_input_fill(kind, 0u, MNIST_IN_FLOATS)
+                : slm_gpu_set_input(kind, g_mnist_zeros, sizeof(g_mnist_zeros));
+}
+
+/* Closes the breaker, and makes MNIST the installed pipeline. False: this
+ * boot has none (no cold bring-up, or it failed). */
+static bool mnist_ready(void)
+{
+    breaker_setup();
+    int rc = stage_mnist(true);
+    return rc != SLM_GPU_ERR_NO_PIPELINE && rc != SLM_GPU_ERR_CHANNEL_DOWN;
+}
+
 /* #1870: a run is slm_gpu_set_input, then slm_gpu_run. Staging the input
  * used to zero the count between two failed runs, so MNIST's failures
  * never reached the threshold. */
-static void test_staging_input_does_not_hide_failures(void)
+static void check_staging_does_not_hide_failures(bool fill)
 {
-    const uint32_t kind = GA10B_PIPELINE_KIND_MNIST;
     breaker_setup();
     for (int i = 0; i < GPU_DISPATCH_BREAKER_THRESHOLD; i++) {
         TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
-        int rc = slm_gpu_set_input_fill(kind, 0u, 784u);
-        if (rc == SLM_GPU_ERR_NO_PIPELINE || rc == SLM_GPU_ERR_CHANNEL_DOWN) {
-            slm_gpu_dispatch_breaker_reset();
-            TEST_IGNORE_MESSAGE("no MNIST pipeline on this boot");
-        }
-        TEST_ASSERT_EQUAL_INT(0, rc);
+        TEST_ASSERT_EQUAL_INT(0, stage_mnist(fill));
         TEST_ASSERT_EQUAL_INT(i, slm_gpu_dispatch_breaker_test_count());
         TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
     }
     TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
-    TEST_ASSERT_EQUAL_INT(-1, slm_gpu_set_input_fill(kind, 0u, 784u));
+    TEST_ASSERT_EQUAL_INT(-1, stage_mnist(fill));
+}
 
-    /* A real launch is the probe, and closes it. */
+static void test_staging_input_does_not_hide_failures(void)
+{
+    if (!mnist_ready()) TEST_IGNORE_MESSAGE("no MNIST pipeline on this boot");
+    check_staging_does_not_hide_failures(true);
+    check_staging_does_not_hide_failures(false);
+    slm_gpu_dispatch_breaker_reset();
+}
+
+static void test_real_launch_is_the_probe(void)
+{
+    const uint32_t kind = GA10B_PIPELINE_KIND_MNIST;
+    if (!mnist_ready()) TEST_IGNORE_MESSAGE("no MNIST pipeline on this boot");
+    for (int i = 0; i < GPU_DISPATCH_BREAKER_THRESHOLD; i++) {
+        TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
+    }
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
+
+    /* Staging doesn't use the probe up; the launch closes the breaker. */
     uint32_t logits[10];
     slm_gpu_dispatch_breaker_test_end_backoff();
-    TEST_ASSERT_EQUAL_INT(0, slm_gpu_set_input_fill(kind, 0u, 784u));
+    TEST_ASSERT_EQUAL_INT(0, stage_mnist(false));
     TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
     TEST_ASSERT_EQUAL_INT(0, slm_gpu_run(kind, logits, sizeof(logits)));
     TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
+}
+
+/* Runs with the dispatch lock held. A call that waits for it hangs here. */
+static int g_contended_rc[4];
+static int contend_for_the_probe(void *arg)
+{
+    uint32_t *out = arg;
+    const uint32_t kind = GA10B_PIPELINE_KIND_MNIST;
+    g_contended_rc[0] = stage_mnist(true);
+    g_contended_rc[1] = stage_mnist(false);
+    g_contended_rc[2] = slm_gpu_run(kind, out, 40u);
+    g_contended_rc[3] = slm_gpu_run_with_input(kind, g_mnist_zeros, sizeof(g_mnist_zeros),
+                                               out, 40u);
+    return 0;
+}
+
+/* With a probe due, a caller that finds the lock taken goes to the CPU
+ * instead of spinning behind the probe with IRQs masked (#1870). */
+static void test_nobody_waits_behind_a_probe(void)
+{
+    uint32_t logits[10];
+    breaker_setup();
+    for (int i = 0; i < GPU_DISPATCH_BREAKER_THRESHOLD; i++) {
+        TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
+    }
+    slm_gpu_dispatch_breaker_test_end_backoff();
+    TEST_ASSERT_EQUAL_INT(0, slm_gpu_dispatch_lock_test_run(contend_for_the_probe, logits,
+                                                            false));
+    for (int i = 0; i < 4; i++) {
+        TEST_ASSERT_EQUAL_INT(-1, g_contended_rc[i]);
+    }
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
+    slm_gpu_dispatch_breaker_reset();
+}
+
+/* A valid kind that the cold bring-up did not build, through the real
+ * entry points: hide the scheduler's stored pipeline. (An AI_SCHED=OFF
+ * build has none to begin with.) */
+static int hide_sched_pipeline(void *arg)
+{
+    bool *have = &ga10b_cp_store_global()->have[GA10B_PIPELINE_KIND_SCHED_MLP];
+    bool was = *have;
+    *have = *(const bool *)arg;
+    return was;
+}
+
+static void test_unbuilt_pipeline_is_not_a_failure(void)
+{
+    const uint32_t kind = GA10B_PIPELINE_KIND_SCHED_MLP;
+    static uint8_t in[16], out[168];
+    bool have = false;
+    int rc[6];
+    /* MNIST is installed, so the scheduler's has to come from the store. */
+    if (!mnist_ready()) TEST_IGNORE_MESSAGE("no MNIST pipeline on this boot");
+    task_sleep_ms(60);          /* past any sched rate-limit window */
+    have = slm_gpu_call_locked(hide_sched_pipeline, &have) > 0;
+    for (int i = 0; i < 4; i++) {
+        rc[i] = slm_gpu_run_with_input(kind, in, sizeof(in), out, sizeof(out));
+    }
+    rc[4] = slm_gpu_run_sched_inference(in, sizeof(in), out);
+    rc[5] = slm_gpu_run_sched_inference(in, sizeof(in), out);
+    int count = slm_gpu_dispatch_breaker_test_count();
+    bool tripped = slm_gpu_dispatch_breaker_is_tripped();
+    (void)slm_gpu_call_locked(hide_sched_pipeline, &have);
+
+    for (int i = 0; i < 5; i++) {
+        TEST_ASSERT_EQUAL_INT(SLM_GPU_ERR_NO_PIPELINE, rc[i]);
+    }
+    TEST_ASSERT_EQUAL_INT(-1, rc[5]);   /* inside the window: not asked again */
+    TEST_ASSERT_EQUAL_INT(0, count);
+    TEST_ASSERT_FALSE(tripped);
 }
 
 /* The real entry points, with a kind that has no pipeline: its own code,
@@ -670,6 +774,9 @@ int test_suite_gpu_dispatch_breaker(void)
     RUN_TEST(test_no_pipeline_is_not_asked_for_on_every_mnist_call);
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     RUN_TEST(test_staging_input_does_not_hide_failures);
+    RUN_TEST(test_real_launch_is_the_probe);
+    RUN_TEST(test_nobody_waits_behind_a_probe);
+    RUN_TEST(test_unbuilt_pipeline_is_not_a_failure);
     RUN_TEST(test_entry_points_report_no_pipeline);
     RUN_TEST(test_call_locked_runs_callback);
 #endif

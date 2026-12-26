@@ -1085,6 +1085,38 @@ static bool dispatch_lock_acquire(irq_flags_t *irq)
     }
 }
 
+/* dispatch_lock_acquire without any waiting. 0: held. -1: the lock is
+ * taken, or a GPU program is in flight. SLM_GPU_ERR_CHANNEL_DOWN: down. */
+static int dispatch_lock_try(irq_flags_t *irq)
+{
+    irq_flags_t f = irq_save();
+    if (!spin_trylock(&g_gpu_dispatch_lock)) {
+        irq_restore(f);
+        return -1;
+    }
+    lockdep_gpu_uart_acquired();
+    enum gpu_chan_gate g = chan_gate_locked();
+    if (g != GPU_CHAN_GO) {
+        dispatch_lock_release(f);
+        return g == GPU_CHAN_DOWN ? SLM_GPU_ERR_CHANNEL_DOWN : -1;
+    }
+    *irq = f;
+    return 0;
+}
+
+/* Take the lock for a pipeline call that breaker_admits let through.
+ * 0: held. SLM_GPU_ERR_CHANNEL_DOWN or -1: not held, use the CPU.
+ *
+ * With the breaker not closed a probe is due, and callers may race for
+ * it. The one that loses must not spin with IRQs masked behind a probe
+ * that may poll a hung GPU for 2 s, so it only tries the lock (#1870). */
+static int pipeline_lock_acquire(irq_flags_t *irq)
+{
+    if (slm_gpu_dispatch_breaker_is_tripped()) return dispatch_lock_try(irq);
+    /* Down: CPU fallback, not a dispatch failure (#1171). */
+    return dispatch_lock_acquire(irq) ? 0 : SLM_GPU_ERR_CHANNEL_DOWN;
+}
+
 /* Per-kind bringup state. One slot per `enum ga10b_pipeline_kind`
  * value, indexed directly by the kind. The slots share `g_handoff`
  * (a kernel singleton in ga10b_bringup.c, filled by
@@ -1161,31 +1193,27 @@ static _Atomic uint64_t g_eviction_dispatch_last_ns = 0;
 /* Per-kind wall time of the last first-install warmup, i.e. the first of
  * the throwaway launches (#1037). Recorded under the dispatch lock;
  * printed outside it (UART output inside the IRQs-masked span would itself
- * lengthen that span). */
-static uint64_t g_bringup_warmup_ns[GA10B_PIPELINE_KIND_COUNT];
-/* Set by launch_warmed_locked when it ran a (quiet) warmup; the caller
- * prints a one-line summary after dropping the lock. Atomic because
- * the reader runs outside the lock: the release store (under the
- * lock, after the step times) pairs with the reader's acquire
- * exchange, so exactly one caller prints each run and sees its
- * times. A later bring-up can still overwrite the times while that
- * caller prints, which only blurs a diagnostic line. */
-static _Atomic bool g_bringup_ran[GA10B_PIPELINE_KIND_COUNT];
+ * lengthen that span), so readers hold no lock. */
+static _Atomic uint64_t g_bringup_warmup_ns[GA10B_PIPELINE_KIND_COUNT];
+/* The same time while nobody has printed it yet, else 0. The caller of a
+ * dispatch that ran a (quiet) warmup takes it with an exchange after
+ * dropping the lock, so each one is printed once, and a warmup that runs
+ * meanwhile can't change what is being printed. */
+static _Atomic uint64_t g_bringup_unreported_ns[GA10B_PIPELINE_KIND_COUNT];
 
 /* Print the summary of a bring-up the last locked dispatch ran, if
  * any. Call after releasing g_gpu_dispatch_lock and restoring IRQs,
  * with a valid `kind`. */
 static void report_quiet_bringup(uint32_t kind)
 {
-    if (!atomic_exchange_explicit(&g_bringup_ran[kind], false,
-                                  memory_order_acquire)) {
-        return;
-    }
+    uint64_t ns = atomic_exchange_explicit(&g_bringup_unreported_ns[kind], 0u,
+                                           memory_order_relaxed);
+    if (ns == 0u) return;
     uart_printf("[gpu-kind=%lu] channel bring-up: warmup %lu us "
                 "(progress lines suppressed under the dispatch lock, "
                 "#1037)\n",
                 (unsigned long)kind,
-                (unsigned long)(g_bringup_warmup_ns[kind] / 1000u));
+                (unsigned long)(ns / 1000u));
 }
 
 /* Kinds whose throwaway launches have been armed on the cold channel
@@ -1254,8 +1282,9 @@ static int launch_warmed_locked(uint32_t kind)
         uint64_t t0 = slm_get_time_ns();
         int rc = ga10b_bringup_launch_kernel(b);
         if (g_throwaways_pending[kind] == GPU_FIRST_INSTALL_THROWAWAYS) {
-            g_bringup_warmup_ns[kind] = slm_get_time_ns() - t0;
-            atomic_store_explicit(&g_bringup_ran[kind], true, memory_order_release);
+            uint64_t dt = slm_get_time_ns() - t0;
+            atomic_store_explicit(&g_bringup_warmup_ns[kind], dt, memory_order_relaxed);
+            atomic_store_explicit(&g_bringup_unreported_ns[kind], dt, memory_order_relaxed);
         }
         if (rc < 0) return rc;
         g_throwaways_pending[kind]--;
@@ -1473,8 +1502,8 @@ int slm_gpu_run(uint32_t kind, void *output, size_t output_cap)
     if (!breaker_admits()) return -1;
 
     irq_flags_t irq;
-    /* Down: CPU fallback, not a dispatch failure (#1171). */
-    if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
+    int lock_rc = pipeline_lock_acquire(&irq);
+    if (lock_rc != 0) return lock_rc;
     int rc = -1;
     struct breaker_report brk = { 0 };
     if (breaker_enter_locked()) {
@@ -1501,8 +1530,8 @@ int slm_gpu_set_input(uint32_t kind, const void *bytes, size_t cap)
     if (!pipeline_kind_ok(kind)) return SLM_GPU_ERR_NO_PIPELINE;
     if (!breaker_admits()) return -1;
     irq_flags_t irq;
-    /* Down: CPU fallback, not a dispatch failure (#1171). */
-    if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
+    int lock_rc = pipeline_lock_acquire(&irq);
+    if (lock_rc != 0) return lock_rc;
     int rc = ensure_bringup(kind);
     if (rc == 0) {
         int n = ga10b_bringup_set_input(&g_bringups[kind], bytes, cap);
@@ -1519,8 +1548,8 @@ int slm_gpu_set_input_fill(uint32_t kind, uint32_t value_bits,
     if (!pipeline_kind_ok(kind)) return SLM_GPU_ERR_NO_PIPELINE;
     if (!breaker_admits()) return -1;
     irq_flags_t irq;
-    /* Down: CPU fallback, not a dispatch failure (#1171). */
-    if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
+    int lock_rc = pipeline_lock_acquire(&irq);
+    if (lock_rc != 0) return lock_rc;
     int rc = ensure_bringup(kind);
     if (rc == 0) {
         int n = ga10b_bringup_set_input_fill(&g_bringups[kind], value_bits,
@@ -1575,8 +1604,8 @@ int slm_gpu_run_with_input(uint32_t kind,
     if (!breaker_admits()) return -1;
 
     irq_flags_t irq;
-    /* Down: CPU fallback, not a dispatch failure (#1171). */
-    if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
+    int lock_rc = pipeline_lock_acquire(&irq);
+    if (lock_rc != 0) return lock_rc;
     int rc = -1;
     struct breaker_report brk = { 0 };
     if (breaker_enter_locked()) {
@@ -1846,7 +1875,8 @@ int slm_gpu_run_eviction_batch(const float *features, size_t n_rows,
             atomic_store_explicit(&g_eviction_gpu_time_first_ns, dt,
                                   memory_order_relaxed);
             uint64_t warm_ns =
-                g_bringup_warmup_ns[GA10B_PIPELINE_KIND_EVICTION_QNET];
+                atomic_load_explicit(&g_bringup_warmup_ns[GA10B_PIPELINE_KIND_EVICTION_QNET],
+                                     memory_order_relaxed);
             uart_printf("[INFO] eviction GPU fastpath dispatching "
                         "(kind=EVICTION_QNET, %lu rows, first dispatch "
                         "%lu us incl. bring-up: warmup %lu us)\n",
