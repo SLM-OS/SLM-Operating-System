@@ -99,6 +99,107 @@ and nothing below is a boundary against hostile code yet.
 
 ---
 
+## User memory and speculation
+
+Stage 1 part (a) of [ADR 0019](adr/0019-user-mode-isolation.md) (sections 1
+and 3.2, #1673), ARM64 only (x86-64 has no user mode). It is the base the later
+parts stand on and no boundary by itself: see
+[What is not protected](#what-is-not-protected).
+
+### User memory
+
+- **Two routines reach user memory.** `copy_from_user()` and `copy_to_user()`
+  (`kernel/include/uaccess.h`, `kernel/src/uaccess.c`) check that the whole
+  range lies in the user window (`USER_VA_BASE` to `USER_VA_LIMIT`, level-1
+  entries 256 to 511), then copy with `LDTR` / `STTR`
+  (`kernel/arch/arm64/user_copy.S`). Those instructions access memory with
+  EL0's permissions, at EL1 (QEMU) and at EL2 with E2H and TGE (the boards),
+  so a page EL0 cannot read or write faults for the kernel too.
+  `strncpy_from_user()` does the same for a string. A fault inside them is
+  looked up in a table of their instructions (`user_copy_fixup()`, called
+  first in `el1_sync_handler`); the copy returns -1 and the system call an
+  error. An argument is copied once into kernel memory and checked there,
+  never read a second time from the task.
+- **Every handler uses them.** The four system calls that take a pointer
+  (`SYS_SEND`, `SYS_RECV`, `SYS_INFER`, `SYS_LOG`) reach it through these
+  routines (`kernel/src/syscall.c`); the build checks
+  the instruction sequences in every ARM64 image
+  ([`testing.md`](testing.md#user-copies-pan-and-speculation-set-up-1673)).
+- **PAN is on.** `SCTLR.SPAN` is 0 and `PSTATE.PAN` is 1 on every CPU
+  (`cpu_security_init_this_cpu()`, `kernel/arch/arm64/cpu_security.c`; on the
+  Jetson also in `boot.S`). Kernel code that touches a user address outside
+  the copy routines takes a permission fault. PAN is on for all kernel code,
+  not only for code that runs for an EL0 task.
+- **The kernel's level-1 table is closed before the first process.** A user
+  table holds a copy of the kernel's 256 level-1 entries, so an entry filled
+  later would be missing from every table made before. `vmm_kernel_l1_prepare()`
+  fills the entries that used to be filled on demand and checks each
+  platform's late mappings; the first `vmm_create_user_l1()` closes the table,
+  and a fill after it panics ([`mmu.md`](mmu.md)). QEMU's PCIe configuration
+  window, whose physical address is inside the user window, is mapped at a
+  kernel alias in entry 255.
+
+### Speculation
+
+- **`CSV3`.** Each CPU reads `ID_AA64PFR0_EL1.CSV3` when it comes up. If any
+  CPU that is up reports 0 (or has no PAN), no user process is created on the
+  system: `task_create_user()` and `task_create_user_elf()` refuse with an
+  `[ERROR]` line. This is stricter than refusing only on that core. QEMU's
+  CPU models describe no hardware, so a QEMU boot warns and goes on. The boot
+  prints one `cpu-security:` line per CPU and a summary.
+- **Branch history.** Each of the four vectors entered from EL0 runs the loop
+  Linux uses for Spectre-BHB before its first indirect branch: 24 rounds on
+  Cortex-A76, 32 on Cortex-A78AE (and on a core the table does not know), then
+  `dsb nsh` and `isb` (the counts are those of `spectre_bhb_k24_list` and
+  `spectre_bhb_k32_list` in Linux's `arch/arm64/kernel/proton-pack.c`). The
+  build fails if a vector lacks it.
+- **Speculative store bypass.** `SCTLR.DSSBS` is 0, so `PSTATE.SSBS` is 0 in
+  every exception handler: the kernel runs with speculative store bypass off.
+  EL0 code runs with the `SSBS` value its saved state carries, which is 0 for
+  every task SLM-OS starts.
+- **Indexes from a task.** `array_index_nospec()` (`kernel/include/nospec.h`:
+  compare, `sbc`, `csdb`) masks an index after its bounds check, so a
+  mispredicted check cannot index out of range. The system-call number is
+  masked this way; part (c) uses the same helper for handle indexes. The two
+  indexes a task passes on to the Rust runtime (`SYS_INFER`'s model index,
+  `SYS_TOUCH_BLOCK`'s block id) are bounds-checked there and not masked.
+
+### The boards' cores and Arm's advisories
+
+Read from the `cpu-security:` boot lines (captures in
+[`evidence/user-copies-1673/`](evidence/user-copies-1673/README.md)):
+
+| Board | Core | `MIDR_EL1` | Revision | `CSV3` | `CSV2` | `PAN` | `SSBS` field |
+|---|---|---|---|---|---|---|---|
+| Pi 5 (pi-5-2) | Cortex-A76, 4 cores | `0x414fd0b1` | r4p1 | 1 | 1 | 1 | 2 |
+| Jetson Orin Nano (jetson-nano-2) | Cortex-A78AE, 6 cores | `0x410fd421` | r0p1 | 1 | 1 | 1 | 2 |
+
+**Source of the comparison.** Arm's own security bulletin pages could not be
+read when this was written (2026-12-26: they are served by script, and the
+fetch returned no text), so the comparison below uses the two public tables
+that track them: Linux v6.15 (`Documentation/arch/arm64/silicon-errata.rst`,
+`arch/arm64/kernel/cpu_errata.c`, `proton-pack.c`) and Trusted Firmware-A
+v2.13.0 (`lib/cpus/aarch64/cortex_a76.S`, `cortex_a78_ae.S`). An advisory
+newer than those two releases is not covered.
+
+| Advisory | Applies to | State in SLM-OS |
+|---|---|---|
+| Spectre v2 (CVE-2017-5715) | neither: both report `CSV2` = 1 | nothing needed |
+| Meltdown (CVE-2017-5754) | neither: both report `CSV3` = 1 | checked at boot on every CPU |
+| Speculative store bypass (CVE-2018-3639) | both | off in the kernel (`DSSBS` = 0) |
+| Spectre-BHB (CVE-2022-23960) | both | loop on entry from EL0, 24 and 32 rounds |
+| Cortex-A76 erratum 3324349 (`MSR SSBS` does not synchronise itself) | Pi 5 | the one `MSR SSBS` the kernel runs is followed by `isb`; exception entry, where handlers get `SSBS` = 0, synchronises by itself |
+| Cortex-A76 errata 1188873, 1165522, 1286807, 1463225, 1490853 | r3p0 or earlier | not r4p1 |
+| Cortex-A76 errata 1946160 (r3p0 to r4p1), 2743102 (to r4p1) | Pi 5 | errata that TF-A works around at EL3 (register writes at reset, and a `dsb` in its power-down sequence); SLM-OS cannot make or check those, and whether the board's BL31 has them is not known |
+| Cortex-A78AE errata 1941500, 1951502, 2395408 (to r0p1), 2376748 (to r0p2) | Jetson | errata that TF-A works around with EL3 register writes at reset; whether NVIDIA's BL31 applies them is not known |
+| CVE-2024-5660 (hardware page aggregation, Cortex-A78AE to r0p3) | Jetson | concerns stage-2 and granule-protection translation, which SLM-OS does not use (no guests). The workaround is an EL3 write to `CPUECTLR_EL1`; whether NVIDIA's BL31 makes it is not known, and SLM-OS does not read that register (the read can trap to EL3) |
+
+Not done here: per-CPU KPTI (not needed with `CSV3` = 1), retbleed-style and
+newer transient-execution classes that postdate the two tables, and any
+check of what the boards' EL3 firmware has applied.
+
+---
+
 ## Crypto-quality randomness
 
 The SLM-OS RNG infrastructure (`kernel/include/rng.h`) is the entropy
@@ -796,4 +897,4 @@ clients.
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 26 December 2026*
