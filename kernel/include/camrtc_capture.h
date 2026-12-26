@@ -62,8 +62,24 @@ struct capture_phy_stream_open_resp {
 #define CAPTURE_CSI_STREAM_SET_CONFIG_RESP  0x41u
 #define CAPTURE_CHANNEL_SETUP_REQ      0x1Eu
 #define CAPTURE_CHANNEL_SETUP_RESP     0x11u
+#define CAPTURE_CHANNEL_RESET_REQ      0x12u
+#define CAPTURE_CHANNEL_RESET_RESP     0x13u
 #define CAPTURE_REQUEST_REQ            0x01u
 #define CAPTURE_STATUS_IND             0x02u
+#define CAPTURE_RESET_BARRIER_IND      0x03u
+
+/* CAPTURE_CHANNEL_RESET_REQ_MSG / _RESP_MSG bodies, 8 bytes each
+ * (`l4t-camrtc-capture-messages.h:168`, `:183`). */
+struct camrtc_capture_channel_reset_req {
+    uint32_t reset_flags;
+    uint32_t pad__;
+};
+struct camrtc_capture_channel_reset_resp {
+    uint32_t result;        /* CAPTURE_OK (0) or CAPTURE_ERROR_* */
+    uint32_t pad__;
+};
+/* Don't wait for the end of a running frame first. */
+#define CAPTURE_CHANNEL_RESET_FLAG_IMMEDIATE  0x01u
 
 /* Per-request capture_descriptor.capture_flags bits, subset SLM-OS
  * uses. From `l4t-camrtc-capture.h:1258`. */
@@ -570,8 +586,14 @@ extern uint32_t camrtc_test_session_reset_calls;
  *
  * This forgets the owed replies (both rings and the HSP mailbox), for an RCE
  * that dropped a request. A reply that comes after it is recognised by its
- * transaction, or VI channel and buffer index, and dropped. The caller
- * serialises it against the other calls (the camera session lock).
+ * transaction, or VI channel and buffer index, and dropped.
+ *
+ * It also halts the VI channel (CHANNEL_RESET). The reply to a capture is
+ * forgotten only if RCE confirms that: until then VI may still write the
+ * frame buffer, so captures stay refused and the reset can be repeated.
+ * Every capture after it needs a new CHANNEL_SETUP. Takes up to 1 s if RCE
+ * doesn't answer. The caller serialises it against the other calls (the
+ * camera session lock).
  */
 void camrtc_capture_session_reset(void);
 
@@ -685,7 +707,8 @@ int camrtc_capture_csi_stream_set_config(uint32_t stream_id,
  *                    allocated.
  *
  * Returns 0/-1/-2/-3/-4/-6 with the same meaning as
- * `camrtc_capture_phy_stream_open` (see above).
+ * `camrtc_capture_phy_stream_open` (see above); -6 also while a capture on
+ * the previous channel is unaccounted for.
  */
 int camrtc_capture_channel_setup(uint32_t stream_id,
                                  uint32_t csi_port,

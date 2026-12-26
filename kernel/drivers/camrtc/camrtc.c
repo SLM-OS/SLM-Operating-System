@@ -554,7 +554,13 @@ int camrtc_send_msg(uint32_t msg_id, uint32_t param,
      * declaration for rationale. */
     irq_flags_t cl_flags = spin_lock_irqsave(&g_camrtc_lock);
 
-    if (!camrtc_take_owed_reply(timeout_us)) {
+    /* The wait for an owed reply gets an IRQs-off section of its own, not one
+     * together with the wait for this command's. Another caller can time out
+     * in between: g_reply_owed says so. */
+    bool may_send = camrtc_take_owed_reply(timeout_us);
+    spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
+    cl_flags = spin_lock_irqsave(&g_camrtc_lock);
+    if (!may_send || g_reply_owed) {
         WARN("camrtc: msg_id=0x%x not sent, RCE still owes the reply to 0x%x",
              (unsigned)msg_id, (unsigned)g_owed_msg_id);
         spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);

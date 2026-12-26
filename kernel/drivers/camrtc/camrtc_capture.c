@@ -56,10 +56,15 @@ struct rce_ring {
 static struct rce_ring g_ctrl;
 static struct rce_ring g_cap;
 static bool            g_ctrl_ready;
-static uint32_t        g_next_transaction = 1u;
+/* CHANNEL_RESET's reply carries a VI channel id (below 64) where the others
+ * carry their transaction, so the transactions stay above those. */
+#define RCE_FIRST_TRANSACTION 0x1000u
+static uint32_t        g_next_transaction = RCE_FIRST_TRANSACTION;
 /* The VI channel of the last successful CHANNEL_SETUP. Captures name it in
  * their header, as L4T's vi_capture_request does. */
 static uint32_t        g_vi_channel_id;
+/* That channel has been set up and not halted since. */
+static bool            g_vi_channel_running;
 /* Rotates through the request ring, so that a late STATUS_IND differs from
  * the next capture's, and no slot is rewritten while RCE may still own it. */
 static uint32_t        g_next_buffer_index;
@@ -200,15 +205,53 @@ static int ring_call(struct rce_ring *r, const char *what,
     return 0;
 }
 
-/* A transaction id RCE will echo back. Skip 0 since some L4T paths treat
- * it as "channel not assigned". */
+/* A transaction id RCE will echo back. */
 static uint32_t next_transaction(void)
 {
     uint32_t tx = g_next_transaction++;
     if (g_next_transaction == 0u) {
-        g_next_transaction = 1u;
+        g_next_transaction = RCE_FIRST_TRANSACTION;
     }
     return tx;
+}
+
+/* Halt the VI channel and drop its queued captures, as L4T's
+ * vi_capture_reset does: a barrier behind the requests on the capture ring,
+ * then CHANNEL_RESET, which RCE answers once its cleanup is complete. True if
+ * it has: VI writes no frame of that channel any more. */
+static bool vi_channel_halt(void)
+{
+    /* The barrier is a bare header; it gets no reply of its own. */
+    struct capture_msg_header barrier = {
+        .msg_id = CAPTURE_RESET_BARRIER_IND,
+        .transaction = g_vi_channel_id,     /* the header's channel_id */
+    };
+    int rc = camrtc_ivc_send(&g_cap.chan, &barrier, sizeof(barrier));
+    if (rc != 0) {
+        WARN("channel_reset: barrier not sent, rc=%d", rc);
+        return false;
+    }
+
+    struct {
+        struct capture_msg_header               hdr;
+        struct camrtc_capture_channel_reset_req body;
+    } req = {
+        .hdr  = { .msg_id = CAPTURE_CHANNEL_RESET_REQ,
+                  .transaction = g_vi_channel_id },
+        .body = { .reset_flags = CAPTURE_CHANNEL_RESET_FLAG_IMMEDIATE },
+    };
+    uint8_t resp_buf[CAMRTC_CTRL_FRAME_SIZE];
+    rc = ring_call(&g_ctrl, "channel_reset", &req, sizeof(req),
+                   (struct rce_reply_key){ .header_id = g_vi_channel_id },
+                   CAPTURE_CHANNEL_RESET_RESP, resp_buf, RCE_CTRL_TIMEOUT_US);
+    if (rc != 0) {
+        return false;
+    }
+    struct camrtc_capture_channel_reset_resp resp;
+    mem_copy(&resp, resp_buf + sizeof(struct capture_msg_header), sizeof(resp));
+    INFO("channel_reset: RESP channel_id=%u result=0x%x",
+         (unsigned)g_vi_channel_id, (unsigned)resp.result);
+    return resp.result == 0u;
 }
 
 /* ---- Public API ---- */
@@ -220,13 +263,25 @@ void camrtc_capture_session_reset(void)
 #endif
     /* Safe with a reply still on its way: a control reply carries its own
      * transaction, a capture reply its VI channel and buffer index, and
-     * ring_wait_reply drops what doesn't match. The frame buffer is free,
-     * too: a capture is owed only after CAMRTC_CAPTURE_WAIT_US, when both of
-     * its descriptor's timeouts have run out, so RCE has ended it and only
-     * the report is missing. */
+     * ring_wait_reply drops what doesn't match. */
     ring_forget_owed(&g_ctrl);
-    ring_forget_owed(&g_cap);
     camrtc_forget_owed_reply();
+
+    /* A capture is more than its reply: until RCE has reported it or halted
+     * its channel, VI may write the frame buffer all captures share. The
+     * descriptor's timeouts don't settle that, they start only when RCE
+     * activates the capture. So an owed one is forgotten only here: */
+    if (g_vi_channel_running && vi_channel_halt()) {
+        g_vi_channel_running = false;
+        ring_forget_owed(&g_cap);
+    }
+    /* A late reply to the CHANNEL_RESET itself can only be taken for that of
+     * a repeated one for the same channel, and is as good. */
+    ring_forget_owed(&g_ctrl);
+    if (g_cap.reply_owed) {
+        WARN("camrtc: VI channel %u not halted, captures stay refused",
+             (unsigned)g_vi_channel_id);
+    }
 }
 
 int camrtc_capture_init(void)
@@ -438,6 +493,13 @@ int camrtc_capture_channel_setup(uint32_t stream_id,
         WARN("channel_setup: capture_init not run");
         return -1;
     }
+    /* The old channel must stay the one that a session reset halts for as
+     * long as a capture on it may be running. */
+    uint8_t cap_frame[CAMRTC_CAP_FRAME_SIZE];
+    if (!ring_take_owed(&g_cap, cap_frame, 0u)) {
+        WARN("channel_setup: RCE still owes the reply to an earlier capture");
+        return -6;
+    }
 
     /* Build the request frame: 8-byte header + 272-byte body =
      * 280 B, fits in the 320 B capture-control frame slot. */
@@ -510,6 +572,7 @@ int camrtc_capture_channel_setup(uint32_t stream_id,
 
     if (resp_body.result == 0u) {
         g_vi_channel_id = resp_body.channel_id;
+        g_vi_channel_running = true;
     }
 
     if (out_result          != (uint32_t *)0) *out_result          = resp_body.result;

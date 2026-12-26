@@ -418,8 +418,9 @@ int imx219_capture_one_frame(struct camera_frame *out);
  * The stream-off write is best-effort: on an unpowered bus it is
  * refused (no MMIO) and the session is still marked closed.
  *
- * With or without an open session, this also forgets the replies RCE
- * still owes to requests that timed out (camrtc_capture_session_reset).
+ * With or without an open session, this also halts the RCE-side VI channel
+ * and forgets the replies RCE still owes to requests that timed out
+ * (camrtc_capture_session_reset).
  */
 void imx219_session_close(void);
 

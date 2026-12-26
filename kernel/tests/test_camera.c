@@ -3554,6 +3554,14 @@ _Static_assert(CAPTURE_CHANNEL_SETUP_REQ == 0x1Eu,
     "CAPTURE_CHANNEL_SETUP_REQ opcode drift (L4T msg id)");
 _Static_assert(CAPTURE_CHANNEL_SETUP_RESP == 0x11u,
     "CAPTURE_CHANNEL_SETUP_RESP opcode drift (L4T msg id)");
+_Static_assert(CAPTURE_CHANNEL_RESET_REQ == 0x12u
+               && CAPTURE_CHANNEL_RESET_RESP == 0x13u
+               && CAPTURE_RESET_BARRIER_IND == 0x03u
+               && CAPTURE_CHANNEL_RESET_FLAG_IMMEDIATE == 0x01u,
+    "channel reset opcode or flag drift (L4T msg ids)");
+_Static_assert(sizeof(struct camrtc_capture_channel_reset_req) == 8
+               && sizeof(struct camrtc_capture_channel_reset_resp) == 8,
+    "channel reset bodies are 8 bytes in L4T");
 _Static_assert(VI_UNIT_VI == 0u,
     "VI_UNIT_VI drift — Orin Nano has VI0 only");
 _Static_assert(SLVSEC_STREAM_DISABLED == 0xFFu,

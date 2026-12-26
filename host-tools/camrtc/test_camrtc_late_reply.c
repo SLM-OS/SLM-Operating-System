@@ -94,6 +94,7 @@ int bpmp_reset_deassert(uint32_t id) { (void)id; return 0; }
 
 /* ---- Fake RCE ---- */
 #define NEVER UINT64_MAX
+#define NO_CHANNEL UINT32_MAX
 
 #define REG(addr)   (*(volatile uint32_t *)(uintptr_t)(addr))
 #define HSP         ((uintptr_t)TEGRA234_RCE_HSP_BASE)
@@ -123,6 +124,13 @@ static struct ring ctrl_ring, cap_ring;
 static bool bound;
 static unsigned refuse_ch_setups;       /* how many CH_SETUPs to refuse */
 static uint32_t channels;               /* VI channels set up so far */
+/* A capture whose frame VI may still write: ended by its STATUS_IND or by the
+ * reset of its channel. */
+static bool dma_live;
+static uint32_t dma_channel;
+static uint32_t barrier = NO_CHANNEL;   /* the channel of the last barrier */
+static uint32_t reset_result;           /* non-zero: CHANNEL_RESETs fail */
+static unsigned resets_taken;
 static unsigned captures_taken, ctrl_taken;
 
 static struct frame *fifo_add(struct fifo *q, uint64_t delay)
@@ -197,6 +205,16 @@ static void rce_control(const uint32_t *req)
         resp[2] = req[2];               /* the stream id, to tell answers apart */
     } else if (req[0] == CAPTURE_CSI_STREAM_SET_CONFIG_REQ) {
         resp[0] = CAPTURE_CSI_STREAM_SET_CONFIG_RESP;
+    } else if (req[0] == CAPTURE_CHANNEL_RESET_REQ) {
+        CHECK(req[1] < channels && barrier == req[1]);
+        CHECK(req[2] == CAPTURE_CHANNEL_RESET_FLAG_IMMEDIATE);
+        barrier = NO_CHANNEL;
+        resets_taken++;
+        resp[0] = CAPTURE_CHANNEL_RESET_RESP;
+        resp[2] = reset_result;
+        if (reset_result == 0 && dma_channel == req[1]) {
+            dma_live = false;
+        }
     } else {
         CHECK(req[0] == CAPTURE_CHANNEL_SETUP_REQ);
         struct camrtc_capture_channel_setup_resp body = { .channel_id = channels++ };
@@ -223,9 +241,16 @@ static volatile struct camrtc_capture_status *desc_status(uint32_t index)
 
 static void rce_capture(const uint32_t *req)
 {
+    if (req[0] == CAPTURE_RESET_BARRIER_IND) {
+        barrier = req[1];
+        return;
+    }
     CHECK(req[0] == CAPTURE_REQUEST_REQ);
     CHECK(req[1] < channels);           /* a channel that exists */
     CHECK(req[2] < camrtc_vi_req_queue_depth());
+    CHECK(!dma_live);                   /* all captures share one buffer */
+    dma_live = true;
+    dma_channel = req[1];
     captures_taken++;
     struct frame *f = fifo_add(&cap_ring.out, cap_delay);
     uint32_t *ind = (uint32_t *)f->data;
@@ -264,7 +289,11 @@ static void rce_ring(struct ring *r, void (*serve)(const uint32_t *req))
     struct frame *f = fifo_due(&r->out);
     if (f != NULL) {
         if (r == &cap_ring) {
-            /* The descriptor is RCE's until it has answered. */
+            if (dma_channel == ((const uint32_t *)f->data)[1]) {
+                dma_live = false;
+            }
+            /* The descriptor is RCE's until it has answered, here even if the
+             * channel was halted meanwhile: only the frame has ended then. */
             CHECK(desc_sequence(f->index) == f->sequence);
             desc_status(f->index)->status = CAPTURE_STATUS_SUCCESS;
             desc_status(f->index)->sof_timestamp = f->sequence;
@@ -281,8 +310,8 @@ static void rce_run(void)
 {
     rce_mailbox();
     if (bound) {
+        rce_ring(&cap_ring, rce_capture);   /* first: a barrier goes before its reset */
         rce_ring(&ctrl_ring, rce_control);
-        rce_ring(&cap_ring, rce_capture);
     }
 }
 
@@ -415,6 +444,74 @@ static void test_late_capture_after_reset(void)
     CHECK(capture() == 0);
     cap_delay = 5;
     CHECK(capture() == 0 && capture() == 0);
+}
+
+/* The reset frees the frame buffer only if RCE has halted the channel. Until
+ * then nothing is captured and no other channel is set up. */
+static void test_reset_without_halt(void)
+{
+    uint32_t r;
+    for (int lost = 0; lost < 2; lost++) {
+        session_open();
+        const uint32_t channels_before = channels;
+        const unsigned captures_before = captures_taken;
+        cap_delay = NEVER;
+        CHECK(capture() == -3);
+        cap_delay = 5;
+        reset_result = lost ? 0 : 8;        /* CAPTURE_ERROR_TIMEOUT */
+        ctrl_delay = lost ? 1100000u : 5;
+        camrtc_capture_session_reset();
+        ctrl_delay = 5;
+        CHECK(open_channel() == -6);
+        CHECK(capture() == -6);
+        CHECK(channels == channels_before && captures_taken == captures_before + 1u);
+        CHECK(open_stream(3, &r) == 0 && r == 3);
+        reset_result = 0;
+        camrtc_capture_session_reset();     /* repeated, and confirmed */
+        CHECK(open_channel() == 0);
+        CHECK(capture() == 0 && capture() == 0);
+        camrtc_capture_session_reset();
+    }
+}
+
+/* Without a channel, or with a halted one, there is nothing to halt. */
+static void test_reset_halts_once(void)
+{
+    CHECK(camrtc_capture_init() == 0);
+    camrtc_capture_session_reset();
+    CHECK(resets_taken == 0);
+    CHECK(open_channel() == 0);
+    CHECK(capture() == 0);
+    camrtc_capture_session_reset();
+    camrtc_capture_session_reset();
+    CHECK(resets_taken == 1);
+}
+
+/* A lost reply to the reset refuses nothing when no capture is owed. */
+static void test_lost_reset_reply(void)
+{
+    session_open();
+    CHECK(capture() == 0);
+    ctrl_delay = NEVER;
+    camrtc_capture_session_reset();
+    CHECK(resets_taken == 1);
+    ctrl_delay = 5;
+    CHECK(open_channel() == 0);
+    CHECK(capture() == 0);
+}
+
+/* CHANNEL_RESET's reply carries a VI channel id, the others a transaction. */
+static void test_late_reset_reply(void)
+{
+    uint32_t r;
+    channels = 2;                           /* the second request's number, too */
+    session_open();
+    ctrl_delay = 1500000u;
+    camrtc_capture_session_reset();
+    ctrl_delay = 600000u;                   /* the reply to the reset comes first */
+    for (uint32_t i = 1; i <= 8; i++) {
+        CHECK(open_stream(i, &r) == 0 && r == i);
+    }
 }
 
 static void test_late_control_reply(void)
@@ -566,6 +663,10 @@ int main(void)
         { "a late capture already in the ring", test_late_capture_already_there },
         { "no capture reply: refused until the reset", test_dead_capture_until_reset },
         { "a capture reply from before the reset", test_late_capture_after_reset },
+        { "a reset frees the buffer only if the channel halted", test_reset_without_halt },
+        { "a reset halts a channel once", test_reset_halts_once },
+        { "no reply to the reset", test_lost_reset_reply },
+        { "a late reply to the reset", test_late_reset_reply },
         { "a late control reply is not the next one's", test_late_control_reply },
         { "no control reply: refused until the reset", test_dead_control_until_reset },
         { "a control reply from before the reset", test_late_control_reply_after_reset },
