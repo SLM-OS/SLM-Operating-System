@@ -411,8 +411,8 @@ int camrtc_ivc_recv_wait(struct camrtc_ivc_channel *ch,
         if (timer_get_count() >= deadline) {
             return -2;
         }
-        /* No yield — caller is shell context, single-CPU,
-         * sub-second timeout. Tight poll. */
+        /* Tight poll, no yield. Callers wait in task context with IRQs
+         * on; a capture that fails can take seconds. */
     }
     return camrtc_ivc_recv(ch, buf, buf_size, out_len);
 }

@@ -2078,6 +2078,27 @@ static void test_camrtc_capture_null_out_result_safe(void)
 }
 
 /*
+ * Test: the session reset reaches the RCE driver's owed replies even when
+ * no session is open, which is the state a late control reply leaves
+ * (#1874). host-tools/camrtc covers what the driver does with it. Not on a
+ * Jetson, where closing would leak an open session's VI channel.
+ */
+static void test_imx219_session_close_resets_rce_replies(void)
+{
+#if defined(ENABLE_BOOT_TESTS) && !defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_ASSERT_FALSE(imx219_session_is_open());
+    uint32_t before = __atomic_load_n(&camrtc_test_session_reset_calls,
+                                      __ATOMIC_RELAXED);
+    imx219_session_close();
+    TEST_ASSERT_EQUAL_UINT32(before + 1u,
+                             __atomic_load_n(&camrtc_test_session_reset_calls,
+                                             __ATOMIC_RELAXED));
+#else
+    TEST_IGNORE_MESSAGE("needs a test kernel for another board than the Jetson");
+#endif
+}
+
+/*
  * Test: VI request region accessors return constant values that
  * agree with the static_asserts in camrtc.c. On QEMU the stubs
  * return 0; on Jetson they return the carveout's IOVAs / geometry
@@ -2090,12 +2111,12 @@ static void test_camrtc_vi_req_accessors(void)
 {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     /* On Jetson, the carveout sits at 0xBDFD0000 and the geometry
-     * is fixed: queue_depth=1, request_size=1024, meminfo_size=128. */
+     * is fixed: queue_depth=16, request_size=1024, meminfo_size=128. */
     TEST_ASSERT_EQUAL_HEX64(0xBDFD0000ull,
                             (uint64_t)camrtc_vi_req_ring_iova());
     TEST_ASSERT_EQUAL_HEX64(0xBDFD4000ull,
                             (uint64_t)camrtc_vi_req_meminfo_iova());
-    TEST_ASSERT_EQUAL_UINT32(1u,    camrtc_vi_req_queue_depth());
+    TEST_ASSERT_EQUAL_UINT32(16u,   camrtc_vi_req_queue_depth());
     TEST_ASSERT_EQUAL_UINT32(1024u, camrtc_vi_req_request_size());
     TEST_ASSERT_EQUAL_UINT32(128u,  camrtc_vi_req_meminfo_size());
     /* Sanity: ring fits before meminfo offset and meminfo fits in
@@ -3239,6 +3260,7 @@ int test_suite_camera(void)
     RUN_TEST(test_camrtc_ivc_send_recv_uninit_returns_negative);
     RUN_TEST(test_camrtc_capture_stubs_return_minus_one);
     RUN_TEST(test_camrtc_capture_null_out_result_safe);
+    RUN_TEST(test_imx219_session_close_resets_rce_replies);
     RUN_TEST(test_camrtc_vi_req_accessors);
     RUN_TEST(test_camrtc_ch_setup_accessors_uninit_zero);
     RUN_TEST(test_camrtc_vi_channel_config_bitfield_positions);
@@ -3532,6 +3554,14 @@ _Static_assert(CAPTURE_CHANNEL_SETUP_REQ == 0x1Eu,
     "CAPTURE_CHANNEL_SETUP_REQ opcode drift (L4T msg id)");
 _Static_assert(CAPTURE_CHANNEL_SETUP_RESP == 0x11u,
     "CAPTURE_CHANNEL_SETUP_RESP opcode drift (L4T msg id)");
+_Static_assert(CAPTURE_CHANNEL_RESET_REQ == 0x12u
+               && CAPTURE_CHANNEL_RESET_RESP == 0x13u
+               && CAPTURE_RESET_BARRIER_IND == 0x03u
+               && CAPTURE_CHANNEL_RESET_FLAG_IMMEDIATE == 0x01u,
+    "channel reset opcode or flag drift (L4T msg ids)");
+_Static_assert(sizeof(struct camrtc_capture_channel_reset_req) == 8
+               && sizeof(struct camrtc_capture_channel_reset_resp) == 8,
+    "channel reset bodies are 8 bytes in L4T");
 _Static_assert(VI_UNIT_VI == 0u,
     "VI_UNIT_VI drift — Orin Nano has VI0 only");
 _Static_assert(SLVSEC_STREAM_DISABLED == 0xFFu,
