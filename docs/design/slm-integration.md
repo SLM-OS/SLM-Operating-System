@@ -79,7 +79,7 @@ from the C shell through `rust_slm_*` FFI (`kernel/include/slm_ffi.h`).
 | FP16 kernels | `runtime/src/inference/fp16.rs` | Bulk FP16/FP32 conversion and the two attention loops over the KV cache, NEON on ARM64. |
 | KV cache | `runtime/src/slm/kv_cache.rs` | CPU path: FP16 K and V per layer on the Rust heap. The GPU program keeps its own KV cache in its arena. |
 | Sampler | `runtime/src/slm/sampler.rs` | Greedy, temperature, top-k, top-p; seeded. No heap allocation after the first token; one exp per live candidate (#522). |
-| Session | `runtime/src/slm/session.rs` | Model handle, tokenizer, KV cache, sampler, telemetry, and the forward path (`choose_path`). |
+| Session | `runtime/src/slm/session.rs` | Its model (`ModelRef`: slot and load number), KV cache, sampler, telemetry, and the forward path (`choose_path`). |
 | Decode loop | `runtime/src/slm/decoder.rs` | Prefill then autoregressive decode, token callback to the shell; checks the stop flag before each step. |
 | GPU program | `runtime/src/slm/gpu_program.rs`, `kernel/gpu/slm_prog.c` | Whole forward pass as one GPU program ([`slm-gpu-program.md`](slm-gpu-program.md)). |
 | Per-op hybrid path | `runtime/src/slm/forward.rs` (`*_hybrid`), `runtime/src/inference/gpu_slm.rs` | Single operators on the operator library, CPU otherwise; `slm::backend_stats` counts each outcome (#1349). |
@@ -185,7 +185,7 @@ prompt runs.
 | `slm load <vfs-path>` | Parse a GGUF and register it. On the Jetson, `/boot/models/<name>.gguf` borrows the pages the EFI stub filled at boot (zero copy). Prints the handle, architecture, block count, hidden size, heads, vocabulary, context and source size. |
 | `slm xload <name> <total>` | Stream a GGUF over the telnet shell into memory, without a LittleFS round trip. |
 | `slm list`, `slm info <handle>` | Loaded models; one model's metadata. |
-| `slm unload <handle>` | Release a model. Refused while a prompt runs on it or while a GPU program maps its weights (including a closed session whose close still waits for the program lock, #1159). Tensors it staged in the GPU weights pool are given back (#1556). |
+| `slm unload <handle>` | Release a model. Refused while a prompt runs on it or while a GPU program maps its weights (including a closed session whose close still waits for the program lock, #1159). Tensors it staged in the GPU weights pool are given back (#1556). An idle session without a GPU program does not keep the model: its next prompt is refused, also when another model is in the slot by then (#1159). |
 | `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` (1 to 64) is the number of CPUs a step on the CPU path may use; default 3 on the Pi 5 (with a 27 W supply; with 15 W use 2, [why](../pi5-baremetal-status.md#threads-and-power-supply)), 4 on QEMU ARM64, 1 on the Jetson and x86-64 (`SLM_DEFAULT_THREADS`). |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode to end-of-sequence or `--max` (default 256), streaming tokens. `\n`, `\t`, `\\` are unescaped. Ctrl-C stops it. One prompt at a time. |
 | `slm stream <session> [--raw] [--max N]` | Read the prompt from the UART line, then prompt. |
