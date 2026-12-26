@@ -95,9 +95,57 @@ uint32_t sshd_test_preauth_timeout_s(void);
 int      sshd_test_auth_result(int passwd_rc);
 /* The SSH disconnect reason code sent in the last case. */
 uint32_t sshd_test_auth_disconnect_reason(int passwd_rc);
-/* Milliseconds left of the pre-auth deadline: the longest the callback
- * waits for the password check's turn. */
-uint32_t sshd_test_preauth_left_ms(uint64_t start, uint64_t now,
-                                   uint64_t freq, uint32_t limit_s);
+
+#if defined(ENABLE_BOOT_TESTS)
+/*
+ * A pre-auth session as on_accept makes one (#1838): a free slot, a wolfSSH
+ * object on a context wired by the daemon's own sshd_ctx_wire(), bound to the
+ * slot by conn_bind_ssh(), and the daemon's session task, started by
+ * conn_spawn_task(). The task runs the pre-auth phase (the kill-deferred
+ * section, the deadline, stop and kill requests, the not-checked disconnect,
+ * closing the slot) and ends there: no shell. Two things are replaced. The
+ * handshake: instead of wolfSSH_accept, one step hands `user` and `pw` to the
+ * context's registered user-auth callback and maps its answer as wolfSSH
+ * does. And the send side, which notes a disconnect message's reason code
+ * instead of writing to a TCP connection.
+ */
+struct task;
+struct sshd_test_login {
+    /* Set by the test. */
+    const char *user;
+    const char *pw;
+    uint32_t    after_auth_ms;      /* time the handshake takes after a
+                                       success answer */
+    /* Set by sshd_test_login_start(). */
+    void        *handle;            /* the slot */
+    struct task *task;              /* the session task */
+    uint32_t     generation;
+    /* Set by the session task. */
+    volatile bool     done;         /* the pre-auth phase returned */
+    volatile bool     authed;       /* ... with a login */
+    volatile uint32_t disconnect_reason;    /* of the SSH_MSG_DISCONNECT it
+                                               sent; 0: none */
+    volatile uint32_t auth_calls;   /* calls of the user-auth callback */
+    volatile int      auth_answer;  /* its answer, SSHD_TEST_AUTH_*; -1: none */
+};
+bool     sshd_test_login_start(struct sshd_test_login *l);
+/* The slot is still held / still has its wolfSSH object. */
+bool     sshd_test_slot_in_use(void *handle);
+bool     sshd_test_slot_has_ssh(void *handle);
+/* The pre-auth limit of sessions started from now on, in ms; 0: the daemon's. */
+void     sshd_test_set_preauth_ms(uint32_t ms);
+/* What sshd_stop() does to the open sessions (it needs a listener itself),
+ * and the state right after it, read before any session task could run:
+ * how many session tasks were asked to end, whether `handle`'s slot is
+ * still held and still has its wolfSSH object, and how many slots a
+ * listener started at that moment could hand out. */
+struct sshd_test_stop {
+    uint32_t asked;
+    uint32_t free_slots;
+    bool     slot_held;
+    bool     ssh_kept;
+};
+void     sshd_test_stop_sessions(void *handle, struct sshd_test_stop *out);
+#endif
 
 #endif /* SSHD_TEST_H */

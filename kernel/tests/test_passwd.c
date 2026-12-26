@@ -29,10 +29,12 @@
 #if defined(NET_SSHD)
 
 #include "passwd.h"
+#include "kill_defer.h"
 #include "littlefs_slm.h"
 #include "sched.h"
 #include "smp.h"
 #include "sshd.h"
+#include "sshd_test.h"
 #include "task.h"
 #include "test_wait.h"
 #include "timer.h"
@@ -44,6 +46,32 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+
+/*
+ * This file's waits sleep between looks. test_wait_until() yields, and a
+ * test task that only yields on CPU 0 never lets the daemon's session
+ * tasks run: they have idle priority and are pinned to CPU 0, as on a
+ * board. Returns the time waited in microseconds, or -1 after the timeout.
+ */
+[[maybe_unused]]   /* the tests that wait are built only with NET_SSHD */
+static long long wait_sleeping(const char *what, test_wait_cond_t cond,
+                               void *ctx, uint64_t timeout_us)
+{
+    uint64_t freq = timer_get_frequency();
+    uint64_t start = timer_get_count();
+    for (;;) {
+        uint64_t waited_us = (timer_get_count() - start) / (freq / 1000000u);
+        if (cond(ctx)) {
+            return (long long)waited_us;
+        }
+        if (waited_us >= timeout_us) {
+            uart_printf("[wait] %s: TIMEOUT after %u ms\n", what,
+                        (unsigned)(waited_us / 1000u));
+            return -1;
+        }
+        task_sleep_ms(5);
+    }
+}
 
 #define PASSWD_LFS_PATH   "/etc/passwd"
 
@@ -293,7 +321,7 @@ static void kdf_finish(struct kdf_check *c, unsigned n)
     kdf.hold = false;
     for (unsigned i = 0; i < n; i++) {
         if (c[i].task) {
-            (void)test_wait_until("password check task gone", kdf_check_gone,
+            (void)wait_sleeping("password check task gone", kdf_check_gone,
                                   &c[i], TEST_WAIT_S(120));
         }
     }
@@ -320,8 +348,8 @@ static void test_two_checks_at_once_both_succeed(void)
     passwd_test_kdf_hook = kdf_hook;
     bool started = kdf_check_start(&c[0], 1u) && kdf_check_start(&c[1], 2u);
     bool gone = started &&
-        test_wait_until("first check", kdf_check_gone, &c[0], TEST_WAIT_S(240)) >= 0 &&
-        test_wait_until("second check", kdf_check_gone, &c[1], TEST_WAIT_S(240)) >= 0;
+        wait_sleeping("first check", kdf_check_gone, &c[0], TEST_WAIT_S(240)) >= 0 &&
+        wait_sleeping("second check", kdf_check_gone, &c[1], TEST_WAIT_S(240)) >= 0;
     int max_in_flight = kdf.max_in_flight;
     kdf_finish(c, 2);
     passwd_kdf_get_stats(&after);
@@ -359,7 +387,7 @@ static void test_check_without_turn_reports_busy(void)
     kdf.hold = true;
     passwd_test_kdf_hook = kdf_hook;
     bool held = kdf_check_start(&holder, 1u) &&
-        test_wait_until("holder has the turn", kdf_is_holding, NULL,
+        wait_sleeping("holder has the turn", kdf_is_holding, NULL,
                         TEST_WAIT_S(60)) >= 0;
     /* A right and a wrong password: neither was looked at. */
     int right = held ? passwd_verify_wait("dave", "right-pw", 100u) : -99;
@@ -495,7 +523,8 @@ static void test_guessing_checks_do_not_keep_right_password_out(void)
 
 /*
  * A task killed while it waits for its turn leaves its place in the queue
- * behind; the next check drops it and runs.
+ * behind; the next check finds that the place's task is gone, drops it and
+ * runs.
  */
 static void test_killed_waiter_does_not_block_the_queue(void)
 {
@@ -515,10 +544,10 @@ static void test_killed_waiter_does_not_block_the_queue(void)
     kdf.hold = true;
     passwd_test_kdf_hook = kdf_hook;
     bool held = kdf_check_start(&c[0], 1u) &&
-        test_wait_until("holder has the turn", kdf_is_holding, NULL,
+        wait_sleeping("holder has the turn", kdf_is_holding, NULL,
                         TEST_WAIT_S(60)) >= 0;
     bool queued = held && kdf_check_start(&c[1], 2u) &&
-        test_wait_until("waiter queued", kdf_one_queued, NULL,
+        wait_sleeping("waiter queued", kdf_one_queued, NULL,
                         TEST_WAIT_S(60)) >= 0;
     /* The holder cannot be killed (it would keep scrypt's memory); the
      * waiter can. */
@@ -544,6 +573,670 @@ static void test_killed_waiter_does_not_block_the_queue(void)
     TEST_ASSERT_EQUAL_UINT32(1u, after.evicted - before.evicted);
     TEST_ASSERT_EQUAL_UINT32(0u, after.queued);
     TEST_ASSERT_EQUAL_INT(PASSWD_OK, c[0].rc);
+}
+
+/* ---- the limit on a check (review round 1, C1) ---- */
+
+/* A user with a cheap hash (N=2^10), so that a derivation takes a fraction
+ * of a second under emulation. */
+static int add_cheap_user(const char *name)
+{
+    passwd_test_log2_n = 10;
+    int add = passwd_adduser(name, "right-pw");
+    passwd_test_log2_n = PASSWD_SCRYPT_LOG2_N;
+    return add;
+}
+
+static uint64_t ms_to_ticks(uint32_t ms)
+{
+    return timer_get_frequency() / 1000u * ms;
+}
+
+/* The before-turn hook: the task named here sleeps, as if it had been off
+ * its CPU between finding its limit not run out and taking the turn. */
+static struct {
+    struct task *volatile task;     /* this task sleeps; or, if NULL, ... */
+    struct task *volatile not_task; /* ... every task but this one */
+    volatile uint32_t sleep_ms;
+    volatile bool entered;
+} bt;
+
+static void before_turn_hook(void)
+{
+    struct task *self = task_current();
+    bool mine = (bt.task != NULL) ? (self == bt.task) : (self != bt.not_task);
+    if (mine && !bt.entered) {
+        bt.entered = true;
+        task_sleep_ms(bt.sleep_ms);
+    }
+}
+
+static void bt_reset(void)
+{
+    passwd_test_before_turn_hook = NULL;
+    bt.task = NULL;
+    bt.not_task = NULL;
+    bt.sleep_ms = 0;
+    bt.entered = false;
+}
+
+/*
+ * A limit that has run out before the call takes no turn although the queue
+ * is empty and the turn free; the probe (0 ms) is another thing and does
+ * take a free turn. Before the fix an expired SSH deadline was handed over
+ * as "0 ms", which meant one try.
+ */
+static void test_expired_limit_takes_no_turn(void)
+{
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("hugo"));
+
+    kdf_reset();
+    passwd_test_kdf_hook = kdf_hook;
+    struct passwd_kdf_stats before, after;
+    passwd_kdf_get_stats(&before);
+    /* A 200 ms limit that began 300 ms ago. */
+    struct passwd_wait over = {
+        .start       = timer_get_count() - ms_to_ticks(300u),
+        .limit_ticks = ms_to_ticks(200u),
+    };
+    int expired = passwd_verify_until("hugo", "right-pw", &over);
+    uint32_t runs_expired = kdf.runs;
+    int unknown = passwd_verify_until("nobody-here", "right-pw", &over);
+    int probe = passwd_verify_wait("hugo", "right-pw", 0u);
+    uint32_t runs_probe = kdf.runs;
+    passwd_kdf_get_stats(&after);
+    kdf_reset();
+
+    uart_printf("  expired limit: rc %d (known user) and %d (unknown), %u "
+                "derivations; probe rc %d, %u derivation\n", expired, unknown,
+                (unsigned)runs_expired, probe,
+                (unsigned)(runs_probe - runs_expired));
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_BUSY, expired);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_BUSY, unknown);
+    TEST_ASSERT_TRUE_MESSAGE(runs_expired == 0u,
+        "a derivation started after the limit had run out");
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, probe);
+    TEST_ASSERT_EQUAL_UINT32(1u, runs_probe - runs_expired);
+    TEST_ASSERT_EQUAL_UINT32(2u, after.busy - before.busy);
+    TEST_ASSERT_EQUAL_UINT32(0u, after.queued);
+}
+
+/*
+ * The turn is free, but the caller gets to it only after its limit has run
+ * out (it was off its CPU in between; the same as a waiter that wakes from
+ * its sleep past the limit while the holder has just let go). It must not
+ * derive, and must leave the turn free for the next caller.
+ */
+static void test_turn_reached_after_limit_is_not_taken(void)
+{
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("ivan"));
+
+    kdf_reset();
+    bt_reset();
+    passwd_test_kdf_hook = kdf_hook;
+    bt.task = task_current();
+    bt.sleep_ms = 400u;
+    passwd_test_before_turn_hook = before_turn_hook;
+    struct passwd_wait w = {
+        .start       = timer_get_count(),
+        .limit_ticks = ms_to_ticks(150u),
+    };
+    int late = passwd_verify_until("ivan", "right-pw", &w);
+    bool entered = bt.entered;
+    uint32_t runs_late = kdf.runs;
+    bt_reset();
+    int next = passwd_verify_wait("ivan", "right-pw", 2000u);
+    struct passwd_kdf_stats after;
+    passwd_kdf_get_stats(&after);
+    kdf_reset();
+
+    uart_printf("  turn reached 250 ms after a 150 ms limit: rc %d, %u "
+                "derivations; the next check rc %d\n", late,
+                (unsigned)runs_late, next);
+    TEST_ASSERT_TRUE(entered);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_BUSY, late);
+    TEST_ASSERT_TRUE_MESSAGE(runs_late == 0u,
+        "a derivation started after the limit had run out");
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, next);
+    TEST_ASSERT_EQUAL_UINT32(0u, after.queued);
+}
+
+/* ---- liveness of the queue's places (C2, C5) ---- */
+
+static volatile uint64_t dead_token;
+
+static void token_entry(void *arg)
+{
+    (void)arg;
+    dead_token = kill_defer_task_token();
+}
+
+static bool token_task_gone(void *ctx)
+{
+    (void)ctx;
+    return dead_token != 0u && kill_defer_task_gone(dead_token);
+}
+
+/*
+ * A queue whose every place belongs to a task that is gone must not refuse
+ * new callers: the places are dropped before the capacity is tested. Before
+ * the fix dead places were only dropped by a caller already in the queue,
+ * so a full queue of them stayed full.
+ */
+static void test_queue_full_of_dead_places_recovers(void)
+{
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("judy"));
+
+    dead_token = 0u;
+    struct task *t = task_create("kdf_token", token_entry, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    scheduler_add_task(t);
+    bool gone = wait_sleeping("token task gone", token_task_gone, NULL,
+                                TEST_WAIT_S(30)) >= 0;
+    TEST_ASSERT_TRUE(gone);
+
+    kdf_reset();
+    struct passwd_kdf_stats before, after;
+    passwd_kdf_get_stats(&before);
+    uint32_t cap = passwd_test_queue_cap();
+    uint32_t filled = passwd_test_queue_fill(cap, dead_token);
+    int rc = passwd_verify_wait("judy", "right-pw", 1000u);
+    passwd_kdf_get_stats(&after);
+    /* Whatever happened, leave no test place behind: a probe drops them. */
+    (void)passwd_verify_wait("judy", "right-pw", 0u);
+
+    uart_printf("  queue of %u places, all of a task that is gone: check rc "
+                "%d, %u dropped, %u left\n", (unsigned)filled, rc,
+                (unsigned)(after.evicted - before.evicted),
+                (unsigned)after.queued);
+    TEST_ASSERT_EQUAL_UINT32(cap, filled);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, rc);
+    TEST_ASSERT_EQUAL_UINT32(cap, after.evicted - before.evicted);
+    TEST_ASSERT_EQUAL_UINT32(0u, after.queued);
+}
+
+/*
+ * A waiter that is alive is never dropped, however long it does not run:
+ * the head of the queue stays off its CPU for 3 s (longer than the 2 s
+ * after which the first version took a waiter for dead), a second check
+ * waits behind it and must still be behind it at the end. In the first
+ * version the second check dropped the head, ran, and the dropped head ran
+ * as well.
+ */
+static void test_live_waiter_is_not_dropped(void)
+{
+    static struct kdf_check head =
+        { .user = "kate", .pw = "right-pw", .wait_ms = PASSWD_KDF_WAIT_MS };
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("kate"));
+
+    kdf_reset();
+    bt_reset();
+    passwd_test_kdf_hook = kdf_hook;
+    struct passwd_kdf_stats before, after;
+    passwd_kdf_get_stats(&before);
+    bt.sleep_ms = 3000u;
+    bt.not_task = task_current();   /* set before the head task can run */
+    passwd_test_before_turn_hook = before_turn_hook;
+    bool started = kdf_check_start(&head, 1u);
+    for (int i = 0; started && i < 30000 && !bt.entered; i++) {
+        task_sleep_ms(1);
+    }
+    bool entered = bt.entered;
+    /* The head is "off its CPU" now, with the turn free. */
+    kdf.mark = task_current();
+    kdf.mark_run = 0;
+    int rc = entered ? passwd_verify_wait("kate", "right-pw", 30000u) : -99;
+    uint32_t my_run = kdf.mark_run;
+    passwd_kdf_get_stats(&after);
+    bt_reset();
+    kdf_finish(&head, 1);
+
+    uart_printf("  head of the queue not run for 3 s: the check behind it rc "
+                "%d, was derivation %u; the head rc %d; %u dropped\n", rc,
+                (unsigned)my_run, head.rc,
+                (unsigned)(after.evicted - before.evicted));
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_TRUE(entered);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, rc);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, head.rc);
+    TEST_ASSERT_TRUE_MESSAGE(after.evicted - before.evicted == 0u,
+        "a live waiter was dropped from the queue");
+    TEST_ASSERT_TRUE_MESSAGE(my_run == 2u,
+        "the check behind the head ran before it");
+}
+
+/* ---- the daemon's session task (C1, C3, C4, C6, C8) ---- */
+
+/* The session task has ended and its slot is free, however it ended. */
+static bool login_over(void *ctx)
+{
+    const struct sshd_test_login *l = ctx;
+    return !sshd_test_slot_in_use(l->handle) &&
+           (l->done || l->task->generation != l->generation);
+}
+
+/* One place in the queue besides the holder: the session's check. */
+static bool kdf_n_queued(void *ctx)
+{
+    struct passwd_kdf_stats st;
+    passwd_kdf_get_stats(&st);
+    return st.queued >= (uint32_t)(uintptr_t)ctx;
+}
+
+static void sessions_reset(void)
+{
+    sshd_test_set_preauth_ms(0u);
+    kdf_reset();
+    bt_reset();
+}
+
+/*
+ * The whole path of a login through the daemon's session task: the right
+ * password logs in; a wrong one and an unknown user get the failure answer
+ * and the session then ends at its deadline without a disconnect message.
+ * (Fails if the user-auth callback is not registered on the context or the
+ * session is not handed to it.)
+ */
+static void test_session_login_and_failure_answers(void)
+{
+    static struct sshd_test_login ok    = { .user = "lena", .pw = "right-pw" };
+    static struct sshd_test_login wrong = { .user = "lena", .pw = "wrong-pw" };
+    static struct sshd_test_login nouser = { .user = "nobody-here", .pw = "right-pw" };
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("lena"));
+
+    sessions_reset();
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    sshd_test_set_preauth_ms(8000u);
+    bool started = sshd_test_login_start(&ok) &&
+                   sshd_test_login_start(&wrong) &&
+                   sshd_test_login_start(&nouser);
+    bool over = started &&
+        wait_sleeping("right-password session", login_over, &ok, TEST_WAIT_S(60)) >= 0 &&
+        wait_sleeping("wrong-password session", login_over, &wrong, TEST_WAIT_S(60)) >= 0 &&
+        wait_sleeping("unknown-user session", login_over, &nouser, TEST_WAIT_S(60)) >= 0;
+    sshd_get_stats(&after);
+    sessions_reset();
+
+    uart_printf("  session task: right password answer %d authed %d; wrong "
+                "password answer %d authed %d disconnect %u; unknown user "
+                "answer %d authed %d disconnect %u\n", ok.auth_answer,
+                (int)ok.authed, wrong.auth_answer, (int)wrong.authed,
+                (unsigned)wrong.disconnect_reason, nouser.auth_answer,
+                (int)nouser.authed, (unsigned)nouser.disconnect_reason);
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_TRUE(over);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_SUCCESS, ok.auth_answer);
+    TEST_ASSERT_TRUE(ok.authed);
+    TEST_ASSERT_EQUAL_UINT32(0u, ok.disconnect_reason);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_FAILURE, wrong.auth_answer);
+    TEST_ASSERT_FALSE(wrong.authed);
+    TEST_ASSERT_EQUAL_UINT32(0u, wrong.disconnect_reason);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_FAILURE, nouser.auth_answer);
+    TEST_ASSERT_FALSE(nouser.authed);
+    TEST_ASSERT_EQUAL_UINT32(0u, nouser.disconnect_reason);
+    TEST_ASSERT_EQUAL_UINT32(1u, after.kex_completed - before.kex_completed);
+    TEST_ASSERT_EQUAL_UINT32(2u, after.kex_timeouts - before.kex_timeouts);
+    TEST_ASSERT_EQUAL_UINT32(0u, after.auth_not_checked - before.auth_not_checked);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+}
+
+/*
+ * No memory for scrypt while a session's check has its turn: the session is
+ * disconnected with reason 7 and counted as pw_not_checked, for a right
+ * password and for a user that does not exist alike. Neither gets the
+ * failure answer, so the two cannot be told apart by it (C6).
+ */
+static void test_session_without_memory_is_disconnected(void)
+{
+    static struct kdf_check holder =
+        { .user = "mona", .pw = "right-pw", .wait_ms = PASSWD_KDF_WAIT_MS };
+    static struct sshd_test_login known  = { .user = "mona", .pw = "right-pw" };
+    static struct sshd_test_login nouser = { .user = "nobody-here", .pw = "right-pw" };
+    static void *held[160];
+    unsigned n = 0;
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("mona"));
+
+    sessions_reset();
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    /* The memory check for an unknown user asks for what a new hash would
+     * need: 1 MB at N=2^10, like the known user's derivation. */
+    passwd_test_log2_n = 10;
+    kdf.hold = true;
+    passwd_test_kdf_hook = kdf_hook;
+    bool held_turn = kdf_check_start(&holder, 1u) &&
+        wait_sleeping("holder has the turn", kdf_is_holding, NULL,
+                        TEST_WAIT_S(60)) >= 0;
+    bool queued = held_turn && sshd_test_login_start(&known) &&
+        sshd_test_login_start(&nouser) &&
+        wait_sleeping("two checks queued", kdf_n_queued,
+                        (void *)(uintptr_t)2u, TEST_WAIT_S(60)) >= 0;
+    /* Take every piece of the heap of 64 KB or more; what is left is
+     * enough for a session's packets, not for scrypt. */
+    for (size_t size = 32u * 1024u * 1024u; queued && size >= 65536u; size /= 2u) {
+        void *p;
+        while (n < 160u && (p = wolf_heap_alloc(size)) != NULL) {
+            held[n++] = p;
+        }
+    }
+    kdf.hold = false;
+    bool over = queued &&
+        wait_sleeping("known-user session", login_over, &known, TEST_WAIT_S(60)) >= 0 &&
+        wait_sleeping("unknown-user session", login_over, &nouser, TEST_WAIT_S(60)) >= 0;
+    for (unsigned i = 0; i < n; i++) {
+        wolf_heap_free(held[i]);
+    }
+    passwd_test_log2_n = PASSWD_SCRYPT_LOG2_N;
+    sshd_get_stats(&after);
+    kdf_finish(&holder, 1);
+    sessions_reset();
+
+    uart_printf("  session without memory for scrypt: known user answer %d "
+                "disconnect %u; unknown user answer %d disconnect %u; "
+                "pw_not_checked +%u\n", known.auth_answer,
+                (unsigned)known.disconnect_reason, nouser.auth_answer,
+                (unsigned)nouser.disconnect_reason,
+                (unsigned)(after.auth_not_checked - before.auth_not_checked));
+    TEST_ASSERT_TRUE(held_turn);
+    TEST_ASSERT_TRUE(queued);
+    TEST_ASSERT_TRUE(over);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_NOT_CHECKED, known.auth_answer);
+    TEST_ASSERT_EQUAL_UINT32(7u, known.disconnect_reason);
+    TEST_ASSERT_FALSE(known.authed);
+    TEST_ASSERT_TRUE_MESSAGE(nouser.auth_answer == SSHD_TEST_AUTH_NOT_CHECKED,
+        "an unknown user got another answer than a known one without memory");
+    TEST_ASSERT_EQUAL_UINT32(7u, nouser.disconnect_reason);
+    TEST_ASSERT_EQUAL_UINT32(2u, after.auth_not_checked - before.auth_not_checked);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+}
+
+/*
+ * The session's own deadline ends the wait for the turn: a session whose
+ * check is still queued at its deadline is disconnected with reason 12,
+ * nothing is derived for it, and a known and an unknown user get the same.
+ */
+static void test_session_deadline_ends_the_wait(void)
+{
+    static struct kdf_check holder =
+        { .user = "nina", .pw = "right-pw", .wait_ms = PASSWD_KDF_WAIT_MS };
+    static struct sshd_test_login known  = { .user = "nina", .pw = "right-pw" };
+    static struct sshd_test_login nouser = { .user = "nobody-here", .pw = "right-pw" };
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("nina"));
+
+    sessions_reset();
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    kdf.hold = true;
+    passwd_test_kdf_hook = kdf_hook;
+    bool held_turn = kdf_check_start(&holder, 1u) &&
+        wait_sleeping("holder has the turn", kdf_is_holding, NULL,
+                        TEST_WAIT_S(60)) >= 0;
+    sshd_test_set_preauth_ms(500u);
+    bool started = held_turn && sshd_test_login_start(&known) &&
+                   sshd_test_login_start(&nouser);
+    bool over = started &&
+        wait_sleeping("known-user session", login_over, &known, TEST_WAIT_S(60)) >= 0 &&
+        wait_sleeping("unknown-user session", login_over, &nouser, TEST_WAIT_S(60)) >= 0;
+    uint32_t runs = kdf.runs;       /* the holder's only */
+    sshd_get_stats(&after);
+    kdf_finish(&holder, 1);
+    sessions_reset();
+
+    uart_printf("  session deadline (500 ms) with the turn held: known user "
+                "answer %d disconnect %u; unknown user answer %d disconnect "
+                "%u; %u derivation in all\n", known.auth_answer,
+                (unsigned)known.disconnect_reason, nouser.auth_answer,
+                (unsigned)nouser.disconnect_reason, (unsigned)runs);
+    TEST_ASSERT_TRUE(held_turn);
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_TRUE(over);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_NOT_CHECKED, known.auth_answer);
+    TEST_ASSERT_EQUAL_UINT32(12u, known.disconnect_reason);
+    TEST_ASSERT_FALSE(known.authed);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_NOT_CHECKED, nouser.auth_answer);
+    TEST_ASSERT_EQUAL_UINT32(12u, nouser.disconnect_reason);
+    TEST_ASSERT_TRUE_MESSAGE(runs == 1u,
+        "a session's check ran although its deadline had passed");
+    TEST_ASSERT_EQUAL_UINT32(2u, after.auth_not_checked - before.auth_not_checked);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+}
+
+/*
+ * A result that comes after the deadline is not used. First: the derivation
+ * itself takes longer than the session has left, and the right password
+ * does not log in. Second: the password was right in time, but the rest of
+ * the handshake ended after the deadline; the session is dropped too.
+ */
+static void test_session_result_after_deadline_is_not_used(void)
+{
+    static struct sshd_test_login slow_kdf  = { .user = "olga", .pw = "right-pw" };
+    static struct sshd_test_login slow_rest = { .user = "olga", .pw = "right-pw",
+                                                .after_auth_ms = 5000u };
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("olga"));
+
+    sessions_reset();
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    /* The derivation "takes" 1500 ms of a 500 ms limit. */
+    kdf.dwell_ms = 1500u;
+    passwd_test_kdf_hook = kdf_hook;
+    sshd_test_set_preauth_ms(500u);
+    bool a = sshd_test_login_start(&slow_kdf) &&
+        wait_sleeping("slow derivation", login_over, &slow_kdf, TEST_WAIT_S(60)) >= 0;
+    /* A quick derivation, then 5 s more of handshake, limit 4 s. */
+    kdf.dwell_ms = 0u;
+    sshd_test_set_preauth_ms(4000u);
+    bool b = a && sshd_test_login_start(&slow_rest) &&
+        wait_sleeping("slow handshake", login_over, &slow_rest, TEST_WAIT_S(60)) >= 0;
+    sshd_get_stats(&after);
+    sessions_reset();
+
+    uart_printf("  result after the deadline: slow derivation answer %d "
+                "authed %d disconnect %u; slow handshake answer %d authed %d "
+                "disconnect %u\n", slow_kdf.auth_answer, (int)slow_kdf.authed,
+                (unsigned)slow_kdf.disconnect_reason, slow_rest.auth_answer,
+                (int)slow_rest.authed, (unsigned)slow_rest.disconnect_reason);
+    TEST_ASSERT_TRUE(a);
+    TEST_ASSERT_TRUE(b);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_NOT_CHECKED, slow_kdf.auth_answer);
+    TEST_ASSERT_FALSE_MESSAGE(slow_kdf.authed,
+        "a login was accepted after its deadline");
+    TEST_ASSERT_EQUAL_UINT32(12u, slow_kdf.disconnect_reason);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_SUCCESS, slow_rest.auth_answer);
+    TEST_ASSERT_FALSE_MESSAGE(slow_rest.authed,
+        "a login was accepted after its deadline");
+    TEST_ASSERT_EQUAL_UINT32(12u, slow_rest.disconnect_reason);
+    TEST_ASSERT_EQUAL_UINT32(0u, after.kex_completed - before.kex_completed);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+}
+
+/*
+ * `sshd stop` while a session's check waits in the queue (C3, #1427). The
+ * stop frees nothing under the session task: right after it the slot is
+ * still held, still has its wolfSSH object, and a listener started at that
+ * moment has one slot fewer to hand out. The task then ends the session by
+ * itself, without a derivation, and gives the slot back.
+ */
+static void test_stop_during_queued_check(void)
+{
+    static struct kdf_check holder =
+        { .user = "petra", .pw = "right-pw", .wait_ms = PASSWD_KDF_WAIT_MS };
+    static struct sshd_test_login l = { .user = "petra", .pw = "right-pw" };
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("petra"));
+
+    sessions_reset();
+    sshd_test_release_all_slots();
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    kdf.hold = true;
+    passwd_test_kdf_hook = kdf_hook;
+    bool held_turn = kdf_check_start(&holder, 1u) &&
+        wait_sleeping("holder has the turn", kdf_is_holding, NULL,
+                        TEST_WAIT_S(60)) >= 0;
+    bool queued = held_turn && sshd_test_login_start(&l) &&
+        wait_sleeping("session's check queued", kdf_one_queued, NULL,
+                        TEST_WAIT_S(60)) >= 0;
+    struct sshd_test_stop st = { 0 };
+    if (queued) {
+        sshd_test_stop_sessions(l.handle, &st);
+    }
+    bool over = queued &&
+        wait_sleeping("stopped session", login_over, &l, TEST_WAIT_S(60)) >= 0;
+    uint32_t runs = kdf.runs;       /* the holder's only */
+    struct passwd_kdf_stats ks;
+    passwd_kdf_get_stats(&ks);
+    sshd_get_stats(&after);
+    kdf_finish(&holder, 1);
+    sessions_reset();
+
+    uart_printf("  sshd stop with a check queued: %u asked to end; right "
+                "after it slot held %d, wolfSSH object kept %d, %u of %u "
+                "slots free; then answer %d authed %d, %u derivation, "
+                "holder rc %d\n", (unsigned)st.asked, (int)st.slot_held,
+                (int)st.ssh_kept, (unsigned)st.free_slots,
+                (unsigned)SSHD_MAX_SESSIONS, l.auth_answer, (int)l.authed,
+                (unsigned)runs, holder.rc);
+    TEST_ASSERT_TRUE(held_turn);
+    TEST_ASSERT_TRUE(queued);
+    TEST_ASSERT_EQUAL_UINT32(1u, st.asked);
+    TEST_ASSERT_TRUE_MESSAGE(st.slot_held,
+        "sshd stop gave away the slot of a session whose task still runs");
+    TEST_ASSERT_TRUE_MESSAGE(st.ssh_kept,
+        "sshd stop freed the wolfSSH object under its session task");
+    TEST_ASSERT_TRUE_MESSAGE(st.free_slots == SSHD_MAX_SESSIONS - 1u,
+        "a listener started after the stop could reuse the session's slot");
+    TEST_ASSERT_TRUE(over);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_NOT_CHECKED, l.auth_answer);
+    TEST_ASSERT_FALSE(l.authed);
+    TEST_ASSERT_EQUAL_UINT32(1u, runs);
+    TEST_ASSERT_EQUAL_UINT32(0u, ks.queued);
+    TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_cancelled - before.sessions_cancelled);
+    TEST_ASSERT_EQUAL_UINT32(0u, after.auth_not_checked - before.auth_not_checked);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, holder.rc);
+}
+
+/*
+ * `kill` of a session task whose check waits in the queue (C4). The kill
+ * (task_kill_deferring, what the shell's `kill` calls) is a request while
+ * the task is in its pre-auth section: the task leaves the queue, comes
+ * back through the callback's own return path (where the plaintext
+ * password is wiped), tells the client, closes its connection and gives the
+ * slot back, and only then ends.
+ */
+static void test_kill_of_queued_session_keeps_nothing(void)
+{
+    static struct kdf_check holder =
+        { .user = "quinn", .pw = "right-pw", .wait_ms = PASSWD_KDF_WAIT_MS };
+    static struct sshd_test_login l = { .user = "quinn", .pw = "right-pw" };
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("quinn"));
+
+    sessions_reset();
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    kdf.hold = true;
+    passwd_test_kdf_hook = kdf_hook;
+    bool held_turn = kdf_check_start(&holder, 1u) &&
+        wait_sleeping("holder has the turn", kdf_is_holding, NULL,
+                        TEST_WAIT_S(60)) >= 0;
+    bool queued = held_turn && sshd_test_login_start(&l) &&
+        wait_sleeping("session's check queued", kdf_one_queued, NULL,
+                        TEST_WAIT_S(60)) >= 0;
+    int kill_rc = queued ? task_kill_deferring(l.task, l.generation) : -99;
+    bool slot_free = !sshd_test_slot_in_use(l.handle);
+    struct passwd_kdf_stats ks;
+    passwd_kdf_get_stats(&ks);
+    sshd_get_stats(&after);
+    kdf_finish(&holder, 1);
+    sessions_reset();
+
+    uart_printf("  kill of a session with its check queued: kill rc %d; slot "
+                "free %d, callback answer %d, disconnect %u, %u left in the "
+                "queue, cancelled +%u, reaped +%u\n", kill_rc, (int)slot_free,
+                l.auth_answer, (unsigned)l.disconnect_reason,
+                (unsigned)ks.queued,
+                (unsigned)(after.sessions_cancelled - before.sessions_cancelled),
+                (unsigned)(after.sessions_reaped - before.sessions_reaped));
+    TEST_ASSERT_TRUE(held_turn);
+    TEST_ASSERT_TRUE(queued);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_rc);
+    TEST_ASSERT_TRUE_MESSAGE(slot_free,
+        "the killed session task kept its connection slot");
+    /* The callback returned (so its wipe ran) with "not checked". */
+    TEST_ASSERT_EQUAL_UINT32(1u, l.auth_calls);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_NOT_CHECKED, l.auth_answer);
+    TEST_ASSERT_EQUAL_UINT32(11u, l.disconnect_reason);
+    TEST_ASSERT_EQUAL_UINT32(0u, ks.queued);
+    TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_cancelled - before.sessions_cancelled);
+    /* The task did it all itself: nothing was left for the reaper. */
+    TEST_ASSERT_EQUAL_UINT32(0u, after.sessions_reaped - before.sessions_reaped);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, holder.rc);
+}
+
+/*
+ * A session task stopped in a way it cannot handle itself (task_kill, which
+ * stops it at once wherever it is) leaves its slot and its place in the
+ * queue behind. Both are found by the task's being gone and given back:
+ * the slot by the next look at the slots, the place by the next caller.
+ */
+static void test_slot_of_dead_session_task_is_given_back(void)
+{
+    static struct kdf_check holder =
+        { .user = "rosa", .pw = "right-pw", .wait_ms = PASSWD_KDF_WAIT_MS };
+    static struct sshd_test_login l = { .user = "rosa", .pw = "right-pw" };
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("rosa"));
+
+    sessions_reset();
+    struct sshd_stats before, after;
+    struct passwd_kdf_stats kbefore, kafter;
+    sshd_get_stats(&before);
+    passwd_kdf_get_stats(&kbefore);
+    kdf.hold = true;
+    passwd_test_kdf_hook = kdf_hook;
+    bool held_turn = kdf_check_start(&holder, 1u) &&
+        wait_sleeping("holder has the turn", kdf_is_holding, NULL,
+                        TEST_WAIT_S(60)) >= 0;
+    bool queued = held_turn && sshd_test_login_start(&l) &&
+        wait_sleeping("session's check queued", kdf_one_queued, NULL,
+                        TEST_WAIT_S(60)) >= 0;
+    int kill_rc = queued ? task_kill(l.task, l.generation) : -99;
+    /* sshd_get_stats looks at the slots. */
+    sshd_get_stats(&after);
+    bool slot_free = !sshd_test_slot_in_use(l.handle);
+    kdf.hold = false;
+    int rc = passwd_verify_wait("rosa", "right-pw", 20000u);
+    passwd_kdf_get_stats(&kafter);
+    kdf_finish(&holder, 1);
+    sessions_reset();
+
+    uart_printf("  session task stopped by task_kill (rc %d) with its check "
+                "queued: slot free %d, reaped +%u; next check rc %d, %u place "
+                "dropped\n", kill_rc, (int)slot_free,
+                (unsigned)(after.sessions_reaped - before.sessions_reaped), rc,
+                (unsigned)(kafter.evicted - kbefore.evicted));
+    TEST_ASSERT_TRUE(held_turn);
+    TEST_ASSERT_TRUE(queued);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_rc);
+    TEST_ASSERT_TRUE_MESSAGE(slot_free,
+        "the slot of a session task that is gone was not given back");
+    TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_reaped - before.sessions_reaped);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, rc);
+    TEST_ASSERT_EQUAL_UINT32(1u, kafter.evicted - kbefore.evicted);
+    TEST_ASSERT_EQUAL_UINT32(0u, kafter.queued);
 }
 
 #endif /* ENABLE_BOOT_TESTS */
@@ -574,6 +1267,20 @@ int test_suite_passwd(void)
     RUN_TEST(test_check_without_memory_reports_nomem);
     RUN_TEST(test_guessing_checks_do_not_keep_right_password_out);
     RUN_TEST(test_killed_waiter_does_not_block_the_queue);
+    /* The limit on a check, the liveness of the queue's places, and the
+     * daemon's session task (review round 1). */
+    RUN_TEST(test_expired_limit_takes_no_turn);
+    RUN_TEST(test_turn_reached_after_limit_is_not_taken);
+    RUN_TEST(test_queue_full_of_dead_places_recovers);
+    RUN_TEST(test_live_waiter_is_not_dropped);
+    RUN_TEST(test_session_login_and_failure_answers);
+    RUN_TEST(test_session_without_memory_is_disconnected);
+    RUN_TEST(test_session_deadline_ends_the_wait);
+    RUN_TEST(test_session_result_after_deadline_is_not_used);
+    RUN_TEST(test_stop_during_queued_check);
+    RUN_TEST(test_kill_of_queued_session_keeps_nothing);
+    RUN_TEST(test_slot_of_dead_session_task_is_given_back);
+    sessions_reset();
     kdf_reset();
     {
         struct lfs_mount *mnt = resolve_passwd_mount();

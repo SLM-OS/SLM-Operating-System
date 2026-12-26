@@ -44,7 +44,13 @@ struct sshd_stats {
                                       * could not be checked (no turn for
                                       * scrypt in time, or no memory), not
                                       * counted in kex_failed (#1838) */
-    uint32_t active;                 /* currently open sessions */
+    uint32_t sessions_cancelled;     /* ended before login by `sshd stop` or
+                                      * a kill of the session task */
+    uint32_t sessions_reaped;        /* slots given back for a session task
+                                      * that was gone before login */
+    uint32_t active;                 /* currently open sessions; after `sshd
+                                      * stop` it falls as the session tasks
+                                      * finish */
     /* Diagnostics surfaced for `sshd status` so operators can debug
      * a KEX failure even when the session task's uart_printf is
      * silenced by the Jetson cross-CPU UART policy. Last-failure

@@ -11,9 +11,15 @@
 #   rounds   ROUNDS rounds of 2, 3, 4 logins with the right password at the
 #            same moment (4 is SSHD_MAX_SESSIONS). Every login must succeed:
 #            the password checks run one after the other.
-#   guess    GUESSERS clients keep sending a wrong password while logins
-#            with the right password run; each must succeed within the bound
-#            (sshd-logins.py's header), and no guess may get in.
+#   guess    GUESSERS clients keep sending a wrong password, each one's next
+#            guess as soon as its last one ended (--guess-pause 0), while
+#            logins with the right password run; each must succeed within
+#            the bound and within 60 s (sshd-logins.py's header), no guess
+#            may get in, and the guesses must have been checked ("Permission
+#            denied"), none of them "not checked".
+#
+# Every right-password login must also reach its prompt within 60 s, sshd's
+# own limit for a login; sshd-logins.py fails the run otherwise.
 #
 # The console must not show a scrypt allocation failure
 # ("[PASSWD] wc_scrypt failed") or a password that was not checked.
@@ -23,9 +29,12 @@
 #   guessers  default 3 (SSHD_MAX_SESSIONS - 1); 0 skips the guess part
 # Exit status: 0 on a pass, 1 on a failure, 2 when a tool is missing.
 #
-# A password check at N=2^15 takes about 10 s under TCG (0.2 to 0.3 s on the boards),
-# so four logins at once need most of sshd's 60 s login deadline and the
-# default run takes about an hour. QEMU runs under the systemd-run
+# A password check at N=2^15 takes 7.8 to 14.5 s under TCG on the development
+# host (a login alone on the boards: 0.2 to 0.4 s on a Jetson Orin Nano, 0.5
+# to 0.6 s on a Pi 5), so four logins at once need most of sshd's 60 s login
+# deadline: the slowest of four took 33.7 to 55.7 s in the recorded run, and
+# a busier host can push one past 60 s, which fails the run (docs/testing.md
+# "Simultaneous SSH logins"). The default run takes about an hour. QEMU runs under the systemd-run
 # memory/CPU guard `make test` uses (CLAUDE.md "QEMU safeguards") when a
 # user systemd session exists.
 
@@ -104,7 +113,7 @@ grep -a -q -F "[SSHD] listening on port 2222" "$LOG" || { echo "test-sshd-logins
 
 args=(127.0.0.1 -p "$PORT" -u tester --sizes "$SIZES")
 [ "$ROUNDS" -gt 0 ] && args+=(--rounds "$ROUNDS")
-[ "$GUESSERS" -gt 0 ] && args+=(--guessers "$GUESSERS" --timed 5 --guess-pause 1)
+[ "$GUESSERS" -gt 0 ] && args+=(--guessers "$GUESSERS" --timed 5 --guess-pause 0)
 set +e
 python3 "$ROOT/scripts/sshd-logins.py" "${args[@]}" 2>&1 | tee "$RESULT"
 rc=${PIPESTATUS[0]}

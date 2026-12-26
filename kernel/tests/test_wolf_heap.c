@@ -221,6 +221,71 @@ static void test_large_request_falls_back_small_one_does_not(void)
         "a request under 1 MB was placed in the large-block region");
 }
 
+/* The large region is the first 32 MB + 4 KB of the heap; `base` is a block
+ * known to lie in it. */
+static bool in_large_region_of(const uint8_t *base, const uint8_t *p)
+{
+    return p >= base && (size_t)(p - base) < 32u * 1024u * 1024u;
+}
+
+/*
+ * The boundary between small and large is the size asked for, not the size
+ * after rounding up to 16 bytes: 1 MB - 1 (which rounds up to 1 MB) and
+ * 1 MB - 15 are small, 1 MB is large. And a large block that realloc makes
+ * small does not stay in the large region.
+ */
+static void test_large_region_boundary_is_the_requested_size(void)
+{
+    const size_t mb = 1024u * 1024u;
+    uint8_t *large = wolf_heap_alloc(mb);
+    uint8_t *one_less = wolf_heap_alloc(mb - 1u);
+    uint8_t *fifteen_less = wolf_heap_alloc(mb - 15u);
+    TEST_ASSERT_NOT_NULL(large);
+    TEST_ASSERT_NOT_NULL(one_less);
+    TEST_ASSERT_NOT_NULL(fifteen_less);
+    bool one_less_small = !in_large_region_of(large, one_less);
+    bool fifteen_less_small = !in_large_region_of(large, fifteen_less);
+
+    /* A 2 MB block (large), filled, shrunk to 4 KB. */
+    uint8_t *big = wolf_heap_alloc(2u * mb);
+    TEST_ASSERT_NOT_NULL(big);
+    bool big_large = in_large_region_of(large, big);
+    for (size_t i = 0; i < 4096u; i++) {
+        big[i] = (uint8_t)(i * 7u + 3u);
+    }
+    uint8_t *shrunk = wolf_heap_realloc(big, 4096u);
+    TEST_ASSERT_NOT_NULL(shrunk);
+    bool shrunk_small = !in_large_region_of(large, shrunk);
+    bool kept = true;
+    for (size_t i = 0; i < 4096u; i++) {
+        kept = kept && shrunk[i] == (uint8_t)(i * 7u + 3u);
+    }
+    /* Shrunk but still large: stays where it is. */
+    uint8_t *big2 = wolf_heap_alloc(4u * mb);
+    TEST_ASSERT_NOT_NULL(big2);
+    uint8_t *still = wolf_heap_realloc(big2, 2u * mb);
+
+    uart_printf("  1 MB - 1 small: %d, 1 MB - 15 small: %d, 2 MB large: %d, "
+                "shrunk to 4 KB small: %d (bytes kept: %d), 4 MB shrunk to "
+                "2 MB in place: %d\n", (int)one_less_small,
+                (int)fifteen_less_small, (int)big_large, (int)shrunk_small,
+                (int)kept, (int)(still == big2));
+    wolf_heap_free(still);
+    wolf_heap_free(shrunk);
+    wolf_heap_free(fifteen_less);
+    wolf_heap_free(one_less);
+    wolf_heap_free(large);
+    TEST_ASSERT_TRUE_MESSAGE(one_less_small,
+        "a request of 1 MB - 1 was placed in the large-block region");
+    TEST_ASSERT_TRUE_MESSAGE(fifteen_less_small,
+        "a request of 1 MB - 15 was placed in the large-block region");
+    TEST_ASSERT_TRUE(big_large);
+    TEST_ASSERT_TRUE_MESSAGE(shrunk_small,
+        "a large block shrunk to 4 KB stayed in the large-block region");
+    TEST_ASSERT_TRUE(kept);
+    TEST_ASSERT_TRUE(still == big2);
+}
+
 static void test_realloc_of_non_wolf_pointer_returns_null(void)
 {
     /* The magic-stamp check in wolf_heap_realloc rejects pointers
@@ -270,6 +335,7 @@ int test_suite_wolf_heap(void)
     RUN_TEST(test_many_small_alloc_free_roundtrip);
     RUN_TEST(test_large_block_fits_after_small_blocks_come_and_go);
     RUN_TEST(test_large_request_falls_back_small_one_does_not);
+    RUN_TEST(test_large_region_boundary_is_the_requested_size);
     RUN_TEST(test_realloc_of_non_wolf_pointer_returns_null);
 
     return UnityEnd();

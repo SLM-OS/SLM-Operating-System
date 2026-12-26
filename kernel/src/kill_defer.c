@@ -154,6 +154,15 @@ uint64_t kill_defer_task_token(void)
     return ((uint64_t)self->generation << 32) | (i + 1u);
 }
 
+uint64_t kill_defer_task_token_of(const struct task *t, uint32_t generation)
+{
+    uint32_t i;
+    if (!kd_index(t, &i)) {
+        return KILL_DEFER_NO_TASK;
+    }
+    return ((uint64_t)generation << 32) | (i + 1u);
+}
+
 bool kill_defer_task_gone(uint64_t token)
 {
     const uint32_t slot = (uint32_t)token;

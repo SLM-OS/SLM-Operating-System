@@ -165,13 +165,22 @@ static void *alloc_locked(size_t size)
 {
     if (!g_inited && !wolf_heap_init_locked()) return NULL;
     if (size == 0u) return NULL;
+    /* By the size asked for, before rounding: a request of 1 to 15 bytes
+     * under WOLF_HEAP_LARGE_MIN rounds up to it and is still a small one. */
+    const bool large = (size >= WOLF_HEAP_LARGE_MIN);
     size = align_up(size);
 
-    if (size < WOLF_HEAP_LARGE_MIN) {
+    if (!large) {
         return alloc_from(g_head, size);
     }
     void *p = alloc_from(g_large_head, size);
     return (p != NULL) ? p : alloc_from(g_head, size);
+}
+
+/* Whether a live block lies in the region kept for large requests. */
+static bool in_large_region(const struct wolf_block *b)
+{
+    return (const uint8_t *)b < g_wolf_heap + WOLF_HEAP_LARGE_SIZE;
 }
 
 static void free_locked(void *p)
@@ -238,8 +247,19 @@ void *wolf_heap_realloc(void *p, size_t size)
         return NULL;
     }
 
-    /* In-place shrink/keep is fine. */
+    /* In-place shrink/keep is fine, except for a block in the large region
+     * that becomes a small one: left there it would be a small block in
+     * the run scrypt needs. It moves to the other region; if that has no
+     * room, it stays where it is (the caller still has its bytes). */
     if (b->size >= size) {
+        if (size < WOLF_HEAP_LARGE_MIN && in_large_region(b)) {
+            void *moved = alloc_from(g_head, align_up(size));
+            if (moved != NULL) {
+                memcpy(moved, p, size);
+                free_locked(p);
+                p = moved;
+            }
+        }
         spin_unlock_irqrestore(&g_lock, flags);
         return p;
     }

@@ -9,13 +9,20 @@ or a board:
 
   rounds   --rounds R --sizes 2,3,4: R rounds; in each, N logins with the
            right password start at the same moment (N taken from --sizes in
-           turn). Every login must reach the shell prompt.
+           turn). Every login must reach the shell prompt within --limit
+           seconds (default 60, the server's own limit for a login).
   guess    --guessers G --timed K: K logins alone, one after the other, give
            the time of a login. Then G clients keep sending a wrong password
-           (one connection per guess) while K more logins with the right
-           password run, one after the other. Each must succeed, within
-           (G + 1) x the slowest login alone x 1.25 + 3 s: a check waits for
-           at most the G checks queued before it. No guess may get in.
+           (one connection per guess, --guess-pause seconds apart; 0 = the
+           next guess starts as soon as the last one ended) while K more
+           logins with the right password run, one after the other. Each
+           must succeed, within (G + 1) x the slowest login alone x 1.25 +
+           3 s and within --limit: a check waits for at most the G checks
+           queued before it. No guess may get in. The guesses must have
+           been checked: at least one per guessing client answered
+           "Permission denied", and none ended "not checked". A run whose
+           guesses were not checked did not load the queue, so it shows
+           nothing about the bound and fails.
 
 The password comes from the environment variable SSHPASS (never the command
 line). Each login is its own `sshpass -e ssh` with an empty known-hosts file.
@@ -28,8 +35,9 @@ Outcome of one login, from what OpenSSH printed:
   other        anything else (no prompt in time, connection refused or
                closed, "sshd: pool exhausted")
 
-Exit status: 0 when every right-password login was ok (and, in guess mode,
-within the bound and no guess got in), 1 otherwise, 2 on a usage error.
+Exit status: 0 when every right-password login was ok within --limit (and,
+in guess mode, within the bound, no guess got in and the guesses were
+checked), 1 otherwise, 2 on a usage error.
 
 Run one instance at a time against a board.
 """
@@ -131,7 +139,8 @@ def login(args, password, tmp, tag, timeout):
 
 def run_rounds(args, tmp):
     sizes = [int(s) for s in args.sizes.split(",")]
-    attempts = ok = 0
+    attempts = ok = late = 0
+    slowest = 0.0
     by_outcome = {}
     by_size = {}
     for r in range(1, args.rounds + 1):
@@ -149,26 +158,36 @@ def run_rounds(args, tmp):
             t.start()
         for t in threads:
             t.join()
-        good = sum(1 for o, _, _ in results if o == "ok")
+        good = sum(1 for o, t, _ in results if o == "ok" and t <= args.limit)
         attempts += n
         ok += good
         s = by_size.setdefault(n, [0, 0])
         s[0] += good
         s[1] += n
-        for o, _, _ in results:
+        for o, t, _ in results:
             by_outcome[o] = by_outcome.get(o, 0) + 1
+            if o == "ok":
+                slowest = max(slowest, t)
+                if t > args.limit:
+                    late += 1
         print("round %3d: %d of %d logins ok   [%s]" % (
             r, good, n,
             "  ".join("%s %.1fs" % (o, t) for o, t, _ in results)), flush=True)
-        for o, _, last in results:
+        for o, t, last in results:
             if o != "ok":
                 print("           %s: %s" % (o, last), flush=True)
+            elif t > args.limit:
+                print("           ok after %.1f s, over the %.0f s limit: FAIL"
+                      % (t, args.limit), flush=True)
         time.sleep(args.pause)
-    print("logins at the same moment: %d of %d succeeded in %d rounds (%s)" % (
-        ok, attempts, args.rounds,
-        ", ".join("%d of %d with %d at once" % (by_size[n][0], by_size[n][1], n)
-                  for n in sorted(by_size))))
-    print("outcomes: " + ", ".join("%s %d" % kv for kv in sorted(by_outcome.items())))
+    print("logins at the same moment: %d of %d succeeded within %.0f s in %d "
+          "rounds (%s); slowest %.1f s" % (
+              ok, attempts, args.limit, args.rounds,
+              ", ".join("%d of %d with %d at once" % (
+                  by_size[n][0], by_size[n][1], n) for n in sorted(by_size)),
+              slowest))
+    print("outcomes: " + ", ".join("%s %d" % kv for kv in sorted(by_outcome.items()))
+          + (", of the ok ones %d over the limit" % late if late else ""))
     return ok == attempts
 
 
@@ -183,10 +202,11 @@ def run_guess(args, tmp):
             return False
         alone.append(t)
         time.sleep(args.pause)
-    bound = (args.guessers + 1) * max(alone) * 1.25 + 3.0
+    bound = min((args.guessers + 1) * max(alone) * 1.25 + 3.0, args.limit)
 
     stop = threading.Event()
     guesses = {}
+    denied_by = [0] * args.guessers
     lock = threading.Lock()
 
     def guesser(g):
@@ -196,6 +216,8 @@ def run_guess(args, tmp):
                                "g%d.%d" % (g, k), args.timeout)
             with lock:
                 guesses[o] = guesses.get(o, 0) + 1
+                if o == "denied":
+                    denied_by[g] += 1
                 if o not in ("denied", "ok"):
                     print("         guessing client %d: %s: %s" % (g + 1, o, last),
                           flush=True)
@@ -228,19 +250,29 @@ def run_guess(args, tmp):
         t.join()
 
     total = sum(guesses.values())
-    print("login alone: %s s (slowest %.1f s); bound with %d guessing clients: "
-          "%.1f s" % (" ".join("%.1f" % t for t in alone), max(alone),
-                      args.guessers, bound))
+    print("login alone: %s s (slowest %.1f s); bound with %d guessing clients "
+          "%.1f s apart: %.1f s" % (" ".join("%.1f" % t for t in alone),
+                                    max(alone), args.guessers,
+                                    args.guess_pause, bound))
     print("right password beside %d guessing clients: %d of %d ok within the "
           "bound (%s s)" % (args.guessers, passed, args.timed,
                             " ".join("%.1f" % t for t in times)))
-    print("wrong-password logins: %d (%s)" % (
-        total, ", ".join("%s %d" % kv for kv in sorted(guesses.items()))))
+    print("wrong-password logins: %d (%s); checked and denied, by client: %s" % (
+        total, ", ".join("%s %d" % kv for kv in sorted(guesses.items())),
+        " ".join(str(n) for n in denied_by)))
     if guesses.get("ok", 0) != 0:
         print("guess: a wrong password got in")
         good = False
     if total == 0:
         print("guess: the guessing clients made no attempt")
+        good = False
+    if min(denied_by) == 0:
+        print("guess: a guessing client had no guess checked (no \"Permission "
+              "denied\"): the queue was not loaded as the bound assumes")
+        good = False
+    if guesses.get("not-checked", 0) != 0:
+        print("guess: %d guess(es) ended \"not checked\": the server gave up "
+              "on password checks during the run" % guesses["not-checked"])
         good = False
     return good
 
@@ -256,8 +288,12 @@ def main():
     ap.add_argument("--guessers", type=int, default=0)
     ap.add_argument("--timed", type=int, default=5,
                     help="guess mode: right-password logins per phase")
-    ap.add_argument("--guess-pause", type=float, default=0.5,
-                    help="seconds between one client's guesses")
+    ap.add_argument("--guess-pause", type=float, default=0.0,
+                    help="seconds between one client's guesses (default 0: "
+                         "no pause)")
+    ap.add_argument("--limit", type=float, default=60.0,
+                    help="seconds a right-password login may take (default "
+                         "60, the server's limit for a login)")
     ap.add_argument("--timeout", type=int, default=90,
                     help="seconds to wait for one login's prompt")
     ap.add_argument("--pause", type=float, default=1.0,
