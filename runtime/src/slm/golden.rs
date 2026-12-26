@@ -534,12 +534,12 @@ fn check_steps(
     let steps = logits.len() / n_vocab;
     let mut token = ids[0];
     let mut generated = 0usize;
+    let model = session.model;
     for step in 0..steps {
-        registry::with_loaded_slm(model as usize, |slm| {
-            forward_one(&mut session, slm, token, &mut scratch)
-        })
-        .flatten()
-        .ok_or_else(|| malformed("forward_one"))?;
+        model
+            .with(|slm| forward_one(&mut session, slm, token, &mut scratch))
+            .flatten()
+            .ok_or_else(|| malformed("forward_one"))?;
         let got = &scratch.logits[..n_vocab];
         let want = &logits[step * n_vocab..(step + 1) * n_vocab];
         let label = format!("{what} logits step {step}");
@@ -640,7 +640,9 @@ pub fn check_threads(
     }
     for (step, &token) in ids.iter().enumerate() {
         for (session, scratch) in runs.iter_mut() {
-            registry::with_loaded_slm(model as usize, |slm| forward_one(session, slm, token, scratch))
+            let model = session.model;
+            model
+                .with(|slm| forward_one(session, slm, token, scratch))
                 .flatten()
                 .ok_or_else(|| malformed("forward_one"))?;
         }

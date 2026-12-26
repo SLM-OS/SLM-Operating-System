@@ -1392,6 +1392,33 @@ static void test_slm_prompt_unknown_session_fails_cleanly(void)
     slm_prompt_teardown();
 }
 
+/* ---- A session whose model was unloaded (#1159) ---- */
+
+static void test_slm_prompt_after_a_model_swap_is_refused(void)
+{
+    SLM_PROMPT_SETUP();
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm launch 0 --sampler greedy --ctx 256 --gpu cpu"));
+    SCRIPT(1, 'a');
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm prompt 0 --max 2 hi"));
+
+    /* The session is idle: the unload goes through, and the next load takes
+     * the same slot. */
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm unload 0"));
+    size_t size = 0;
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_test_build_cli_fixture(
+        cli_fixture_buf, sizeof(cli_fixture_buf), &size));
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_load((const uint8_t *)"other", cli_fixture_buf, size));
+
+    cap_clear();
+    TEST_ASSERT_EQUAL_INT(-1, shell_execute("slm prompt 0 --max 2 hi"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "the model of session 0 was unloaded"));
+
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm close 0"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm launch 0 --sampler greedy --ctx 256 --gpu cpu"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm prompt 0 --max 2 hi"));
+    slm_prompt_teardown();
+}
+
 /* ============================================================================
  * Suite Runner
  * ========================================================================= */
@@ -1446,6 +1473,7 @@ int test_suite_slm_shell(void)
     RUN_TEST(test_slm_launch_without_room_for_the_kv_cache);
     RUN_TEST(test_slm_prompt_without_room_for_its_buffers);
     RUN_TEST(test_slm_prompt_unknown_session_fails_cleanly);
+    RUN_TEST(test_slm_prompt_after_a_model_swap_is_refused);
 
     return (int)UnityEnd();
 }

@@ -78,8 +78,10 @@ pub fn cpu_capture(model: u32, layer: usize, ids: &[u32]) -> Result<ActCapture, 
     let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref())
         .ok_or("out of memory for the CPU scratch")?;
     scratch.capture = Some(ActCapture::new(layer, ids.len() - 1));
+    let model = s.model;
     for &t in ids {
-        registry::with_loaded_slm(model as usize, |slm| forward_one(&mut s, slm, t, &mut scratch))
+        model
+            .with(|slm| forward_one(&mut s, slm, t, &mut scratch))
             .flatten()
             .ok_or("CPU forward_one")?;
     }
