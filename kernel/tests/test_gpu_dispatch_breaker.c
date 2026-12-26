@@ -346,16 +346,52 @@ static void test_no_pipeline_starts_the_rate_limit_window(void)
     TEST_ASSERT_FALSE(slm_gpu_dispatch_test_starts_window(SLM_GPU_ERR_INPUT_TOO_LARGE));
 }
 
+/* #1870: the same for MNIST, which has no rate limit of its own. */
+static void test_no_pipeline_is_not_asked_for_on_every_mnist_call(void)
+{
+    TEST_ASSERT_TRUE(slm_gpu_mnist_test_skips_after(SLM_GPU_ERR_NO_PIPELINE));
+    TEST_ASSERT_FALSE(slm_gpu_mnist_test_skips_after(0));
+    TEST_ASSERT_FALSE(slm_gpu_mnist_test_skips_after(-1));
+    TEST_ASSERT_FALSE(slm_gpu_mnist_test_skips_after(SLM_GPU_ERR_CHANNEL_DOWN));
+}
+
 #if defined(PLATFORM_JETSON_ORIN_NANO)
+/* #1870: a run is slm_gpu_set_input, then slm_gpu_run. Staging the input
+ * used to zero the count between two failed runs, so MNIST's failures
+ * never reached the threshold. */
+static void test_staging_input_does_not_hide_failures(void)
+{
+    const uint32_t kind = GA10B_PIPELINE_KIND_MNIST;
+    breaker_setup();
+    for (int i = 0; i < GPU_DISPATCH_BREAKER_THRESHOLD; i++) {
+        TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
+        int rc = slm_gpu_set_input_fill(kind, 0u, 784u);
+        if (rc == SLM_GPU_ERR_NO_PIPELINE || rc == SLM_GPU_ERR_CHANNEL_DOWN) {
+            slm_gpu_dispatch_breaker_reset();
+            TEST_IGNORE_MESSAGE("no MNIST pipeline on this boot");
+        }
+        TEST_ASSERT_EQUAL_INT(0, rc);
+        TEST_ASSERT_EQUAL_INT(i, slm_gpu_dispatch_breaker_test_count());
+        TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_test_dispatch(-1));
+    }
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
+    TEST_ASSERT_EQUAL_INT(-1, slm_gpu_set_input_fill(kind, 0u, 784u));
+
+    /* A real launch is the probe, and closes it. */
+    uint32_t logits[10];
+    slm_gpu_dispatch_breaker_test_end_backoff();
+    TEST_ASSERT_EQUAL_INT(0, slm_gpu_set_input_fill(kind, 0u, 784u));
+    TEST_ASSERT_TRUE(slm_gpu_dispatch_breaker_is_tripped());
+    TEST_ASSERT_EQUAL_INT(0, slm_gpu_run(kind, logits, sizeof(logits)));
+    TEST_ASSERT_FALSE(slm_gpu_dispatch_breaker_is_tripped());
+}
+
 /* The real entry points, with a kind that has no pipeline: its own code,
  * and nothing recorded. */
 static void test_entry_points_report_no_pipeline(void)
 {
     const uint32_t kind = GA10B_PIPELINE_KIND_COUNT;
     uint32_t buf[4] = { 0 };
-    if (slm_gpu_channel_mode() != 0u) {
-        TEST_IGNORE_MESSAGE("GPU channel is down");
-    }
     breaker_setup();
     TEST_ASSERT_EQUAL_INT(SLM_GPU_ERR_NO_PIPELINE, slm_gpu_run(kind, buf, sizeof(buf)));
     TEST_ASSERT_EQUAL_INT(SLM_GPU_ERR_NO_PIPELINE, slm_gpu_set_input(kind, buf, sizeof(buf)));
@@ -631,7 +667,9 @@ int test_suite_gpu_dispatch_breaker(void)
     RUN_TEST(test_breaker_no_pipeline_does_not_count);
     RUN_TEST(test_breaker_probe_closes_it_again);
     RUN_TEST(test_no_pipeline_starts_the_rate_limit_window);
+    RUN_TEST(test_no_pipeline_is_not_asked_for_on_every_mnist_call);
 #if defined(PLATFORM_JETSON_ORIN_NANO)
+    RUN_TEST(test_staging_input_does_not_hide_failures);
     RUN_TEST(test_entry_points_report_no_pipeline);
     RUN_TEST(test_call_locked_runs_callback);
 #endif

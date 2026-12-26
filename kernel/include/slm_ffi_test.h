@@ -48,6 +48,10 @@ int  slm_gpu_dispatch_breaker_test_count(void);
  * consumer's 50 ms window (#1870). */
 bool slm_gpu_dispatch_test_starts_window(int rc);
 
+/* Whether the MNIST call after one that returned `rc` is answered with
+ * SLM_GPU_ERR_NO_PIPELINE without taking the dispatch lock (#1870). */
+bool slm_gpu_mnist_test_skips_after(int rc);
+
 /* Sched-MLP dispatch rate-limit predicate (#651).
  *
  * Returns true iff `now - last < RATE_LIMIT_NS`, i.e. the next
