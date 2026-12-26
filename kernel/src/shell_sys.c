@@ -23,6 +23,7 @@
 #include "model_engine.h"
 #include "model_preload.h"
 #include "bg_task.h"
+#include "kill_defer.h"
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(ENABLE_NETWORKING)
 #include "cdc_ecm.h"
 #endif
@@ -6950,6 +6951,11 @@ static void nvgpu_cold_race_task(void *arg)
 {
     const uint32_t n = (uint32_t)(uintptr_t)arg;
     for (uint32_t i = 0; i < n && !bg_task_stopping(&g_race_task); i++) {
+        /* A kill waits for the round's end: a dispatch cut short keeps what
+         * it holds, a channel recovery among it. */
+        if (!kill_defer_enter()) {
+            return;             /* being killed: the cleanup ends it */
+        }
         uint64_t t0 = slm_get_time_ns();
         for (int c = 0; c < RACE_N; c++) {
             uint32_t e0 = slm_gpu_channel_epoch();
@@ -6986,6 +6992,7 @@ static void nvgpu_cold_race_task(void *arg)
         g_race.iters++;
         uint64_t dt = slm_get_time_ns() - t0;
         if (dt > g_race.worst_ns) g_race.worst_ns = dt;
+        kill_defer_exit();
         task_sleep_ms(2);
     }
     uart_printf("[race] done after %u rounds: `nvgpu cold race status` for the results\n",
@@ -7226,7 +7233,13 @@ static void nvgpu_vmrace_task(void *arg)
 {
     const uint32_t n = (uint32_t)(uintptr_t)arg;
     for (uint32_t i = 0; i < n && !bg_task_stopping(&g_vmrace_task); i++) {
+        /* A round holds the GPU VM lock with IRQs on: a kill waits for its
+         * end, or the lock would stay held. */
+        if (!kill_defer_enter()) {
+            return;             /* being killed: the cleanup ends it */
+        }
         (void)oplib_cold_vmrace_round(&g_vmrace);
+        kill_defer_exit();
         timer_busy_wait_us(1000u);
         yield();
     }

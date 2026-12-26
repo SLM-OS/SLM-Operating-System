@@ -45,7 +45,8 @@ enum model_preload_state {
 #define MODEL_PRELOAD_WAIT_REUSED  -4   /* by ticket: over, and its slot has another load */
 
 /* Start loading `name`: "mnist" is the built-in model, anything else a path,
- * relative to the session's directory. `ticket` gets the load's ticket (never
+ * relative to the session's directory; the registry gets the model under its
+ * absolute path. `ticket` gets the load's ticket (never
  * 0) for STARTED and JOINED, else 0. Task context. */
 int model_preload_start(const char *name, uint64_t *ticket);
 

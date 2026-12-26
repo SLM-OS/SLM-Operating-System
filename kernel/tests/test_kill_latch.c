@@ -38,6 +38,10 @@
 #include <stdint.h>
 #include <string.h>
 
+/* models/test/mnist.onnx (mnist_gpu_embed.S) */
+extern const uint8_t mnist_onnx_start[];
+extern const uint8_t mnist_onnx_end[];
+
 #define EXPECT_EQUAL(expected, actual, msg) \
     TEST_ASSERT_TRUE_MESSAGE((expected) == (actual), msg)
 
@@ -190,44 +194,54 @@ static void test_bg_stop_and_resume(void)
     expect_bt_idle("a stopped task did not end");
 }
 
-static volatile uint32_t rs_step;
-static volatile bool rs_first_end;
-static volatile bool rs_second_end;
+static uint32_t rs_step;        /* release on each step, acquire to see it */
+static bool rs_first_end;
+static bool rs_second_end;
+
+static uint32_t rs_at(void)
+{
+    return __atomic_load_n(&rs_step, __ATOMIC_ACQUIRE);
+}
+
+static void rs_go(uint32_t step)
+{
+    __atomic_store_n(&rs_step, step, __ATOMIC_RELEASE);
+}
 
 /* Asked to end and then not: end_if_stopping must say no, then yes. */
 static void rs_entry(void *arg)
 {
     (void)arg;
-    while (rs_step == 0u) {
+    while (rs_at() == 0u) {
         task_sleep_ms(1);
     }
     rs_first_end = bg_task_end_if_stopping(&bt);
-    rs_step = 2u;
-    while (rs_step == 2u) {
+    rs_go(2u);
+    while (rs_at() == 2u) {
         task_sleep_ms(1);
     }
     rs_second_end = bg_task_end_if_stopping(&bt);
-    rs_step = 4u;
+    rs_go(4u);
 }
 
 static bool rs_step_reached(void *ctx)
 {
-    return rs_step >= *(const uint32_t *)ctx;
+    return rs_at() >= *(const uint32_t *)ctx;
 }
 
 static void test_bg_stop_taken_back(void)
 {
     uint32_t want = 2u;
-    rs_step = 0u;
+    rs_go(0u);
     TEST_ASSERT_EQUAL_INT(BG_OK, bg_task_launch(&bt, "bg_test", rs_entry, NULL, other_cpu(),
                                                 NULL));
     bg_task_stop(&bt);
     const bool resumed = bg_task_resume(&bt);
-    rs_step = 1u;
+    rs_go(1u);
     TEST_ASSERT_TRUE(test_wait_until("first end", rs_step_reached, &want, TEST_WAIT_S(3)) >= 0);
     const bool active = bg_task_active(&bt);
     bg_task_stop(&bt);
-    rs_step = 3u;
+    rs_go(3u);
     want = 4u;
     TEST_ASSERT_TRUE(test_wait_until("second end", rs_step_reached, &want, TEST_WAIT_S(3)) >= 0);
     TEST_ASSERT_TRUE(resumed);
@@ -262,6 +276,62 @@ static void test_bg_no_cpu(void)
     TEST_ASSERT_EQUAL_INT(BG_NO_CPU, bg_task_launch(&bt, "bg_test", bt_sleeper, NULL, MAX_CPUS,
                                                     NULL));
     TEST_ASSERT_FALSE_MESSAGE(bg_task_active(&bt), "a failed start left its state taken");
+}
+
+/* The killer runs the dead task's cleanup. Killed while it does, it must
+ * finish that first: what the cleanup releases has no other owner. */
+static uint32_t kk_cleanup;     /* 1: begun, 2: done */
+
+static void kk_slow_cleanup(void *arg)
+{
+    (void)arg;
+    __atomic_store_n(&kk_cleanup, 1u, __ATOMIC_RELEASE);
+    timer_busy_wait_us(60000u);         /* some ticks: time to be preempted */
+    __atomic_store_n(&kk_cleanup, 2u, __ATOMIC_RELEASE);
+}
+
+static void kk_victim(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        task_sleep_ms(1);
+    }
+}
+
+static void kk_killer(void *arg)
+{
+    (void)arg;
+    (void)kill_named("kk_victim");
+}
+
+static bool kk_reached(void *ctx)
+{
+    return __atomic_load_n(&kk_cleanup, __ATOMIC_ACQUIRE) >= *(const uint32_t *)ctx;
+}
+
+static void test_killed_killer_finishes_the_cleanup(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    __atomic_store_n(&kk_cleanup, 0u, __ATOMIC_RELEASE);
+    struct task *v = task_create("kk_victim", kk_victim, NULL);
+    TEST_ASSERT_NOT_NULL(v);
+    task_set_cleanup(v, kk_slow_cleanup, NULL);
+    TEST_ASSERT_EQUAL_INT(0, scheduler_add_task(v));
+    task_sleep_ms(5);
+    struct task *k = task_create("kk_killer", kk_killer, NULL);
+    TEST_ASSERT_NOT_NULL(k);
+    k->cpu_affinity = 1u;
+    const uint32_t gen = k->generation;
+    TEST_ASSERT_EQUAL_INT(0, scheduler_add_task_to_cpu(k, 1u));
+    uint32_t want = 1u;
+    TEST_ASSERT_TRUE(test_wait_until("cleanup begun", kk_reached, &want, TEST_WAIT_S(3)) >= 0);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill_deferring(k, gen));
+    want = 2u;
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_until("cleanup done", kk_reached, &want,
+                                             TEST_WAIT_S(1)) >= 0,
+                             "a killed killer dropped the cleanup of its victim (#1871)");
 }
 
 /* The `nvgpu cold race` command itself. Without a GPU its rounds only count
@@ -501,6 +571,32 @@ static bool pages_are_back(void *ctx)
     return pmm_get_free_pages() >= *(const size_t *)ctx;
 }
 
+/* A model known by one long path is not found under another that is alike in
+ * the 31 characters the registry shows. */
+static void test_preload_long_name_is_not_the_other_model(void)
+{
+    if (shell_execute("write " LONG_B " not-a-model") != 0) {
+        TEST_IGNORE_MESSAGE("no /mnt/files here");
+    }
+    const int a = rust_model_load(LONG_A, mnist_onnx_start,
+                                  (size_t)(mnist_onnx_end - mnist_onnx_start));
+    uint64_t ticket = 0;
+    const int found_a = model_preload_wait(LONG_A, 0u);
+    const int found_b = model_preload_wait(LONG_B, 0u);
+    const int rc_a = model_preload_start(LONG_A, &ticket);
+    const int rc_b = model_preload_start(LONG_B, &ticket);
+    const int end_b = model_preload_wait_ticket(ticket, 5000u);
+    if (a >= 0) {
+        (void)rust_model_unload((uint32_t)a);
+    }
+    TEST_ASSERT_TRUE(a >= 0);
+    TEST_ASSERT_EQUAL_INT(a, found_a);
+    EXPECT_EQUAL(MODEL_PRELOAD_WAIT_NONE, found_b, "a wait returned another model's index (#1869)");
+    TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_LOADED, rc_a);
+    EXPECT_EQUAL(MODEL_PRELOAD_STARTED, rc_b, "another model counted as this one (#1869)");
+    TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_WAIT_FAILED, end_b);
+}
+
 static void kill_with_buffer(enum model_preload_hold hold, int want_rc)
 {
     uint64_t ticket = 0;
@@ -514,24 +610,29 @@ static void kill_with_buffer(enum model_preload_hold hold, int want_rc)
     wait_held(1u);
     TEST_ASSERT_TRUE(pmm_get_free_pages() < pages);
     const int rc = kill_preload(ticket);
+    const int wait_after_kill = model_preload_wait_ticket(ticket, 0u);
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
     TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_WAIT_FAILED, model_preload_wait_ticket(ticket, 3000u));
     TEST_ASSERT_EQUAL_INT(want_rc, rc);
+    TEST_ASSERT_EQUAL_INT(want_rc == TASK_KILL_PENDING ? MODEL_PRELOAD_WAIT_TIMEOUT
+                                                       : MODEL_PRELOAD_WAIT_FAILED,
+                          wait_after_kill);
     TEST_ASSERT_TRUE_MESSAGE(test_wait_until("preload pages back", pages_are_back, &pages,
                                              TEST_WAIT_S(3)) >= 0,
                              "a killed preload kept its file buffer (#1869)");
 }
 
-/* Killed with the file in memory: the kill waits for the load to stop, or
- * takes the task by force. The buffer comes back either way. */
+/* Killed with the file in memory: the kill waits for the load to stop. Out of
+ * time, it gives up and does not use force, which would keep the buffer and
+ * whatever lock the load holds; the task ends when the load does. */
 static void test_preload_kill_frees_the_buffer(void)
 {
     if (shell_execute("write " LONG_A " not-a-model") != 0) {
         TEST_IGNORE_MESSAGE("no /mnt/files here");
     }
     kill_with_buffer(MODEL_PRELOAD_HOLD_BUFFER, TASK_KILL_OK);
-    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
     kill_defer_set_wait_ms_for_test(20u);
-    kill_with_buffer(MODEL_PRELOAD_HOLD_STUCK, TASK_KILL_FORCED);
+    kill_with_buffer(MODEL_PRELOAD_HOLD_STUCK, TASK_KILL_PENDING);
 }
 
 /* ---- Components (not on x86-64) ---- */
@@ -586,6 +687,7 @@ static void clean_up_after_test(void)
 {
     static const char *const names[] = {
         "bg_test", "bg_old", "bg_new", "gpu_race", "preload_st", "echo", "thermal_log",
+        "kk_killer", "kk_victim",
     };
     model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
     kill_defer_set_wait_ms_for_test(0u);
@@ -625,6 +727,7 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_bg_stop_taken_back);
     RUN_LATCH_TEST(test_bg_late_reclaim);
     RUN_LATCH_TEST(test_bg_no_cpu);
+    RUN_LATCH_TEST(test_killed_killer_finishes_the_cleanup);
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     RUN_LATCH_TEST(test_gpu_race_after_kill);
 #endif
@@ -636,6 +739,7 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_preload_one_load_per_model);
     RUN_LATCH_TEST(test_preload_two_starters);
     RUN_LATCH_TEST(test_preload_long_names);
+    RUN_LATCH_TEST(test_preload_long_name_is_not_the_other_model);
     RUN_LATCH_TEST(test_preload_kill_frees_the_buffer);
 #if !defined(PLATFORM_X86_64)
     RUN_LATCH_TEST(test_component_does_not_load_twice);

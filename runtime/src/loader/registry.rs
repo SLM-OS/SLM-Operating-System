@@ -76,6 +76,34 @@ pub(crate) fn fp16_to_f32(half: u16) -> f32 {
 /// Model name length (matches C-side struct).
 pub const MODEL_NAME_LEN: usize = 32;
 
+/// Longest name a model is known by. Any path fits (`VFS_MAX_PATH`, 128 with
+/// its NUL); a longer name is cut, at load and at lookup alike.
+pub const MODEL_KEY_LEN: usize = 127;
+
+/// The whole name of a model. [`ModelInfoC`] has room for its first 31 bytes
+/// only, so two names can look alike there (#1882).
+#[derive(Clone, Copy)]
+struct ModelKey {
+    bytes: [u8; MODEL_KEY_LEN],
+    len: usize,
+}
+
+impl ModelKey {
+    const EMPTY: Self = Self { bytes: [0; MODEL_KEY_LEN], len: 0 };
+
+    fn new(name: &[u8]) -> Self {
+        let len = core::cmp::min(name.len(), MODEL_KEY_LEN);
+        let mut key = Self::EMPTY;
+        key.bytes[..len].copy_from_slice(&name[..len]);
+        key.len = len;
+        key
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+}
+
 // =============================================================================
 // FFI-safe model metadata
 // =============================================================================
@@ -123,6 +151,7 @@ impl ModelInfoC {
 
 /// A loaded model entry in the registry.
 struct LoadedModelEntry {
+    key: ModelKey,
     name: [u8; MODEL_NAME_LEN],
     weights: ModelHandle,
     workspace: ModelHandle,
@@ -149,6 +178,7 @@ struct LoadedModelEntry {
 impl LoadedModelEntry {
     const fn empty() -> Self {
         Self {
+            key: ModelKey::EMPTY,
             name: [0; MODEL_NAME_LEN],
             weights: ModelHandle::null(),
             workspace: ModelHandle::null(),
@@ -565,6 +595,7 @@ pub fn load_model(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
                     // change to e.g. the per-model GPU-dispatch default
                     // doesn't have to be mirrored at both sites.
                     let mut entry = LoadedModelEntry::empty();
+                    entry.key = ModelKey::new(name);
                     entry.name = payload.name_buf;
                     entry.weights = payload.weights;
                     entry.workspace = payload.workspace;
@@ -668,6 +699,7 @@ pub fn swap_model(index: usize, name: &[u8], data: &[u8]) -> Result<(), LoadErro
             } else {
                 let old_weights = entry.weights;
                 let old_workspace = entry.workspace;
+                entry.key = ModelKey::new(name);
                 entry.name = payload.name_buf;
                 entry.weights = payload.weights;
                 entry.workspace = payload.workspace;
@@ -994,7 +1026,9 @@ pub fn get_weight_table(index: usize) -> Option<WeightTable> {
     }
 }
 
-/// Find a model by name (null-terminated or exact-length byte slice).
+/// Find a model by its whole name (null-terminated or exact-length byte
+/// slice). A name as `ModelInfoC` shows it, cut to 31 bytes, finds the first
+/// model it is short for, if it is no model's whole name.
 pub fn find_by_name(name: &[u8]) -> Option<usize> {
     // Trim trailing null
     let name = if name.last() == Some(&0) {
@@ -1002,26 +1036,21 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
     } else {
         name
     };
+    let key = ModelKey::new(name);
+    let name = key.as_bytes();
 
     let _g = LOCK.lock_yielding();
     // SAFETY: LOCK held — exclusive read access to REGISTRY.
-    unsafe {
-        let reg = &*REGISTRY.get();
-        let mut found = None;
-        for (i, entry) in reg.entries.iter().enumerate() {
-            if entry.active {
-                let entry_name_len = entry.name.iter()
-                    .position(|&b| b == 0)
-                    .unwrap_or(entry.name.len());
-                let entry_name = &entry.name[..entry_name_len];
-                if entry_name == name {
-                    found = Some(i);
-                    break;
-                }
-            }
+    let entries = unsafe { &(*REGISTRY.get()).entries };
+    let find = |same: &dyn Fn(&LoadedModelEntry) -> bool| {
+        entries.iter().position(|e| e.active && same(e))
+    };
+    find(&|e| e.key.as_bytes() == name).or_else(|| {
+        if name.len() != MODEL_NAME_LEN - 1 {
+            return None;
         }
-        found
-    }
+        find(&|e| e.name[..MODEL_NAME_LEN - 1] == *name)
+    })
 }
 
 /// Get the number of loaded models.
@@ -1141,6 +1170,32 @@ pub(crate) mod shape_tests {
         let r = unsafe { run_inference(idx, x.as_ptr(), 2, y.as_mut_ptr(), 1) };
         unload_model(idx).expect("unload");
         r.map(|_| y[0])
+    }
+
+    /// #1882: names alike in the 31 bytes `ModelInfoC` shows are two models.
+    #[test]
+    fn long_names_are_compared_whole() {
+        crate::mm::model_mem::ensure_pools_for_tests();
+        super::init();
+        let one = floats(&[1.0]);
+        let w = init("w", FLOAT, &[1, 1], Some((FLOAT_DATA, &one)));
+        let m = model("Relu", &["x"], &[1, 1], &[w]);
+        let (a, b) = (b"/mnt/files/models/long-name-test-a.onnx",
+                      b"/mnt/files/models/long-name-test-b.onnx");
+        let ia = load_model(a, &m).expect("load a");
+        assert_eq!(find_by_name(a), Some(ia));
+        assert_eq!(find_by_name(b), None);
+        let ib = load_model(b, &m).expect("load b");
+        assert_eq!(find_by_name(b), Some(ib));
+        assert_eq!(find_by_name(a), Some(ia));
+        // As a list shows it: the first of the two.
+        assert_eq!(find_by_name(&a[..31]), Some(ia.min(ib)));
+        assert_eq!(find_by_name(&a[..30]), None);
+        swap_model(ia, b"/mnt/files/models/long-name-test-c.onnx", &m).expect("swap");
+        assert_eq!(find_by_name(a), None);
+        assert_eq!(find_by_name(b"/mnt/files/models/long-name-test-c.onnx"), Some(ia));
+        unload_model(ia).expect("unload");
+        unload_model(ib).expect("unload");
     }
 
     #[test]

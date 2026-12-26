@@ -1053,6 +1053,8 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   still inside after 5 s, or the longer bound its section declared, is
   stopped with `task_kill()` after all (`TASK_KILL_FORCED`, with a `[WARN]`
   line), and `rust_slm_recover_killed()` gives back what it held.
+  The killer runs the dead task's cleanup callback, in a section of its own:
+  a killer that is killed meanwhile finishes the callback first (#1871).
   `task_kill()` itself and `scheduler_terminate_task()` still stop any task
   at once.
 - A READY task on no run queue with `in_transit` set is between two

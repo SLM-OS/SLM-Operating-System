@@ -39,7 +39,7 @@ success and -1 on error. Models are named by their registry index (slot).
 | `int rust_model_share_weights(uint32_t index)` | Take a reference on the model's weight block. |
 | `int rust_model_get_info(uint32_t index, RustModelInfo *info)` | Fill `info` (below). |
 | `uint32_t rust_model_count(void)` | Number of loaded models. |
-| `int rust_model_find(const char *name)` | Slot of a model by name, or -1. |
+| `int rust_model_find(const char *name)` | Slot of a model by the whole name it was loaded under (up to 127 characters), or -1. The 31 characters that `model list` shows of a longer name find the first model they fit. |
 | `int rust_model_set_gpu_dispatch(uint32_t index, uint8_t enabled)` | The per-model GPU switch (`model use-gpu`); on at load. |
 | `int rust_model_expected_input_floats(uint32_t index)` | FP32 elements the model's input takes (784 for MNIST); -1 for a bad slot. Used by `model infer-file` to refuse wrong-size files. |
 

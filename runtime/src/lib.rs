@@ -5470,6 +5470,21 @@ pub extern "C" fn rust_model_load_builtin_mnist() -> i32 {
     }
 }
 
+/// The model name C passes: whole, or its first `MODEL_KEY_LEN` bytes. The
+/// same for load, swap and lookup (#1882).
+///
+/// # Safety
+/// - `name` must be a valid null-terminated string pointer that outlives `'a`
+unsafe fn model_name_arg<'a>(name: *const u8) -> &'a [u8] {
+    // Bound-check before the dereference: runtime/CLAUDE.md §"C-string
+    // bounds-before-deref".
+    let mut len = 0;
+    while len < loader::registry::MODEL_KEY_LEN && *name.add(len) != 0 {
+        len += 1;
+    }
+    core::slice::from_raw_parts(name, len)
+}
+
 /// Load an ONNX model from a buffer.
 ///
 /// Returns model registry index (>= 0) on success, -2 if the model keeps
@@ -5492,15 +5507,7 @@ pub unsafe extern "C" fn rust_model_load(
         return -1;
     }
 
-    // Find name length (null-terminated). Bound-check FIRST so a
-    // caller that violates the null-termination contract can't cause
-    // an out-of-bounds read past `name + 31`. See runtime/CLAUDE.md
-    // §"C-string bounds-before-deref".
-    let mut name_len = 0;
-    while name_len < 31 && *name.add(name_len) != 0 {
-        name_len += 1;
-    }
-    let name_slice = core::slice::from_raw_parts(name, name_len);
+    let name_slice = model_name_arg(name);
     let data_slice = core::slice::from_raw_parts(data, data_len);
 
     match loader::registry::load_model(name_slice, data_slice) {
@@ -5605,13 +5612,7 @@ pub unsafe extern "C" fn rust_model_find(name: *const u8) -> i32 {
         return -1;
     }
 
-    let mut name_len = 0;
-    while *name.add(name_len) != 0 && name_len < 31 {
-        name_len += 1;
-    }
-    let name_slice = core::slice::from_raw_parts(name, name_len);
-
-    match loader::registry::find_by_name(name_slice) {
+    match loader::registry::find_by_name(model_name_arg(name)) {
         Some(idx) => idx as i32,
         None => -1,
     }
@@ -5713,14 +5714,7 @@ pub unsafe extern "C" fn rust_model_swap(
         return -1;
     }
 
-    // Bound-check before deref so a non-null-terminated `name` can't
-    // walk past `name + 31`. See runtime/CLAUDE.md §"C-string
-    // bounds-before-deref".
-    let mut name_len = 0;
-    while name_len < 31 && *name.add(name_len) != 0 {
-        name_len += 1;
-    }
-    let name_slice = core::slice::from_raw_parts(name, name_len);
+    let name_slice = model_name_arg(name);
     let data_slice = core::slice::from_raw_parts(data, data_len);
 
     use loader::LoadError;

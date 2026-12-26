@@ -45,7 +45,13 @@
  *     refused at once (TASK_KILL_HOLDS_LOCK), as task_kill() does, and its
  *     prompt goes on. One taken inside the section only delays the forced
  *     stop: if it is still held a second after the bound, the kill returns
- *     TASK_KILL_PENDING and the request stays.
+ *     TASK_KILL_PENDING and the request stays. A section that must never be
+ *     stopped by force and ends by itself can hold one for that
+ *     (model_preload.c).
+ *
+ * The killer runs the dead task's cleanup callback. task_kill_deferring() does
+ * that in a section of its own, so a killer that is killed meanwhile finishes
+ * it first (#1871); a killer already being killed gets TASK_KILL_BUSY.
  */
 
 #ifndef KILL_DEFER_H

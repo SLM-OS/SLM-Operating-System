@@ -3,15 +3,17 @@
  * See model_preload.h.
  *
  * What a preload task holds, and who gives it back when it is killed:
- *   - The loader's registry lock and memory: the load runs in a kill-deferred
- *     section (kill_defer.h), so a kill waits for its end.
- *   - The slot and the file buffer: the task's cleanup callback, which also
- *     covers a kill before the section and one that did not wait for its end.
+ *   - The slot: the task's cleanup callback.
+ *   - The file buffer, and the locks and memory of the file system and the
+ *     loader: only the task itself can. So the load runs in a kill-deferred
+ *     section (kill_defer.h) and holds its slot's pi_mutex, which makes a kill
+ *     that is out of time leave the task alone: it always ends by itself.
  */
 
 #include "model_preload.h"
 
 #include "kill_defer.h"
+#include "pi_mutex.h"
 #include "pmm.h"
 #include "sched.h"
 #include "shell_internal.h"     /* shell_resolve_path */
@@ -29,18 +31,25 @@ struct preload_slot {
     enum model_preload_state state;
     int result;
     uint64_t ticket;                    /* 0: none */
-    char name[VFS_MAX_PATH];            /* as given */
-    char path[VFS_MAX_PATH];            /* resolved; "" for the built-in model */
+    char key[VFS_MAX_PATH];             /* preload_key() */
     char why[MODEL_LOAD_FAILURE_LEN];
-    void *buf;                          /* the task's file buffer */
-    size_t buf_pages;
 };
+
+#define BUILTIN_KEY     "mnist"         /* no path: those start with '/' */
 
 /* Everything below is under preload_lock. The cleanup callback takes it in
  * the run-queue reaper, so nothing under it may block or print. */
 static DEFINE_SPINLOCK(preload_lock);
 static struct preload_slot preload_slots[MODEL_PRELOAD_MAX];
 static uint64_t preload_last_ticket;
+
+/* Held by the slot's task while it loads. Nobody waits for one: a slot has
+ * one task at a time. */
+static pi_mutex_t preload_no_force[] = {
+    PI_MUTEX_INIT, PI_MUTEX_INIT, PI_MUTEX_INIT, PI_MUTEX_INIT,
+};
+_Static_assert(sizeof(preload_no_force) / sizeof(preload_no_force[0]) == MODEL_PRELOAD_MAX,
+               "one per slot");
 
 #if defined(ENABLE_BOOT_TESTS)
 static uint32_t preload_hold_at;        /* __atomic access only */
@@ -81,24 +90,20 @@ static struct preload_slot *preload_find_locked(uint64_t ticket)
     return NULL;
 }
 
-static uint64_t preload_find_loading_locked(const char *path)
+static uint64_t preload_find_loading_locked(const char *key)
 {
     for (int i = 0; i < MODEL_PRELOAD_MAX; i++) {
         if (preload_slots[i].state == MODEL_PRELOAD_LOADING &&
-            strcmp(preload_slots[i].path, path) == 0) {
+            strcmp(preload_slots[i].key, key) == 0) {
             return preload_slots[i].ticket;
         }
     }
     return 0;
 }
 
-/* End the load `ticket` names, if it has not ended: the first end counts.
- * Returns the buffer it still holds in *buf for the caller to free. */
-static void preload_finish(uint64_t ticket, int result, const char *why, void **buf,
-                           size_t *pages)
+/* End the load `ticket` names, if it has not ended: the first end counts. */
+static void preload_end(uint64_t ticket, int result, const char *why)
 {
-    *buf = NULL;
-    *pages = 0;
     irq_flags_t flags = spin_lock_irqsave(&preload_lock);
     struct preload_slot *s = preload_find_locked(ticket);
     if (s && s->state == MODEL_PRELOAD_LOADING) {
@@ -106,22 +111,8 @@ static void preload_finish(uint64_t ticket, int result, const char *why, void **
         s->result = result;
         strncpy(s->why, why, sizeof(s->why) - 1u);
         s->why[sizeof(s->why) - 1u] = '\0';
-        *buf = s->buf;
-        *pages = s->buf_pages;
-        s->buf = NULL;
-        s->buf_pages = 0;
     }
     spin_unlock_irqrestore(&preload_lock, flags);
-}
-
-static void preload_end(uint64_t ticket, int result, const char *why)
-{
-    void *buf;
-    size_t pages;
-    preload_finish(ticket, result, why, &buf, &pages);
-    if (buf) {
-        pmm_free_pages(buf, pages);
-    }
 }
 
 /* The task's cleanup callback: runs in task_destroy() once the task is off
@@ -132,62 +123,82 @@ static void preload_task_cleanup(void *arg)
     preload_end((uint64_t)(uintptr_t)arg, -1, "its task was killed");
 }
 
-static void preload_run(uint64_t ticket)
+/* Load the file into `buf`. Returns the model's index or an error, with the
+ * reason in `why`. */
+static int preload_load_buf(const char *path, uint8_t *buf, size_t size,
+                            char why[MODEL_LOAD_FAILURE_LEN])
 {
-    char name[VFS_MAX_PATH];
-    char path[VFS_MAX_PATH];
-    irq_flags_t flags = spin_lock_irqsave(&preload_lock);
-    struct preload_slot *s = preload_find_locked(ticket);
-    if (!s) {
-        spin_unlock_irqrestore(&preload_lock, flags);
-        return;                 /* not reached: the slot is this task's */
-    }
-    memcpy(name, s->name, sizeof(name));
-    memcpy(path, s->path, sizeof(path));
-    spin_unlock_irqrestore(&preload_lock, flags);
-
-    if (path[0] == '\0') {
-        int idx = rust_model_load_builtin_mnist();
-        preload_end(ticket, idx, idx < 0 ? "the built-in model did not load" : "");
-        return;
-    }
-
-    struct vfs_entry_info finfo;
-    if (vfs_stat_path(path, &finfo) != 0 || finfo.size == 0) {
-        preload_end(ticket, -1, "the file is gone or empty");
-        return;
-    }
-    size_t pages = (finfo.size + 4095) / 4096;
-    uint8_t *buf = (uint8_t *)pmm_alloc_pages(pages);
-    if (!buf) {
-        preload_end(ticket, -1, "out of memory for the file");
-        return;
-    }
-    /* From here on the slot owns the buffer: preload_end() frees it. */
-    flags = spin_lock_irqsave(&preload_lock);
-    s->buf = buf;
-    s->buf_pages = pages;
-    spin_unlock_irqrestore(&preload_lock, flags);
-
-    int bytes = vfs_read_path(path, (char *)buf, finfo.size, 0);
+    int bytes = vfs_read_path(path, (char *)buf, size, 0);
 #if defined(ENABLE_BOOT_TESTS)
     preload_test_hold(MODEL_PRELOAD_HOLD_BUFFER);
     preload_test_hold(MODEL_PRELOAD_HOLD_STUCK);
 #endif
     if (kill_defer_requested()) {
-        preload_end(ticket, -1, "its task was killed");
-        return;
+        strcpy(why, "its task was killed");
+        return -1;
     }
     if (bytes <= 0) {
-        preload_end(ticket, -1, "the file could not be read");
-        return;
+        strcpy(why, "the file could not be read");
+        return -1;
     }
-    char why[MODEL_LOAD_FAILURE_LEN] = "";
-    int idx = rust_model_load(name, buf, (size_t)bytes);
+    int idx = rust_model_load(path, buf, (size_t)bytes);
     if (idx < 0) {
-        rust_model_load_failure(buf, (size_t)bytes, why, sizeof(why));
+        rust_model_load_failure(buf, (size_t)bytes, why, MODEL_LOAD_FAILURE_LEN);
     }
-    preload_end(ticket, idx, why);
+    return idx;
+}
+
+static int preload_load(const char *key, char why[MODEL_LOAD_FAILURE_LEN])
+{
+    /* It may have been loaded since model_preload_start() looked. Not looked
+     * up there again: the registry lock can keep a caller waiting, and the
+     * slot had no task yet to release it. */
+    int idx = rust_model_find(key);
+    if (idx >= 0) {
+        return idx;
+    }
+    if (strcmp(key, BUILTIN_KEY) == 0) {
+        idx = rust_model_load_builtin_mnist();
+        if (idx < 0) {
+            strcpy(why, "the built-in model did not load");
+        }
+        return idx;
+    }
+
+    struct vfs_entry_info finfo;
+    if (vfs_stat_path(key, &finfo) != 0 || finfo.size == 0) {
+        strcpy(why, "the file is gone or empty");
+        return -1;
+    }
+    size_t pages = (finfo.size + 4095) / 4096;
+    uint8_t *buf = (uint8_t *)pmm_alloc_pages(pages);
+    if (!buf) {
+        strcpy(why, "out of memory for the file");
+        return -1;
+    }
+    idx = preload_load_buf(key, buf, finfo.size, why);
+    pmm_free_pages(buf, pages);
+    return idx;
+}
+
+static void preload_run(uint64_t ticket)
+{
+    char key[VFS_MAX_PATH];
+    irq_flags_t flags = spin_lock_irqsave(&preload_lock);
+    const struct preload_slot *s = preload_find_locked(ticket);
+    if (!s) {
+        spin_unlock_irqrestore(&preload_lock, flags);
+        return;                 /* not reached: the slot is this task's */
+    }
+    memcpy(key, s->key, sizeof(key));
+    spin_unlock_irqrestore(&preload_lock, flags);
+
+    pi_mutex_t *no_force = &preload_no_force[s - preload_slots];
+    char why[MODEL_LOAD_FAILURE_LEN] = "";
+    pi_mutex_lock(no_force);
+    const int idx = preload_load(key, why);
+    pi_mutex_unlock(no_force);
+    preload_end(ticket, idx, why);      /* after it the slot may have a new task */
 }
 
 static void preload_task_entry(void *arg)
@@ -203,28 +214,25 @@ static void preload_task_entry(void *arg)
     kill_defer_exit();
 }
 
-/* `name` as the registry and the slots know it: "" for the built-in model,
- * else the absolute path. */
-static int preload_resolve(const char *name, char path[VFS_MAX_PATH])
+/* What the slots and the registry know the model by: BUILTIN_KEY, or the
+ * absolute path, whatever directory the caller is in. */
+static int preload_key(const char *name, char key[VFS_MAX_PATH])
 {
-    if (strcmp(name, "mnist") == 0) {
-        path[0] = '\0';
+    if (strcmp(name, BUILTIN_KEY) == 0) {
+        strcpy(key, BUILTIN_KEY);
         return 0;
     }
-    if (strlen(name) >= VFS_MAX_PATH || shell_resolve_path(name, path, VFS_MAX_PATH) < 0) {
-        return -1;
-    }
-    return 0;
+    return shell_resolve_path(name, key, VFS_MAX_PATH) < 0 ? -1 : 0;
 }
 
-/* Take a slot for `path`, or join the load of it in progress. */
-static int preload_claim(const char *name, const char *path, uint64_t *ticket, int *slot)
+/* Take a slot for `key`, or join the load of it in progress. */
+static int preload_claim(const char *key, uint64_t *ticket, int *slot)
 {
     int rc = MODEL_PRELOAD_STARTED;
     struct preload_slot *best = NULL;
 
     irq_flags_t flags = spin_lock_irqsave(&preload_lock);
-    *ticket = preload_find_loading_locked(path);
+    *ticket = preload_find_loading_locked(key);
     if (*ticket != 0) {
         spin_unlock_irqrestore(&preload_lock, flags);
         return MODEL_PRELOAD_JOINED;
@@ -242,8 +250,7 @@ static int preload_claim(const char *name, const char *path, uint64_t *ticket, i
         best->state = MODEL_PRELOAD_LOADING;
         best->result = -1;
         best->ticket = *ticket;
-        strcpy(best->name, name);       /* both checked by preload_resolve() */
-        strcpy(best->path, path);
+        strcpy(best->key, key);         /* fits: preload_key() */
         best->why[0] = '\0';
     } else {
         rc = MODEL_PRELOAD_ERR_BUSY;
@@ -252,31 +259,14 @@ static int preload_claim(const char *name, const char *path, uint64_t *ticket, i
     return rc;
 }
 
-static void preload_unclaim(uint64_t ticket)
-{
-    irq_flags_t flags = spin_lock_irqsave(&preload_lock);
-    struct preload_slot *s = preload_find_locked(ticket);
-    if (s) {
-        s->state = MODEL_PRELOAD_FREE;
-        s->result = 0;
-        s->ticket = 0;
-    }
-    spin_unlock_irqrestore(&preload_lock, flags);
-}
-
-static int preload_start_section(const char *name, const char *path, uint64_t *ticket)
+/* From the claim until the task has its cleanup, nothing here may wait: a
+ * kill that is out of time would leave the slot taken. */
+static int preload_start_section(const char *key, uint64_t *ticket)
 {
     int slot = 0;
-    int rc = preload_claim(name, path, ticket, &slot);
+    int rc = preload_claim(key, ticket, &slot);
     if (rc != MODEL_PRELOAD_STARTED) {
         return rc;
-    }
-    /* Again, now that no other load of it can start: one may have ended since
-     * the first look. */
-    if (rust_model_find(name) >= 0) {
-        preload_unclaim(*ticket);
-        *ticket = 0;
-        return MODEL_PRELOAD_LOADED;
     }
 
     char task_name[16];
@@ -299,16 +289,16 @@ static int preload_start_section(const char *name, const char *path, uint64_t *t
 
 int model_preload_start(const char *name, uint64_t *ticket)
 {
-    char path[VFS_MAX_PATH];
+    char key[VFS_MAX_PATH];
     *ticket = 0;
-    if (preload_resolve(name, path) != 0) {
+    if (preload_key(name, key) != 0) {
         return MODEL_PRELOAD_ERR_PATH;
     }
-    if (rust_model_find(name) >= 0) {
+    if (rust_model_find(key) >= 0) {
         return MODEL_PRELOAD_LOADED;
     }
     struct vfs_entry_info finfo;
-    if (path[0] != '\0' && vfs_stat_path(path, &finfo) != 0) {
+    if (strcmp(key, BUILTIN_KEY) != 0 && vfs_stat_path(key, &finfo) != 0) {
         return MODEL_PRELOAD_ERR_MISSING;
     }
     /* A kill of the caller waits until the slot has a task that can release
@@ -316,7 +306,7 @@ int model_preload_start(const char *name, uint64_t *ticket)
     if (!kill_defer_enter()) {
         return MODEL_PRELOAD_ERR_TASK;
     }
-    int rc = preload_start_section(name, path, ticket);
+    int rc = preload_start_section(key, ticket);
     kill_defer_exit();
     return rc;
 }
@@ -360,17 +350,16 @@ int model_preload_wait_ticket(uint64_t ticket, uint32_t timeout_ms)
 int model_preload_wait(const char *name, uint32_t timeout_ms)
 {
     const uint64_t deadline = preload_deadline(timeout_ms);
-    char path[VFS_MAX_PATH];
-    const bool resolved = preload_resolve(name, path) == 0;
+    char key[VFS_MAX_PATH];
+    if (preload_key(name, key) != 0) {
+        return MODEL_PRELOAD_WAIT_NONE;
+    }
     for (;;) {
-        uint64_t ticket = 0;
-        if (resolved) {
-            irq_flags_t flags = spin_lock_irqsave(&preload_lock);
-            ticket = preload_find_loading_locked(path);
-            spin_unlock_irqrestore(&preload_lock, flags);
-        }
+        irq_flags_t flags = spin_lock_irqsave(&preload_lock);
+        const uint64_t ticket = preload_find_loading_locked(key);
+        spin_unlock_irqrestore(&preload_lock, flags);
         if (ticket == 0) {
-            const int idx = rust_model_find(name);
+            const int idx = rust_model_find(key);
             return idx >= 0 ? idx : MODEL_PRELOAD_WAIT_NONE;
         }
         const int rc = preload_wait_until(ticket, deadline);
@@ -391,7 +380,7 @@ bool model_preload_get(int slot, struct model_preload_info *out)
     out->state = s->state;
     out->result = s->result;
     out->ticket = s->ticket;
-    memcpy(out->name, s->name, sizeof(out->name));
+    memcpy(out->name, s->key, sizeof(out->name));
     memcpy(out->why, s->why, sizeof(out->why));
     spin_unlock_irqrestore(&preload_lock, flags);
     return true;
