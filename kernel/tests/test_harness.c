@@ -97,6 +97,13 @@ void test_harness_init(void)
     uart_puts("########################################\n");
     uart_puts("\n");
 
+#if !defined(PLATFORM_X86_64) && !defined(PLATFORM_RASPI5)
+    /* A test kernel does not use the boot partition's SSH files (#1400):
+     * the sshd suites, and this boot's shell, use /mnt/files as they do
+     * under QEMU. Before any suite and before the shell starts. */
+    test_boot_ssh_detach_live_record();
+#endif
+
 #if defined(PLATFORM_X86_64)
     /* Production builds wire `pci`, `gpu` and the Lua commands from
      * shell_init() inside shell_task_entry. The test build does spawn

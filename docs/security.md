@@ -788,7 +788,9 @@ tests make their own throw-away files.
 **On the running board** neither file is in the VFS: not under
 `/mnt/files`, `/boot` or `/sys`, so `ls`, `cat`, `hexdump` and file
 download do not reach them, and the stub's copy is zeroed once sshd has
-taken it. The key and the hashes are in kernel memory, as they are on every
+taken it. (On the fallback boot path, where `boot.S` copies the image with
+the caches off, the firmware-loaded image the copy was made from keeps its
+record: that memory is free RAM afterwards and is not wiped, `boot_ssh.h`.) The key and the hashes are in kernel memory, as they are on every
 platform while sshd runs. Every shell, the unauthenticated telnet shell
 included, runs in the kernel and has `peek`, so a shell session can still
 read them ([What is not protected](#what-is-not-protected), #29, #1518).

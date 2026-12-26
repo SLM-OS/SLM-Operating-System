@@ -372,7 +372,7 @@ static struct {
 static bool key_halves_match(const uint8_t priv_pub[HOST_KEY_RAW_BUF_LEN])
 {
     ed25519_key key;
-    uint8_t pub[HOST_KEY_PUB_LEN];
+    uint8_t pub[HOST_KEY_PUB_LEN] = { 0 };
     if (wc_ed25519_init(&key) != 0) return false;
     int rc = wc_ed25519_import_private_only(priv_pub, HOST_KEY_PRIV_LEN, &key);
     if (rc == 0) rc = wc_ed25519_make_public(&key, pub, sizeof(pub));

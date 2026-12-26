@@ -237,7 +237,8 @@ static bool boot_pw_content_ok(const char *text, size_t len,
         struct passwd_entry e;
         if (parse_line(line, &e) != PASSWD_OK ||
             e.log2_n <= 0 || e.log2_n > PASSWD_SCRYPT_LOG2_N ||
-            e.r <= 0 || e.p <= 0 || n >= BOOT_PW_CHECK_USERS) {
+            e.r != PASSWD_SCRYPT_R || e.p != PASSWD_SCRYPT_P ||
+            n >= BOOT_PW_CHECK_USERS) {
             *bad_line = lineno;
             return false;
         }

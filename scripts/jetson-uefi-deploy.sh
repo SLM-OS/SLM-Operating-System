@@ -36,7 +36,9 @@
 # host key and users on a Jetson"); SLM-OS never writes them. Each file
 # is checked on the host first the way the kernel checks it at boot
 # (`slmos-ssh-state.py check`); one that would be refused stops the run
-# before the board is contacted (exit 7, SSH_STATE_REFUSED). A file that
+# before the board is contacted (exit 7, SSH_STATE_REFUSED;
+# SSH_STATE_UNCHECKED=1 copies it all the same, only for testing the
+# boot's refusal on a board). A file that
 # <dir> does not have is removed from the ESP; a <dir> with neither is a
 # usage error. The copies are staged in the board's /dev/shm (RAM, not
 # the SD card) and deleted on every exit. --ssh-state-clear removes
@@ -348,11 +350,16 @@ case "$MODE" in
             || die "$SRC_DIR has neither host_ed25519_key nor passwd (make them with scripts/slmos-ssh-state.py; --ssh-state-clear removes both from the ESP)"
         # The kernel's own checks, on the host: a file the boot would
         # refuse is never copied.
+        # SSH_STATE_UNCHECKED=1 copies it all the same: only for testing
+        # the boot's refusal on a board.
         if ! python3 -I "$ROOT/scripts/slmos-ssh-state.py" check "${present[@]}" >&2; then
-            echo "jetson-uefi-deploy: SSH_STATE_REFUSED: a file in $SRC_DIR would be refused at boot; nothing was copied" >&2
-            exit 7
+            if [ "${SSH_STATE_UNCHECKED:-}" != 1 ]; then
+                echo "jetson-uefi-deploy: SSH_STATE_REFUSED: a file in $SRC_DIR would be refused at boot; nothing was copied" >&2
+                exit 7
+            fi
+            echo "ssh-state: SSH_STATE_UNCHECKED=1: copying a file the boot will refuse (refusal test only)"
         fi
-        python3 -I "$ROOT/scripts/slmos-ssh-state.py" show "$SRC_DIR" | sed 's/^/ssh-state: /'
+        python3 -I "$ROOT/scripts/slmos-ssh-state.py" show "$SRC_DIR" | sed 's/^/ssh-state: /' || true
         for f in host_ed25519_key passwd; do
             if [ -f "$SRC_DIR/$f" ]; then
                 UPLOAD+=("$SRC_DIR/$f" "$RTMP_SECRET/slmos-ssh-$f")
@@ -386,8 +393,16 @@ until "${SSH[@]}" true 2>/dev/null; do
     sleep 3
 done
 
+# The remote script deletes the staged SSH files on every exit. If an
+# upload fails before it starts, delete what was already staged here.
 for ((i = 0; i < ${#UPLOAD[@]}; i += 2)); do
-    "${SCP[@]}" "${UPLOAD[i]}" "root@$BOARD:${UPLOAD[i + 1]}"
+    if ! "${SCP[@]}" "${UPLOAD[i]}" "root@$BOARD:${UPLOAD[i + 1]}"; then
+        if [ "$MODE" = ssh-state ]; then
+            "${SSH[@]}" "rm -f $(printf '%q ' "$RTMP_SECRET/slmos-ssh-host_ed25519_key" "$RTMP_SECRET/slmos-ssh-passwd")" || \
+                echo "jetson-uefi-deploy: WARNING: could not delete the staged copies in $RTMP_SECRET on the board" >&2
+        fi
+        die "upload of ${UPLOAD[i]##*/} failed"
+    fi
 done
 
 # ssh joins its arguments into one remote command line, so quote each
@@ -400,6 +415,18 @@ esp_dev="$1"; esp_wait="$2"; mode="$3"; entry="$4"; entry_create="$5"; entry_del
 drop="${JUD_DROP_CACHES:-/proc/sys/vm/drop_caches}"
 tick="${JUD_ESP_TICK:-1}"            # one step of the ESP wait, in seconds
 reboot_delay="${JUD_REBOOT_DELAY:-1}"
+
+# Staged copies of sshd's host key and user file (#1400) hold a private
+# key and password hashes: they leave the staging directory on every
+# exit, a refused write and a missing ESP included. First, before
+# anything here can exit.
+staged_secret=()
+for op in "$@"; do
+    IFS=: read -r kind a b _ <<< "$op"
+    case "$kind:$b" in cp:slmos/ssh/*) staged_secret+=("$a") ;; esac
+done
+unstage() { [ "${#staged_secret[@]}" -eq 0 ] || rm -f "${staged_secret[@]}"; }
+trap unstage EXIT
 
 # ssh answers before udev has finished probing the NVMe right after SD
 # Linux boots, so by-partlabel/SLMOS-ESP may not exist yet (#1328: it
@@ -455,16 +482,6 @@ entry_num() {
         name == l && !found { print substr($1, 5, 4); found = 1 }'
 }
 
-# Staged copies of sshd's host key and user file (#1400) hold a private
-# key and password hashes: they leave the staging directory on every
-# exit, a refused write included.
-staged_secret=()
-for op in "$@"; do
-    IFS=: read -r kind a b _ <<< "$op"
-    case "$kind:$b" in cp:slmos/ssh/*) staged_secret+=("$a") ;; esac
-done
-unstage() { [ "${#staged_secret[@]}" -eq 0 ] || rm -f "${staged_secret[@]}"; }
-trap unstage EXIT
 
 fsck_or_die "BEFORE the write; not writing"
 mnt=$(mktemp -d)
@@ -509,6 +526,10 @@ if [ "$mode" = check ]; then
         n=${f##*/}; size=$(wc -c < "$f"); note=""
         if [ "$(head -c 7 "$f" | tr -d '\0')" != SLMSSH1 ]; then
             note="not an SLMSSH1 file: the boot will refuse it"
+        elif [ "$( { head -c 16 "$f"; tail -c +49 "$f"; } | sha256sum | cut -c1-64)" \
+               != "$(head -c 48 "$f" | tail -c 32 | od -An -tx1 | tr -d ' \n')" ]; then
+            # The header's SHA-256 covers bytes 0..15 and the payload.
+            note="SHA-256 mismatch (damaged): the boot will refuse it"
         elif [ "$n" = host_ed25519_key ]; then
             if [ "$size" -ne 112 ]; then note="wrong size: the boot will refuse it"
             elif command -v openssl >/dev/null 2>&1; then
@@ -517,7 +538,7 @@ if [ "$mode" = check ]; then
             else note="fingerprint not computed (no openssl)"; fi
         elif [ "$n" = passwd ]; then
             # `|| true`: grep exits 1 when the file has no user line.
-            note="users: $(tail -c +49 "$f" | { grep -av '^[[:space:]]*\(#\|$\)' || true; } | cut -d: -f1 | paste -sd' ')"
+            note="users: $(tail -c +49 "$f" | { grep -av '^[[:space:]]*\(#\|$\)' || true; } | cut -s -d: -f1 | paste -sd' ')"
         else
             note="not a file the boot reads"
         fi

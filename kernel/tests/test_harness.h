@@ -314,6 +314,8 @@ int test_suite_efi_reloc(void);
 int test_suite_boot_entropy(void);
 int test_suite_boot_models(void);
 int test_suite_boot_ssh(void);  /* SSH state from the boot partition (#1400) */
+/* Sets the EFI stub's SSH record aside for this boot (test_boot_ssh.c). */
+void test_boot_ssh_detach_live_record(void);
 
 /* Tegra234 CPU NDIV helpers (#1053) */
 int test_suite_tegra_cpufreq(void);

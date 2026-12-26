@@ -86,7 +86,8 @@ bool passwd_changes_last_until_reboot(void);
  */
 void passwd_boot_report(void);
 
-/* True iff at least one user is provisioned in /mnt/files/etc/passwd.
+/* True iff at least one user is provisioned: in /mnt/files/etc/passwd,
+ * or after a UEFI-direct boot in the in-memory store (#1400).
  * Used by the SSH auth callback to enforce the bootstrap gate. */
 bool passwd_any_users(void);
 

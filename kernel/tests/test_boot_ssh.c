@@ -23,10 +23,16 @@
  *              in part, and run-time changes work and are marked as
  *              lasting until the reboot.
  *
- * The test kernel boots without the EFI stub, so the live record is
- * BOOT_SSH_NOT_UEFI; the suite saves it, drives its own, and restores it.
+ * Under QEMU the test kernel boots without the EFI stub and the live
+ * record is BOOT_SSH_NOT_UEFI. A NET_SSHD test kernel booted UEFI-direct
+ * on a Jetson has a record from the stub: test_harness_init() sets it
+ * aside (test_boot_ssh_detach_live_record) before any suite runs, so the
+ * sshd suites keep using /mnt/files there as under QEMU, and that boot's
+ * shell does too. The suite saves the live record, drives its own, and
+ * restores it.
  */
 
+#include "boot_source.h"
 #include "boot_ssh.h"
 #include "efi.h"
 #include "sha256.h"
@@ -264,6 +270,24 @@ static void test_envelope_bounds_the_payload(void)
 static struct boot_ssh_record g_rec;
 static struct boot_ssh_record g_live;
 
+/* What the stub left, before test_boot_ssh_detach_live_record(). */
+static uint32_t g_boot_key_status = BOOT_SSH_NOT_UEFI;
+static uint32_t g_boot_pw_status  = BOOT_SSH_NOT_UEFI;
+
+/*
+ * A test kernel does not use the boot partition's SSH files: wipe the
+ * stub's record and mark it as a boot without one. Called once, from
+ * test_harness_init(), before any suite and before the shell.
+ */
+void test_boot_ssh_detach_live_record(void)
+{
+    g_boot_key_status = slmos_boot_ssh.key.status;
+    g_boot_pw_status  = slmos_boot_ssh.passwd.status;
+    boot_ssh_wipe(&slmos_boot_ssh);
+    slmos_boot_ssh.key.status    = BOOT_SSH_NOT_UEFI;
+    slmos_boot_ssh.passwd.status = BOOT_SSH_NOT_UEFI;
+}
+
 static void rec_empty(struct boot_ssh_record *r)
 {
     memset(r, 0, sizeof(*r));
@@ -460,7 +484,22 @@ static void test_live_record_is_the_boots_and_in_data(void)
 {
     extern char __bss_start[], __bss_end[];
     const char *p = (const char *)&slmos_boot_ssh;
-    /* This kernel was not started by the EFI stub. */
+    /* Only the EFI stub of a NET_SSHD image fills the record, and it
+     * fills both halves. */
+    if (slmos_boot_source != BOOT_SOURCE_UEFI) {
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_NOT_UEFI, g_boot_key_status);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_NOT_UEFI, g_boot_pw_status);
+    } else {
+#if defined(NET_SSHD)
+        TEST_ASSERT_NOT_EQUAL(BOOT_SSH_NOT_UEFI, g_boot_key_status);
+        TEST_ASSERT_NOT_EQUAL(BOOT_SSH_NOT_UEFI, g_boot_pw_status);
+#else
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_NOT_UEFI, g_boot_key_status);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_NOT_UEFI, g_boot_pw_status);
+#endif
+    }
+    /* The harness set the stub's record aside: the tests run as on a
+     * boot without one. */
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_NOT_UEFI, slmos_boot_ssh.key.status);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_NOT_UEFI, slmos_boot_ssh.passwd.status);
     TEST_ASSERT_FALSE(boot_ssh_active());
@@ -1250,6 +1289,14 @@ static void test_users_bad_content_is_refused(void)
                "ZLW1hQzWlFXgL+rP77Ye2f2vXvQ0igfD9NciQU65FSw:0:/\n");
     expect_users_refused();
     users_file("tester:$scrypt$N=0,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$"
+               "ZLW1hQzWlFXgL+rP77Ye2f2vXvQ0igfD9NciQU65FSw:0:/\n");
+    expect_users_refused();
+    /* r and p other than the ones this kernel hashes with: a huge r
+     * would pass a "> 0" check and then fail every login. */
+    users_file("tester:$scrypt$N=4,r=16,p=1$AAECAwQFBgcICQoLDA0ODw$"
+               "ZLW1hQzWlFXgL+rP77Ye2f2vXvQ0igfD9NciQU65FSw:0:/\n");
+    expect_users_refused();
+    users_file("tester:$scrypt$N=4,r=8,p=2$AAECAwQFBgcICQoLDA0ODw$"
                "ZLW1hQzWlFXgL+rP77Ye2f2vXvQ0igfD9NciQU65FSw:0:/\n");
     expect_users_refused();
     /* A short hash. */

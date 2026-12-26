@@ -152,6 +152,10 @@ f=$(mk dup passwd); envelope "$f" "$GOLDEN_LINE"'\n'"$GOLDEN_LINE"'\n'
 refused "a name that is there twice" "there twice" "$f"
 f=$(mk cost passwd); envelope "$f" "${GOLDEN_LINE/N=4/N=16}"'\n'
 refused "a cost above the kernel's bound (N=2^16)" "line 1 is not a usable entry" "$f"
+f=$(mk costr passwd); envelope "$f" "${GOLDEN_LINE/r=8/r=16}"'\n'
+refused "an r the kernel does not hash with (r=16)" "line 1 is not a usable entry" "$f"
+f=$(mk costplus passwd); envelope "$f" "${GOLDEN_LINE/N=4/N=+4}"'\n'
+refused "a cost that is not plain digits (N=+4)" "line 1 is not a usable entry" "$f"
 f=$(mk nul passwd); envelope "$f" "$GOLDEN_LINE"'\n\x00'
 refused "a user file with a NUL byte" "NUL" "$f"
 f=$(mk zero passwd); envelope "$f" ''

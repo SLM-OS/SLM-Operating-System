@@ -149,8 +149,13 @@ def parse_passwd(text):
                 raise ValueError("not scrypt")
             params, salt, tail = rest[len("$scrypt$"):].split("$", 2)
             cost = dict(p.split("=", 1) for p in params.split(",") if p)
+            # Digits only, as the kernel's parser takes them (int() would
+            # also take "+15", " 15" and "1_5"); r and p as the kernel
+            # hashes.
+            if not all(cost[k].isascii() and cost[k].isdigit() for k in ("N", "r", "p")):
+                raise ValueError("cost")
             log2_n, r, p = int(cost["N"]), int(cost["r"]), int(cost["p"])
-            if not 0 < log2_n <= SCRYPT_LOG2_N or r <= 0 or p <= 0:
+            if not 0 < log2_n <= SCRYPT_LOG2_N or r != SCRYPT_R or p != SCRYPT_P:
                 raise ValueError("cost")
             if len(unb64(salt)) != SALT_LEN:
                 raise ValueError("salt")

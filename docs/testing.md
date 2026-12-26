@@ -734,8 +734,12 @@ salt), so a change of the file format on one side only fails:
 | `scripts/tests/test-jetson-uefi-deploy.sh` | `make test` | `--ssh-state`, `--ssh-state-clear`, the `--check` listing, refusal on the host, staged copies deleted |
 | `scripts/test-qemu-uefi-ssh.sh` | `make test-qemu-uefi` (`test-qemu-uefi-ssh`; not in CI, which has no AAVMF) | Seven boots of a `NET_SSHD=ON` PE image under QEMU's UEFI firmware with `\slmos\ssh` good, absent, damaged, truncated and oversized; `ssh-keyscan` and password logins from the host |
 
-`test_boot_ssh.c` saves the boot's own record before its fixtures replace it
-and restores it afterwards. Its test kernel hashes at scrypt N=2^4
+A test kernel does not use the boot partition's SSH files:
+`test_harness_init()` wipes the EFI stub's record and marks the boot as one
+without it before any suite runs, so a `NET_SSHD=ON` test kernel booted
+UEFI-direct on a Jetson runs the sshd suites on `/mnt/files` as QEMU does,
+and its shell does too. `test_boot_ssh.c` saves that record before its
+fixtures replace it and restores it afterwards. Its test kernel hashes at scrypt N=2^4
 (`passwd_test_log2_n`); the verify path uses the cost stored in each line.
 
 `test_boot_models.c` asserts the real `/boot/models` mount after a UEFI-direct

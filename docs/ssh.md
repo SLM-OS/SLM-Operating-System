@@ -251,10 +251,9 @@ directory and run `--ssh-state`.
 **Where the bytes are.** The stub's copy is in a fixed record inside the
 kernel image (`slmos_boot_ssh`, `.data`); `host_key.c` and `passwd.c` copy
 each payload out once and zero the record, whether the file was accepted or
-refused. That happens when sshd's boot hook runs (`sshd_autostart()`, on
-every boot of an image with `NET_SSHD_AUTOSTART=ON`, the Jetson default);
-an image built with it OFF does so at the first `sshd start` or user
-command. Neither file appears under `/mnt/files`, `/boot`, `/sys` or any
+refused. That happens when sshd's boot hook runs (`sshd_autostart()`, at
+shell start on every boot of a `NET_SSHD` image, whether or not sshd is
+set to start). Neither file appears under `/mnt/files`, `/boot`, `/sys` or any
 other path: `ls` and `cat` cannot reach them, from the console or from a
 network session. The kernel shell's memory commands can read kernel memory,
 as they can read everything else ([`security.md`](security.md)).

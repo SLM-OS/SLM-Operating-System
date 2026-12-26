@@ -523,12 +523,30 @@ if python3 -I "$STATE" keygen "$SD" > "$T/keygen.out" 2>&1 \
     { cat "$SD/passwd"; head -c 4096 /dev/zero; } > "$T/big/passwd"
     refused_state "an oversized user file" "$T/big"
 
+    # The refusal test's override copies the damaged file and says so; the
+    # status then marks it.
+    reset
+    if SSH_STATE_UNCHECKED=1 run --ssh-state 192.0.2.1 "$T/flip" \
+       && grep -q 'SSH_STATE_UNCHECKED=1: copying a file the boot will refuse' "$T/out" \
+       && cmp -s "$T/flip/host_ed25519_key" "$T/esp/slmos/ssh/host_ed25519_key" \
+       && run --check 192.0.2.1 && grep -q 'host_ed25519_key .*SHA-256 mismatch (damaged): the boot will refuse it' "$T/out" \
+       && ! grep -q 'host_ed25519_key .*fingerprint' "$T/out" && grep -q 'passwd .*users: tester' "$T/out"; then
+        ok "--ssh-state: SSH_STATE_UNCHECKED=1 copies a damaged key, and --check marks it"
+    else fail "--ssh-state: SSH_STATE_UNCHECKED=1"; show; fi
+
     # A write refused on the board (dirty FAT) leaves no staged copy.
     reset
     if FSCK_FAIL_AT=1 run --ssh-state 192.0.2.1 "$SD"; then fail "--ssh-state: dirty FAT accepted"; show
     elif [ -z "$(ls "$T/rtmp" | grep slmos-ssh)" ] && [ ! -e "$T/esp/slmos" ] && ! has '^mount ro=0'; then
         ok "--ssh-state: dirty FAT stops the write and the staged copies are deleted"
     else fail "--ssh-state: dirty FAT left staged copies"; show; ls -la "$T/rtmp"; fi
+
+    # Nor does a missing ESP node (#1328), which exits before any check.
+    reset
+    ESP_DEV="$T/nvme-missing" ESP_WAIT_SECS=2 run --ssh-state 192.0.2.1 "$SD"; rc=$?
+    if [ "$rc" = 5 ] && has 'scp-call' && [ -z "$(ls "$T/rtmp" | grep slmos-ssh)" ] && [ ! -e "$T/esp/slmos" ]; then
+        ok "--ssh-state: a missing ESP node (exit 5) leaves no staged copy"
+    else fail "--ssh-state: missing ESP node left staged copies (rc=$rc)"; show; ls -la "$T/rtmp"; fi
 
     mkdir "$T/emptystate"
     refuse "--ssh-state with an empty directory" "neither host_ed25519_key nor passwd" --ssh-state 192.0.2.1 "$T/emptystate"

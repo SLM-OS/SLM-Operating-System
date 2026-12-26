@@ -25,6 +25,8 @@
  *   - Ed25519 keypair persisted under
  *     `/mnt/files/etc/ssh/host_ed25519_key` — see
  *     kernel/net/ssh/host_key.c for the read/generate/persist flow.
+ *     After a UEFI-direct boot (Jetson) the key and the users come from
+ *     the boot partition instead and stay in kernel memory (#1400).
  *   - `sshd_start` calls `host_key_load_or_generate` once, caches the
  *     [seed||pub] layout in `g_hostkey_raw`, and re-materialises a
  *     PKCS#8 DER form for `wolfSSH_CTX_UsePrivateKey_buffer` on each
@@ -148,7 +150,8 @@ static volatile uint32_t   g_last_kex_cpu;
  *         every boot while this is wired.
  *
  *   OFF → `sshd_userauth_passwd` verifies (username, password) against
- *         `/mnt/files/etc/passwd` via the scrypt-based `passwd_verify`
+ *         the user file (`/mnt/files/etc/passwd`, or the boot partition's
+ *         after a UEFI-direct boot, #1400) via the scrypt-based `passwd_verify`
  *         from #199d. Bootstrap gate: until `passwd_any_users()`
  *         returns true (operator has run `passwd <name> <pw>` on the
  *         console at least once), every auth attempt fails with the
@@ -221,7 +224,8 @@ static int sshd_userauth_passwd(uint8_t auth_type,
 
 /* Cached keypair held resident for the daemon's lifetime. Loaded
  * from `/mnt/files/etc/ssh/host_ed25519_key` (or generated +
- * persisted on first boot). Layout is [32-byte private seed][32-byte
+ * persisted on first boot); after a UEFI-direct boot, from the boot
+ * partition's file or generated for that boot only (#1400). Layout is [32-byte private seed][32-byte
  * public key] — matches wolfSSH's WOLFSSH_FORMAT_RAW expectation. */
 static uint8_t  g_hostkey_raw[HOST_KEY_RAW_BUF_LEN];
 static uint32_t g_hostkey_raw_len;
@@ -761,7 +765,8 @@ int sshd_start(uint16_t port)
     wolfSSH_SetLoggingCb(slm_wolfssh_log_cb);
 
     /* Load (or first-boot-generate-and-persist) the Ed25519 host
-     * keypair under /mnt/files/etc/ssh/. See kernel/net/ssh/host_key.c.
+     * keypair under /mnt/files/etc/ssh/ (after a UEFI-direct boot: the
+     * boot partition's key, #1400). See kernel/net/ssh/host_key.c.
      * Re-loaded across sshd_stop/start cycles in case the operator
      * regenerated the key. */
     if (g_hostkey_raw_len == 0u) {

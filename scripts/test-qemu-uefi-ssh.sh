@@ -88,7 +88,7 @@ keyscan() {
         | ssh-keygen -lf - 2>/dev/null | cut -d' ' -f2 > "$CASE_DIR/keyscan.fp"
 }
 login() {  # login <user> <password> <output file>
-    printf 'ls /mnt/files/etc\rls /boot\rcat /mnt/files/etc/passwd\rcat /mnt/files/etc/ssh_host_ed25519_key\r' \
+    printf 'ls /mnt/files/etc\rls /boot\rcat /mnt/files/etc/passwd\rcat /mnt/files/etc/ssh/host_ed25519_key\r' \
         | timeout 240 sshpass -p "$2" ssh -tt "${OPTS[@]}" "$1@127.0.0.1" > "$CASE_DIR/$3" 2>&1
     true
 }
@@ -136,7 +136,7 @@ for f in console.log ok.out; do
     require good-1 "/boot: No such file or directory" "$f"
 done
 require good-1 "cat: /mnt/files/etc/passwd: Read error" ok.out
-require good-1 "cat: /mnt/files/etc/ssh_host_ed25519_key: Read error" ok.out
+require good-1 "cat: /mnt/files/etc/ssh/host_ed25519_key: Read error" ok.out
 
 # --- good-2: the same files, booted in place; then run-time changes.
 run_case good-2 'keyscan; login second "$PW" second.out; login tester "$PW" tester.out' \
@@ -153,7 +153,7 @@ refuse  good-2 "$BANNER" second.out
 require good-2 "$BANNER" tester.out
 # The new key and the changed user list went to memory, not to /mnt/files.
 require good-2 "ls: /mnt/files/etc: Failed to read directory"
-require good-2 "cat: /mnt/files/etc/ssh_host_ed25519_key: Read error" tester.out
+require good-2 "cat: /mnt/files/etc/ssh/host_ed25519_key: Read error" tester.out
 
 # --- missing: no \slmos\ssh. Two boots, two fingerprints, both said.
 for n in 1 2; do
