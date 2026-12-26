@@ -2366,6 +2366,7 @@ ifeq ($(PLATFORM),X86_64)
 		$(QEMU_TEST_NET) \
 		-device isa-debug-exit,iobase=0x501,iosize=2 \
 		-cdrom $(KERNEL_TEST_ISO) \
+		< /dev/null \
 		> $(TEST_OUTPUT) 2>&1; \
 	bash scripts/test-verdict.sh $$? 1 $(TEST_OUTPUT) $(TEST_TIMEOUT)
 else
@@ -2380,6 +2381,7 @@ else
 		$(QEMU_PCIE_TEST) \
 		-semihosting \
 		-kernel $(KERNEL_TEST_ELF) \
+		< /dev/null \
 		> $(TEST_OUTPUT) 2>&1; \
 	bash scripts/test-verdict.sh $$? 0 $(TEST_OUTPUT) $(TEST_TIMEOUT)
 ifeq ($(PLATFORM)$(filter ON,$(STEAL_RACES)),QEMU_VIRT)
@@ -2462,7 +2464,7 @@ endif
 		-machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) \
 		-m $(QEMU_TEST_MEMORY) -nographic \
 		$(QEMU_ACCEL_SW) -nic none $(SW_QEMU_ARGS) \
-		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
+		$(SW_BOOT) < /dev/null > $(SW_LOG) 2>&1; rc=$$?; \
 	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-own\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|x86-highbar\|\[AP-START\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
 	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
 	   grep -aq "\[FILTER\].*\(\[FAIL\]\|ignored=[1-9]\)" $(SW_LOG); then \
@@ -2565,6 +2567,7 @@ else
 		-nographic \
 		-semihosting \
 		-kernel $(KERNEL_TEST_ELF) \
+		< /dev/null \
 		> $(TASK_CURRENT_RI_LOG) 2>&1; rc=$$?; \
 	grep -aF "[FILTER] [" $(TASK_CURRENT_RI_LOG); \
 	bash scripts/test-verdict.sh $$rc 0 $(TASK_CURRENT_RI_LOG) $(TASK_CURRENT_RI_TIMEOUT)

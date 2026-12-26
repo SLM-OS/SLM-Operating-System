@@ -207,6 +207,10 @@ It needs an x86-64 Linux host and access to `/dev/kvm` (the `kvm` group on
 Ubuntu); without them QEMU stops with an error. ARM64 guests are always
 emulated. CI uses TCG, so TCG stays the default.
 
+With `make debug` under KVM, set the first breakpoint with
+`hbreak kernel_main`. `b kernel_main` does not stop there: KVM breakpoints are
+written into guest memory, and GRUB then loads the kernel over them.
+
 KVM helps guests that compute: the suite's model tests ran 8 to 10 times faster.
 The whole x86-64 suite gains little (200 s against 215 s, one run each, side by
 side on a 4-core i7-6700, 2026-12-25), because much of it waits for fixed times

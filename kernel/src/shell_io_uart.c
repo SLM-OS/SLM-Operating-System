@@ -17,7 +17,8 @@
 static int uart_read_char(struct shell_io *io)
 {
     (void)io;
-    /* uart_getc polls with yield(); count that wait as idle (#1047). */
+    /* uart_getc polls, yielding or sleeping in between (input_wait.h);
+     * count that wait as idle (#1047). */
     uint8_t prev = task_input_wait_begin();
     int c = (int)(unsigned char)uart_getc();
     task_input_wait_end(prev);

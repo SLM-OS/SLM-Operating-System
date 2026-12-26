@@ -752,7 +752,8 @@ blocked waiter is off the run queue, so that livelock is gone.
 - **Polling with `yield()`:** a boosted holder that polls with `yield()` goes
   straight back ahead of lower-priority tasks on its CPU, so it must not wait
   that way for work one of them does. Shell sessions and `net_pump` run at
-  IDLE and `uart_getc` polls this way, so shell code releases `shell_mutex`
+  IDLE and `uart_getc` polls this way (on the Pi 5 and x86-64 hardware for the
+  whole wait, elsewhere for its first 20 ms), so shell code releases `shell_mutex`
   with `shell_mutation_pause()` while it waits for input.
 - **AI scheduler:** a decision taken while a task runs on a borrowed priority
   (a floor above its own base) sets no level (`sched_ai_apply_priority_action`), because stepping from the borrowed
@@ -1514,7 +1515,7 @@ Statistics are logged when the policy is deactivated via `shutdown()`.
 
 When `CONFIG_AI_SCHEDULER` is defined, the scheduler tracks additional metrics:
 - **Per-CPU**: `running_ticks` / `total_ticks` in `cpu_runqueue` (incremented in `scheduler_tick()`). `scheduler_init` zeroes each run queue whole with `sched_runqueue_clear()`. Before #1193 the queues on Pi 5 and Jetson lived in NC memory from `ncmem_alloc`, which does not zero. Before #1045 the init cleared the queue fields one by one and missed these two counters, so after a Jetson kexec they started from leftover Linux data: `sched stats` showed utilization such as 337%, and `ai_mlp` / `ai_ppo` read the same garbage as their per-CPU utilization feature.
-  A tick counts as running when the current task is neither the idle task nor waiting for console input (`task_counts_as_running()`, #1047). The UART console waited for a keystroke by polling with `yield()` (on the Jetson only for the first 20 ms of a wait since #1543, see "Waiting for shell input"), so before #1047 the shell counted as running on every tick and CPU 0 read 100% at an idle prompt. `uart_read_char()` and `shell_getc()` bracket that wait with `task_input_wait_begin()` / `task_input_wait_end()`, which set `task::input_wait`. Measured when #1047 landed (2026-11-01; the Jetson boot was a kexec boot, a path removed since), CPU 0 accumulated about 1% running ticks on jetson-nano-2 and pi-5-2 while the shell sat idle at the prompt.
+  A tick counts as running when the current task is neither the idle task nor waiting for console input (`task_counts_as_running()`, #1047). The UART console waited for a keystroke by polling with `yield()` (today only for the first 20 ms of a wait on the Jetson, on QEMU ARM64 and on x86-64 in a virtual machine, see "Waiting for Shell Input"), so before #1047 the shell counted as running on every tick and CPU 0 read 100% at an idle prompt. `uart_read_char()` and `shell_getc()` bracket that wait with `task_input_wait_begin()` / `task_input_wait_end()`, which set `task::input_wait`. Measured when #1047 landed (2026-11-01; the Jetson boot was a kexec boot, a path removed since), CPU 0 accumulated about 1% running ticks on jetson-nano-2 and pi-5-2 while the shell sat idle at the prompt.
 - **Per-task**: `arrival_time_ns` (set in `scheduler_add_task()`), `completion_time_ns` (set in `task_exit()`)
 - **Global**: deadline miss rolling window (100 entries), cumulative latency, top-8 task cache (updated every 10 ticks)
 

@@ -7849,9 +7849,11 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
     }
     sched_set_policy(&stub_policy);
 
-    /* CPU 0 is rarely empty here: the shell task (started by kernel_main
-     * in test builds too, IDLE priority, pinned to CPU 0) sits READY in
-     * its queue while it polls for input. Set the trigger one above
+    /* CPU 0 may not be empty here: the shell task (started by kernel_main
+     * in test builds too, IDLE priority, pinned to CPU 0) is READY in its
+     * queue whenever it polls for input: all the time where the console
+     * only yields, now and then where it sleeps between polls
+     * (input_wait.h). Set the trigger one above
      * whatever backlog CPU 0 already has, so the first task stays on
      * CPU 0 and only the second (which pushes CPU 0 past the threshold)
      * is redirected. A fixed min_target_ready=1 assumed an empty CPU 0

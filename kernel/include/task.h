@@ -229,10 +229,11 @@ struct task {
     /* Priority scheduling */
     uint8_t priority;                   /* 0-7, higher = more important */
     uint8_t effective_priority;         /* Actual priority (may be boosted) */
-    /* Nonzero while the task busy-waits for console input (#1047).
-     * The UART console polls with yield(), so without this marker
-     * scheduler_tick counted the shell as running on every tick and
-     * CPU 0 read 100% busy. Written only by the task itself (via
+    /* Nonzero while the task waits for console input (#1047).
+     * The UART console polls with yield(), on some platforms only for
+     * the start of a wait (input_wait.h). Without this marker
+     * scheduler_tick counted a polling shell as running on every tick
+     * and CPU 0 read 100% busy. Written only by the task itself (via
      * task_input_wait_begin/end) and read by scheduler_tick on the
      * same CPU, so no lock is needed. Uses a former padding byte. */
     uint8_t input_wait;

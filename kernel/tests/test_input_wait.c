@@ -9,7 +9,7 @@
  *   - input_wait_reg(), the wait of uart_getc() in uart_tegra.c, on a variable
  *     in place of the mailbox (that driver is not in a QEMU image);
  *   - the real uart_getc() of the QEMU consoles (uart_pl011.c, uart_x86.c),
- *     which get no input during a test run;
+ *     which get no input: the Makefile's test recipes give QEMU /dev/null;
  *   - the real tcp_read_buf(), on a session without a pcb.
  *
  * The bounds on schedule() and idle passes are counts, not times, so a slow
