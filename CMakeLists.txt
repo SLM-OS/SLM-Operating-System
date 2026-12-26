@@ -1110,6 +1110,9 @@ set(KERNEL_SOURCES
     kernel/fs/littlefs_vfs.c
     kernel/fs/files_mount.c
 
+    # Sessions on FatFs volume "0:" (#802)
+    kernel/fs/boot_fat.c
+
     # FatFs library (Elm-Chan R0.16 vendored under kernel/lib/fatfs/).
     # Used by the dynamic-kernel-replace path (#368) to read/write
     # the FAT32 boot partition. Single-disk binding lives in
@@ -1272,6 +1275,7 @@ set(TEST_SOURCES
     kernel/tests/test_shell_history.c
     kernel/tests/test_blob_autoload.c
     kernel/tests/test_boot_media.c
+    kernel/tests/test_boot_fat.c
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_telnet.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_telnetd_config.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_telnetd_cmd.c>

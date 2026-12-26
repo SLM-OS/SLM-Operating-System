@@ -46,7 +46,9 @@
  *   rolled_back    : same as `empty`
  *
  * Concurrency: the command is registered with `mutates = true` so
- * the shell dispatcher serializes concurrent admin sessions.
+ * the shell dispatcher serializes concurrent admin sessions. Other
+ * users of the boot partition wait for the command's session on it
+ * (boot_fat.h, #802).
  *
  * Block backend: probes via `sdhci_create_qemu_pci()` on QEMU virt
  * (test path) and `sdhci_create_bcm2712()` on Pi 5 (production

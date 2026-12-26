@@ -6,8 +6,9 @@
  * subcommand contract; `docs/archive/plans/dynamic-kernel-replace-plan.md` for
  * the overall design.
  *
- * Backend wiring goes through `boot_media_acquire/release`
- * (kernel/src/boot_media.c) so the SDHCI controller is created
+ * Every subcommand works inside one session on the boot partition
+ * (kernel/include/boot_fat.h), which gets the card from boot_media
+ * (kernel/src/boot_media.c): the SDHCI controller is created
  * once and pinned via the keep-alive ref for the kernel's
  * lifetime. boot_media's platform dispatch picks the right
  * sdhci_create_* function per platform; on platforms without an
@@ -29,16 +30,14 @@
 #include "shell.h"
 #include "shell_internal.h"  /* shell_sync_before */
 #include "files_mount.h"
-#include "blkdev.h"
+#include "boot_fat.h"
 #include "vfs.h"
 #include "pmm.h"
 #include "config.h"
 #include "debug.h"
 #include "sha256.h"
-#include "fat32.h"
+#include "fat32.h"          /* PROMOTE_STRETCH_MS hooks */
 #include "fat_entry.h"
-#include "boot_media.h"
-#include "../lib/fatfs/ff.h"
 #include "smp.h"            /* psci_system_reset */
 #include "build_info.h"     /* SLMOS_VERSION etc. */
 
@@ -87,55 +86,36 @@
 
 /* ---- Boot-partition lifecycle helpers. ---- */
 
-/* Single static FATFS for the volume; FatFs is non-reentrant
- * (FF_FS_REENTRANT=0) and the shell dispatcher serializes
- * mutating commands, so one struct is sufficient. */
-static FATFS g_kernel_fs;
-static struct blkdev *g_kernel_dev;
+/* The mounted volume. Written and read only between boot_volume_mount() and
+ * boot_volume_unmount(), by the task that holds the session (boot_fat.h). */
+static FATFS *g_kernel_fs;
 
 /*
- * Probe the SDHCI controller, attach to FatFs, and mount partition
- * 1. Returns 0 on success, negative on any failure (controller
- * absent, no card, no FAT32 partition). Caller MUST pair every
- * successful return with `boot_volume_unmount()` before returning
- * to the shell — even error paths after mount need to detach so
- * subsequent subcommands aren't fighting a stuck volume. Goes
- * through boot_media_acquire/release so the controller is
- * created once and pinned via the keep-alive ref. See the
- * file-level docblock for why this matters on Pi 5.
+ * Begin a session on the boot partition. Returns 0 on success, negative on
+ * any failure (controller absent, no card, no FAT32 partition). Every
+ * successful return MUST be paired with `boot_volume_unmount()`, on error
+ * paths too: until then every other user of the partition waits.
  */
 static int boot_volume_mount(void)
 {
-    if (g_kernel_dev) {
-        ERROR("kernel: boot volume already mounted (lifecycle bug)");
+    struct boot_fat_volume vol;
+    enum boot_fat_status st = boot_fat_session_begin(BOOT_FAT_NORMAL, &vol);
+    if (st != BOOT_FAT_OK) {
+        if (st != BOOT_FAT_NO_MEDIA) {
+            ERROR("kernel: cannot mount \"%s\" (%s)", VOL,
+                  st == BOOT_FAT_NO_VOLUME ? "no FAT32 on partition 1?"
+                                           : "card error");
+        }
         return -1;
     }
-    g_kernel_dev = boot_media_acquire();
-    if (!g_kernel_dev) {
-        return -1;
-    }
-    fatfs_disk_attach(g_kernel_dev);
-    FRESULT res = f_mount(&g_kernel_fs, VOL, /*opt=*/1);
-    if (res != FR_OK) {
-        ERROR("kernel: f_mount(\"%s\") = %d (no FAT32 on partition 1?)",
-              VOL, res);
-        fatfs_disk_detach();
-        boot_media_release(g_kernel_dev);
-        g_kernel_dev = NULL;
-        return -1;
-    }
+    g_kernel_fs = vol.fs;
     return 0;
 }
 
 static void boot_volume_unmount(void)
 {
-    if (!g_kernel_dev) {
-        return;
-    }
-    f_mount(NULL, VOL, 0);
-    fatfs_disk_detach();
-    boot_media_release(g_kernel_dev);
-    g_kernel_dev = NULL;
+    g_kernel_fs = NULL;
+    (void)boot_fat_session_end();
 }
 
 /* ---- File-existence helpers. ---- */
@@ -185,7 +165,7 @@ static FRESULT remove_name(const char *path)
         }
         exclusive = false;
         if (cluster != kernel_cluster) {
-            res = fat_chain_exclusive(&g_kernel_fs, cluster, size, &exclusive);
+            res = fat_chain_exclusive(g_kernel_fs, cluster, size, &exclusive);
             if (res != FR_OK) {
                 return res;
             }
@@ -197,7 +177,7 @@ static FRESULT remove_name(const char *path)
             }
         }
         if (!exclusive) {
-            res = fat_entry_repoint(&g_kernel_fs, VOL, path, 0, 0);
+            res = fat_entry_repoint(g_kernel_fs, VOL, path, 0, 0);
             if (res != FR_OK) {
                 return res;
             }
@@ -353,6 +333,8 @@ static int stage_read_chunk(const char *src, size_t offset,
     return got;
 }
 
+static int stage_mounted(const char *src, uint32_t total, uint8_t *chunk);
+
 static int cmd_kernel_stage(int argc, char *argv[])
 {
     if (argc != 1) {
@@ -384,33 +366,38 @@ static int cmd_kernel_stage(int argc, char *argv[])
     uint32_t total = info.size;
 
     /* Allocate the streaming buffer once. */
-    void *chunk = pmm_alloc_pages(1);
+    uint8_t *chunk = pmm_alloc_pages(1);
     if (!chunk) {
         shell_puts("stage: PMM exhausted allocating stream buffer\n");
         return -1;
     }
 
+    int rc = -1;
     if (boot_volume_mount() < 0) {
         shell_puts("stage: boot volume unavailable\n");
-        pmm_free_pages(chunk, 1);
-        return -1;
+    } else {
+        rc = stage_mounted(src, total, chunk);
+        boot_volume_unmount();
     }
+    pmm_free_pages(chunk, 1);
+    return rc;
+}
 
+/* Copy `total` bytes of `src` to tryboot.img and write its sidecar. `chunk` is
+ * a buffer of STAGE_CHUNK_BYTES. */
+static int stage_mounted(const char *src, uint32_t total, uint8_t *chunk)
+{
     bool promoted;
     FRESULT res = finish_cut_promote(&promoted);
     if (res != FR_OK) {
         shell_printf("stage: cannot clean up after a cut promote (rc=%d)\n", res);
-        boot_volume_unmount();
-        pmm_free_pages(chunk, 1);
         return -1;
     }
 
     /* promote refuses any other FAT type, and the owner check that lets a
      * stale staged image be freed needs FAT32. */
-    if (g_kernel_fs.fs_type != FS_FAT32) {
+    if (g_kernel_fs->fs_type != FS_FAT32) {
         shell_puts("stage: refused, the boot partition is not FAT32\n");
-        boot_volume_unmount();
-        pmm_free_pages(chunk, 1);
         return -1;
     }
 
@@ -423,8 +410,6 @@ static int cmd_kernel_stage(int argc, char *argv[])
     }
     if (res != FR_OK) {
         shell_printf("stage: f_open(%s) = %d\n", TRYBOOT_IMG_PATH, res);
-        boot_volume_unmount();
-        pmm_free_pages(chunk, 1);
         return -1;
     }
 
@@ -506,9 +491,6 @@ static int cmd_kernel_stage(int argc, char *argv[])
     /* On failure leave any partial tryboot.img on the card; the next
      * `kernel rollback` cleans it up. Better than silently deleting
      * — the operator can inspect what's there. */
-
-    boot_volume_unmount();
-    pmm_free_pages(chunk, 1);
     return rc;
 }
 
@@ -868,12 +850,12 @@ static int verify_staged_image(const char *cmd, DWORD cluster, DWORD size)
                      "again. The active kernel is unchanged.\n", cmd);
         return -1;
     }
-    if (g_kernel_fs.fs_type != FS_FAT32) {
+    if (g_kernel_fs->fs_type != FS_FAT32) {
         shell_printf("%s: refused, the boot partition is not FAT32. The "
                      "active kernel is unchanged.\n", cmd);
         return -1;
     }
-    FRESULT res = fat_chain_check(&g_kernel_fs, cluster, size);
+    FRESULT res = fat_chain_check(g_kernel_fs, cluster, size);
     if (res != FR_OK) {
         shell_printf("%s: refused, the card's FAT is wrong for "
                      "tryboot.img (rc=%d); run `kernel stage` again. The "
@@ -893,7 +875,7 @@ static int verify_staged_image(const char *cmd, DWORD cluster, DWORD size)
     /* Another name on these clusters would let a later delete of that file
      * destroy the new kernel. */
     bool exclusive;
-    res = fat_chain_exclusive(&g_kernel_fs, cluster, size, &exclusive);
+    res = fat_chain_exclusive(g_kernel_fs, cluster, size, &exclusive);
     if (res != FR_OK || !exclusive) {
         shell_printf("%s: refused, tryboot.img may share its clusters "
                      "with another file (rc=%d); run `kernel stage` again. "
@@ -930,14 +912,14 @@ static FRESULT switch_kernel(DWORD new_cluster, DWORD new_size)
     }
 
     PROMOTE_STEP("name-old-kernel");
-    res = fat_entry_repoint(&g_kernel_fs, VOL, OLD_KERNEL_PATH,
+    res = fat_entry_repoint(g_kernel_fs, VOL, OLD_KERNEL_PATH,
                             old_cluster, old_size);
     if (res != FR_OK) {
         return res;
     }
 
     PROMOTE_STEP("SWITCH");
-    return fat_entry_repoint(&g_kernel_fs, VOL, KERNEL_IMG_PATH,
+    return fat_entry_repoint(g_kernel_fs, VOL, KERNEL_IMG_PATH,
                              new_cluster, new_size);
 }
 

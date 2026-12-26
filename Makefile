@@ -2153,6 +2153,16 @@ $(eval $(call checker_selftest,check-evidence-scrub,scripts/tests/test-check-evi
     scripts/check-evidence-scrub.py,git tar xz gzip))
 $(eval $(call checker_selftest,check-slm-default-threads,scripts/tests/test-check-slm-default-threads.sh,\
     scripts/check-slm-default-threads.sh kernel/include/config.h,gcc))
+$(eval $(call checker_selftest,check-boot-fat,scripts/tests/test-check-boot-fat.sh,\
+    scripts/check-boot-fat.py))
+
+# #802: the FAT volume of the SD card has one user at a time. Only boot_fat.c
+# attaches the card to FatFs and mounts the volume, under its lock.
+.PHONY: check-boot-fat
+check-boot-fat: $(SELFTEST_STAMP_DIR)/check-boot-fat.pass
+	@python3 scripts/check-boot-fat.py kernel
+	$(call selftest_note,check-boot-fat)
+test: check-boot-fat
 
 # #1170: the default of `slm launch --threads` on each platform is the measured
 # one. The kernel tests only compare a session with the macro.

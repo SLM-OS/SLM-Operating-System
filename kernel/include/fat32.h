@@ -33,7 +33,10 @@ struct blkdev;
  * the test ramdisk both do; FatFs is configured with
  * FF_MIN_SS = FF_MAX_SS = 512 in ffconf.h).
  *
- * Not thread-safe: FatFs is single-thread (FF_FS_REENTRANT = 0).
+ * Not thread-safe: FatFs is single-thread (FF_FS_REENTRANT = 0). Kernel
+ * code therefore uses the volume through a session (boot_fat.h), which
+ * attaches, mounts and locks; only it and tests call these two (#802,
+ * `make check-boot-fat`).
  */
 void fatfs_disk_attach(struct blkdev *dev);
 void fatfs_disk_detach(void);

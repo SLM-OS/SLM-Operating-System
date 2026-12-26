@@ -5,12 +5,10 @@
 #include "runtime_model.h"
 #include "slm_ffi.h"
 #include "shell_internal.h"
-#include "fat32.h"
-#include "boot_media.h"
+#include "boot_fat.h"
 #include "uart.h"
 #include "vfs.h"
 #include "string.h"
-#include "../lib/fatfs/ff.h"
 
 /* What blob_autoload_fat_mount() returns when there is no boot FAT volume. */
 #define BLOB_AUTOLOAD_NO_FAT 1
@@ -32,7 +30,6 @@ struct blob_autoload_entry {
 #define BLOB_AUTOLOAD_FAT_AUTHORITY_MARKER_LFS_PATH BLOB_AUTOLOAD_STORE_LFS_DIR "/.fat-authoritative"
 #define BLOB_AUTOLOAD_ENTRY_LINE_OVERHEAD 80u
 
-#define BLOB_AUTOLOAD_FAT_VOL "0:"
 #define BLOB_AUTOLOAD_FAT_ROOT "0:/slmstore"
 #define BLOB_AUTOLOAD_FAT_AUTOLOAD_DIR BLOB_AUTOLOAD_FAT_ROOT "/autoload"
 #define BLOB_AUTOLOAD_CONF_FAT_PATH BLOB_AUTOLOAD_FAT_ROOT "/blob_autoload.conf"
@@ -71,12 +68,6 @@ struct blob_autoload_managed_txn {
     int active;
 };
 
-struct blob_autoload_fat_store {
-    FATFS fs;
-    struct blkdev *dev;
-    int mounted;
-};
-
 struct blob_autoload_fat_txn {
     char final_path[VFS_MAX_PATH];
     char temp_path[VFS_MAX_PATH];
@@ -95,51 +86,34 @@ static int blob_autoload_mutate_entry(const char *domain,
                                       const char *resolved_path,
                                       int clear_entry);
 
-static struct blkdev *blob_autoload_boot_partition_create(void)
+/* Begin a session on the card (boot_fat.h). Returns 0, BLOB_AUTOLOAD_NO_FAT
+ * when there is no boot FAT volume, or BLOB_AUTOLOAD_READ_FAILED when there is
+ * a card that could not be read. Only after 0 is there a session to end. */
+static int blob_autoload_fat_mount(void)
 {
-    return boot_media_acquire();
-}
+    struct boot_fat_volume vol;
 
-static void blob_autoload_boot_partition_destroy(struct blkdev *dev)
-{
-    boot_media_release(dev);
-}
-
-/* Returns 0 when mounted, BLOB_AUTOLOAD_NO_FAT when there is no boot FAT
- * volume, or BLOB_AUTOLOAD_READ_FAILED when there is a card that could not be
- * read. */
-static int blob_autoload_fat_mount(struct blob_autoload_fat_store *store)
-{
-    FRESULT res;
-
-    memset(store, 0, sizeof(*store));
     if (g_blob_autoload_test_fail_next_fat_mount > 0) {
         g_blob_autoload_test_fail_next_fat_mount--;
         return BLOB_AUTOLOAD_READ_FAILED;
     }
-    store->dev = blob_autoload_boot_partition_create();
-    if (!store->dev) return BLOB_AUTOLOAD_NO_FAT;
-
-    fatfs_disk_attach(store->dev);
-    res = f_mount(&store->fs, BLOB_AUTOLOAD_FAT_VOL, 1);
-    if (res != FR_OK) {
-        fatfs_disk_detach();
-        blob_autoload_boot_partition_destroy(store->dev);
-        memset(store, 0, sizeof(*store));
-        /* A failed read is FR_DISK_ERR, not "no file system". */
-        return res == FR_NO_FILESYSTEM ? BLOB_AUTOLOAD_NO_FAT : BLOB_AUTOLOAD_READ_FAILED;
+    switch (boot_fat_session_begin(BOOT_FAT_NORMAL, &vol)) {
+    case BOOT_FAT_OK:
+        return 0;
+    case BOOT_FAT_NO_MEDIA:
+    case BOOT_FAT_NO_VOLUME:
+        return BLOB_AUTOLOAD_NO_FAT;
+    default:
+        return BLOB_AUTOLOAD_READ_FAILED;
     }
-    store->mounted = 1;
-    return 0;
 }
 
-static void blob_autoload_fat_unmount(struct blob_autoload_fat_store *store)
+/* End the session that blob_autoload_fat_mount() returned `fat_rc` for. */
+static void blob_autoload_fat_unmount(int fat_rc)
 {
-    if (!store || !store->mounted) return;
-    (void)f_mount(NULL, BLOB_AUTOLOAD_FAT_VOL, 0);
-    fatfs_disk_detach();
-    blob_autoload_boot_partition_destroy(store->dev);
-    memset(store, 0, sizeof(*store));
+    if (fat_rc == 0) {
+        (void)boot_fat_session_end();
+    }
 }
 
 /* An entry edited by hand can also have a name that no file can have. */
@@ -394,18 +368,15 @@ static int blob_autoload_fat_file_identity(const char *path,
                                            uint32_t *size_out,
                                            uint32_t *checksum_out)
 {
-    struct blob_autoload_fat_store store;
+    int rc;
 
     if (!path || !size_out || !checksum_out) return -1;
-    if (blob_autoload_fat_mount(&store) != 0) {
+    if (blob_autoload_fat_mount() != 0) {
         return -1;
     }
-    if (blob_autoload_fat_file_identity_mounted(path, size_out, checksum_out) != 0) {
-        blob_autoload_fat_unmount(&store);
-        return -1;
-    }
-    blob_autoload_fat_unmount(&store);
-    return 0;
+    rc = blob_autoload_fat_file_identity_mounted(path, size_out, checksum_out);
+    blob_autoload_fat_unmount(0);
+    return rc != 0 ? -1 : 0;
 }
 
 static int blob_autoload_file_identity(const char *path,
@@ -1060,11 +1031,10 @@ static int blob_autoload_read_entries_from(struct blob_autoload_entry *entries, 
 
 static int blob_autoload_read_entries(struct blob_autoload_entry *entries, size_t count)
 {
-    struct blob_autoload_fat_store store;
-    int rc = blob_autoload_read_entries_from(entries, count,
-                                             blob_autoload_fat_mount(&store), 0);
+    int fat_rc = blob_autoload_fat_mount();
+    int rc = blob_autoload_read_entries_from(entries, count, fat_rc, 0);
 
-    blob_autoload_fat_unmount(&store);
+    blob_autoload_fat_unmount(fat_rc);
     return rc;
 }
 
@@ -1292,15 +1262,17 @@ int blob_autoload_info_get(const char *domain, const char *kind,
     return -1;
 }
 
-static int blob_autoload_mutate_entry(const char *domain,
-                                      const char *kind,
-                                      const char *resolved_path,
-                                      int clear_entry)
+/* blob_autoload_mutate_entry() between the mount, which returned `fat_rc`, and
+ * the unmount. */
+static int blob_autoload_mutate_entry_mounted(const char *domain,
+                                              const char *kind,
+                                              const char *resolved_path,
+                                              int clear_entry,
+                                              int fat_rc)
 {
     struct blob_autoload_entry entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
     char managed_path[VFS_MAX_PATH];
     struct blob_autoload_managed_txn txn;
-    struct blob_autoload_fat_store fat_store;
     struct blob_autoload_fat_txn fat_txn;
     struct blob_autoload_fat_txn migrated_txns[BLOB_AUTOLOAD_ENTRY_COUNT];
     size_t migrated_txn_count = 0;
@@ -1308,21 +1280,15 @@ static int blob_autoload_mutate_entry(const char *domain,
     uint32_t managed_size = 0;
     uint32_t managed_checksum = 0;
     int rc;
-    int use_fat;
+    const int use_fat = fat_rc == 0;
 
-    /* One mount for the read and the write: with two, a card that fails the
-     * first and not the second would have its config replaced by one without
-     * the entries that were not read. */
-    rc = blob_autoload_fat_mount(&fat_store);
-    use_fat = rc == 0;
-    rc = blob_autoload_read_entries_from(entries, sizeof(entries) / sizeof(entries[0]), rc, 1);
+    rc = blob_autoload_read_entries_from(entries, sizeof(entries) / sizeof(entries[0]),
+                                         fat_rc, 1);
     if (rc != 0) {
-        blob_autoload_fat_unmount(&fat_store);
         return rc;
     }
     entry = blob_find_entry(entries, sizeof(entries) / sizeof(entries[0]), domain, kind);
     if (!entry) {
-        blob_autoload_fat_unmount(&fat_store);
         return -1;
     }
 
@@ -1341,9 +1307,6 @@ static int blob_autoload_mutate_entry(const char *domain,
             if (rc != 0) {
                 blob_autoload_rollback_fat_txn_array(migrated_txns, migrated_txn_count);
             }
-        }
-        if (rc != 0) {
-            blob_autoload_fat_unmount(&fat_store);
         }
     } else {
         rc = clear_entry
@@ -1377,7 +1340,6 @@ static int blob_autoload_mutate_entry(const char *domain,
         if (use_fat) {
             blob_autoload_rollback_managed_fat_txn(&fat_txn);
             blob_autoload_rollback_fat_txn_array(migrated_txns, migrated_txn_count);
-            blob_autoload_fat_unmount(&fat_store);
         } else {
             blob_autoload_rollback_managed_txn(&txn);
         }
@@ -1386,13 +1348,30 @@ static int blob_autoload_mutate_entry(const char *domain,
     if (use_fat) {
         blob_autoload_commit_managed_fat_txn(&fat_txn);
         blob_autoload_commit_fat_txn_array(migrated_txns, migrated_txn_count);
-        blob_autoload_fat_unmount(&fat_store);
-        blob_autoload_mark_fat_authoritative();
-        blob_autoload_invalidate_lfs_fallback();
     } else {
         blob_autoload_commit_managed_txn(&txn);
     }
     return 0;
+}
+
+static int blob_autoload_mutate_entry(const char *domain,
+                                      const char *kind,
+                                      const char *resolved_path,
+                                      int clear_entry)
+{
+    /* One mount for the read and the write: with two, a card that fails the
+     * first and not the second would have its config replaced by one without
+     * the entries that were not read. */
+    const int fat_rc = blob_autoload_fat_mount();
+    int rc = blob_autoload_mutate_entry_mounted(domain, kind, resolved_path,
+                                                clear_entry, fat_rc);
+
+    blob_autoload_fat_unmount(fat_rc);
+    if (rc == 0 && fat_rc == 0) {
+        blob_autoload_mark_fat_authoritative();
+        blob_autoload_invalidate_lfs_fallback();
+    }
+    return rc;
 }
 
 int blob_autoload_set(const char *domain, const char *kind, const char *path)

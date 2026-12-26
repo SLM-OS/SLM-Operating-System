@@ -24,9 +24,9 @@ struct blkdev;
  * most 128 sectors (64 KB); the card driver turns interrupts off only for short
  * steps of it, at most the copy of one 512-byte block (sdhci.c).
  *
- * The functions below use FatFs, which has one shared volume and no lock
- * (#802): call them only while nothing else can (kernel_main, or a test).
- * The block device operations do not use it.
+ * Open, create, commit and set_aside each run in a session on the FAT volume
+ * (boot_fat.h, #802) and follow its rules: a caller that already has a session
+ * gets PLFS_CARD_ERROR. The block device operations do not use FatFs.
  */
 
 #define PERSISTENT_LFS_STORE_DIR   "0:/slmstore"
