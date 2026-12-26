@@ -747,7 +747,7 @@ pub(crate) fn free_all_blocks_for_tests() {
 /// pools can't be. `MemoryPool::init` would silently `count.min(MAX)` and give
 /// back a smaller pool than the caller asked for.
 fn pool_blocks(weight_mb: usize, workspace_mb: usize) -> Result<(usize, usize), AllocError> {
-    if weight_mb % 2 != 0 || workspace_mb % 2 != 0 {
+    if weight_mb == 0 || weight_mb % 2 != 0 || workspace_mb == 0 || workspace_mb % 2 != 0 {
         return Err(AllocError::AlignmentError);
     }
     let blocks = (weight_mb / 2, workspace_mb / 2);
@@ -767,8 +767,8 @@ fn pool_blocks(weight_mb: usize, workspace_mb: usize) -> Result<(usize, usize), 
 /// * `workspace_mb` - Size of workspace pool in megabytes (must be multiple of 2)
 ///
 /// # Errors
-/// * `AllocError::AlignmentError` — `weight_mb` or `workspace_mb` is not
-///   a multiple of 2 (the pool block size in MB).
+/// * `AllocError::AlignmentError` — `weight_mb` or `workspace_mb` is 0 or
+///   not a multiple of 2 (the pool block size in MB).
 /// * `AllocError::Oversized` — either pool would exceed
 ///   `MAX_BLOCKS_PER_POOL × BLOCK_SIZE`. Surface a loud error rather
 ///   than silently truncate; callers must keep the C-side
@@ -2276,6 +2276,7 @@ mod eviction_tests {
         let _p = TestPools::new(4, 4);
         let too_big = (MAX_BLOCKS_PER_POOL + 1) * 2;
         for (w, ws, e) in [(3, 4, AllocError::AlignmentError), (4, 3, AllocError::AlignmentError),
+                           (0, 4, AllocError::AlignmentError), (4, 0, AllocError::AlignmentError),
                            (too_big, 4, AllocError::Oversized), (4, too_big, AllocError::Oversized)] {
             assert_eq!(model_mem_reinit(w, ws), Err(e));
             assert_eq!(weight_pool_stats().free_blocks, 2);

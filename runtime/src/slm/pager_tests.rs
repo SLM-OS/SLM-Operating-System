@@ -696,10 +696,13 @@ fn what_would_mix_with_the_pager_is_refused() {
     for mb in [0, 2, 5] {
         assert!(on(mb, None, false).is_err());
     }
-    // A pool that can't be had leaves the old one.
+    // A pool larger than any can be leaves the old one, without giving its
+    // pages back in between.
     let before = model_mem::weight_pool_stats().total_blocks;
-    assert!(on(4096, None, false).is_err());
+    let freed = crate::test_ffi_stubs::free_page_calls();
+    assert_eq!(on(4096, None, false), Err("no pool can be that large"));
     assert_eq!(model_mem::weight_pool_stats().total_blocks, before);
+    assert_eq!(crate::test_ffi_stubs::free_page_calls(), freed);
 
     lab.on(2, 65_536);
     assert_eq!(on(8, None, false), Err("already on"));

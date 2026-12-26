@@ -721,11 +721,24 @@ mod test_ffi_stubs {
     /// test thread.
     #[no_mangle]
     pub extern "C" fn kill_defer_enter() -> bool {
+        KILL_SECTION_DEPTH.with(|d| d.set(d.get() + 1));
         true
     }
 
     #[no_mangle]
-    pub extern "C" fn kill_defer_exit() {}
+    pub extern "C" fn kill_defer_exit() {
+        KILL_SECTION_DEPTH.with(|d| d.set(d.get() - 1));
+    }
+
+    std::thread_local! {
+        static KILL_SECTION_DEPTH: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    }
+
+    /// How many kill-deferred sections this test thread is in.
+    #[cfg(feature = "ai_eviction")]
+    pub fn kill_section_depth() -> usize {
+        KILL_SECTION_DEPTH.with(|d| d.get())
+    }
 
     #[no_mangle]
     pub extern "C" fn kill_defer_requested() -> bool {

@@ -105,7 +105,9 @@ drops the count.
 the block from being evicted until it is dropped. An ONNX inference pins the
 weights and the workspace it starts with (`registry::ModelLease`), so a
 `model swap`, `model unload` or eviction meanwhile leaves them in place. After a
-swap or unload both are freed when the inference ends. Two limits:
+swap or unload both are freed when the inference ends. A load or swap pins the
+weights block while it fills it, and a `kill` of its task waits until it is done
+(`kernel_ffi::kill_deferred`). Two limits:
 
 - A task killed during its inference never drops its pins, so those two blocks
   (4 MB) stay allocated until a reboot. It is one pair at most: the engine lock

@@ -295,6 +295,8 @@ pub fn on(weight_mb: usize, sd: Option<[u64; SLM_MAX_SLOTS]>, verify_all: bool) 
         match model_mem::model_mem_reinit(weight_mb, home.1) {
             Ok(()) => {}
             Err(AllocError::InUse) => return Err(POOLS_IN_USE),
+            // Found before the old pools were taken down.
+            Err(AllocError::Oversized) => return Err("no pool can be that large"),
             Err(_) => {
                 return Err(match model_mem::model_mem_reinit(home.0, home.1) {
                     Ok(()) => "no memory for a pool of that size; the old one is back",
