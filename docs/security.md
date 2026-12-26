@@ -756,11 +756,26 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   connections. So a login's check waits for at most **3 checks** of other
   SSH connections, whatever passwords those send and however often they
   try, plus one for each shell that runs `adduser` or `passwd` at that
-  moment. In time that is 3 scrypt runs: about 0.3 s on a Pi 5 at the
-  0.1 s per check given in `passwd.c`, about 30 s under QEMU's emulation
-  (10 s per check). `test_guessing_checks_do_not_keep_right_password_out`
-  checks the count, and `make test-sshd-logins` a login beside three
-  clients that keep sending a wrong password.
+  moment. In time that is 3 scrypt runs, about 30 s under QEMU's emulation
+  (10 s per check). Measured on the boards (2026-12-26, build `23ddc09d3`,
+  40 logins each beside three clients that kept sending a wrong password):
+  a login took at most 1.4 s on jetson-nano-1 (0.7 s alone) and at most
+  2.3 s on pi-5-2 (1.0 to 1.3 s alone), key exchange included.
+  `test_guessing_checks_do_not_keep_right_password_out` checks the count,
+  and `make test-sshd-logins` a login beside three clients that keep
+  sending a wrong password.
+- **Memory for the check.** The first 32 MB + 4 KB of the wolfssl heap
+  take only requests of 1 MB or more, which in practice is scrypt's
+  buffer; session state, keys and packet buffers come from the other
+  16 MB (`kernel/net/ssh/wolf_heap.c`). Without that split, small blocks
+  allocated between and during checks ended up at both ends of the 32 MB
+  run, and a check then got no memory although nothing else used it: on
+  jetson-nano-1, with checks already one at a time, 7 of 80 wrong-password
+  attempts and 1 of 20 right-password logins ended that way beside three
+  guessing clients. With the split: 0 of 148 and 0 of 40 there, 0 of 124
+  and 0 of 40 on pi-5-2 (`docs/evidence/sshd-logins-1838/`). What the
+  16 MB must hold is the state of 4 sessions; a session that could not
+  allocate fails by itself and does not take a check's memory.
 - **What the bound does not cover.** The four connection slots themselves:
   a client that holds all four keeps others from connecting at all, each
   for up to the 60 s pre-auth deadline (the per-IP follow-ups below). And
@@ -840,4 +855,4 @@ clients.
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 26 December 2026*

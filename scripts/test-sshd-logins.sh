@@ -23,7 +23,7 @@
 #   guessers  default 3 (SSHD_MAX_SESSIONS - 1); 0 skips the guess part
 # Exit status: 0 on a pass, 1 on a failure, 2 when a tool is missing.
 #
-# A password check at N=2^15 takes about 10 s under TCG (0.1 s on a Pi 5),
+# A password check at N=2^15 takes about 10 s under TCG (0.2 to 0.3 s on the boards),
 # so four logins at once need most of sshd's 60 s login deadline and the
 # default run takes about an hour. QEMU runs under the systemd-run
 # memory/CPU guard `make test` uses (CLAUDE.md "QEMU safeguards") when a

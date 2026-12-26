@@ -311,7 +311,7 @@ appeared once during these sessions; it was seen only in this QEMU run.
 | `kernel/lib/wolfcrypt/`, `kernel/lib/wolfssh/` | Vendored wolfSSL 5.7.4 + wolfSSH 1.4.18 (with two SLM-OS-local patches documented in `kernel/lib/wolfssh/VENDOR.md`) |
 | `kernel/lib/wolfcrypt/user_settings.h` | SLM-OS-side wolfssl/wolfssh config — algorithm gating, custom RNG, custom heap |
 | `kernel/net/ssh/wolf_os.{c,h}` | SLM-OS-side glue: `XMALLOC/XFREE/XREALLOC`, RNG seed, WLOG callback, freestanding `strncasecmp/strtok_r` |
-| `kernel/net/ssh/wolf_heap.{c,h}` | Dedicated 48 MB PMM-backed allocator behind XMALLOC — scrypt's 32 MB working buffer wouldn't fit in `lua_stubs.c`'s 1 MB pool |
+| `kernel/net/ssh/wolf_heap.{c,h}` | Dedicated 48 MB PMM-backed allocator behind XMALLOC — scrypt's 32 MB working buffer wouldn't fit in `lua_stubs.c`'s 1 MB pool. Its first 32 MB + 4 KB take only requests of 1 MB or more, so that session allocations cannot break up the run scrypt needs (#1838) |
 | `kernel/net/ssh/host_key.{c,h}` | Ed25519 keypair gen / persist / fingerprint. PHC-style file layout under `/mnt/files/etc/ssh/`. Atomic `.tmp + rename` |
 | `kernel/net/ssh/passwd.{c,h}` + `passwd_shell.c` | `/mnt/files/etc/passwd` (scrypt N=2^15 hashes, PHC line format). `adduser` / `passwd` / `deluser` / `whoami` shell verbs |
 | `kernel/net/ssh/sshd.{c,h}` | Listener + per-connection accept loop + session task that drives `wolfSSH_accept` to the shell-channel bind |
@@ -460,10 +460,10 @@ host-key fingerprint.
 | `kernel/tests/test_sshd.c` | 27 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355); a password that was not checked (no turn for scrypt, no memory) ends in a disconnect, not in the wrong-password answer, and the wait for the turn ends with the pre-auth deadline (#1838) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
 | `kernel/tests/test_passwd.c` | 15 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour; one scrypt at a time (#1838): two checks at once at N=2^15 both succeed, one after the other; no turn within the wait is `PASSWD_E_BUSY` and no memory `PASSWD_E_NOMEM`, for a right and a wrong password; a right password beside three tasks that keep checking a wrong one waits for at most three checks; a waiter that was killed does not block the queue, and the task whose turn it is cannot be killed |
-| `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
+| `kernel/tests/test_wolf_heap.c` | 13 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression; a 32 MB block still fits after small blocks came and went around an earlier one, and a request under 1 MB is never placed in the large-block region (#1838) |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 
-98 cases. `make test-sshd-logins` (#1838, not part of `make test` or CI;
+100 cases. `make test-sshd-logins` (#1838, not part of `make test` or CI;
 it needs `ssh` and `sshpass` on the host and about an hour) boots a
 `NET_SSHD=ON` kernel in QEMU and logs in over SSH from the host with
 `scripts/sshd-logins.py`: rounds of 2, 3 and 4 logins at the same moment,
@@ -556,4 +556,4 @@ removed in ADR 0018) and `pi-5-2`:
 
 ---
 
-*Last updated: 14 December 2026*
+*Last updated: 26 December 2026*

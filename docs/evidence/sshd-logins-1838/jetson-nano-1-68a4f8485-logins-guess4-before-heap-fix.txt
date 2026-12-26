@@ -1,0 +1,53 @@
+sshd-logins: tester@192.168.4.100:2222, password auth, prompt 'slmos>'
+alone 1: ok 1.0s
+alone 2: ok 0.9s
+alone 3: ok 0.8s
+alone 4: ok 0.7s
+alone 5: ok 0.7s
+alone 6: ok 0.7s
+alone 7: ok 1.0s
+alone 8: ok 0.7s
+alone 9: ok 0.7s
+alone 10: ok 0.7s
+alone 11: ok 0.5s
+alone 12: ok 0.7s
+alone 13: ok 0.7s
+alone 14: ok 0.5s
+alone 15: ok 0.8s
+alone 16: ok 0.8s
+alone 17: ok 0.7s
+alone 18: ok 0.7s
+alone 19: ok 0.7s
+alone 20: ok 0.5s
+with 3 guessing clients, login 1: ok 1.1s
+with 3 guessing clients, login 2: ok 1.0s
+with 3 guessing clients, login 3: ok 1.0s
+with 3 guessing clients, login 4: ok 1.3s
+with 3 guessing clients, login 5: ok 1.3s
+with 3 guessing clients, login 6: ok 1.3s
+with 3 guessing clients, login 7: ok 1.0s
+         guessing client 2: not-checked: Received disconnect from 192.168.4.100 port 2222:7:
+         guessing client 1: not-checked: Received disconnect from 192.168.4.100 port 2222:7:
+         guessing client 3: not-checked: Received disconnect from 192.168.4.100 port 2222:7:
+with 3 guessing clients, login 8: ok 1.0s
+with 3 guessing clients, login 9: ok 1.4s
+with 3 guessing clients, login 10: ok 1.0s
+with 3 guessing clients, login 11: ok 1.0s
+with 3 guessing clients, login 12: ok 1.3s
+with 3 guessing clients, login 13: ok 1.3s
+with 3 guessing clients, login 14: ok 1.0s
+with 3 guessing clients, login 15: ok 1.3s
+with 3 guessing clients, login 16: ok 1.3s
+with 3 guessing clients, login 17: ok 1.3s
+with 3 guessing clients, login 18: not-checked 0.9s   <-- FAIL
+         Received disconnect from 192.168.4.100 port 2222:7:
+         guessing client 2: not-checked: Received disconnect from 192.168.4.100 port 2222:7:
+         guessing client 1: not-checked: Received disconnect from 192.168.4.100 port 2222:7:
+with 3 guessing clients, login 19: ok 0.7s
+         guessing client 3: not-checked: Received disconnect from 192.168.4.100 port 2222:7:
+         guessing client 2: not-checked: Received disconnect from 192.168.4.100 port 2222:7:
+with 3 guessing clients, login 20: ok 0.9s
+login alone: 1.0 0.9 0.8 0.7 0.7 0.7 1.0 0.7 0.7 0.7 0.5 0.7 0.7 0.5 0.8 0.8 0.7 0.7 0.7 0.5 s (slowest 1.0 s); bound with 3 guessing clients: 8.1 s
+right password beside 3 guessing clients: 19 of 20 ok within the bound (1.1 1.0 1.0 1.3 1.3 1.3 1.0 1.0 1.4 1.0 1.0 1.3 1.3 1.0 1.3 1.3 1.3 0.9 0.7 0.9 s)
+wrong-password logins: 80 (denied 73, not-checked 7)
+sshd-logins: FAIL
