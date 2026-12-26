@@ -39,7 +39,8 @@ uint32_t camrtc_test_session_reset_calls;
 /* What makes a reply the answer to one request. */
 struct rce_reply_key {
     uint32_t header_id;     /* header word 1: transaction, or VI channel id */
-    uint32_t buffer_index;  /* capture ring only */
+    bool     capture;       /* only a STATUS_IND for buffer_index counts */
+    uint32_t buffer_index;
 };
 
 /* A ring pair on which RCE answers each request with one frame. */
@@ -103,8 +104,12 @@ static bool reply_matches(const uint8_t *frame, struct rce_reply_key key)
     if (hdr.transaction != key.header_id) {
         return false;
     }
+    if (!key.capture) {
+        return true;    /* an error reply has another opcode: ring_call's -4 */
+    }
+    /* Nothing but its STATUS_IND says that a capture has ended. */
     if (hdr.msg_id != CAPTURE_STATUS_IND) {
-        return true;
+        return false;
     }
     struct camrtc_capture_status_ind ind;
     mem_copy(&ind, frame + sizeof(hdr), sizeof(ind));
@@ -641,6 +646,7 @@ int camrtc_capture_request(uint32_t buffer_index,
     uint8_t resp_buf[CAMRTC_CAP_FRAME_SIZE];
     int rc = ring_call(&g_cap, "capture_request", &req, sizeof(req),
                        (struct rce_reply_key){ .header_id = g_vi_channel_id,
+                                               .capture = true,
                                                .buffer_index = buffer_index },
                        CAPTURE_STATUS_IND, resp_buf, timeout_us);
     if (rc != 0) {

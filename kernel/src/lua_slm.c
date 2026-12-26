@@ -5249,7 +5249,9 @@ static int l_camera_imx219_get_exposure(lua_State *L) {
 /* Lua wrapper around imx219_session_close (see imx219.h for the
  * channel-leak caveat). Returns true if the session was open and
  * is now closed, false if it was already closed. Either way the
- * replies the camera firmware still owes are forgotten (#1874). */
+ * replies the camera firmware still owes are forgotten (#1874), that to
+ * a capture only once the firmware confirms that its channel is halted;
+ * the console says so if it doesn't, and calling this again retries. */
 static int l_camera_imx219_session_reset(lua_State *L) {
     if (!L) return 0;
     bool was_open = imx219_session_is_open();

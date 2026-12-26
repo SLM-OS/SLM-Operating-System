@@ -111,6 +111,7 @@ struct frame {
     uint8_t data[CAMRTC_CTRL_FRAME_SIZE];
     uint32_t sequence;                  /* captures: of the descriptor, when taken */
     uint32_t index;
+    bool stray;                         /* answers no capture */
 };
 struct fifo { struct frame f[16]; unsigned head, tail; };
 
@@ -122,6 +123,7 @@ struct ring {
 static struct fifo mbox_out;
 static struct ring ctrl_ring, cap_ring;
 static bool bound;
+static bool mbox_stuck;                 /* RCE doesn't read its mailbox */
 static unsigned refuse_ch_setups;       /* how many CH_SETUPs to refuse */
 static uint32_t channels;               /* VI channels set up so far */
 /* A capture whose frame VI may still write: ended by its STATUS_IND or by the
@@ -170,7 +172,7 @@ static void rce_bind(uintptr_t region)
 
 static void rce_mailbox(void)
 {
-    if (MBOX_TO_RCE & FULL) {
+    if ((MBOX_TO_RCE & FULL) && !mbox_stuck) {
         uint32_t id = (MBOX_TO_RCE >> 24) & 0x7Fu, param = MBOX_TO_RCE & 0xFFFFFFu;
         MBOX_TO_RCE = 0;
         if (id == CAMRTC_HSP_CH_SETUP) {
@@ -288,7 +290,7 @@ static void rce_ring(struct ring *r, void (*serve)(const uint32_t *req))
     }
     struct frame *f = fifo_due(&r->out);
     if (f != NULL) {
-        if (r == &cap_ring) {
+        if (r == &cap_ring && !f->stray) {
             if (dma_channel == ((const uint32_t *)f->data)[1]) {
                 dma_live = false;
             }
@@ -444,6 +446,39 @@ static void test_late_capture_after_reset(void)
     CHECK(capture() == 0);
     cap_delay = 5;
     CHECK(capture() == 0 && capture() == 0);
+}
+
+/* A frame with the capture's channel and slot but another opcode, or with only
+ * one of channel and slot, neither answers a capture nor ends one that is
+ * owed. */
+static void stray_frame(uint32_t msg_id, uint32_t channel, uint32_t index)
+{
+    struct frame *f = fifo_add(&cap_ring.out, 1000u);
+    uint32_t *ind = (uint32_t *)f->data;
+    f->stray = true;
+    ind[0] = msg_id;
+    ind[1] = channel;
+    ind[2] = index;
+}
+
+static void test_stray_capture_frames(void)
+{
+    for (uint32_t i = 0; i < 3; i++) {
+        session_open();
+        const uint32_t id = i == 0 ? CAPTURE_REQUEST_REQ : CAPTURE_STATUS_IND;
+        const uint32_t channel = channels - 1u + (i == 1);
+        const uint32_t index = g_next_buffer_index + (i == 2);
+        const unsigned captures_before = captures_taken;
+        stray_frame(id, channel, index);
+        cap_delay = NEVER;
+        CHECK(capture() == -3);             /* the stray came during the wait */
+        cap_delay = 5;
+        stray_frame(id, channel, index);
+        CHECK(capture() == -6);             /* and now while it is owed */
+        CHECK(open_channel() == -6);
+        CHECK(captures_taken == captures_before + 1u);
+        camrtc_capture_session_reset();
+    }
 }
 
 /* The reset frees the frame buffer only if RCE has halted the channel. Until
@@ -629,6 +664,21 @@ static void test_ch_setup_already_at_first(void)
     CHECK(camrtc_ch_setup_capture_control() == -3);
 }
 
+/* A CH_SETUP that never left the AP is no reason to take ALREADY for success. */
+static void test_ch_setup_not_sent(void)
+{
+    CHECK(camrtc_init() == 0);
+    mbox_stuck = true;
+    MBOX_TO_RCE = FULL;                     /* an IRQ message RCE hasn't read */
+    CHECK(camrtc_ch_setup_capture_control() == -2);
+    mbox_stuck = false;
+    bound = true;
+    ctrl_ring.rx = ctrl_ring.tx = cap_ring.rx = cap_ring.tx =
+        CAMRTC_CTRL_REGION_PHYS + CAMRTC_IVC_CONFIG_SIZE;
+    CHECK(camrtc_ch_setup_capture_control() == -3);
+    CHECK(camrtc_ch_setup_region_phys() == 0);
+}
+
 /* A mailbox answer with the same opcode is not the next request's answer. */
 static void test_late_mailbox_reply(void)
 {
@@ -663,6 +713,7 @@ int main(void)
         { "a late capture already in the ring", test_late_capture_already_there },
         { "no capture reply: refused until the reset", test_dead_capture_until_reset },
         { "a capture reply from before the reset", test_late_capture_after_reset },
+        { "a stray frame ends no capture", test_stray_capture_frames },
         { "a reset frees the buffer only if the channel halted", test_reset_without_halt },
         { "a reset halts a channel once", test_reset_halts_once },
         { "no reply to the reset", test_lost_reset_reply },
@@ -674,6 +725,7 @@ int main(void)
         { "CH_SETUP answer lost", test_ch_setup_reply_lost },
         { "CH_SETUP: a late refusal after the reset", test_ch_setup_late_refusal_after_reset },
         { "CH_SETUP: ALREADY at the first try", test_ch_setup_already_at_first },
+        { "CH_SETUP never sent", test_ch_setup_not_sent },
         { "a late mailbox reply", test_late_mailbox_reply },
     };
     int failed = 0;

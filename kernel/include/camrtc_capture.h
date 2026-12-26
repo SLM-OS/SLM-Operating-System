@@ -778,7 +778,6 @@ int camrtc_capture_next_slot(struct camrtc_capture_slot *out,
  *   -1  Bad arguments OR camrtc_capture_init not yet successful.
  *   -2  IVC send failed.
  *   -3  IND not received within `timeout_us`.
- *   -4  Wrong response opcode (msg_id != STATUS_IND).
  *   -6  Not sent: RCE still owes the STATUS_IND of an earlier capture.
  *
  * NOTE: a successful return only means "RCE completed processing

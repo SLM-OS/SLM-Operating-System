@@ -499,7 +499,7 @@ int camrtc_init(void)
 /* Empty VM-RX before a command, taking the owed reply. Waits up to
  * timeout_us for it, but only for the first caller: with an RCE that never
  * answers the others fail at once. False if it has still not come. Caller
- * holds g_camrtc_lock. */
+ * holds g_camrtc_lock, so this doesn't print. */
 static bool camrtc_take_owed_reply(uint32_t timeout_us)
 {
     uint64_t ticks_per_us = timer_get_frequency() / 1000000u;
@@ -520,10 +520,8 @@ static bool camrtc_take_owed_reply(uint32_t timeout_us)
         if (sm_rx_recv(&msg, left_us) != 0) {
             break;
         }
-        /* No print per message: IRQs are masked, and there can be many. */
         if (g_reply_owed && camrtc_msg_id(msg) == g_owed_msg_id) {
             g_reply_owed = false;
-            WARN("camrtc: dropped the late reply 0x%x", (unsigned)msg);
         }
     }
     g_owed_wait_done = g_reply_owed;
@@ -557,22 +555,27 @@ int camrtc_send_msg(uint32_t msg_id, uint32_t param,
     /* The wait for an owed reply gets an IRQs-off section of its own, not one
      * together with the wait for this command's. Another caller can time out
      * in between: g_reply_owed says so. */
+    bool was_owed = g_reply_owed;
     bool may_send = camrtc_take_owed_reply(timeout_us);
     spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
+    if (was_owed && may_send) {
+        WARN("camrtc: dropped the late reply to an earlier command");
+    }
     cl_flags = spin_lock_irqsave(&g_camrtc_lock);
     if (!may_send || g_reply_owed) {
-        WARN("camrtc: msg_id=0x%x not sent, RCE still owes the reply to 0x%x",
-             (unsigned)msg_id, (unsigned)g_owed_msg_id);
+        uint32_t owed_id = g_owed_msg_id;
         spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
+        WARN("camrtc: msg_id=0x%x not sent, RCE still owes the reply to 0x%x",
+             (unsigned)msg_id, (unsigned)owed_id);
         return -4;
     }
 
     uint32_t request = camrtc_msg_pack(msg_id, param);
     if (sm_tx_wait_empty(timeout_us) != 0) {
+        spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
         WARN("camrtc: VM-TX never drained for msg_id=0x%x "
              "(timeout=%uus)", (unsigned)msg_id, (unsigned)timeout_us);
-        spin_unlock_irqrestore(&g_camrtc_lock, cl_flags);
-        return -2;
+        return -5;
     }
     sm_tx_send(request);
 
@@ -997,7 +1000,7 @@ int camrtc_ch_setup_capture_control(void)
                              &status, CAMRTC_CH_SETUP_TIMEOUT_US);
     if (rc != 0) {
         WARN("camrtc: CH_SETUP send failed rc=%d", rc);
-        if (rc != -4) {     /* -4: this one was not sent */
+        if (rc != -4 && rc != -5) {     /* those: this one was not sent */
             g_ch_setup_state = CH_SETUP_UNKNOWN;
         }
         return -2;

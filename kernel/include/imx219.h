@@ -419,8 +419,9 @@ int imx219_capture_one_frame(struct camera_frame *out);
  * refused (no MMIO) and the session is still marked closed.
  *
  * With or without an open session, this also halts the RCE-side VI channel
- * and forgets the replies RCE still owes to requests that timed out
- * (camrtc_capture_session_reset).
+ * and forgets the replies RCE still owes to requests that timed out, that
+ * to a capture only if RCE confirms the halt; otherwise captures stay
+ * refused and the close can be repeated (camrtc_capture_session_reset).
  */
 void imx219_session_close(void);
 

@@ -113,14 +113,15 @@ int camrtc_init(void);
  * coincident IRQ notification can't make the call return -3.
  *
  * Returns 0 on success, -1 on bad arguments (uninitialised),
- * -2 on timeout (TX-drain, RX-recv, or RX-recv during stale drain
- * — all three log a `WARN` line),
+ * -2 if the command was sent and no response came in time (RX-recv, or
+ * RX-recv during stale drain; both log a `WARN` line),
  * -3 only if RCE replied with a *different* response opcode
  * (>= 0x40, not the requested msg_id) — also `WARN`-logged,
  * -4 if the command was not sent because the reply to an earlier one,
  * which ended in -2 or -3, has still not come (#1874). The next call
  * waits up to its own `timeout_us` for that late reply, drops it and then
- * runs as usual; if it does not come, later calls only look for it.
+ * runs as usual; if it does not come, later calls only look for it,
+ * -5 if it was not sent because RCE never emptied VM-TX (`WARN`-logged).
  */
 int camrtc_send_msg(uint32_t msg_id, uint32_t param,
                     uint32_t *resp_param, uint32_t timeout_us);

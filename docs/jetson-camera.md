@@ -595,7 +595,7 @@ centre and never reads them.
 | Capture status 14, `notify_bits` bits 25 and 46 | Frame-start timeout: the sensor is not streaming (the #1235 bug if the session plan skipped the restart) or the wrong NVCSI port |
 | `camrtc: hsp_rce DIMENSIONING=0x... — block unreachable` (WARN; the same register also prints as an INFO line on every good init) | The RCE HSP read 0 or all ones: RCE not powered or reset not released |
 | `RCE WATCHDOG FAILURE` on the console | The IVC handshake notified too fast (gotcha 2) |
-| `RCE still owes the reply to an earlier ...` | A request timed out and its answer has not come (#1874). Captures resume by themselves once it does; if they don't, `slm.camera.imx219_session_reset()` from `lua-admin`. If that prints `VI channel ... not halted`, RCE no longer answers: power-cycle |
+| `RCE still owes the reply to an earlier ...` | A request timed out and its answer has not come (#1874). Captures resume by themselves once it does; if they don't, `slm.camera.imx219_session_reset()` from `lua-admin`. If that prints `VI channel ... not halted`, repeat it: RCE can time out on one reset and accept the next. Power-cycle only if it keeps failing |
 | Captures fail after many `imx219_session_reset()` calls | The RCE VI channel pool (about 35) is used up; power-cycle |
 
 ---
