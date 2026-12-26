@@ -220,7 +220,10 @@ void camrtc_capture_session_reset(void)
 #endif
     /* Safe with a reply still on its way: a control reply carries its own
      * transaction, a capture reply its VI channel and buffer index, and
-     * ring_wait_reply drops what doesn't match. */
+     * ring_wait_reply drops what doesn't match. The frame buffer is free,
+     * too: a capture is owed only after CAMRTC_CAPTURE_WAIT_US, when both of
+     * its descriptor's timeouts have run out, so RCE has ended it and only
+     * the report is missing. */
     ring_forget_owed(&g_ctrl);
     ring_forget_owed(&g_cap);
     camrtc_forget_owed_reply();

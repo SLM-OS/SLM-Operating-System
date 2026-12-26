@@ -938,6 +938,8 @@ static uintptr_t imx219_status_addr = 0u;
 /* RCE may take both descriptor timeouts before it reports. */
 #define IMX219_CAPTURE_WAIT_US \
     CAMRTC_CAPTURE_WAIT_US(IMX219_FRAME_TIMEOUT_MS, IMX219_FRAME_TIMEOUT_MS)
+_Static_assert(IMX219_CAPTURE_WAIT_US > 2u * IMX219_FRAME_TIMEOUT_MS * 1000u,
+               "a capture must not time out before its descriptor does");
 
 /* ---- Capture ops for imx219_session_capture_locked (#1235) ----
  * All run with imx219_sess.lock held. */

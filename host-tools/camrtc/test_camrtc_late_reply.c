@@ -121,6 +121,7 @@ struct ring {
 static struct fifo mbox_out;
 static struct ring ctrl_ring, cap_ring;
 static bool bound;
+static unsigned refuse_ch_setups;       /* how many CH_SETUPs to refuse */
 static uint32_t channels;               /* VI channels set up so far */
 static unsigned captures_taken, ctrl_taken;
 
@@ -166,7 +167,10 @@ static void rce_mailbox(void)
         MBOX_TO_RCE = 0;
         if (id == CAMRTC_HSP_CH_SETUP) {
             uint32_t status = bound ? RTCPU_CH_ERR_ALREADY : RTCPU_CH_SUCCESS;
-            if (!bound) {
+            if (refuse_ch_setups != 0) {
+                refuse_ch_setups--;
+                status = RTCPU_CH_ERR_NO_SERVICE;
+            } else if (!bound) {
                 rce_bind((uintptr_t)param << 8);
             }
             param = status;
@@ -497,6 +501,25 @@ static void test_ch_setup_reply_lost(void)
     check_ch_setup_recovers();
 }
 
+/* RCE refuses the first request, late, and binds the region at the retry. The
+ * retry takes the refusal for its own answer (the reset made it forget the
+ * first), but the region stays RCE's. */
+static void test_ch_setup_late_refusal_after_reset(void)
+{
+    CHECK(camrtc_init() == 0);
+    refuse_ch_setups = 1;
+    mbox_delay = 1100000u;
+    CHECK(camrtc_ch_setup_capture_control() == -2);
+    CHECK(!bound);
+    camrtc_capture_session_reset();
+    mbox_delay = 200000u;
+    CHECK(camrtc_ch_setup_capture_control() == -3);
+    CHECK(bound);
+    CHECK(camrtc_ch_setup_capture_control() == 0);
+    mbox_delay = 5;
+    check_ch_setup_recovers();
+}
+
 /* ALREADY for a region nobody asked for is still a refusal. */
 static void test_ch_setup_already_at_first(void)
 {
@@ -548,6 +571,7 @@ int main(void)
         { "a control reply from before the reset", test_late_control_reply_after_reset },
         { "CH_SETUP answered late", test_ch_setup_late },
         { "CH_SETUP answer lost", test_ch_setup_reply_lost },
+        { "CH_SETUP: a late refusal after the reset", test_ch_setup_late_refusal_after_reset },
         { "CH_SETUP: ALREADY at the first try", test_ch_setup_already_at_first },
         { "a late mailbox reply", test_late_mailbox_reply },
     };

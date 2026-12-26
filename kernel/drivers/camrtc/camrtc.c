@@ -520,10 +520,10 @@ static bool camrtc_take_owed_reply(uint32_t timeout_us)
         if (sm_rx_recv(&msg, left_us) != 0) {
             break;
         }
-        INFO("camrtc: dropped 0x%x from VM-RX before a new command",
-             (unsigned)msg);
+        /* No print per message: IRQs are masked, and there can be many. */
         if (g_reply_owed && camrtc_msg_id(msg) == g_owed_msg_id) {
             g_reply_owed = false;
+            WARN("camrtc: dropped the late reply 0x%x", (unsigned)msg);
         }
     }
     g_owed_wait_done = g_reply_owed;
@@ -784,8 +784,8 @@ _Static_assert(CAMRTC_CTRL_REGION_BYTES <= CAMRTC_CTRL_REGION_RESERVED,
 
 /* Whether RCE has bound the CH_SETUP region. */
 static enum {
-    CH_SETUP_UNBOUND,   /* never asked, or RCE said no: the region is ours */
-    CH_SETUP_UNKNOWN,   /* asked, no answer yet: RCE may own the region */
+    CH_SETUP_UNBOUND,   /* never asked, or always refused: the AP's region */
+    CH_SETUP_UNKNOWN,   /* a request got no answer: RCE may own the region */
     CH_SETUP_BOUND,
 } g_ch_setup_state;
 
@@ -1004,7 +1004,8 @@ int camrtc_ch_setup_capture_control(void)
         WARN("camrtc: CH_SETUP rejected by RCE — status=%u "
              "(see RTCPU_CH_ERR_* in camrtc_channels.h)",
              (unsigned)status);
-        g_ch_setup_state = CH_SETUP_UNBOUND;
+        /* An UNKNOWN stays one: after a session reset this can be the late
+         * reply to the earlier request, and RCE may yet bind the region. */
         return -3;
     }
 
