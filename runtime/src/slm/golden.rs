@@ -640,7 +640,9 @@ pub fn check_threads(
     }
     for (step, &token) in ids.iter().enumerate() {
         for (session, scratch) in runs.iter_mut() {
-            registry::with_loaded_slm(model as usize, |slm| forward_one(session, slm, token, scratch))
+            let model = session.model;
+            model
+                .with(|slm| forward_one(session, slm, token, scratch))
                 .flatten()
                 .ok_or_else(|| malformed("forward_one"))?;
         }

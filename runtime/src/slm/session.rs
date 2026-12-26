@@ -34,7 +34,7 @@ use crate::slm::{
     gguf::ArchInfo,
     gpu_program::{BuildError, GpuProgram},
     kv_cache::KvCache,
-    registry,
+    registry::{self, ModelRef},
     sampler::{Sampler, SamplerState},
     telemetry::Telemetry,
 };
@@ -205,9 +205,12 @@ pub enum StopReason {
 /// rather than an encapsulated type. The 4-slot table below is the
 /// real ownership boundary; FFI callers never see the struct directly.
 pub struct Session {
-    /// Index into the SLM registry. Must be a valid loaded slot for
-    /// the lifetime of the session.
-    pub model_handle: u32,
+    /// The load of the model this session was opened on. Everything cached
+    /// below comes from it, so the session reaches weights and tokenizer
+    /// only through [`ModelRef::with`], which refuses any other model in the
+    /// slot (#1159). An idle session without a GPU program doesn't keep the
+    /// model loaded.
+    pub model: ModelRef,
     /// Cached architecture metadata — copied from the registry on
     /// [`Session::open`] so the decoder doesn't have to re-acquire the
     /// registry lock per token.
@@ -318,9 +321,11 @@ impl Session {
         sampler_cfg: Sampler,
         seed: u64,
     ) -> Option<Self> {
-        let info = registry::get_info(model_handle as usize)?;
+        let model = ModelRef::of(model_handle)?;
+        let (info, rope_factors) =
+            model.with(|slm| (registry::slm_info_to_c(slm), slm.rope_freq_factors()))?;
         // Checked at load; Err only if the weights went away.
-        let rope_factors = registry::with_loaded_slm(model_handle as usize, |slm| slm.rope_freq_factors())?.ok()?;
+        let rope_factors = rope_factors.ok()?;
         // Cap context at the model's trained limit. A caller-supplied
         // ceiling above `context_length` would just waste memory and
         // produce garbage past the trained range.
@@ -338,7 +343,7 @@ impl Session {
         )?;
 
         // Reconstruct an `ArchInfo` from the C-layout snapshot. The
-        // registry stores the original `ArchInfo`, but `get_info`
+        // registry stores the original `ArchInfo`, but `slm_info_to_c`
         // returns a flattened `SlmModelInfoC` — we only need the few
         // fields the decoder reads.
         let arch = ArchInfo {
@@ -356,7 +361,7 @@ impl Session {
         };
 
         Some(Self {
-            model_handle,
+            model,
             arch,
             vocab_size: info.vocab_size,
             rope_factors,
@@ -510,7 +515,7 @@ impl Session {
         // Read and pin the model under the registry lock, build without it:
         // the build may wait for another session's GPU step (#475 W-B). First,
         // since it also says whether there is a GPU to build a table for.
-        let prep = registry::with_loaded_slm(self.model_handle as usize, |slm| GpuProgram::prepare(slm, vocab))?;
+        let prep = self.model.with(|slm| GpuProgram::prepare(slm, vocab))?;
         Some(prep.and_then(|input| {
             let rope = RopeTable::with_factors(
                 head_dim,
@@ -538,7 +543,7 @@ impl Session {
 
     fn snapshot(&self) -> SessionSnapshot {
         SessionSnapshot {
-            model_handle: self.model_handle,
+            model: self.model,
             gpu_mode: self.gpu_mode,
             path: self.path,
             gpu_note: self.gpu_note,
@@ -601,7 +606,7 @@ fn arch_kind_from_bytes(bytes: &[u8]) -> crate::slm::gguf::ArchKind {
 /// Copy of a session's externally visible state.
 #[derive(Debug, Clone, Copy)]
 pub struct SessionSnapshot {
-    pub model_handle: u32,
+    pub model: ModelRef,
     pub gpu_mode: GpuMode,
     pub path: ForwardPath,
     pub gpu_note: Option<&'static str>,
@@ -826,8 +831,15 @@ where
     try_with_session(index, f).ok()
 }
 
-/// Exclusive hold on a session for the length of one prompt. Dropping
-/// the lease puts the session back in its slot and clears the stop flag.
+/// Exclusive hold on a session for the length of one prompt, or of another
+/// verb that needs the session to itself for long (configure, the GPU
+/// profile). Dropping the lease puts the session back in its slot and clears
+/// the stop flag, both in one locked section: a stop finds the slot `Leased`
+/// and is over with this lease, or finds it `Ready` and sets nothing (#1864).
+///
+/// Only a prompt polls the flag. A stop during a configure (which may build a
+/// GPU program for seconds) has no prompt to end: the build runs on, and the
+/// stop does not carry over to the first prompt after it.
 pub struct SessionLease {
     index: usize,
     session: Option<Session>,
@@ -851,9 +863,12 @@ impl DerefMut for SessionLease {
 impl Drop for SessionLease {
     fn drop(&mut self) {
         if let Some(session) = self.session.take() {
-            session.stop_flag.store(false, Ordering::Release);
             let leased = {
                 let _g = SESSION_LOCK.lock_irqsave();
+                // Not before the lock: `request_stop_seq` could set it again
+                // while the slot still reads `Leased`, and the next prompt
+                // would end at its first step (#1864).
+                session.stop_flag.store(false, Ordering::Release);
                 // SAFETY: lock held.
                 let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
                 core::mem::replace(&mut slots[self.index], Slot::Ready(session))
@@ -904,9 +919,9 @@ pub fn checkout_seq(index: usize, seq: u64) -> Result<SessionLease, SlotError> {
     }
 }
 
-/// Ask the prompt running on `index` to stop. Returns whether one was
-/// running; stopping an idle session changes nothing, so a stale stop
-/// can't cancel the next prompt.
+/// Ask the prompt running on `index` to stop. Returns whether the session
+/// was checked out; stopping an idle one changes nothing, and a stop ends
+/// with the lease it found, so a stale stop can't cancel the next prompt.
 pub fn request_stop(index: usize) -> Result<bool, SlotError> {
     request_stop_seq(index, 0)
 }
@@ -980,13 +995,16 @@ pub extern "C" fn rust_slm_session_open_seq(session_id: u32) -> u64 {
     open_seq(session_id as usize)
 }
 
-/// Whether a running prompt is using `model_handle`.
-pub fn model_busy(model_handle: u32) -> bool {
+/// Whether a session on registry slot `index` is checked out. By slot, not by
+/// load: a checked-out session whose model is already gone reports the slot's
+/// new model busy for the moment it takes to be refused. `unload_slm` calls
+/// this under the registry lock, so nothing here may take that lock.
+pub fn model_busy(index: u32) -> bool {
     let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     slots.iter().any(|slot| {
-        matches!(slot, Slot::Leased(leased) if leased.snapshot.model_handle == model_handle)
+        matches!(slot, Slot::Leased(leased) if leased.snapshot.model.index() == index)
     })
 }
 
@@ -1032,6 +1050,7 @@ pub(crate) fn reset_for_tests() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::loader::error::LoadError;
     use crate::slm::registry::{
         build_qwen_test_fixture, ensure_mm_initialized_for_tests, load_slm,
         reset_for_tests as reset_registry, SLM_MAX_SLOTS,
@@ -1253,7 +1272,7 @@ mod tests {
         assert!(matches!(checkout(idx), Err(SlotError::NeedsReload)));
         assert!(matches!(remove(idx), Err(SlotError::NeedsReload)));
         assert_eq!(try_with_session(idx, |s| s.reset()), Err(SlotError::NeedsReload));
-        assert!(!model_busy(snap.model_handle), "no prompt uses the model");
+        assert!(!model_busy(snap.model.index()), "no prompt uses the model");
         assert_eq!(open_seq(idx), seq);
         assert_eq!(count(), 1);
 
@@ -1299,6 +1318,112 @@ mod tests {
             !with_session(idx, |s| s.stop_requested()).expect("slot"),
             "a stale stop must not cancel the next prompt",
         );
+    }
+
+    /// #1864: a lease that ends cleared the stop flag before it took the
+    /// table lock, so a stop in between, which still sees the slot leased,
+    /// was left set for the next prompt. A second thread holds the lock and
+    /// stops the session there, as `request_stop_seq` does under it.
+    #[test]
+    fn a_stop_as_the_lease_ends_is_gone_with_it() {
+        extern crate std;
+        use std::time::{Duration, Instant};
+        let _serial = TestSerialGuard::new();
+        reset_registry();
+        reset_for_tests();
+        let idx = insert(make_session()).expect("insert");
+        let lease = checkout(idx).expect("checkout");
+        lease.request_stop();
+
+        let flag = lease.stop_flag.clone();
+        let (locked, wait_locked) = std::sync::mpsc::channel();
+        let stopper = std::thread::spawn(move || {
+            let _g = SESSION_LOCK.lock_irqsave();
+            locked.send(()).expect("send");
+            // The drop below is now on its way to the lock. The old code
+            // clears the flag first, which ends this wait; the fixed code
+            // can't clear it while the lock is held here.
+            let t0 = Instant::now();
+            while flag.load(Ordering::Acquire) && t0.elapsed() < Duration::from_millis(300) {
+                std::thread::yield_now();
+            }
+            // SAFETY: lock held.
+            let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
+            match &slots[idx] {
+                Slot::Leased(l) => l.stop.store(true, Ordering::Release),
+                _ => panic!("the lease ended without the lock"),
+            }
+        });
+        wait_locked.recv().expect("recv");
+        drop(lease);
+        stopper.join().expect("join");
+        assert_eq!(
+            with_session(idx, |s| s.stop_requested()),
+            Some(false),
+            "the stop was for the prompt that ended",
+        );
+        remove(idx).expect("remove");
+    }
+
+    /// #1159: a session is bound to one load of its model. After an unload
+    /// and another load into the same slot it is refused by name, and never
+    /// runs on the new model.
+    #[test]
+    fn a_session_does_not_outlive_its_model() {
+        unsafe extern "C" fn token(
+            _user: *mut core::ffi::c_void,
+            _id: u32,
+            _bytes: *const u8,
+            _len: usize,
+        ) -> i32 {
+            1
+        }
+        fn prompt(id: usize) -> i32 {
+            // SAFETY: the text outlives the call; `token` ignores `user`.
+            unsafe { crate::rust_slm_prompt(id as u32, b"hi".as_ptr(), 2, 1, token, core::ptr::null_mut()) }
+        }
+        let _serial = TestSerialGuard::new();
+        reset_registry();
+        reset_for_tests();
+        let model = load_test_model();
+        let idx = insert(Session::open_with(model, 32, Sampler::Greedy, 1, OpenPath::Cpu).expect("open"))
+            .expect("insert");
+        assert_eq!(prompt(idx), 0, "its own model");
+        let was = snapshot(idx).expect("snapshot").model;
+        assert!(was.is_loaded());
+
+        assert_eq!(crate::rust_slm_unload(model), 0, "an idle session doesn't keep the model");
+        assert!(!was.is_loaded());
+        assert_eq!(prompt(idx), crate::SLM_ERR_STALE_MODEL, "the slot is empty");
+
+        assert_eq!(load_test_model(), model, "the same slot");
+        assert!(!was.is_loaded());
+        assert_eq!(was.with(|_| ()), None);
+        assert_eq!(prompt(idx), crate::SLM_ERR_STALE_MODEL, "the slot holds another load");
+        for mode in [GpuMode::Auto, GpuMode::Cpu, GpuMode::On] {
+            assert_eq!(
+                crate::rust_slm_session_configure(idx as u32, mode as u32, 1),
+                crate::SLM_ERR_STALE_MODEL,
+                "{mode:?}",
+            );
+        }
+        let snap = snapshot(idx).expect("snapshot");
+        assert!(!snap.busy);
+        assert_eq!(snap.prompts_completed, 1, "the refused prompts did not run");
+
+        // The decoder itself, without the check before it.
+        let cfg = crate::slm::decoder::DecodeConfig::default();
+        let mut lease = checkout(idx).expect("checkout");
+        assert!(crate::slm::decoder::run_prompt(&mut lease, "hi", &cfg, |_, _| true).is_none());
+        assert!(lease.build_program().is_none());
+        drop(lease);
+
+        remove(idx).expect("close");
+        let new = Session::open_with(model, 32, Sampler::Greedy, 1, OpenPath::Cpu).expect("open");
+        let idx = insert(new).expect("insert");
+        assert_eq!(prompt(idx), 0, "a session on the new model");
+        remove(idx).expect("remove");
+        reset_registry();
     }
 
     /// Through the FFI the shell uses: the prompt registers before its first
@@ -1392,11 +1517,14 @@ mod tests {
         reset_registry();
         reset_for_tests();
         let idx = insert(make_session()).expect("insert");
-        let model = snapshot(idx).expect("snapshot").model_handle;
+        let model = snapshot(idx).expect("snapshot").model.index();
 
         assert!(!model_busy(model));
         let lease = checkout(idx).expect("checkout");
         assert!(model_busy(model));
+        // The registry's own check, not only the one before it (#1865).
+        assert!(matches!(registry::unload_slm(model as usize), Err(LoadError::InUse)));
+        assert!(lease.model.is_loaded());
         assert_eq!(count(), 1, "a running session still counts");
         assert!(matches!(remove(idx), Err(SlotError::Busy)));
         assert!(matches!(checkout(idx), Err(SlotError::Busy)));
