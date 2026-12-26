@@ -2609,7 +2609,7 @@ static void test_terminate_vs_real_steal(void)
 
     uint32_t in_window = 0, missed = 0, terminated_queued = 0;
     uint32_t not_terminated = 0, waited = 0, setup_fail = 0;
-    uint32_t thief_cpus = 0;
+    uint32_t thief_cpus = 0, unnamed = 0;
     for (uint32_t it = 0; it < S3_MOVER_ITERS; it++) {
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
                                                    NULL, TASK_PRIORITY_LOW);
@@ -2627,6 +2627,9 @@ static void test_terminate_vs_real_steal(void)
         bool win = hit && s3_in_hand(t);
         uint64_t dt = 0;
         if (win) {
+            /* Names the thief, for the case that it dies now (#1883). */
+            const uint32_t mark = S3_LD(&t->in_transit);
+            unnamed += mark < 2u && s3_in_hand(t) ? 1u : 0u;
             uint64_t t0 = timer_get_count();
             scheduler_terminate_task(t);
             dt = timer_get_count() - t0;
@@ -2667,6 +2670,7 @@ static void test_terminate_vs_real_steal(void)
     TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
     TEST_ASSERT_TRUE_MESSAGE(terminated_queued == 0,
                              "terminate marked a stolen task, which the thief then queued");
+    TEST_ASSERT_TRUE_MESSAGE(unnamed == 0, "in_transit did not name the thief");
     TEST_ASSERT_EQUAL_UINT32(0, not_terminated);
     TEST_ASSERT_TRUE_MESSAGE(in_window >= S3_MOVER_ITERS / 2u,
                              "the steal window was reached in fewer than half the iterations");

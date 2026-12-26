@@ -363,6 +363,9 @@ struct task *task_create_with_priority(const char *name, task_entry_t entry,
     if (!task) {
         TASK_UNLOCK_IRQRESTORE();
         pmm_free_pages(stack, stack_pages);
+        if (task_reclaim_orphan()) {
+            return task_create_with_priority(name, entry, arg, priority);
+        }
         ERROR("task_create: no free task slots");
         return NULL;
     }
@@ -396,6 +399,7 @@ struct task *task_create_with_priority(const char *name, task_entry_t entry,
     task->wait_kind = TASK_WAIT_NONE;   /* slot may be reused (#1147) */
     task->wait_obj = NULL;
     task->in_transit = 0;
+    task->slot_fate = TASK_SLOT_NORMAL;
 #ifdef CONFIG_AI_SCHEDULER
     task->ai_priority = TASK_AI_PRIORITY_NONE;  /* slot may be reused */
 #endif
@@ -1055,6 +1059,11 @@ static int task_destroy_impl(struct task *task, bool check_gen,
         return 0;
     }
 
+    if (task->slot_fate == TASK_SLOT_LOST) {
+        TASK_UNLOCK_IRQRESTORE();
+        return 0;       /* said when the task ended */
+    }
+
     /* #1512: scheduler_terminate_task() and task_kill() take a sleeper off
      * the sleep queue themselves (task_sleep_kill_detach, #1147), but a
      * task linked there while it ran (what the #1505 misread did) and ended
@@ -1162,6 +1171,20 @@ void task_destroy(struct task *task)
 int task_destroy_gen(struct task *task, uint32_t generation)
 {
     return task_destroy_impl(task, true, generation);
+}
+
+bool task_reclaim_orphan(void)
+{
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        struct task *t = &task_table[i];
+        /* First, so that a slot reused meanwhile is left alone. */
+        const uint32_t generation = __atomic_load_n(&t->generation, __ATOMIC_ACQUIRE);
+        if (t->id != 0 && task_is_over(t, generation) &&
+            t->slot_fate == TASK_SLOT_ORPHAN && task_destroy_gen(t, generation)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /* ==========================================================================
@@ -1343,6 +1366,9 @@ int task_kill(struct task *t, uint32_t generation)
         irq_flags_t flags;
         if (!task_wait_lock_try_inspect(t, &flags)) {
             /* Another inspector, or one that died with its CPU. */
+            if (task_is_over(t, generation)) {
+                return t->generation == generation ? TASK_KILL_ALREADY : TASK_KILL_GONE;
+            }
             if (timer_get_count() - t0 > limit) {
                 WARN("task_kill: task '%s' (id=%u): its wait lock was held for "
                      "1 s", t->name, t->id);
@@ -1358,6 +1384,9 @@ int task_kill(struct task *t, uint32_t generation)
         task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
         if (st == TASK_TERMINATED || st == TASK_DESTROYED) {
             task_wait_unlock(t, flags);
+            if (t->slot_fate == TASK_SLOT_ORPHAN && task_is_over(t, generation)) {
+                (void)task_destroy_gen(t, generation);
+            }
             return TASK_KILL_ALREADY;
         }
         /* Exact for the whole decision: a task adds to its count and then

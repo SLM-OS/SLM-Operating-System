@@ -449,9 +449,27 @@ struct task {
      * task on no queue with it clear was removed by scheduler_remove_task
      * or never queued: its holder may terminate it. If no queue takes the
      * task (it is pinned to a CPU that is off for good), whoever holds it
-     * marks it TERMINATED itself (sched_end_refused_task, sched.h). */
+     * marks it TERMINATED itself (sched_end_refused_task, sched.h).
+     * A mover with interrupts masked stores its CPU's id + 1, by which
+     * sched_settle_dead_cpu() finds a task that died in its hands. A waker may
+     * itself move, so it stores 1: CPU 0, which nothing outlives. */
     uint8_t in_transit;
-    uint8_t _wait_pad[6];
+    uint8_t slot_fate;          /* enum task_slot_fate, set before TERMINATED */
+    uint8_t _wait_pad[5];
+};
+
+/*
+ * Who frees the slot of a task that has ended. One that the scheduler ended
+ * (its CPU died, or no queue takes it) may still have an owner that waits for
+ * it and will use the pointer, so its slot is not freed behind the owner's
+ * back: task_destroy() by the owner frees it, or a kill of the task, or
+ * task_create() when no other slot is left.
+ */
+enum task_slot_fate {
+    TASK_SLOT_NORMAL = 0,       /* the run queue's zombie reaper, or the owner */
+    TASK_SLOT_ORPHAN,           /* as above */
+    TASK_SLOT_LOST,             /* nobody: a pi_mutex it holds points to it
+                                 * (#1500), or its wait_lock died with the CPU */
 };
 
 /* switch_to (kernel/arch/{arm64,x86_64}/context.S) finds the saved
@@ -1021,6 +1039,9 @@ void task_destroy(struct task *task);
  * was not TERMINATED).
  */
 int task_destroy_gen(struct task *task, uint32_t generation);
+
+/* Free one TASK_SLOT_ORPHAN slot. False if there is none. */
+bool task_reclaim_orphan(void);
 
 /* What a BLOCKED task waits on (task->wait_kind, #1147). */
 #define TASK_WAIT_NONE       0u

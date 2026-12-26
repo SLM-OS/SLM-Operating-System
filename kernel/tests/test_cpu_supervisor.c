@@ -30,6 +30,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include "user_abi_test.h"
 
 static void test_resurrect_rejects_cpu_zero(void)
 {
@@ -439,7 +440,9 @@ enum sv_how {
     SV_FAULT,           /* a page fault, see the top of the file */
     SV_OFF_LOCKED,      /* holding its own run-queue lock */
     SV_OFF_WAIT_LOCKED, /* holding its task's wait_lock */
+    SV_OFF_MUTEX,       /* its task holding sv_lost_mutex */
 };
+static pi_mutex_t sv_lost_mutex = PI_MUTEX_INIT;
 
 static void sv_stop_cpu(enum sv_how how)
 {
@@ -455,6 +458,8 @@ static void sv_stop_cpu(enum sv_how how)
         sched_test_take_own_rq_lock();
     } else if (how == SV_OFF_WAIT_LOCKED) {
         (void)task_wait_lock_inspect(task_current());
+    } else if (how == SV_OFF_MUTEX) {
+        (void)pi_mutex_trylock(&sv_lost_mutex);
     }
     psci_cpu_off();
 }
@@ -502,6 +507,8 @@ static uint32_t sv_slots(void)
 {
     uint32_t used = 0;
     sleep_ms(50);
+    while (task_reclaim_orphan()) {
+    }
     for (uint32_t i = 0; i < MAX_TASKS; i++) {
         used += task_slot(i)->id != 0 ? 1u : 0u;
     }
@@ -719,9 +726,9 @@ static struct task *sv_half_switched(uint32_t cpu)
 }
 
 /* The running task is over, for everybody who asks; an unpinned queued task
- * runs elsewhere, a pinned one on its CPU once that is back. So does one that
- * is woken while the CPU is off. Every task the CPU was in is over, one of
- * another CPU is not. */
+ * runs elsewhere, and so does one the CPU was stealing; a pinned one runs on its
+ * CPU once that is back. So does one that is woken while the CPU is off. Every
+ * task the CPU was in is over, one of another CPU is not. */
 static void test_death_settles_the_tasks(void)
 {
     if (cpu_count < 3) {
@@ -743,13 +750,18 @@ static void test_death_settles_the_tasks(void)
     const bool over_early = task_is_over(dying, dying_gen);
     task_sleep_wake(sleeper);
     struct task *half = sv_half_switched(cpu), *other = sv_half_switched(1u);
-    TEST_ASSERT_TRUE(half != NULL && other != NULL);
-    const uint32_t half_id = half->id;
+    /* As sched_try_steal() leaves it on its way to the thief's queue. */
+    struct task *stolen = task_create("sv_stolen", sv_where_task, (void *)(uintptr_t)3);
+    TEST_ASSERT_TRUE(half != NULL && other != NULL && stolen != NULL);
+    const uint32_t half_id = half->id, stolen_id = stolen->id;
+    sv_ran_on[3] = SV_NOWHERE;
+    stolen->in_transit = (uint8_t)(cpu + 1u);
 
     int rc = cpu_supervisor_resurrect(cpu);
     const bool over = task_is_over(dying, dying_gen);
     const int kill = task_kill(dying, dying_gen);
     const bool pinned_ran = sv_ran(0), unpinned_ran = sv_ran(1), woken_ran = sv_ran(2);
+    const bool stolen_ran = sv_ran(3);
     const int half_fate = sv_fate(half_id), other_fate = sv_fate(other->id);
     const bool other_kept = other->state == TASK_RUNNING && other->on_cpu == 2u;
     other->on_cpu = 0;
@@ -765,7 +777,10 @@ static void test_death_settles_the_tasks(void)
     TEST_ASSERT_FALSE(over_early);      /* else the test proves nothing */
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_TRUE_MESSAGE(over, "the task that died with its CPU still counts");
-    TEST_ASSERT_TRUE(kill == TASK_KILL_ALREADY || kill == TASK_KILL_GONE);
+    /* Its slot is still its own, for whoever has the pointer. */
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_ALREADY, kill);
+    TEST_ASSERT_TRUE_MESSAGE(stolen_ran, "a task in the dead CPU's hands was lost");
+    TEST_ASSERT_EQUAL_INT(SCHED_DEAD_MOVED, sv_fate(stolen_id));
     TEST_ASSERT_EQUAL_INT(SCHED_DEAD_RUNNING, sv_fate(dying_id));
     TEST_ASSERT_TRUE(pinned_ran);
     TEST_ASSERT_EQUAL_INT(cpu, sv_ran_on[0]);
@@ -800,6 +815,11 @@ static void test_death_with_the_queue_locked(void)
 
     struct task *early = sv_spawn_sleeper(cpu, 0);
     struct task *late = sv_spawn_sleeper(cpu, 1);
+    struct task *burst[4];      /* woken at once: more than there are CPUs */
+    for (uint32_t i = 0; i < 4u; i++) {
+        burst[i] = sv_spawn_sleeper(cpu, 5u + i);
+        TEST_ASSERT_NOT_NULL(burst[i]);
+    }
     TEST_ASSERT_TRUE(early != NULL && late != NULL);
     const uint32_t early_gen = early->generation, late_gen = late->generation;
     struct task *dying = sv_spawn_dying_task(cpu, SV_OFF_LOCKED);
@@ -826,6 +846,9 @@ static void test_death_with_the_queue_locked(void)
     /* Everybody else, from now on without any wait. */
     t0 = timer_get_count();
     task_sleep_wake(late);
+    for (uint32_t i = 0; i < 4u; i++) {
+        task_sleep_wake(burst[i]);
+    }
     const int again = cpu_supervisor_resurrect(cpu);
     struct task *mover = task_create("sv_mover", sv_where_task, (void *)(uintptr_t)4);
     TEST_ASSERT_NOT_NULL(mover);
@@ -842,7 +865,7 @@ static void test_death_with_the_queue_locked(void)
     const bool pinned_over = task_is_over(pinned, pinned_gen);
     const int pinned_fate = sv_fate(pinned_id);
 
-    const uint32_t slots1 = sv_slots();     /* all freed by the scheduler */
+    const uint32_t slots1 = sv_slots();     /* every one can be freed */
 
     /* Give the CPU back to the other tests. */
     cpu_supervisor_forget_faults_for_test(cpu);
@@ -869,7 +892,7 @@ static void test_death_with_the_queue_locked(void)
     TEST_ASSERT_TRUE(late_over);
     TEST_ASSERT_TRUE(dying_over);
     TEST_ASSERT_TRUE(pinned_over);
-    TEST_ASSERT_EQUAL_INT(TASK_KILL_GONE, kill);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_ALREADY, kill);
     TEST_ASSERT_EQUAL_INT(slots0, slots1);
     TEST_ASSERT_EQUAL_INT(SCHED_DEAD_ENDED, pinned_fate);
     TEST_ASSERT_EQUAL_INT(-1, refused);
@@ -885,7 +908,7 @@ static void sv_late_supervisor_task(void *arg)
 {
     (void)arg;
     sleep_ms(3000);
-    cpu_supervisor_seed_for_test();
+    /* Not seeded: the CPU's counters have moved since the last look. */
     cpu_supervisor_tick_for_test();
     sv_done[0] = 1;
 }
@@ -924,7 +947,8 @@ static void test_kill_of_a_task_whose_cpu_just_died(void)
 }
 
 /* The CPU dies in an inspection of its own task, whose wait lock is lost. A
- * kill gives up, and so does the supervisor. */
+ * kill gives up until the supervisor has ended the task. The slot is not used
+ * again, because of the lock in it. */
 static void test_death_with_the_wait_lock_held(void)
 {
     if (cpu_count < 3) {
@@ -943,14 +967,16 @@ static void test_death_with_the_wait_lock_held(void)
     const int rc = cpu_supervisor_resurrect(cpu);
     const uint32_t all_ms = sv_ms_since(t0);
     const int fate = sv_fate(id);
+    const bool over = task_is_over(dying, gen);
+    const int again = task_kill(dying, gen);
+    const bool kept = task_destroy_gen(dying, gen) == 0 && dying->id == id;
 
     /* Nobody else ever releases it. */
 #if defined(CONFIG_LOCKDEP)
     dying->wait_lock.lock.ld_owner = 0;
 #endif
     __atomic_store_n(&dying->wait_lock.lock.lock, 0u, __ATOMIC_RELEASE);
-    dying->state = TASK_TERMINATED;
-    __atomic_store_n(&dying->on_cpu, 0u, __ATOMIC_RELEASE);
+    dying->slot_fate = TASK_SLOT_NORMAL;
     task_destroy(dying);
     cpu_supervisor_forget_faults_for_test(cpu);
     const int back = cpu_supervisor_resurrect(cpu);
@@ -962,8 +988,87 @@ static void test_death_with_the_wait_lock_held(void)
     TEST_ASSERT_TRUE(kill_ms < 3000u);
     TEST_ASSERT_EQUAL_INT(-5, rc);
     TEST_ASSERT_TRUE(all_ms < 8000u);
-    TEST_ASSERT_EQUAL_INT(SCHED_DEAD_STUCK, fate);
+    TEST_ASSERT_EQUAL_INT(SCHED_DEAD_RUNNING, fate);
+    TEST_ASSERT_TRUE_MESSAGE(over, "the task that died with its CPU still counts");
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_ALREADY, again);
+    TEST_ASSERT_TRUE(kept);
     TEST_ASSERT_EQUAL_INT(0, back);
+}
+
+/* The owner of a mutex dies with its CPU. The mutex points to its slot, which
+ * nobody may reuse then (#1500). */
+static void test_death_of_a_mutex_owner_keeps_its_slot(void)
+{
+    if (cpu_count < 3) {
+        TEST_IGNORE_MESSAGE("needs two secondary CPUs");
+    }
+    const uint32_t cpu = SV_CPU;
+    cpu_supervisor_forget_faults_for_test(cpu);
+    struct task *dying = sv_spawn_dying_task(cpu, SV_OFF_MUTEX);
+    TEST_ASSERT_NOT_NULL(dying);
+    const uint32_t gen = dying->generation, id = dying->id;
+    const int state = sv_turn_off(cpu);
+    const int rc = cpu_supervisor_resurrect(cpu);
+    const bool over = task_is_over(dying, gen);
+    const int destroyed = task_destroy_gen(dying, gen);
+    while (task_reclaim_orphan()) {
+    }
+    const bool kept = dying->id == id && dying->generation == gen &&
+                      sv_lost_mutex.owner == dying;
+
+    /* Clean up what nothing else does. */
+    memset(&sv_lost_mutex, 0, sizeof(sv_lost_mutex));
+    dying->pi_mutexes_held = 0;
+    dying->slot_fate = TASK_SLOT_NORMAL;
+    task_destroy(dying);
+
+    TEST_ASSERT_EQUAL_INT(PSCI_AFF_OFF, state);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE(over);
+    TEST_ASSERT_EQUAL_INT(0, destroyed);
+    TEST_ASSERT_TRUE_MESSAGE(kept, "a locked mutex points to a free slot");
+}
+
+/* An EL0 task waits for the restarted CPU and is the first it runs: it needs its
+ * own page tables at once. It would be ended by a fault without them. */
+static void test_kept_el0_task_runs_on_the_restarted_cpu(void)
+{
+    if (cpu_count < 3) {
+        TEST_IGNORE_MESSAGE("needs two secondary CPUs");
+    }
+    const uint32_t cpu = SV_CPU, each_ms = 1000u;
+    cpu_supervisor_forget_faults_for_test(cpu);
+    struct task *el0 = task_create_user("sv_el0", user_abi_sleep_loop_main,
+                                        (void *)(uintptr_t)each_ms, TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(el0);
+    const uint32_t id = el0->id, gen = el0->generation;
+    task_set_affinity(el0, cpu);
+    (void)scheduler_add_task(el0);
+    const bool sleeps = sv_wait_blocked(el0) != NULL;
+    const bool dies = sv_spawn_dying_task(cpu, SV_OFF) != NULL;
+    const int state = sv_turn_off(cpu);
+    bool waits = false;
+    for (uint32_t ms = 0; ms < SV_WAIT_MS && !waits; ms++) {
+        sleep_ms(1);
+        waits = sched_test_find_queued(el0) == (int)cpu;
+    }
+    const uint32_t switches = el0->switches;
+    const int rc = cpu_supervisor_resurrect(cpu);
+    const int fate = sv_fate(id);
+    /* In its next sleep: it was at EL0 in between. */
+    const bool sleeps_again = sv_wait_blocked(el0) != NULL && el0->generation == gen &&
+                              el0->switches != switches;
+    const int kill = task_kill(el0, gen);
+
+    uart_printf("[SV] EL0: slept=%u queued while off=%u rc=%d fate %d, sleeps "
+                "again=%u kill=%d\n", sleeps ? 1u : 0u, waits ? 1u : 0u, rc, fate,
+                sleeps_again ? 1u : 0u, kill);
+    TEST_ASSERT_TRUE(sleeps && dies && waits);
+    TEST_ASSERT_EQUAL_INT(PSCI_AFF_OFF, state);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_INT(SCHED_DEAD_KEPT, fate);
+    TEST_ASSERT_TRUE_MESSAGE(sleeps_again, "the EL0 task did not get back to EL0");
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill);
 }
 
 static pi_mutex_t sv_mutex = PI_MUTEX_INIT;
@@ -1057,13 +1162,23 @@ static void test_too_many_faults_retire_the_cpu(void)
     /* The second within the hour, then the third. */
     rc[3] = sv_die_once(cpu, 3, &pinned);
     ran = sv_ran(3) && ran;
+    /* PSCI says OFF for the CPU, which works: not the third. */
+    uint64_t attempts = 0;
+    int false_off = 0;
+    sv_fake_psci(PSCI_AFF_OFF, UINT32_MAX);
+    const bool untouched = sv_held_case("false OFF at the limit", 0, &false_off, &attempts);
     rc[4] = sv_die_once(cpu, 4, &pinned);
     const enum cpu_state after = cpu_state(cpu);
     const int state = psci_affinity_info(cpu_logical_map[cpu]);
     const struct sched_dead_list *dead = cpu_supervisor_last_dead_for_test();
-    const bool ended = pinned != NULL && dead->count == 2u &&
-                       dead->task[1].fate == SCHED_DEAD_ENDED &&
-                       pinned->generation != dead->task[1].generation;
+    /* As an owner that waited for it does (bench_kernel.c reap_unfinished). */
+    bool ended = pinned != NULL && dead->count == 2u &&
+                 sv_fate(pinned->id) == SCHED_DEAD_ENDED;
+    if (ended) {
+        const uint32_t gen = pinned->generation;
+        scheduler_terminate_task(pinned);
+        ended = task_is_over(pinned, gen) && task_destroy_gen(pinned, gen) == 1;
+    }
 
     /* The supervisor leaves it alone from now on. */
     struct cpu_supervisor_stats s0, s1;
@@ -1085,6 +1200,8 @@ static void test_too_many_faults_retire_the_cpu(void)
         TEST_ASSERT_EQUAL_INT(0, rc[i]);
     }
     TEST_ASSERT_TRUE(ran);
+    TEST_ASSERT_EQUAL_INT(-2, false_off);
+    TEST_ASSERT_TRUE_MESSAGE(untouched, "a CPU that runs was retired");
     TEST_ASSERT_EQUAL_INT(-5, rc[4]);
     TEST_ASSERT_EQUAL_INT(CPU_RETIRED, after);
     TEST_ASSERT_EQUAL_INT(CPU_RETIRED, later);
@@ -1255,6 +1372,8 @@ int test_suite_cpu_supervisor(void)
     RUN_TEST(test_death_with_the_queue_locked);
     RUN_TEST(test_kill_of_a_task_whose_cpu_just_died);
     RUN_TEST(test_death_with_the_wait_lock_held);
+    RUN_TEST(test_death_of_a_mutex_owner_keeps_its_slot);
+    RUN_TEST(test_kept_el0_task_runs_on_the_restarted_cpu);
     RUN_TEST(test_mutex_passes_over_a_waiter_of_a_retired_cpu);
     RUN_TEST(test_too_many_faults_retire_the_cpu);
     RUN_TEST(test_restart_counts_when_the_cpu_reports);

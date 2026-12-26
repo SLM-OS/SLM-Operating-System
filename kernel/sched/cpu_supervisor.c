@@ -144,6 +144,7 @@ struct restart_result {
     bool died;          /* it had not been settled since it stopped */
     bool locks_ok;      /* if died: sched_dead_cpu_ok() */
     uint32_t faults;    /* if died: within the window, this one included */
+    bool doubtful;      /* OFF is not enough to retire it; nothing was done */
     bool retired;       /* it stays off; CPU_ON was not called */
     int on_rc;          /* CPU_ON answer, if not retired */
     struct sched_dead_list dead;
@@ -210,12 +211,20 @@ static void restart_if_off(uint32_t cpu, struct restart_result *res)
     /* OFF: it never started, or was settled and CPU_ON failed then. */
     res->died = before != CPU_OFF;
     if (res->died) {
-        /* One that called psci_cpu_off() without a word is still ONLINE. From
-         * here on nobody places tasks there or waits long for its locks. */
+        /* From here on nobody places tasks there or waits long for its locks. */
         smp_set_cpu_state(cpu, CPU_FAULTED);
         res->locks_ok = sched_dead_cpu_ok(cpu);
         res->faults = count_faults(cpu);
         if (!res->locks_ok || res->faults >= CPU_FAULT_LIMIT) {
+            if (before == CPU_ONLINE) {
+                /* The CPU did not report that it stops, as every path to
+                 * CPU_OFF does, and there is no CPU_ON here whose answer
+                 * could show that PSCI is wrong. */
+                res->doubtful = true;
+                sched_cpu_not_dead(cpu);
+                smp_set_cpu_state(cpu, before);
+                goto out;
+            }
             cpu_died(cpu, false, &res->dead);
             smp_set_cpu_state(cpu, CPU_RETIRED);
             res->retired = true;
@@ -236,6 +245,7 @@ static void restart_if_off(uint32_t cpu, struct restart_result *res)
         /* Contradicts OFF, which no other caller can have changed. Trust
          * the answer that keeps the tasks: nothing was settled yet. */
         cpu_boot_flag[cpu] = boot_flag;
+        sched_cpu_not_dead(cpu);
         smp_set_cpu_state(cpu, before);
         goto out;
     }
@@ -305,6 +315,11 @@ int cpu_supervisor_resurrect(uint32_t cpu)
              res.state == PSCI_AFF_ON ? "on" : "being started");
         return -2;
     }
+    if (res.doubtful) {
+        WARN("cpu_supervisor: PSCI said OFF for CPU %u, which did not report "
+             "that it stops; left alone", cpu);
+        return -2;
+    }
     if (!res.retired && is_contradiction(res.on_rc)) {
         WARN("cpu_supervisor: PSCI said OFF for CPU %u, then CPU_ON returned "
              "%d; left alone", cpu, res.on_rc);
@@ -312,7 +327,7 @@ int cpu_supervisor_resurrect(uint32_t cpu)
     }
     if (res.died) {
         print_death(cpu, &res);
-        sched_reap_dead_tasks(&res.dead);
+        sched_reap_exited(&res.dead);
     }
     if (res.retired) {
         return -5;
@@ -371,8 +386,10 @@ static void supervisor_tick(void)
         if (cpu_state(c) == CPU_RETIRED) {
             continue;
         }
+        /* One that reported its fault needs no proof by standing still. */
+        const bool reported = cpu_state(c) == CPU_FAULTED;
         uint32_t cur = cpu_activity(c);
-        if (cur != last_activity[c]) {
+        if (cur != last_activity[c] && !reported) {
             last_activity[c]  = cur;
             frozen_samples[c] = 0;
             continue;
@@ -380,8 +397,7 @@ static void supervisor_tick(void)
 
         uint32_t frozen = frozen_samples[c] + 1u;
         frozen_samples[c] = frozen;
-        /* One that reported its fault needs no proof by standing still. */
-        if (frozen < SUPERVISOR_FROZEN_THRESHOLD && cpu_state(c) != CPU_FAULTED) {
+        if (frozen < SUPERVISOR_FROZEN_THRESHOLD && !reported) {
             continue;
         }
 

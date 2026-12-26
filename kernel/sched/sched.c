@@ -1504,6 +1504,8 @@ static bool enqueue_task(struct task *task, uint32_t cpu)
  */
 static void end_unqueueable(struct task *task)
 {
+    task->slot_fate = __atomic_load_n(&task->pi_mutexes_held, __ATOMIC_RELAXED) != 0
+                          ? TASK_SLOT_LOST : TASK_SLOT_ORPHAN;
     __atomic_store_n(&task->state, TASK_TERMINATED, __ATOMIC_RELEASE);
 }
 
@@ -1513,27 +1515,7 @@ void sched_end_refused_task(struct task *task)
     memcpy(name, task->name, sizeof(name));
     const uint32_t id = task->id;
     const uint32_t cpu = task->cpu_affinity;
-    const uint32_t generation = task->generation;
-    /* A mutex it holds points to it (#1500), so its slot is not freed. */
-    bool reap = __atomic_load_n(&task->pi_mutexes_held, __ATOMIC_RELAXED) == 0;
     end_unqueueable(task);
-
-    /* A waker cannot free it: it may have interrupts masked. So a CPU's next
-     * schedule() does, as after a task_exit(). */
-    const uint32_t self = cpu_id();
-    for (uint32_t i = 0; i < cpu_count && reap; i++) {
-        const uint32_t c = (self + i) % cpu_count;
-        const irq_flags_t flags = irq_save();
-        if (cpu_is_online(c) && rq_lock_remote(c)) {
-            if (cpu_rq(c)->zombie == NULL) {
-                cpu_rq(c)->zombie = task;
-                cpu_rq(c)->zombie_gen = generation;
-                reap = false;
-            }
-            rq_unlock_masked(c);
-        }
-        irq_restore(flags);
-    }
     WARN("sched: task '%s' (id %u) ended: it is pinned to CPU %u, which is off "
          "for good", name, id, cpu);
 }
@@ -2507,7 +2489,7 @@ bool sched_test_dequeue_transit(struct task *task, uint32_t cpu)
     }
     int removed = remove_from_cpu_queue_locked(task, cpu);
     if (removed) {
-        task->in_transit = 1;
+        task->in_transit = (uint8_t)(cpu_id() + 1u);
     }
     rq_unlock_irqrestore(cpu, flags);
     return removed != 0;
@@ -3045,7 +3027,7 @@ static struct task *sched_try_steal(uint32_t this_cpu)
                  * this_cpu (add_to_cpu_queue_locked clears it), under
                  * rq_lock[victim] as it leaves the queue: nothing marks it
                  * TERMINATED meanwhile (scheduler_terminate_task). */
-                candidate->in_transit = 1;
+                candidate->in_transit = (uint8_t)(this_cpu + 1u);
             }
 
 #if defined(CONFIG_RACE_INJECT)
@@ -3415,7 +3397,7 @@ void sched_rebalance_tick(uint32_t cpu)
         /* In this function's hands until the enqueue below: a terminate
          * must not mark it TERMINATED meanwhile (the enqueue would link a
          * TERMINATED task; scheduler_terminate_task retries instead). */
-        candidate->in_transit = 1;
+        candidate->in_transit = 1;      /* this is CPU 0 */
     }
 
     rq_unlock_irqrestore(busy_cpu, flags);
@@ -3512,6 +3494,11 @@ bool sched_dead_cpu_ok(uint32_t cpu)
     return ok;
 }
 
+void sched_cpu_not_dead(uint32_t cpu)
+{
+    __atomic_store_n(&cpu_rq(cpu)->closed, RQ_OPEN, __ATOMIC_RELAXED);
+}
+
 static void dead_list_add(struct sched_dead_list *out, struct task *t,
                           enum sched_dead_fate fate)
 {
@@ -3519,8 +3506,6 @@ static void dead_list_add(struct sched_dead_list *out, struct task *t,
         out->task[out->count].id = t->id;
         out->task[out->count].fate = fate;
         memcpy(out->task[out->count].name, t->name, TASK_NAME_LEN);
-        out->task[out->count].slot = t;
-        out->task[out->count].generation = t->generation;
         /* Only a task that ends takes its mutexes with it. */
         out->task[out->count].mutexes =
             fate == SCHED_DEAD_MOVED || fate == SCHED_DEAD_KEPT
@@ -3533,7 +3518,21 @@ static void dead_list_add(struct sched_dead_list *out, struct task *t,
  * cleared. */
 static void end_dead_task(struct task *t, struct sched_dead_list *out)
 {
-    scheduler_terminate_task(t);
+    const bool lost = !lock_survived(&t->wait_lock.lock);
+    t->slot_fate = lost || __atomic_load_n(&t->pi_mutexes_held, __ATOMIC_RELAXED) != 0
+                       ? TASK_SLOT_LOST : TASK_SLOT_ORPHAN;
+    if (lost) {
+        /* The CPU was inspecting the task itself, so nobody else gets to it,
+         * and it is on no queue (the CPU is being retired) and in no wait. */
+        for (task_state_t st = TASK_RUNNING; st == TASK_RUNNING || st == TASK_READY;) {
+            if (__atomic_compare_exchange_n(&t->state, &st, TASK_TERMINATED, false,
+                                            __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+                break;
+            }
+        }
+    } else {
+        scheduler_terminate_task(t);
+    }
     if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) != TASK_TERMINATED) {
         dead_list_add(out, t, SCHED_DEAD_STUCK);
         return;
@@ -3563,6 +3562,7 @@ static uint32_t empty_dead_queue(uint32_t cpu, bool restart, struct task **held,
         next = t->next;
         const bool on_dead = died_in(t, cpu);
         if (restart && (on_dead || t->cpu_affinity == cpu)) {
+            t->in_transit = 0;          /* it is queued, whatever it says */
             if (!on_dead) {
                 dead_list_add(out, t, SCHED_DEAD_KEPT);
             }
@@ -3600,7 +3600,7 @@ void sched_settle_dead_cpu(uint32_t cpu, bool restart, struct sched_dead_list *o
     if (locked) {
         rq_lock_masked(cpu);
     }
-    const uint32_t n = empty_dead_queue(cpu, restart, held, out);
+    uint32_t n = empty_dead_queue(cpu, restart, held, out);
     out->exited = rq->zombie;
     out->exited_gen = rq->zombie_gen;
     rq->zombie = NULL;
@@ -3612,6 +3612,12 @@ void sched_settle_dead_cpu(uint32_t cpu, bool restart, struct sched_dead_list *o
         struct task *t = task_slot(i);
         if (died_in(t, cpu)) {
             end_dead_task(t, out);
+        } else if (t->id != 0 && t->state == TASK_READY &&
+                   __atomic_load_n(&t->in_transit, __ATOMIC_ACQUIRE) == cpu + 1u) {
+            /* Stolen by the CPU, which stopped before it queued it. Those from
+             * the CPU's own queue have 1 there by now. */
+            t->in_transit = 1;
+            held[n++] = t;
         }
     }
     task_clear_current_on(cpu);
@@ -3629,15 +3635,8 @@ void sched_settle_dead_cpu(uint32_t cpu, bool restart, struct sched_dead_list *o
     }
 }
 
-void sched_reap_dead_tasks(const struct sched_dead_list *dead)
+void sched_reap_exited(const struct sched_dead_list *dead)
 {
-    for (uint32_t i = 0; i < dead->count; i++) {
-        const enum sched_dead_fate fate = dead->task[i].fate;
-        if ((fate == SCHED_DEAD_RUNNING || fate == SCHED_DEAD_ENDED) &&
-            dead->task[i].mutexes == 0) {
-            (void)task_destroy_gen(dead->task[i].slot, dead->task[i].generation);
-        }
-    }
     if (dead->exited != NULL) {
         (void)task_destroy_gen(dead->exited, dead->exited_gen);
     }
@@ -4136,6 +4135,14 @@ void scheduler_start(uint32_t this_cpu)
             (void)remove_from_cpu_queue_locked(first, this_cpu);
         }
     }
+
+#if !defined(PLATFORM_X86_64)
+    /* As in schedule(): on a restarted CPU this can be an EL0 task that was
+     * kept for it. The CPU came up with the boot L1. */
+    if (first->is_user && first->user_l1_pa) {
+        vmm_user_addrspace_switch(first->user_l1_pa, first->user_asid);
+    }
+#endif
 
     SWITCH_CHECK_IN(first, this_cpu);
     first->state = TASK_RUNNING;

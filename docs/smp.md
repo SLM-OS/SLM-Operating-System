@@ -117,9 +117,15 @@ until that is done. The console names every task it touches.
 
 | Task | Result |
 |---|---|
-| The one the CPU was running, and one it was just switching out of or into (`task->on_cpu` names the CPU) | Ended (`TASK_TERMINATED`, on no CPU). `task_is_over()` is the one test for it: `kill`, the clock boost and the parallel loops use it. Its slot is freed, unless the task holds a `pi_mutex`, which stays locked (#1500) |
-| Queued there, unpinned | Moved to a CPU that runs |
+| The one the CPU was running, and one it was just switching out of or into (`task->on_cpu` names the CPU) | Ended (`TASK_TERMINATED`, on no CPU). `task_is_over()` is the one test for it: `kill`, the clock boost and the parallel loops use it. A `pi_mutex` it holds stays locked (#1500) |
+| Queued there, unpinned, or being stolen by the CPU | Moved to a CPU that runs |
 | Queued there, pinned to it | Stays queued, and the restarted CPU runs it |
+
+The slot of an ended task is not freed at once, because the task's owner may still
+wait for it and use the pointer. The owner's `task_destroy()` frees it, or `kill <id>`,
+or `task_create()` when no other slot is left. It is never freed if the task held a
+`pi_mutex`, which points to it, or if the task's `wait_lock` was lost with the CPU
+(`enum task_slot_fate`, `task.h`).
 
 The restart counts as a success once the CPU itself reports. From then on it takes
 tasks and a share of the [parallel loops](scheduler.md#loops-split-over-the-cpus-1170)
@@ -131,13 +137,17 @@ reboot, its pinned tasks are ended too, and one line says why:
 - It died with its own run-queue lock held, or another scheduler lock that the
   restart needs. The lock is not broken, because what it protects may be half changed.
 
+A CPU is retired only if it reported its fault itself. PSCI alone is not enough, since
+no `CPU_ON` follows whose answer could contradict it: such a CPU is left alone, with a
+`[WARN]` (rc -2).
+
 Neither the supervisor nor any other CPU spins for ever on such a lock. A path that
 takes another CPU's run-queue lock gives up when that CPU is not running and the lock
 has not come free for 500 ms, and marks the queue closed; every later path sees that
 at once. This holds on every platform: on QEMU, Jetson and x86-64 a faulted CPU stays
 halted and is never restarted, but its queue lock can no longer hang the others. Not
 covered: a CPU that dies with some other lock held, such as the page allocator's or
-another CPU's queue lock.
+another CPU's queue lock, or in the middle of waking another task.
 
 **Which CPUs get tasks (#1692).** `cpu_count` is the number of configured CPUs, not
 of running ones. Each CPU has one state (`enum cpu_state`, `smp.h`): off, starting,

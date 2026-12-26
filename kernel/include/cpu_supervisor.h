@@ -58,7 +58,8 @@ bool cpu_supervisor_is_running(void);
  * Returns 0 on success (also when the boot flag did not come in time:
  * PSCI accepted the start), negative on failure:
  *   -1: invalid `cpu` argument (0, or out of range).
- *   -2: the CPU is on, or on its way up. Nothing was changed.
+ *   -2: the CPU is on, or on its way up, or PSCI's OFF is in doubt. Nothing
+ *       was changed.
  *   -3: AFFINITY_INFO failed, so the CPU's state is unknown. Nothing was
  *       changed.
  *   -4: the CPU is off and psci_cpu_on() failed. Its tasks are settled and
