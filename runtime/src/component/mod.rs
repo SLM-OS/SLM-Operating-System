@@ -183,7 +183,7 @@ pub extern "C" fn component_is_running(index: u32, task_id: u32) -> i32 {
 
 /// Record the task that runs a component (0 = none).
 ///
-/// Returns 0 on success, -1 if the slot is not active.
+/// Returns 0 on success, -1 if the slot is not active or has another task.
 #[no_mangle]
 pub extern "C" fn component_set_task(index: u32, task_id: u32) -> i32 {
     match registry::set_task(index as usize, task_id) {

@@ -176,13 +176,17 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
 
 /// Record the task that runs a component. The id lives in the slot itself,
 /// so `register` and `unregister` drop it: a task whose component was
-/// replaced never matches the new one (#1554, #1563).
+/// replaced never matches the new one (#1554, #1563). A slot that another
+/// task already has is refused (#1876).
 pub fn set_task(index: usize, task_id: u32) -> Result<(), &'static str> {
     let _g = REGISTRY_LOCK.lock_irqsave();
     // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
     let reg = unsafe { &mut *REGISTRY.get() };
     match reg.components.get_mut(index) {
         Some(slot) if slot.is_active() => {
+            if slot.task_id != 0 && slot.task_id != task_id {
+                return Err("Component slot has another task");
+            }
             slot.task_id = task_id;
             Ok(())
         }
@@ -368,6 +372,7 @@ mod tests {
             }
             assert!(!is_running(idx, stranger));
         }
+        assert!(set_task(idx, old).is_err() && set_task(idx, 0).is_err());
         assert!(is_running(idx, new));
         transition(idx, new, ComponentState::Updating).unwrap();
         assert!(!is_running(idx, new), "asked to stop");

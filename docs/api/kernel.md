@@ -1012,7 +1012,7 @@ Register a new component. Returns component index on success, -1 on error.
 ```c
 int component_run(const char *name);
 ```
-Run a built-in component by name. Creates a task and links it to the component.
+Run a built-in component by name. Creates a task and links it to the component. Starts, stops and hot swaps take turns: each waits up to 3 s for another one, then fails. Task context only: it can sleep.
 
 ```c
 int component_find(const char *name);
@@ -1024,7 +1024,7 @@ Find a component by name. Returns index or -1.
 ```c
 int component_hot_swap(const char *old_name, const char *new_name);
 ```
-Replace a running component: save its subscriptions, stop it and wait until its task is gone, start the new one, restore the subscriptions. Returns the new index, or -1; what each failure leaves is in [`../tutorials/component.md`](../tutorials/component.md#hot-swap).
+Replace a running component: save its subscriptions, stop it and wait until its task is gone, start the new one, wait until it is `COMPONENT_RUNNING`, restore the subscriptions. Returns the new index, or -1; what each failure leaves is in [`../tutorials/component.md`](../tutorials/component.md#hot-swap).
 
 ```c
 int component_hot_swap_stateful(const char *old_name, const char *new_name,

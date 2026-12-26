@@ -475,6 +475,7 @@ static void test_component_state_invalid_index(void)
  * Stop and Hot-Swap Tests (#1174)
  * ============================================================================ */
 
+extern void msg_router_init(void);
 extern int msg_router_subscribe(const char *topic_name, int component_idx);
 extern void msg_router_get_subscriptions(int component_idx, char topic_names[][16],
                                          int *count_out, int max_topics);
@@ -684,25 +685,143 @@ static void test_hot_swap_old_one_does_not_stop(void)
     TEST_ASSERT_EQUAL(0, subscription_count(stuck_idx));
 }
 
-/* Tests: an entry that is INITIALIZING and has no task yet belongs to a start
- * under way (it may be loading a model): it is neither replaced nor stopped. */
-static void test_component_start_under_way_is_not_stale(void)
+/* Tests: an entry without a task is stale, whether it was only registered or
+ * its start was killed before it had one. A start replaces it, a stop removes
+ * it. */
+static void test_component_entry_without_task_is_stale(void)
+{
+    static const uint8_t states[] = { COMPONENT_LOADED, COMPONENT_INITIALIZING };
+    for (uint32_t i = 0; i < sizeof(states); i++) {
+        cleanup_all_components();
+        for (uint32_t start = 0; start < 2u; start++) {
+            int idx = component_register("counter", "1.0", COMPONENT_TYPE_SERVICE,
+                                         COMPONENT_PRIORITY_NORMAL);
+            TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
+            if (states[i] != COMPONENT_LOADED) {
+                TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, states[i]));
+            }
+            if (start != 0u) {
+                wait_running(component_spawn("counter"));
+                TEST_ASSERT_EQUAL_UINT32(1, component_count());
+            }
+            TEST_ASSERT_EQUAL(0, component_stop("counter"));
+            TEST_ASSERT_EQUAL_UINT32(0, component_count());
+        }
+    }
+}
+
+/* Tests: the new one's own start-up fails after its task was created. That is
+ * a failed swap, not a success with subscriptions on a free index. */
+static void test_hot_swap_new_one_fails_to_initialize(void)
+{
+    enum { FILLER = 90 };   /* a subscriber outside the registry */
+    cleanup_all_components();
+    msg_router_init();
+    int idx = component_run("counter");
+    wait_running(idx);
+
+    /* Every topic is taken, so the listener can't subscribe to "events". */
+    int filled = 0;
+    for (char c = 'a'; c < 'a' + 16; c++) {
+        char topic[] = { 'f', 'i', 'l', 'l', c, '\0' };
+        filled += msg_router_subscribe(topic, FILLER) == 0;
+    }
+    bool saved = msg_router_subscribe("filla", idx) == 0;
+
+    int swapped = component_hot_swap("counter", "listener");
+    int counter = component_find("counter");
+    int listener = component_find("listener");
+    int subs = subscription_count(idx);
+    msg_router_init();
+
+    TEST_ASSERT_EQUAL(16, filled);
+    TEST_ASSERT_TRUE(saved);
+    TEST_ASSERT_MESSAGE(swapped == -1, "a swap to a component that failed to start succeeded");
+    TEST_ASSERT_EQUAL(-1, counter);
+    TEST_ASSERT_EQUAL(-1, listener);
+    TEST_ASSERT_EQUAL(0, subs);
+}
+
+/* A start by another task in the middle of a swap: after the old component
+ * has ended and its state is saved, before the new one is started. */
+static volatile uint32_t rival_done;
+static volatile int rival_idx;
+static struct task *rival;
+
+static void rival_entry(void *arg)
+{
+    (void)arg;
+    rival_idx = component_run("sensor_monitor");
+    __atomic_store_n(&rival_done, 1u, __ATOMIC_RELEASE);
+}
+
+static void start_rival(void)
+{
+    rival = task_create("comp_rival", rival_entry, NULL);
+    if (rival) {
+        scheduler_add_task(rival);
+        task_sleep_ms(50);      /* long enough for it to start one */
+    }
+}
+
+/* Tests: starts, stops and swaps take turns, so the rival neither gets the
+ * entry nor the state of the swap (#1174). */
+static void test_hot_swap_excludes_another_start(void)
 {
     cleanup_all_components();
-    int idx = component_register("counter", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
-    TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
-    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, COMPONENT_INITIALIZING));
-    TEST_ASSERT_EQUAL(-1, component_spawn("counter"));
-    TEST_ASSERT_EQUAL(-2, component_stop("counter"));
-    TEST_ASSERT_EQUAL(idx, component_find("counter"));
-    TEST_ASSERT_EQUAL_UINT32(1, component_count());
+    wait_running(component_run("sensor_monitor"));
+    rival_done = 0;
+    rival_idx = 99;
+    rival = NULL;
+    component_test_swap_hook = start_rival;
+    int idx = component_hot_swap_stateful("sensor_monitor", "sensor_monitor", export_37);
+    component_test_swap_hook = NULL;
 
-    /* One that was only registered is stale: it just goes. */
-    TEST_ASSERT_EQUAL(0, component_unregister((uint32_t)idx));
-    TEST_ASSERT_GREATER_OR_EQUAL(0, component_register("counter", "1.0", COMPONENT_TYPE_SERVICE,
-                                                       COMPONENT_PRIORITY_NORMAL));
+    TEST_ASSERT_NOT_NULL(rival);
+    TEST_ASSERT_TRUE(test_wait_u32_nonzero("rival start", &rival_done, TEST_WAIT_S(5)) >= 0);
+    TEST_ASSERT_MESSAGE(idx >= 0, "another start got in the middle of the swap");
+    TEST_ASSERT_EQUAL(-1, rival_idx);
+    TEST_ASSERT_EQUAL(37, sensor_monitor_get_alert_count());
+    TEST_ASSERT_EQUAL_UINT32(1, component_count());
+    TEST_ASSERT_EQUAL(0, component_stop("sensor_monitor"));
+}
+
+/* Tests: a task killed in the middle of a swap does not keep the others out. */
+static volatile uint32_t swap_parked;
+
+static void park_swap(void)
+{
+    __atomic_store_n(&swap_parked, 1u, __ATOMIC_RELEASE);
+    for (;;) {
+        task_sleep_ms(10);
+    }
+}
+
+static void swapper_entry(void *arg)
+{
+    (void)arg;
+    (void)component_hot_swap("counter", "listener");
+}
+
+static void test_component_ops_survive_a_killed_swap(void)
+{
+    cleanup_all_components();
+    wait_running(component_run("counter"));
+    swap_parked = 0;
+    component_test_swap_hook = park_swap;
+    struct task *t = task_create("comp_swapper", swapper_entry, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    const uint32_t gen = t->generation;
+    scheduler_add_task(t);
+    bool parked = test_wait_u32_nonzero("swap parked", &swap_parked, TEST_WAIT_S(5)) >= 0;
+    component_test_swap_hook = NULL;
+    int killed = task_kill(t, gen);
+
+    TEST_ASSERT_TRUE(parked);
+    TEST_ASSERT_EQUAL(TASK_KILL_OK, killed);
+    TEST_ASSERT_EQUAL(-1, component_find("counter"));
+    wait_running(component_run("counter"));
     TEST_ASSERT_EQUAL(0, component_stop("counter"));
-    TEST_ASSERT_EQUAL_UINT32(0, component_count());
 }
 
 /* ============================================================================
@@ -962,7 +1081,10 @@ int test_suite_component(void)
     RUN_TEST(test_component_state_owner_only);
 
     /* Stop and hot swap */
-    RUN_TEST(test_component_start_under_way_is_not_stale);
+    RUN_TEST(test_component_entry_without_task_is_stale);
+    RUN_TEST(test_hot_swap_new_one_fails_to_initialize);
+    RUN_TEST(test_hot_swap_excludes_another_start);
+    RUN_TEST(test_component_ops_survive_a_killed_swap);
     RUN_TEST(test_hot_swap_ends_the_old_task);
     RUN_TEST(test_hot_swap_checks_the_new_one_first);
     RUN_TEST(test_hot_swap_new_one_does_not_start);

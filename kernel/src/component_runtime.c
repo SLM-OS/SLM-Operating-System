@@ -231,14 +231,15 @@ static void listener_service_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
 
-    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
-        return;
-    }
-
-    /* Subscribe to the "events" topic */
+    /* Subscribe to the "events" topic. RUNNING comes after what can fail: a
+     * hot swap takes it to mean that the start worked. */
     if (msg_router_subscribe("events", comp_idx) != 0) {
         uart_printf("[listener] Failed to subscribe to 'events'\n");
         component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+        return;
+    }
+
+    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
         return;
     }
 
@@ -339,12 +340,16 @@ static void sensor_monitor_entry(void *arg)
         sensor_monitor_alert_count = 0;
     }
 
-    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
+    /* Subscribe to sensor data topic */
+    if (msg_router_subscribe("/sensors/data", comp_idx) != 0) {
+        uart_puts("[sensor_monitor] Failed to subscribe to '/sensors/data'\r\n");
+        component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
         return;
     }
 
-    /* Subscribe to sensor data topic */
-    msg_router_subscribe("/sensors/data", comp_idx);
+    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
+        return;
+    }
 
     uart_puts("[sensor_monitor] Started, watching /sensors/data\r\n");
 
@@ -427,9 +432,6 @@ void digit_classifier_request_exit(void)
 static void digit_classifier_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
-    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
-        return;
-    }
 
     /* Find the MNIST model */
     int model_idx = rust_model_find("mnist");
@@ -443,7 +445,15 @@ static void digit_classifier_entry(void *arg)
     uart_printf("[digit_classifier] Started with model at slot %d\r\n", model_idx);
 
     /* Subscribe to digit classification requests */
-    msg_router_subscribe((const char *)"/input/digits\0", comp_idx);
+    if (msg_router_subscribe("/input/digits", comp_idx) != 0) {
+        uart_puts("[digit_classifier] Failed to subscribe to '/input/digits'\r\n");
+        component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+        return;
+    }
+
+    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
+        return;
+    }
 
     uint64_t _hw_start = hw_timeout_start();
     int infer_count = 0;
@@ -633,10 +643,53 @@ int component_spawn(const char *name)
     return bc ? component_spawn_builtin(bc, name) : -1;
 }
 
+/* One start, stop or swap at a time. Each reads the registry, sleeps, and acts
+ * on what it read, so two at once could give one entry two tasks, stop the
+ * other's component or take its swap state (#1174). The holder is a task id: a
+ * swap's own stop and start nest, and the claim of a killed task is taken
+ * over. Task context, no lock held: a waiter sleeps. */
+#define COMPONENT_OP_WAIT_MS 3000u      /* a start may wait 2 s for a model */
+static uint32_t component_op_owner;     /* 0: free */
+static uint32_t component_op_depth;     /* the owner's */
+
+static bool component_op_claim(void)
+{
+    const uint32_t self = task_current()->id;
+    if (__atomic_load_n(&component_op_owner, __ATOMIC_ACQUIRE) == self) {
+        component_op_depth++;
+        return true;
+    }
+
+    const uint64_t start = timer_get_count();
+    const uint64_t limit = timer_get_frequency() * COMPONENT_OP_WAIT_MS / 1000u;
+    for (;;) {
+        uint32_t holder = __atomic_load_n(&component_op_owner, __ATOMIC_ACQUIRE);
+        if ((holder == 0u || task_get(holder) == NULL) &&
+            __atomic_compare_exchange_n(&component_op_owner, &holder, self, false,
+                                        __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+            component_op_depth = 1u;
+            return true;
+        }
+        if (timer_get_count() - start >= limit) {
+            uart_printf("Another component start, stop or swap is under way (task %u)\n",
+                        holder);
+            return false;
+        }
+        task_sleep_ms(1);
+    }
+}
+
+static void component_op_release(void)
+{
+    if (--component_op_depth == 0u) {
+        __atomic_store_n(&component_op_owner, 0u, __ATOMIC_RELEASE);
+    }
+}
+
 /* Why the component at `idx` can't be started, or NULL if it can: its entry
- * is stale (registered by hand, never started). An entry that names a task is
- * never stale, nor is one that is INITIALIZING without a task yet: its start
- * may still be loading a model. */
+ * is stale. An entry that names a task is never stale. One without a task is,
+ * for a caller that holds the claim: it was registered by hand, or its start
+ * was killed. */
 static const char *component_busy(int idx)
 {
     component_info_t info;
@@ -646,7 +699,7 @@ static const char *component_busy(int idx)
     if (info.state == COMPONENT_RUNNING) {
         return "already running";
     }
-    if (info.task_id != 0u || info.state == COMPONENT_INITIALIZING) {
+    if (info.task_id != 0u) {
         return "starting or stopping";
     }
     return NULL;
@@ -663,7 +716,19 @@ void component_test_fail_next_spawn(void)
 }
 #endif
 
+static int spawn_claimed(const struct builtin_component *bc, const char *name);
+
 static int component_spawn_builtin(const struct builtin_component *bc, const char *name)
+{
+    if (!component_op_claim()) {
+        return -1;
+    }
+    int idx = spawn_claimed(bc, name);
+    component_op_release();
+    return idx;
+}
+
+static int spawn_claimed(const struct builtin_component *bc, const char *name)
 {
 #if defined(ENABLE_BOOT_TESTS)
     if (test_fail_next_spawn) {
@@ -692,7 +757,10 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
         return -1;
     }
 
-    (void)component_transition((uint32_t)comp_idx, 0u, COMPONENT_INITIALIZING);
+    if (component_transition((uint32_t)comp_idx, 0u, COMPONENT_INITIALIZING) != 0) {
+        uart_printf("Component '%s' was unregistered while it started\n", name);
+        return -1;
+    }
 
     /* Preload model if component manifest declares one.
      *
@@ -825,16 +893,14 @@ static bool component_task_gone(uint32_t task_id)
     return component_find_by_task(task_id) < 0 && task_get(task_id) == NULL;
 }
 
-/* component_stop for the component `info` was read from. Returns 0 or -2. */
+/* component_stop for the component `info` was read from, both under the
+ * claim: no other runner can have been started since, so `.stop` can only
+ * reach the task that `info` names. Returns 0 or -2. */
 static int component_stop_at(const char *name, int idx, const component_info_t *info)
 {
     const uint32_t task_id = info->task_id;
     if (task_id == 0u) {
-        if (info->state == COMPONENT_INITIALIZING) {
-            uart_printf("Component '%s' is being started: not stopped\n", name);
-            return -2;
-        }
-        /* Registered by hand, never started. */
+        /* Registered by hand, or its start was killed. */
         msg_router_unsubscribe_all(idx);
         component_unregister((uint32_t)idx);
         return 0;
@@ -876,12 +942,17 @@ static int component_stop_at(const char *name, int idx, const component_info_t *
 
 int component_stop(const char *name)
 {
+    if (!component_op_claim()) {
+        return -2;
+    }
     component_info_t info;
     int idx = component_find(name);
-    if (idx < 0 || component_get_info((uint32_t)idx, &info) != 0) {
-        return -1;
+    int rc = -1;
+    if (idx >= 0 && component_get_info((uint32_t)idx, &info) == 0) {
+        rc = component_stop_at(name, idx, &info);
     }
-    return component_stop_at(name, idx, &info);
+    component_op_release();
+    return rc;
 }
 
 /*
@@ -1132,13 +1203,43 @@ extern int msg_router_subscribe(const char *topic_name, int component_idx);
  * returns never exceeds the array. */
 #define SWAP_TOPICS_MAX 16
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Runs between the old component's end and the new one's start. */
+void (*component_test_swap_hook)(void);
+#endif
+
+/* Wait until the component that was just started at `idx` is RUNNING, which
+ * its entry function sets once everything that can fail has worked. Returns
+ * its task id, or 0 if it ended, or was not RUNNING in time. */
+static uint32_t wait_started(int idx)
+{
+    component_info_t first;
+    if (component_get_info((uint32_t)idx, &first) != 0) {
+        return 0;
+    }
+    const uint64_t start = timer_get_count();
+    const uint64_t limit = timer_get_frequency() * COMPONENT_START_TIMEOUT_MS / 1000u;
+    component_info_t info = first;
+    while (info.state != COMPONENT_RUNNING) {
+        if (info.state == COMPONENT_TERMINATING || timer_get_count() - start >= limit) {
+            return 0;
+        }
+        task_sleep_ms(1);
+        if (component_get_info((uint32_t)idx, &info) != 0 || info.task_id != first.task_id) {
+            return 0;
+        }
+    }
+    return first.task_id;
+}
+
 /*
  * Hot-swap a running component: stop the old one, start the new one, keep the
  * subscriptions. Checks what it can before it stops anything. What each
- * failure leaves is in component.h. Returns the new index, or -1.
+ * failure leaves is in component.h. The caller holds the claim. Returns the
+ * new index, or -1.
  */
-static int hot_swap(const char *old_name, const char *new_name,
-                    component_state_export_fn export_fn)
+static int hot_swap_claimed(const char *old_name, const char *new_name,
+                            component_state_export_fn export_fn)
 {
     const struct builtin_component *new_bc = builtin_find(new_name);
     if (!new_bc) {
@@ -1186,31 +1287,61 @@ static int hot_swap(const char *old_name, const char *new_name,
         swap_state_export(export_fn, new_bc);
     }
 
-    /* Run new component */
+#if defined(ENABLE_BOOT_TESTS)
+    if (component_test_swap_hook) {
+        component_test_swap_hook();
+    }
+#endif
+
+    /* Run the new component, wait until its own start-up has worked, and
+     * subscribe it to the saved topics. */
     int new_idx = component_run(new_name);
-    if (new_idx < 0) {
+    uint32_t new_task = new_idx >= 0 ? wait_started(new_idx) : 0u;
+    int moved = 0;
+    for (int i = 0; new_task != 0u && i < saved_count; i++) {
+        if (msg_router_subscribe(saved_topics[i], new_idx) == 0) {
+            moved++;
+        } else {
+            uart_printf("[WARN] Hot-swap: '%s' could not be subscribed to '%s'\n",
+                        new_name, saved_topics[i]);
+        }
+    }
+    /* If it ended meanwhile, its cleanup may have run before the last of
+     * these subscriptions. The claim keeps the slot free. */
+    if (new_task != 0u && component_find_by_task(new_task) != new_idx) {
+        msg_router_unsubscribe_all(new_idx);
+        new_task = 0u;
+    }
+
+    if (new_task == 0u) {
         swap_state_discard();
         uart_printf("Hot-swap: '%s' was stopped, but '%s' did not start. '%s' and its "
                     "%d subscription(s) are not restored: start it with `component run`\n",
                     old_name, new_name, old_name, saved_count);
-        /* slm-runner's start gives up waiting before its task does, and
-         * another caller may have started the same component meanwhile. */
+        /* End what is left of it. One that is stuck in its start-up, or a
+         * slm-runner still opening its session, stays; the stop says so. */
         int left = component_find(new_name);
-        if (left >= 0) {
-            uart_printf("Hot-swap: '%s' is registered (idx %d): it may still be starting\n",
-                        new_name, left);
+        if (left >= 0 && component_get_info((uint32_t)left, &info) == 0 &&
+            component_stop_at(new_name, left, &info) != 0) {
+            uart_printf("Hot-swap: '%s' is still registered (idx %d)\n", new_name, left);
         }
         return -1;
     }
 
-    /* Re-subscribe new component to saved topics */
-    for (int i = 0; i < saved_count; i++) {
-        msg_router_subscribe(saved_topics[i], new_idx);
-    }
-
-    uart_printf("Hot-swap: '%s' (idx %d) -> '%s' (idx %d), %d subscription(s) transferred\n",
-                old_name, old_idx, new_name, new_idx, saved_count);
+    uart_printf("Hot-swap: '%s' (idx %d) -> '%s' (idx %d), %d of %d subscription(s) "
+                "transferred\n", old_name, old_idx, new_name, new_idx, moved, saved_count);
     return new_idx;
+}
+
+static int hot_swap(const char *old_name, const char *new_name,
+                    component_state_export_fn export_fn)
+{
+    if (!component_op_claim()) {
+        return -1;
+    }
+    int idx = hot_swap_claimed(old_name, new_name, export_fn);
+    component_op_release();
+    return idx;
 }
 
 int component_hot_swap(const char *old_name, const char *new_name)

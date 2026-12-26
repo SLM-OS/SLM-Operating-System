@@ -160,7 +160,8 @@ int component_find(const char *name);
  *
  * @param index Component index
  * @param task_id Task ID (0 = none)
- * @return 0 on success, -1 if no component is registered at index
+ * @return 0 on success, -1 if no component is registered at index or another
+ *         task runs it
  */
 int component_set_task(uint32_t index, uint32_t task_id);
 
@@ -182,7 +183,9 @@ int component_find_by_task(uint32_t task_id);
  * Registers it in the component system, creates a task, and links them. A
  * component with its own start (slm-runner) goes through that instead.
  * Refuses while the component runs, or while a task it ran earlier is still
- * alive (starting or stopping).
+ * alive (starting or stopping). Starts, stops and hot swaps take turns: one
+ * that finds another under way waits up to 3 s for it, then fails. Sleeps:
+ * task context, no lock held.
  *
  * @param name Built-in component name (e.g., "counter", "echo", "listener")
  * @return Component index on success, -1 on error
@@ -211,6 +214,9 @@ void component_test_run_cleanup(int idx, uint32_t task_id);
  * end. slm-runner has its own, longer wait (slm_runner_stop). */
 #define COMPONENT_STOP_TIMEOUT_MS 10000u
 
+/** How long a hot swap waits for the new component to be COMPONENT_RUNNING. */
+#define COMPONENT_START_TIMEOUT_MS 10000u
+
 /**
  * Stop a component and wait until its task is gone.
  *
@@ -223,8 +229,8 @@ void component_test_run_cleanup(int idx, uint32_t task_id);
  * @return 0 once it is gone. -1 if no such component is registered. -2 if it
  *         did not stop: it is still registered and still subscribed, the
  *         request stays, and it ends when its task next looks. Or the stop
- *         was refused (a start is under way, or it is the caller itself) and
- *         nothing changed.
+ *         was refused (another start, stop or swap is under way, or it is the
+ *         caller itself) and nothing changed.
  */
 int component_stop(const char *name);
 
@@ -233,6 +239,9 @@ int component_stop(const char *name);
 void component_test_set_stop_timeout_ms(uint32_t ms);
 /** Tests: make the next component start fail as if out of memory. */
 void component_test_fail_next_spawn(void);
+/** Tests: called in a hot swap after the old component's end and the export
+ * of its state, before the new one's start. */
+extern void (*component_test_swap_hook)(void);
 #endif
 
 /**
@@ -254,17 +263,24 @@ void digit_classifier_request_exit(void);
  * Hot-swap a running component with a new version.
  *
  * Saves the old component's topic subscriptions, stops it and waits for its
- * task to be gone (component_stop), then runs the new one and subscribes it
- * to the saved topics. The two never run at the same time (#1174).
+ * task to be gone (component_stop), then runs the new one, waits until it is
+ * COMPONENT_RUNNING and subscribes it to the saved topics. The two never run
+ * at the same time (#1174).
  *
  * Each failure prints what is left:
- *  - unknown names, or a replacement that is already running: the old
- *    component is untouched;
+ *  - unknown names, a replacement that is already running, or another start,
+ *    stop or swap under way: the old component is untouched;
  *  - the old one does not stop in time: as for component_stop() == -2, and
  *    the new one is not started;
- *  - the new one does not start: neither runs. The old one is not restored:
- *    its task and its state are gone, and what kept the new one from
- *    starting (memory, usually) would stop a fresh old one too.
+ *  - the new one does not start, or ends or hangs before it is RUNNING: it is
+ *    stopped, and neither runs. The old one is not restored: its task and its
+ *    state are gone, and what kept the new one from starting (memory, usually)
+ *    would stop a fresh old one too. If the new one can't be stopped either
+ *    (it hangs, or it is a slm-runner still opening its session), it stays
+ *    registered without the saved topics, and the message says so.
+ *
+ * A saved topic that the router refuses is named in a warning; the swap goes
+ * on without it.
  *
  * @param old_name Name of the component to replace
  * @param new_name Name of the replacement component (built-in)
@@ -395,8 +411,9 @@ int component_transition(uint32_t index, uint32_t task_id, uint8_t state);
 /**
  * component_transition() for the calling task's own component.
  *
- * A component's entry function sets COMPONENT_RUNNING first and must return
- * at once if that fails: it was asked to stop before it ran.
+ * A component's entry function sets COMPONENT_RUNNING once everything in its
+ * start-up that can fail has worked, and must return at once if that is
+ * refused: it was asked to stop before it ran.
  */
 int component_set_own_state(uint32_t index, uint8_t state);
 

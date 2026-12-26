@@ -67,7 +67,7 @@ A component's state is one of `COMPONENT_LOADED`, `_INITIALIZING`,
 |---|---|---|
 | `COMPONENT_LOADED` | Registered | `component_register()` |
 | `COMPONENT_INITIALIZING` | After registration, before the task starts | `component_run()` |
-| `COMPONENT_RUNNING` | The entry function starts | The entry function |
+| `COMPONENT_RUNNING` | The entry function's start-up has worked | The entry function |
 | `COMPONENT_UPDATING` | The component is asked to stop | `component_stop()`, hot swap |
 | `COMPONENT_TERMINATING` | The entry function is about to return | The entry function |
 | `COMPONENT_UNLOADED` | The task has exited, or was killed | The cleanup callback `component_run()` installed, which first removes every subscription the component held. The registry slot is free from here on |
@@ -96,7 +96,13 @@ which is false once the component was asked to stop or was unregistered.
 `component_stop(name)` asks a component to stop and waits, up to 10 s
 (`COMPONENT_STOP_TIMEOUT_MS`), until its task and its registry entry are gone.
 A component that serializes its own starts and stops sets `.stop` in the table
-and is stopped through that (`slm-runner`).
+and is stopped through that (`slm-runner`; its state stays `RUNNING` while the
+stop is pending).
+
+Starts, stops and hot swaps take turns. One that finds another under way waits
+up to 3 s for it, then prints `Another component start, stop or swap is under
+way` and fails without changing anything. A task killed in the middle of one
+does not keep the others out.
 
 `component run <name>` (or `component_run()`):
 
@@ -104,8 +110,8 @@ and is stopped through that (`slm-runner`).
    component that serializes its own starts and stops, such as `slm-runner`,
    spawns itself with `component_spawn()`, which runs steps 2 to 5);
 2. refuses a component that is running, or whose earlier task is still alive
-   in any other state (starting or stopping), or that another caller is
-   starting; an entry that was only registered by hand is replaced;
+   in any other state (starting or stopping); an entry without a task
+   (registered by hand, or its start was killed) is replaced;
 3. registers the component and sets it to `INITIALIZING`;
 4. if the entry sets `.model_name`, makes sure that model is loaded first:
    it waits up to 2 s for an in-flight `model preload`, otherwise loads it
@@ -150,8 +156,10 @@ subscription is not moved, #1879); nothing else carries over. The steps:
    `component_stop()` does. The two never run side by side: the new one usually
    gets the same registry index, and until #1174 the old task went on taking
    its messages;
-4. start the new component;
-5. subscribe it to the saved topics.
+4. start the new component and wait, up to 10 s
+   (`COMPONENT_START_TIMEOUT_MS`), until it is `RUNNING`;
+5. subscribe it to the saved topics. One that the router refuses is named in a
+   warning, and the swap goes on without it.
 
 Messages published between steps 3 and 5 reach no subscriber and are not kept.
 
@@ -159,9 +167,9 @@ What a failed swap leaves is printed, and is one of these:
 
 | Failure | Old component | New component |
 |---|---|---|
-| Unknown name, or the new one is already running | Untouched | As it was |
-| The old one does not stop within the limit | Registered and subscribed, state `UPDATING`; it ends when its task next checks | Not started |
-| The new one does not start | Gone, with its subscriptions. It is not restored: its task and state no longer exist, and what stopped the new one (usually memory) would stop it too | Not registered. Exception: an `slm-runner` that takes too long to start may still come up, with its own subscriptions only; the swap says so |
+| Unknown name, the new one is already running, or another start, stop or swap is under way | Untouched | As it was |
+| The old one does not stop within the limit | Registered and subscribed, state `UPDATING` (`slm-runner`: `RUNNING`); it ends when its task next checks | Not started |
+| The new one does not start, or ends or hangs before it is `RUNNING` | Gone, with its subscriptions. It is not restored: its task and state no longer exist, and what stopped the new one (usually memory) would stop it too | Stopped and not registered. Exception: one that can't be stopped either (it hangs, or it is an `slm-runner` still opening its session) stays registered, without the saved topics; the swap says so |
 
 `component_hot_swap_stateful()` (Lua `slm.component_hot_swap_stateful`, admin
 only) also passes up to 256 bytes of state: between steps 3 and 4 the old
@@ -269,19 +277,23 @@ static void temp_alert_entry(void *arg)
 ```
 
 `arg` is the component's registry index, cast through `uintptr_t`. The
-function sets `COMPONENT_RUNNING` when it starts and `COMPONENT_TERMINATING`
-before it returns, and its loop ends when `component_keep_running()` turns
-false; the cleanup callback does the rest:
+function does what can fail first, then sets `COMPONENT_RUNNING` (a hot swap
+takes that to mean the start worked), and sets `COMPONENT_TERMINATING` before it
+returns. Its loop ends when `component_keep_running()` turns false; the cleanup
+callback does the rest:
 
 ```c
 static void temp_alert_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
+    if (msg_router_subscribe("/sensors/temp", comp_idx) != 0) {  /* 13 bytes: limit is 15 */
+        uart_puts("[temp_alert] Failed to subscribe\r\n");
+        component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+        return;
+    }
     if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
         return;                                   /* asked to stop before it ran */
     }
-
-    msg_router_subscribe("/sensors/temp", comp_idx);  /* 13 bytes: under the 15-byte limit */
     uart_puts("[temp_alert] Started, watching /sensors/temp\r\n");
 
     int alerts = 0;
