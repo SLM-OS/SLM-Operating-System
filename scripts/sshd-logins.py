@@ -122,7 +122,11 @@ def login(args, password, tmp, tag, timeout):
     lines = [l for l in err.decode("utf-8", "replace").splitlines() if l.strip()]
     if not lines and out:
         lines = [l for l in out.decode("utf-8", "replace").splitlines() if l.strip()]
-    return outcome, t, (lines[-1].strip() if lines else "")
+    # The line that names the outcome (it carries the disconnect reason
+    # number), else the last one.
+    told = [l for l in lines
+            if "Received disconnect" in l or "Permission denied" in l]
+    return outcome, t, ((told or lines)[-1].strip() if lines else "")
 
 
 def run_rounds(args, tmp):
@@ -188,10 +192,13 @@ def run_guess(args, tmp):
     def guesser(g):
         k = 0
         while not stop.is_set():
-            o, _, _ = login(args, "wrong-" + args.password[::-1], tmp,
-                            "g%d.%d" % (g, k), args.timeout)
+            o, _, last = login(args, "wrong-" + args.password[::-1], tmp,
+                               "g%d.%d" % (g, k), args.timeout)
             with lock:
                 guesses[o] = guesses.get(o, 0) + 1
+                if o not in ("denied", "ok"):
+                    print("         guessing client %d: %s: %s" % (g + 1, o, last),
+                          flush=True)
             k += 1
             stop.wait(args.guess_pause)
 

@@ -43,7 +43,7 @@
 #include "uart.h"
 
 /* Sized for scrypt at PASSWD_SCRYPT_LOG2_N=15: 32 MB working
- * buffer + ~16 MB headroom for wolfSSH session state. Allocated
+ * buffer + ~16 MB for wolfSSH session state. Allocated
  * lazily from PMM on first use so an `NET_SSHD=ON` build that
  * never calls into wolfssl (e.g. operator never runs `sshd start`
  * + `adduser`) doesn't consume the RAM, and so the kernel image
@@ -55,6 +55,27 @@
  * model memory, comfortably accommodating the request. */
 #define WOLF_HEAP_SIZE   (48u * 1024u * 1024u)
 #define WOLF_HEAP_PAGES  (WOLF_HEAP_SIZE / 4096u)
+
+/* Two regions, each with its own block list (#1838).
+ *
+ * The first WOLF_HEAP_LARGE_SIZE bytes are kept for requests of
+ * WOLF_HEAP_LARGE_MIN bytes or more: in practice scrypt's working buffer
+ * (32 MB at N=2^15; 1 MB at the N=2^10 that tests use). Everything else
+ * (session state, keys, packet buffers) comes from the rest and can never
+ * be placed in the first region.
+ *
+ * With one first-fit list for both, a small block allocated while no
+ * derivation ran landed at the start of the 32 MB hole the last one left,
+ * and blocks allocated during a derivation landed above it. After a few
+ * logins no 32 MB run was left, and a password check failed with MEMORY_E
+ * although nothing else was using the memory: measured on jetson-nano-1,
+ * 3 guessing clients beside one login, 7 of 80 wrong-password attempts and
+ * 1 of 20 right-password logins (docs/evidence/sshd-logins-1838/).
+ *
+ * A large request that does not fit in its region falls back to the other
+ * one; a small request never goes the other way. */
+#define WOLF_HEAP_LARGE_SIZE (32u * 1024u * 1024u + 4096u)
+#define WOLF_HEAP_LARGE_MIN  (1024u * 1024u)
 
 #define WOLF_HEAP_MAGIC 0x57B10C4Bu   /* "WBlOCK" — used for use-after-
                                        * free / wrong-pool detection. */
@@ -68,7 +89,8 @@ struct wolf_block {
 };
 
 static uint8_t          *g_wolf_heap;
-static struct wolf_block *g_head;
+static struct wolf_block *g_large_head;  /* region for large requests */
+static struct wolf_block *g_head;        /* everything else */
 static bool              g_inited;
 static DEFINE_SPINLOCK(g_lock);
 
@@ -82,10 +104,19 @@ static bool wolf_heap_init_locked(void)
                     (unsigned)WOLF_HEAP_PAGES);
         return false;
     }
-    g_head = (struct wolf_block *)g_wolf_heap;
+    /* The two lists are never linked to each other, so a free never
+     * merges a block across the boundary. */
+    g_large_head = (struct wolf_block *)g_wolf_heap;
+    g_large_head->magic   = WOLF_HEAP_MAGIC;
+    g_large_head->is_free = 1u;
+    g_large_head->size    = WOLF_HEAP_LARGE_SIZE - sizeof(struct wolf_block);
+    g_large_head->prev    = NULL;
+    g_large_head->next    = NULL;
+    g_head = (struct wolf_block *)(g_wolf_heap + WOLF_HEAP_LARGE_SIZE);
     g_head->magic   = WOLF_HEAP_MAGIC;
     g_head->is_free = 1u;
-    g_head->size    = WOLF_HEAP_SIZE - sizeof(struct wolf_block);
+    g_head->size    = WOLF_HEAP_SIZE - WOLF_HEAP_LARGE_SIZE
+                      - sizeof(struct wolf_block);
     g_head->prev    = NULL;
     g_head->next    = NULL;
     g_inited        = true;
@@ -102,13 +133,10 @@ static size_t align_up(size_t n)
     return (n + 15u) & ~(size_t)15u;
 }
 
-static void *alloc_locked(size_t size)
+/* First fit in one region's list; `size` is already aligned. */
+static void *alloc_from(struct wolf_block *head, size_t size)
 {
-    if (!g_inited && !wolf_heap_init_locked()) return NULL;
-    if (size == 0u) return NULL;
-    size = align_up(size);
-
-    struct wolf_block *b = g_head;
+    struct wolf_block *b = head;
     while (b != NULL) {
         if (b->is_free && b->size >= size) {
             /* Split if the slack would hold another header + 16 B
@@ -131,6 +159,19 @@ static void *alloc_locked(size_t size)
         b = b->next;
     }
     return NULL;   /* OOM */
+}
+
+static void *alloc_locked(size_t size)
+{
+    if (!g_inited && !wolf_heap_init_locked()) return NULL;
+    if (size == 0u) return NULL;
+    size = align_up(size);
+
+    if (size < WOLF_HEAP_LARGE_MIN) {
+        return alloc_from(g_head, size);
+    }
+    void *p = alloc_from(g_large_head, size);
+    return (p != NULL) ? p : alloc_from(g_head, size);
 }
 
 static void free_locked(void *p)
