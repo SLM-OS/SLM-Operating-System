@@ -1,0 +1,24 @@
+== ssh-keyscan fingerprint (boot pi2)
+256 SHA256:A1szCuGI5wPYpWIh4G5XKJJJALr4qOZHWdC8uxJ8e+M (ED25519)
+== login as persist1400
+Warning: Permanently added '[192.168.4.25]:2222' (ED25519) to the list of known hosts.
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226091622, sha 0bb627ae9)
+staged image:   none
+active kernel:  kernel_2712.img (9080016 bytes)
+slmos> sshd fingerprint
+SHA256:A1szCuGI5wPYpWIh4G5XKJJJALr4qOZHWdC8uxJ8e+M
+slmos> ls /mnt/files/etc
+/mnt/files/etc:
+  passwd  (104 bytes)
+  ssh/
+slmos> ls /boot
+ls: /boot: No such file or directory
+Command returned error: -1
+slmos> Connection to 192.168.4.25 closed by remote host.
+Connection to 192.168.4.25 closed.
+== login exit 0

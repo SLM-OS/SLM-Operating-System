@@ -605,8 +605,13 @@ removed in ADR 0018) and `pi-5-2`:
   no sshd, so the key itself was not checked). Later Pi 5 builds keep
   `/mnt/files`, the key and the users included, on the SD card, unencrypted
   ([`filesystem.md`](filesystem.md#the-store-on-the-sd-card),
-  [`security.md`](security.md#what-is-not-protected)); a board check of
-  the key and the users is still to be done. This page used to say that the
+  [`security.md`](security.md#what-is-not-protected)); checked on pi-5-1
+  on 2026-12-26 (`NET_SSHD=ON` image at sha 0bb627ae9, a fresh store): the
+  first boot generated the key, a user was added, and after `shutdown` and a
+  power-off the second boot printed `host key: loaded from
+  /mnt/files/etc/ssh/host_ed25519_key`, a client saw the same fingerprint and
+  the user logged in
+  ([evidence](evidence/1400-ssh-persist/README.md)). This page used to say that the
   key persisted in the May pass, on the Pi 5 and on the Jetson's former kexec
   boot. No evidence for that was found:
   [the pass's own record](https://github.com/SLM-OS/SLM-Operating-System/pull/918#issuecomment-4527699883)
@@ -614,7 +619,16 @@ removed in ADR 0018) and `pi-5-2`:
   reboot. Jetson (#1400): the host key is generated again on every boot and a
   client sees a new key after each reboot (2026-12-04, jetson-nano-2,
   NET_SSHD image at sha 6ccbc328: `SHA256:lv7BzQIM...` before `reboot`,
-  `SHA256:haXLnZwW...` after).
+  `SHA256:haXLnZwW...` after). Since #1400 the key and the user file can be
+  installed on the Jetson's boot partition
+  ([The host key and users on a Jetson](#the-host-key-and-users-on-a-jetson));
+  without them a boot still makes a key for that boot only and says so:
+  on jetson-nano-2 (2026-12-26, `NET_SSHD=ON` image at sha 0bb627ae9) 10 of
+  10 cold boots printed `host key: from the boot partition`, a client saw
+  the same fingerprint on each and the installed user logged in on each; a
+  key file with one byte changed was refused at the next boot, not replaced,
+  and sshd did not start
+  ([evidence](evidence/1400-ssh-persist/README.md)).
 
 ## Out of scope (documented non-goals)
 

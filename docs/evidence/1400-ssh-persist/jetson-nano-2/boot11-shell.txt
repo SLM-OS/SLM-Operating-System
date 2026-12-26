@@ -1,0 +1,8 @@
+slmos> sshd status
+sshd: stopped port=0 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos> sshd fingerprint
+sshd: no host key loaded — run `sshd start` first
+Command returned error: -1
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226091240, sha 0bb627ae9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)

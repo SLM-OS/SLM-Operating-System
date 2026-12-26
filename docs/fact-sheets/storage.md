@@ -27,7 +27,7 @@ Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesys
 
 ## Skipped / Blocked
 
-- **Persistent `/mnt/files` off the Pi 5** — the other platforms have no writable storage device. This also loses the SSH host key and users (Jetson #1400).
+- **Persistent `/mnt/files` off the Pi 5** — the other platforms have no writable storage device. On the Jetson the SSH host key and user file are read at boot from the NVMe ESP instead (#1400, [`ssh.md`](../ssh.md#the-host-key-and-users-on-a-jetson)); changes made at run time are lost at reboot.
 - **Encryption** — the Pi 5 store is plain LittleFS on a FAT partition, SSH host key and password hashes included ([`security.md`](../security.md#what-is-not-protected)).
 - **Storage drivers on the other platforms** — no NVMe, SATA or eMMC driver on Jetson or x86-64.
 - **FatFs sharing** — calls from different features on volume `0:` are not serialized (#802).

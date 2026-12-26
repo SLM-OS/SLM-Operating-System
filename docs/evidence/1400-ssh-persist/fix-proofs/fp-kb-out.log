@@ -1,0 +1,302 @@
+S
+[BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40bf6550
+
+========================================
+  SLM-OS v0.4.0 build 20261226084219 (7d12b197b-dirty)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL1 on QEMU virt
+[INFO] DTB parsed successfully at 0x40bf6550
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x40000000 - 0x80000000 (1024 MB)
+  UART:      0x9000000 (IRQ 33)
+  GIC dist:  0x8000000
+  GIC cpu:   0x8010000
+  CPUs:      4
+  Timer IRQ: 30
+  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x40000000 - 0x403665b0
+  .data:   0x408b0000 - 0x408da000
+  .bss:    0x408e0000 - 0x429c7940
+  End:     0x429d0000
+  RAM:     0x40000000 - 0x80000000 (1024 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x4093f000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x4093a003 (covers VA 0x0)
+  L1[1]: 0x4093b003 (covers VA 0x40000000)
+  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x40bf6000-0x40bf9000 (7976 bytes) is clear of every free block (heap starts 0x429d0000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x429d0000 - 0x80000000
+  Total pages:     251440 (1005760 KB)
+  Free pages:      251440 (1005760 KB)
+  Used pages:      0 (0 KB)
+  Reserved:        10704 pages (kernel)
+
+  Free list distribution:
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  9 ( 2048 KB): 1 blocks
+    Order 10 ( 4096 KB): 1 blocks
+    Order 12 (16384 KB): 1 blocks
+    Order 14 (65536 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 40 of 32 needed)
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x42c00000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: 00:01.0 BAR1 assigned 0x10010000 (size 0x1000)
+[INFO] pcie: 00:01.0 BAR4 assigned 0x10014000 (size 0x4000)
+[INFO] pcie: 00:02.0 BAR0 assigned 0x10018000 (size 0x100)
+[INFO] pcie: qemu-gpex backend, 3 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_stub_one_file_missing,test_stub_prefers_nvme,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_bounds_the_sizes,test_host_key_comes_from_the_record,test_host_key_missing_is_one_key_per_boot,test_host_key_damaged_is_refused_not_replaced,test_host_key_regenerate_lasts_this_boot,test_users_come_from_the_record,test_users_run_time_changes_stay_in_memory,test_users_missing_file,test_users_damaged_is_refused_not_half_used,test_users_bad_content_is_refused,test_files_store_is_untouched_without_the_stub repeat=1 source=build index=3865
+  [ITER 1/1]  [PASS] test_stub_one_file_missing (3844 us)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:825
+      Expected: 0
+      Actual:   -32
+  [ITER 1/1]  [FAIL] test_stub_prefers_nvme (1846 us)
+  [ITER 1/1]  [PASS] test_stub_read_error_is_recorded_and_wiped (1596 us)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:872
+      Expected: 3
+      Actual:   5
+  [ITER 1/1]  [FAIL] test_stub_no_fallback_to_another_volume (1731 us)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:900
+      Expected: 4
+      Actual:   5
+  [ITER 1/1]  [FAIL] test_stub_bounds_the_sizes (1411 us)
+[SSHD] host key: from the boot partition (\slmos\ssh\host_ed25519_key), SHA256:bbXpuKG6zhzdmnxq256TlqzFBzRl2f6OOg722cYNbU8
+  [ITER 1/1]  [PASS] test_host_key_comes_from_the_record (12532 us)
+[SSHD] host key: none on the boot partition (\slmos\ssh\host_ed25519_key). A key made on this board lasts until the next reboot, so the fingerprint changes at every boot; scripts/jetson-uefi-deploy.sh --ssh-state installs a lasting one
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:tFvD3ur4S+SXZpgRtaf10f/qypRdUnvb2AfVas5a85Y
+[SSHD] host key: none on the boot partition (\slmos\ssh\host_ed25519_key). A key made on this board lasts until the next reboot, so the fingerprint changes at every boot; scripts/jetson-uefi-deploy.sh --ssh-state installs a lasting one
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:iVeiNdJ0WqaP+2uU6rFz/aZB06JTMLQ+Yz+ebUpL2B4
+  [ITER 1/1]  [PASS] test_host_key_missing_is_one_key_per_boot (15586 us)
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: its public half does not belong to its private half. Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:XgFQCJWnDPAl2tpJwBVovYPiiLyuMdL2kyEKrkdu3XQ
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1064
+      Expected: -4
+      Actual:   0
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: its header length and its size disagree (truncated or extended). Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:6bHevkEXVCR0K5Rr7K1By3ozPlQvZKnvMXQuZU7WroE
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1064
+      Expected: -4
+      Actual:   0
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: the firmware could not read it (EFI status 0x0). Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:lb4cleTRIfUez2loJJUpOkdLM3a56+Z+XcC297cKyzE
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1064
+      Expected: -4
+      Actual:   0
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: larger than the bound for this file. Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:f85neNhDoE4x/PQ5eLqJKpN1HFBsa+aaa6o1jIGBwtQ
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1064
+      Expected: -4
+      Actual:   0
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: its public half does not belong to its private half. Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:su0ipOq0uoxLGkJLZFOM9rgHaZ3G/gIaiwzRlhDaRd8
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1064
+      Expected: -4
+      Actual:   0
+  [ITER 1/1]  [FAIL] test_host_key_damaged_is_refused_not_replaced (30827 us)
+[SSHD] host key: from the boot partition (\slmos\ssh\host_ed25519_key), SHA256:bbXpuKG6zhzdmnxq256TlqzFBzRl2f6OOg722cYNbU8
+[SSHD] host key: regenerated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:EoMxmG5TU1+DZQ0BB4hqpPCa3f07QxUQNzWVZXR2PeA
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: the firmware could not read it (EFI status 0x0). Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:SIbYiTCWxmimE1dTg9HEIhsDquVDyaLUcQKTLAX9wAA
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1125
+      Expected: -4
+      Actual:   0
+  [ITER 1/1]  [FAIL] test_host_key_regenerate_lasts_this_boot (11765 us)
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+[WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+  [ITER 1/1]  [PASS] test_users_come_from_the_record (31159 us)
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+  [ITER 1/1]  [PASS] test_users_run_time_changes_stay_in_memory (72574 us)
+[SSHD] users: none on the boot partition (\slmos\ssh\passwd): every SSH login is refused until `adduser` on the console (lasts until the next reboot) or scripts/jetson-uefi-deploy.sh --ssh-state
+  [ITER 1/1]  [PASS] test_users_missing_file (15157 us)
+[SSHD] users: 2 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1195 - !(passwd_any_users())
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: its header length and its size disagree (truncated or extended). Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1197
+      Expected: -12
+      Actual:   -2
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: the firmware could not read it (EFI status 0x0). Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1197
+      Expected: -12
+      Actual:   -2
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: larger than the bound for this file. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1197
+      Expected: -12
+      Actual:   -2
+  [ITER 1/1]  [FAIL] test_users_damaged_is_refused_not_half_used (6428 us)
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 2 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1197
+      Expected: -12
+      Actual:   -2
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 2 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1197
+      Expected: -12
+      Actual:   -2
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1197
+      Expected: -12
+      Actual:   -2
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1197
+      Expected: -12
+      Actual:   -2
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1197
+      Expected: -12
+      Actual:   -2
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 2 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+    FAILED at <scratch>/fp/kernel/tests/test_boot_ssh.c:1197
+      Expected: -12
+      Actual:   -2
+[SSHD] users: 0 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+  [ITER 1/1]  [FAIL] test_users_bad_content_is_refused (18250 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+  [ITER 1/1]  [PASS] test_files_store_is_untouched_without_the_stub (24793 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_stub_one_file_missing: runs=1 passed=1 failed=0 ignored=0 us min=3844 avg=3844 max=3844
+[FILTER] [FAIL] test_stub_prefers_nvme: runs=1 passed=0 failed=1 ignored=0 us min=1846 avg=1846 max=1846
+[FILTER] [PASS] test_stub_read_error_is_recorded_and_wiped: runs=1 passed=1 failed=0 ignored=0 us min=1596 avg=1596 max=1596
+[FILTER] [FAIL] test_stub_no_fallback_to_another_volume: runs=1 passed=0 failed=1 ignored=0 us min=1731 avg=1731 max=1731
+[FILTER] [FAIL] test_stub_bounds_the_sizes: runs=1 passed=0 failed=1 ignored=0 us min=1411 avg=1411 max=1411
+[FILTER] [PASS] test_host_key_comes_from_the_record: runs=1 passed=1 failed=0 ignored=0 us min=12532 avg=12532 max=12532
+[FILTER] [PASS] test_host_key_missing_is_one_key_per_boot: runs=1 passed=1 failed=0 ignored=0 us min=15586 avg=15586 max=15586
+[FILTER] [FAIL] test_host_key_damaged_is_refused_not_replaced: runs=1 passed=0 failed=1 ignored=0 us min=30827 avg=30827 max=30827
+[FILTER] [FAIL] test_host_key_regenerate_lasts_this_boot: runs=1 passed=0 failed=1 ignored=0 us min=11765 avg=11765 max=11765
+[FILTER] [PASS] test_users_come_from_the_record: runs=1 passed=1 failed=0 ignored=0 us min=31159 avg=31159 max=31159
+[FILTER] [PASS] test_users_run_time_changes_stay_in_memory: runs=1 passed=1 failed=0 ignored=0 us min=72574 avg=72574 max=72574
+[FILTER] [PASS] test_users_missing_file: runs=1 passed=1 failed=0 ignored=0 us min=15157 avg=15157 max=15157
+[FILTER] [FAIL] test_users_damaged_is_refused_not_half_used: runs=1 passed=0 failed=1 ignored=0 us min=6428 avg=6428 max=6428
+[FILTER] [FAIL] test_users_bad_content_is_refused: runs=1 passed=0 failed=1 ignored=0 us min=18250 avg=18250 max=18250
+[FILTER] [PASS] test_files_store_is_untouched_without_the_stub: runs=1 passed=1 failed=0 ignored=0 us min=24793 avg=24793 max=24793
+
+[PDW] end of run: checks resume=0 exit=0 first-run=4 first-exit=4 owner=8 early-ret=690
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/56
+[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/212
+[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/212
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/210
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[FAIL] 19 total failure(s)
+[INFO] Exiting via semihosting...
