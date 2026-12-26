@@ -470,7 +470,7 @@ static void efi_model_scan_volume(struct efi_model_run *r, efi_handle_t handle)
  * Rank of a volume's device path: 0 for NVMe, which is the faster medium
  * on Jetson (measured in ADR 0002), 1 for everything else.
  */
-static int efi_model_volume_rank(efi_boot_services_t *bs, efi_handle_t handle)
+int efi_model_volume_rank(efi_boot_services_t *bs, efi_handle_t handle)
 {
     efi_guid_t dp_guid = EFI_DEVICE_PATH_GUID;
     const efi_device_path_t *dp = NULL;

@@ -313,6 +313,7 @@ int test_suite_event_wait(void);  /* WFE pause of the GPU wait (#1543) */
 int test_suite_efi_reloc(void);
 int test_suite_boot_entropy(void);
 int test_suite_boot_models(void);
+int test_suite_boot_ssh(void);  /* SSH state from the boot partition (#1400) */
 
 /* Tegra234 CPU NDIV helpers (#1053) */
 int test_suite_tegra_cpufreq(void);

@@ -1167,7 +1167,25 @@ test-qemu-uefi:
 		|| { echo "test-qemu-uefi: vetoed relocated boot missing '$$pat'"; exit 1; }; \
 	done
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
-	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, EFI_RNG_PROTOCOL absent and present, model delivery)"
+	@$(MAKE) --no-print-directory test-qemu-uefi-ssh
+	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, EFI_RNG_PROTOCOL absent and present, model delivery, SSH host key and user file delivery)"
+
+# sshd's host key and user file from the boot partition (#1400, docs/ssh.md
+# "The host key and users on a Jetson"): builds a NET_SSHD=ON
+# NET_SSHD_AUTOSTART=ON QEMU_VIRT kernel (the build directory of
+# test-sshd-jitter-only, the same options) and boots its PE image under
+# QEMU's UEFI firmware with \slmos\ssh good, absent, damaged, truncated and
+# oversized (scripts/test-qemu-uefi-ssh.sh); an OpenSSH client on the host
+# checks the fingerprint and logs in. Part of `make test-qemu-uefi`; needs
+# sshpass besides what that target needs. Not in CI, like test-qemu-uefi (no
+# AAVMF there).
+.PHONY: test-qemu-uefi-ssh
+test-qemu-uefi-ssh:
+	@test "$(PLATFORM)" = QEMU_VIRT || { echo "test-qemu-uefi-ssh: QEMU_VIRT only"; exit 2; }
+	@$(MAKE) --no-print-directory kernel KERNEL_BUILD_DIR=$(SSHD_JITTER_BUILD_DIR) \
+	    NET_SSHD=ON NET_SSHD_AUTOSTART=ON
+	@bash scripts/test-qemu-uefi-ssh.sh $(SSHD_JITTER_BUILD_DIR)/slmos.bin \
+	    $(TEST_TIMEOUT) $(BUILD_DIR)/qemu-uefi-ssh
 
 # Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
 # boots"): builds a NET_SSHD=ON NET_SSHD_AUTOSTART=ON QEMU_VIRT kernel in its
@@ -2200,6 +2218,14 @@ check-emc-rate-path: $(SELFTEST_STAMP_DIR)/check-emc-rate-path.pass
 test-jetson-uefi-deploy:
 	@out="$$(bash scripts/tests/test-jetson-uefi-deploy.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-jetson-uefi-deploy
+
+# #1400: scripts/slmos-ssh-state.py writes the SSH host key and user file
+# that a Jetson's EFI stub hands to sshd. Its output and its refusals are
+# held to the same known answers as kernel/tests/test_boot_ssh.c.
+.PHONY: test-slmos-ssh-state
+test-slmos-ssh-state:
+	@out="$$(bash scripts/tests/test-slmos-ssh-state.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-slmos-ssh-state
 
 # #1312: the host half of the UEFI-direct networking smoke test parses a
 # captured `ifconfig` and fails each check (DHCP, ping, ARP, TCP shell,

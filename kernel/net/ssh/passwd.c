@@ -24,10 +24,12 @@
 
 #include "passwd.h"
 
+#include "boot_ssh.h"
 #include "kill_defer.h"
 #include "littlefs_slm.h"
 #include "pi_mutex.h"
 #include "rng.h"
+#include "spinlock.h"
 #include "string.h"
 #include "uart.h"
 #include "vfs.h"
@@ -138,6 +140,267 @@ static struct lfs_mount *resolve_mount(void)
 }
 
 /*
+ * One read-modify-write at a time. Two at once (two shells) shared
+ * /etc/passwd.tmp and each built its file from the list before the other's
+ * change; the first failed with PASSWD_E_IO, and one of the two changes
+ * could only be lost (test_passwd_two_changes_at_once). The boot-partition
+ * store below also takes it, for its one-time load.
+ */
+static pi_mutex_t g_passwd_lock = PI_MUTEX_INIT;
+
+/* One line of the file, parsed (parse_line / format_line below). */
+struct passwd_entry {
+    char     username[PASSWD_MAX_USERNAME_LEN + 1u];
+    uint8_t  salt[PASSWD_SALT_LEN];
+    uint8_t  hash[PASSWD_HASH_LEN];
+    int      log2_n;
+    int      r;
+    int      p;
+};
+
+static int parse_line(char *line, struct passwd_entry *out);
+
+/* ---------------------------------------------------------------- */
+/* Boot-partition store (#1400)                                      */
+/* ---------------------------------------------------------------- */
+
+/*
+ * On a UEFI-direct boot (Jetson) /mnt/files is a RAM disk, so the user
+ * file is not kept there. The EFI stub read \slmos\ssh\passwd from the
+ * boot partition (boot_ssh.h); its text lives in g_boot_pw, in kernel
+ * memory only, and nothing of it enters the VFS. adduser, passwd and
+ * deluser change that copy, so their effect lasts until the next reboot
+ * (SLM-OS cannot write the boot partition: no block driver, ADR 0002);
+ * passwd_shell.c says so after each change.
+ *
+ * A file that is there and fails a check (read error, size, envelope,
+ * checksum, or any line that is not a usable entry) is refused as a
+ * whole: no user from it can log in, and changes are refused too
+ * (PASSWD_E_REFUSED), so that a damaged file is never quietly replaced
+ * by a list holding only the user just added.
+ */
+#if !defined(PLATFORM_RASPI5) && !defined(PLATFORM_X86_64)
+_Static_assert(BOOT_SSH_PASSWD_PAYLOAD_MAX == PASSWD_FILE_MAX_BYTES - 1u,
+               "the stub's bound for the user file is what one read holds");
+
+enum boot_pw_state {
+    BOOT_PW_UNREAD = 0,     /* the record has not been taken yet */
+    BOOT_PW_READY,          /* buf holds the list (possibly empty) */
+    BOOT_PW_REFUSED,        /* the file is there and was refused */
+};
+
+/* Most entries a refusable file is checked for duplicates against: more
+ * do not fit BOOT_SSH_PASSWD_PAYLOAD_MAX bytes (an entry is over 80). */
+#define BOOT_PW_CHECK_USERS  32u
+
+static struct {
+    int    state;           /* enum boot_pw_state; __atomic */
+    size_t len;
+    char   buf[PASSWD_FILE_MAX_BYTES];
+} g_boot_pw;
+
+/* Guards len and buf: readers run on session tasks while a change runs
+ * on a shell task. Held for one copy of at most 2.3 KB. */
+static DEFINE_SPINLOCK(g_boot_pw_lock);
+
+/*
+ * Is every line of the payload a usable entry? Blank lines and '#'
+ * comments are allowed. On failure *bad_line is the 1-based line. Stricter
+ * than for_each_entry(), which skips what it cannot parse: here a line
+ * that would be skipped means the file is not the one that was written.
+ */
+static bool boot_pw_content_ok(const char *text, size_t len,
+                               unsigned *users, unsigned *bad_line)
+{
+    char names[BOOT_PW_CHECK_USERS][PASSWD_MAX_USERNAME_LEN + 1u];
+    char line[MAX_LINE_LEN + 1u];
+    unsigned n = 0;
+    unsigned lineno = 0;
+    size_t i = 0;
+
+    *users = 0;
+    *bad_line = 0;
+    while (i < len) {
+        size_t start = i;
+        while (i < len && text[i] != '\n') {
+            if (text[i] == '\0') { *bad_line = lineno + 1u; return false; }
+            i++;
+        }
+        size_t linelen = i - start;
+        if (i < len) i++;                   /* the newline */
+        lineno++;
+        if (linelen == 0u || text[start] == '#') continue;
+        if (linelen > MAX_LINE_LEN) { *bad_line = lineno; return false; }
+        memcpy(line, text + start, linelen);
+        line[linelen] = '\0';
+
+        struct passwd_entry e;
+        if (parse_line(line, &e) != PASSWD_OK ||
+            e.log2_n <= 0 || e.log2_n > PASSWD_SCRYPT_LOG2_N ||
+            e.r <= 0 || e.p <= 0 || n >= BOOT_PW_CHECK_USERS) {
+            *bad_line = lineno;
+            return false;
+        }
+        for (unsigned k = 0; k < n; k++) {
+            if (strcmp(names[k], e.username) == 0) {
+                *bad_line = lineno;         /* the same name twice */
+                return false;
+            }
+        }
+        memcpy(names[n], e.username, sizeof(names[n]));
+        n++;
+    }
+    *users = n;
+    return true;
+}
+
+/* Take the stub's record once and say what it held. */
+static void boot_pw_read_once(void)
+{
+    if (__atomic_load_n(&g_boot_pw.state, __ATOMIC_ACQUIRE) != BOOT_PW_UNREAD) {
+        return;
+    }
+    pi_mutex_lock(&g_passwd_lock);
+    if (__atomic_load_n(&g_boot_pw.state, __ATOMIC_ACQUIRE) != BOOT_PW_UNREAD) {
+        pi_mutex_unlock(&g_passwd_lock);
+        return;
+    }
+
+    char text[PASSWD_FILE_MAX_BYTES];
+    size_t len = 0;
+    uint32_t verdict = BOOT_SSH_V_OK;
+    uint64_t efi_status = 0;
+    unsigned users = 0;
+    unsigned bad_line = 0;
+    enum boot_ssh_take t = boot_ssh_take(&slmos_boot_ssh, BOOT_SSH_KIND_PASSWD,
+                                         (uint8_t *)text, sizeof(text) - 1u,
+                                         &len, &verdict, &efi_status);
+    if (t == BOOT_SSH_TAKE_OK &&
+        !boot_pw_content_ok(text, len, &users, &bad_line)) {
+        boot_ssh_mark_content_refused(&slmos_boot_ssh, BOOT_SSH_KIND_PASSWD);
+        t = BOOT_SSH_TAKE_REFUSED;
+        verdict = BOOT_SSH_V_CONTENT;
+    }
+
+    int state = BOOT_PW_READY;
+    irq_flags_t flags = spin_lock_irqsave(&g_boot_pw_lock);
+    g_boot_pw.len = 0;
+    if (t == BOOT_SSH_TAKE_OK) {
+        memcpy(g_boot_pw.buf, text, len);
+        g_boot_pw.len = len;
+    } else if (t == BOOT_SSH_TAKE_REFUSED) {
+        state = BOOT_PW_REFUSED;
+    }
+    spin_unlock_irqrestore(&g_boot_pw_lock, flags);
+    secure_zero(text, sizeof(text));
+    __atomic_store_n(&g_boot_pw.state, state, __ATOMIC_RELEASE);
+    pi_mutex_unlock(&g_passwd_lock);
+
+    if (t == BOOT_SSH_TAKE_OK) {
+        uart_printf("[SSHD] users: %u from the boot partition (%s). adduser, "
+                    "passwd and deluser change them until the next reboot "
+                    "only\r\n", users, BOOT_SSH_PASSWD_ESP_PATH);
+    } else if (t == BOOT_SSH_TAKE_REFUSED) {
+        uart_printf("[SSHD] users: %s on the boot partition REFUSED: ",
+                    BOOT_SSH_PASSWD_ESP_PATH);
+        if (verdict == BOOT_SSH_V_CONTENT) {
+            uart_printf("line %u is not a usable entry", bad_line);
+        } else {
+            uart_printf("%s", boot_ssh_verdict_str(verdict));
+        }
+        if (verdict == BOOT_SSH_V_READ_ERROR) {
+            uart_printf(" (EFI status 0x%llx)", (unsigned long long)efi_status);
+        }
+        uart_printf(". Not replaced and not used: no user can log in, and "
+                    "adduser, passwd and deluser are refused, until the file "
+                    "is repaired or removed "
+                    "(scripts/jetson-uefi-deploy.sh --ssh-state)\r\n");
+    } else {
+        uart_printf("[SSHD] users: none on the boot partition (%s): every SSH "
+                    "login is refused until `adduser` on the console (lasts "
+                    "until the next reboot) or "
+                    "scripts/jetson-uefi-deploy.sh --ssh-state\r\n",
+                    BOOT_SSH_PASSWD_ESP_PATH);
+    }
+}
+
+/* read_file_all() for the boot-partition store. store_open() has taken
+ * the record already (not here: a change calls this under g_passwd_lock). */
+static int boot_pw_read(char *buf, size_t cap)
+{
+    if (__atomic_load_n(&g_boot_pw.state, __ATOMIC_ACQUIRE) == BOOT_PW_UNREAD) {
+        return PASSWD_E_IO;
+    }
+    if (__atomic_load_n(&g_boot_pw.state, __ATOMIC_ACQUIRE) == BOOT_PW_REFUSED) {
+        return PASSWD_E_REFUSED;
+    }
+    irq_flags_t flags = spin_lock_irqsave(&g_boot_pw_lock);
+    size_t n = g_boot_pw.len;
+    if (n > cap - 1u) {
+        n = 0;      /* cannot happen: len <= PASSWD_FILE_MAX_BYTES - 1 */
+    }
+    memcpy(buf, g_boot_pw.buf, n);
+    spin_unlock_irqrestore(&g_boot_pw_lock, flags);
+    buf[n] = '\0';
+    return (int)n;
+}
+
+/* write_file_atomic() for the boot-partition store: one copy under the
+ * lock, so a reader sees the old list or the new one. */
+static int boot_pw_write(const char *buf, size_t len)
+{
+    if (len > sizeof(g_boot_pw.buf) - 1u) {
+        return -1;
+    }
+    irq_flags_t flags = spin_lock_irqsave(&g_boot_pw_lock);
+    memcpy(g_boot_pw.buf, buf, len);
+    g_boot_pw.len = len;
+    spin_unlock_irqrestore(&g_boot_pw_lock, flags);
+    return 0;
+}
+
+void passwd_boot_report(void)
+{
+    if (boot_ssh_active()) {
+        boot_pw_read_once();
+    }
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+void passwd_test_boot_store_reset(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_boot_pw_lock);
+    secure_zero(g_boot_pw.buf, sizeof(g_boot_pw.buf));
+    g_boot_pw.len = 0;
+    spin_unlock_irqrestore(&g_boot_pw_lock, flags);
+    __atomic_store_n(&g_boot_pw.state, BOOT_PW_UNREAD, __ATOMIC_RELEASE);
+}
+#endif
+#else
+static int boot_pw_read(char *buf, size_t cap) { (void)buf; (void)cap; return PASSWD_E_IO; }
+static int boot_pw_write(const char *buf, size_t len) { (void)buf; (void)len; return -1; }
+void passwd_boot_report(void) { }
+#endif
+
+bool passwd_changes_last_until_reboot(void)
+{
+    return boot_ssh_active();
+}
+
+/* The store a call works on: the boot-partition copy (no mount needed),
+ * or /mnt/files. False: there is none. */
+static bool store_open(struct lfs_mount **mnt)
+{
+    *mnt = NULL;
+    if (boot_ssh_active()) {
+        passwd_boot_report();       /* takes the stub's record, once */
+        return true;
+    }
+    *mnt = resolve_mount();
+    return *mnt != NULL;
+}
+
+/*
  * Read the file into buf, NUL-terminated. Returns its length; 0 when there is
  * no file (LFS_ERR_NOENT: the only error that means "no users yet");
  * PASSWD_E_IO when it is there but could not be read. A file longer than
@@ -149,6 +412,9 @@ static int read_file_all(struct lfs_mount *mnt, char *buf, size_t cap,
 {
     *cut_short = false;
     buf[0] = '\0';
+    if (boot_ssh_active()) {
+        return boot_pw_read(buf, cap);      /* #1400: not on /mnt/files */
+    }
     int fd = littlefs_file_open(mnt, PASSWD_LFS, LFS_O_RDONLY);
     if (fd == LFS_ERR_NOENT) return 0;
     if (fd < 0) return PASSWD_E_IO;
@@ -165,6 +431,9 @@ static int read_file_all(struct lfs_mount *mnt, char *buf, size_t cap,
 
 static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
 {
+    if (boot_ssh_active()) {
+        return boot_pw_write(buf, len);     /* #1400: until the next reboot */
+    }
     (void)littlefs_mkdir(mnt, "/etc");
     int fd = littlefs_file_open(mnt, PASSWD_TMP_LFS,
                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
@@ -200,14 +469,7 @@ static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
 /* Line parser / formatter                                           */
 /* ---------------------------------------------------------------- */
 
-struct passwd_entry {
-    char     username[PASSWD_MAX_USERNAME_LEN + 1u];
-    uint8_t  salt[PASSWD_SALT_LEN];
-    uint8_t  hash[PASSWD_HASH_LEN];
-    int      log2_n;
-    int      r;
-    int      p;
-};
+/* struct passwd_entry is defined above, before the boot-partition store. */
 
 /*
  * Parse one PHC-style password line in place. The line buffer is
@@ -452,8 +714,8 @@ static int find_cb(const struct passwd_entry *e, char *raw_line, void *ctx)
 
 bool passwd_any_users(void)
 {
-    struct lfs_mount *mnt = resolve_mount();
-    if (!mnt) return false;
+    struct lfs_mount *mnt;
+    if (!store_open(&mnt)) return false;
 
     /* Stack-local: the buffer is 2.3 KB on a 256 KB task stack. Was
      * `static` — that raced under concurrent SSH auth attempts since
@@ -473,8 +735,8 @@ int passwd_verify(const char *username, const char *password)
 {
     if (!username || !password) return PASSWD_E_BAD_ARG;
 
-    struct lfs_mount *mnt = resolve_mount();
-    if (!mnt) return PASSWD_E_IO;
+    struct lfs_mount *mnt;
+    if (!store_open(&mnt)) return PASSWD_E_IO;
 
     /* Stack-local — was `static` and raced across session tasks. */
     char buf[PASSWD_FILE_MAX_BYTES];
@@ -571,6 +833,11 @@ static int rebuild_locked(struct lfs_mount *mnt, const char *target,
     /* Only a missing file is an empty list. Anything else that went wrong
      * with the read must not become a file that holds only `target`: every
      * other user would lose their login (#1609). */
+    if (n == PASSWD_E_REFUSED) {
+        uart_printf("[passwd] the boot partition's %s was refused at boot: "
+                    "nothing changed\r\n", BOOT_SSH_PASSWD_ESP_PATH);
+        return n;
+    }
     if (n < 0) {
         uart_printf("[passwd] cannot read %s%s: nothing changed\r\n",
                     PASSWD_PATH_PREFIX, PASSWD_LFS);
@@ -620,20 +887,13 @@ static int rebuild_locked(struct lfs_mount *mnt, const char *target,
     return PASSWD_OK;
 }
 
-/*
- * One read-modify-write at a time. Two at once (two shells) shared
- * /etc/passwd.tmp and each built its file from the list before the other's
- * change; the first failed with PASSWD_E_IO, and one of the two changes
- * could only be lost (test_passwd_two_changes_at_once).
- */
-static pi_mutex_t g_passwd_lock = PI_MUTEX_INIT;
-
+/* g_passwd_lock (defined above): one read-modify-write at a time. */
 static int rebuild_and_persist(const char *target,
                                const struct passwd_entry *new_entry,
                                enum modify_mode mode)
 {
-    struct lfs_mount *mnt = resolve_mount();
-    if (!mnt) return PASSWD_E_IO;
+    struct lfs_mount *mnt;
+    if (!store_open(&mnt)) return PASSWD_E_IO;
 
     /* A kill-deferred section (kill_defer.h): a `kill` of this task between
      * two file operations left /etc/passwd.tmp open, one of the mount's four

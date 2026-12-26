@@ -739,6 +739,11 @@ set(KERNEL_SOURCES
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/arch/arm64/efi_stub.c>
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/arch/arm64/efi_model.c>
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/arch/arm64/efi_rng.c>
+    # SSH host key and user file from the boot partition (#1400): the
+    # stub's reader and the record it fills. Same platforms as efi_stub.c,
+    # so nothing of it is in a Pi 5 or x86-64 image.
+    $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/arch/arm64/efi_ssh.c>
+    $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/src/boot_ssh.c>
     # Per-arch RNG TRNG probes (FEAT_RNG / RDRAND). Compiled unconditionally —
     # rng_init's jitter path is useful even without SSH and is what the
     # boot banner reports. See `kernel/include/rng.h`. #199a / #893.
@@ -1431,6 +1436,8 @@ set(TEST_SOURCES
     # UEFI-direct relocation decision (#26) — same platforms as efi_stub.c
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/tests/test_efi_reloc.c>
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/tests/test_boot_models.c>
+    # SSH host key and user file from the boot partition (#1400)
+    $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/tests/test_boot_ssh.c>
     kernel/tests/test_tegra_cpufreq.c
     kernel/tests/test_tegra_fan.c
     kernel/tests/test_emc_hold.c

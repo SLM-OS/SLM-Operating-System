@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""slmos-ssh-state.py - make the SSH host key and user file a Jetson boots with (#1400).
+
+A UEFI-direct boot (Jetson) has no storage driver at run time, so sshd's
+host key and user file cannot live on /mnt/files there (a RAM disk). The
+EFI stub reads them from the boot partition instead:
+
+    \\slmos\\ssh\\host_ed25519_key
+    \\slmos\\ssh\\passwd
+
+This tool makes and edits those two files in a directory on the host;
+`scripts/jetson-uefi-deploy.sh --ssh-state <board-ip> <dir>` writes them
+to the board's NVMe ESP. SLM-OS never writes them: `adduser`, `passwd`,
+`deluser` and `sshd regenerate-host-key` on the board last until the next
+reboot, and a lasting change is made here and deployed.
+
+Usage:
+    slmos-ssh-state.py keygen  <dir> [--force]
+    slmos-ssh-state.py adduser <dir> <name> [--password-file FILE]
+    slmos-ssh-state.py passwd  <dir> <name> [--password-file FILE]
+    slmos-ssh-state.py deluser <dir> <name>
+    slmos-ssh-state.py show    <dir>
+    slmos-ssh-state.py check   <file>...
+
+  keygen   new Ed25519 host key (ssh-keygen makes it); prints its
+           fingerprint. Refuses to replace an existing key without --force:
+           clients that have the old fingerprint will see a changed host.
+  adduser  add a user; the password is asked for twice, or read from the
+           first line of FILE. passwd changes one, deluser removes one.
+  show     the host key's fingerprint and the user names. Never the
+           private key or a password hash.
+  check    verify files (envelope, checksum, content) the way the kernel
+           does at boot; exit 1 if any would be refused.
+
+The directory holds a private key and password hashes: it is created with
+mode 0700 and the files with 0600. Keep it out of git. What someone with
+the files, the drive or root on the board's SD Linux can do is in
+docs/security.md ("SSH host key and user file on the Jetson").
+
+File format (kernel/include/boot_ssh.h), little-endian:
+    0   8  magic "SLMSSH1\\0"
+    8   4  kind: 1 host key, 2 user file
+    12  4  payload length
+    16  32 SHA-256 over bytes 0..15 and the payload
+    48  n  payload: the 32-byte seed and 32-byte public key, or the
+           passwd text (name:$scrypt$N=15,r=8,p=1$salt$hash:0:/ per line)
+The checksum finds damage; it is not a signature.
+
+Exit status: 0 done; 1 a file is missing, damaged or would be refused, or
+the request cannot be met (user exists, file full); 2 usage.
+"""
+
+import argparse
+import base64
+import getpass
+import hashlib
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+
+MAGIC = b"SLMSSH1\0"
+HDR_LEN = 48
+KIND_HOST_KEY = 1
+KIND_PASSWD = 2
+KEY_PAYLOAD_LEN = 64
+PASSWD_PAYLOAD_MAX = 2303       # BOOT_SSH_PASSWD_PAYLOAD_MAX
+KEY_NAME = "host_ed25519_key"
+PASSWD_NAME = "passwd"
+
+# kernel/net/ssh/passwd.h
+MAX_USERNAME = 32
+MAX_PASSWORD = 128
+SALT_LEN = 16
+HASH_LEN = 32
+SCRYPT_LOG2_N = 15
+SCRYPT_R = 8
+SCRYPT_P = 1
+MAX_LINE = MAX_USERNAME + 256   # MAX_LINE_LEN in passwd.c
+
+
+class Refused(Exception):
+    """A file the kernel would refuse, or a request that cannot be met."""
+
+
+def b64(data):
+    return base64.b64encode(data).decode("ascii").rstrip("=")
+
+
+def unb64(text):
+    if not text or any(c not in
+                       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+                       for c in text):
+        raise ValueError("not base64")
+    return base64.b64decode(text + "=" * (-len(text) % 4))
+
+
+def wrap(kind, payload):
+    head = MAGIC + struct.pack("<II", kind, len(payload))
+    return head + hashlib.sha256(head + payload).digest() + payload
+
+
+def unwrap(data, kind):
+    """The payload of one file, or Refused with the kernel's reason."""
+    file_max = HDR_LEN + (KEY_PAYLOAD_LEN if kind == KIND_HOST_KEY else PASSWD_PAYLOAD_MAX)
+    if len(data) > file_max:
+        raise Refused("larger than the bound for this file (%d bytes)" % file_max)
+    if len(data) < HDR_LEN:
+        raise Refused("shorter than its 48-byte header (truncated)")
+    if data[:8] != MAGIC:
+        raise Refused("not an SLM-OS SSH state file (bad magic)")
+    got_kind, length = struct.unpack("<II", data[8:16])
+    if got_kind != kind:
+        raise Refused("a file of the other kind")
+    if length != len(data) - HDR_LEN:
+        raise Refused("its header length and its size disagree (truncated or extended)")
+    if kind == KIND_HOST_KEY and length != KEY_PAYLOAD_LEN:
+        raise Refused("its payload length is not allowed for this file")
+    if kind == KIND_PASSWD and not 0 < length <= PASSWD_PAYLOAD_MAX:
+        raise Refused("its payload length is not allowed for this file")
+    payload = data[HDR_LEN:]
+    if hashlib.sha256(data[:16] + payload).digest() != data[16:48]:
+        raise Refused("SHA-256 mismatch (damaged)")
+    return payload
+
+
+def fingerprint(pub):
+    blob = struct.pack(">I", 11) + b"ssh-ed25519" + struct.pack(">I", 32) + pub
+    return "SHA256:" + b64(hashlib.sha256(blob).digest())
+
+
+def parse_passwd(text):
+    """[(name, line)] for every entry; Refused as the kernel refuses."""
+    if b"\0" in text:
+        raise Refused("the user file holds a NUL byte")
+    entries = []
+    for number, raw in enumerate(text.split(b"\n"), 1):
+        if not raw or raw.startswith(b"#"):
+            continue
+        try:
+            line = raw.decode("ascii")
+            if len(line) > MAX_LINE:
+                raise ValueError("too long")
+            name, rest = line.split(":", 1)
+            if not 0 < len(name) <= MAX_USERNAME:
+                raise ValueError("name length")
+            if not rest.startswith("$scrypt$"):
+                raise ValueError("not scrypt")
+            params, salt, tail = rest[len("$scrypt$"):].split("$", 2)
+            cost = dict(p.split("=", 1) for p in params.split(",") if p)
+            log2_n, r, p = int(cost["N"]), int(cost["r"]), int(cost["p"])
+            if not 0 < log2_n <= SCRYPT_LOG2_N or r <= 0 or p <= 0:
+                raise ValueError("cost")
+            if len(unb64(salt)) != SALT_LEN:
+                raise ValueError("salt")
+            if len(unb64(tail.split(":", 1)[0])) != HASH_LEN:
+                raise ValueError("hash")
+        except (ValueError, KeyError):
+            raise Refused("line %d is not a usable entry" % number) from None
+        if any(name == n for n, _ in entries):
+            raise Refused("line %d is not a usable entry (the name is there twice)" % number)
+        entries.append((name, line))
+    return entries
+
+
+def check_file(path, kind):
+    """(description, payload) for a good file; Refused otherwise."""
+    with open(path, "rb") as f:
+        payload = unwrap(f.read(HDR_LEN + PASSWD_PAYLOAD_MAX + 1), kind)
+    if kind == KIND_HOST_KEY:
+        return "host key, fingerprint " + fingerprint(payload[32:]), payload
+    names = [n for n, _ in parse_passwd(payload)]
+    return "user file, %d user(s): %s" % (len(names), ", ".join(names) or "-"), payload
+
+
+def write_private(path, data):
+    """Replace `path` with `data`, mode 0600, old file or new file whole."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def state_dir(path, create):
+    if create:
+        os.makedirs(path, mode=0o700, exist_ok=True)
+    if not os.path.isdir(path):
+        raise Refused("%s is not a directory (keygen or adduser creates it)" % path)
+    return path
+
+
+def openssh_ed25519_pair(pem):
+    """seed + public key from an unencrypted OpenSSH ed25519 private key file."""
+    body = b"".join(l for l in pem.splitlines() if not l.startswith(b"-----"))
+    raw = base64.b64decode(body)
+    if not raw.startswith(b"openssh-key-v1\0"):
+        raise Refused("ssh-keygen did not write an openssh-key-v1 file")
+    pos = len(b"openssh-key-v1\0")
+
+    def string():
+        nonlocal pos
+        (n,) = struct.unpack(">I", raw[pos:pos + 4])
+        pos += 4
+        out = raw[pos:pos + n]
+        if len(out) != n:
+            raise Refused("ssh-keygen's key file is cut short")
+        pos += n
+        return out
+
+    if string() != b"none" or string() != b"none":
+        raise Refused("ssh-keygen's key file is encrypted")
+    string()                                        # kdf options
+    (nkeys,) = struct.unpack(">I", raw[pos:pos + 4])
+    pos += 4
+    if nkeys != 1:
+        raise Refused("ssh-keygen's key file holds %d keys" % nkeys)
+    string()                                        # public key blob
+    private = string()
+    raw, pos = private, 8                           # two check words
+    if string() != b"ssh-ed25519":
+        raise Refused("ssh-keygen's key is not ed25519")
+    pub = string()
+    priv = string()
+    if len(pub) != 32 or len(priv) != 64 or priv[32:] != pub:
+        raise Refused("ssh-keygen's key has an unexpected layout")
+    return priv[:32] + pub
+
+
+def cmd_keygen(args):
+    d = state_dir(args.dir, create=True)
+    path = os.path.join(d, KEY_NAME)
+    if os.path.exists(path) and not args.force:
+        raise Refused("%s exists; --force replaces it (clients that know the old "
+                      "fingerprint will see a changed host key)" % path)
+    with tempfile.TemporaryDirectory(dir=d, prefix=".keygen-") as tmp:
+        key = os.path.join(tmp, "k")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "SLM-OS",
+                        "-f", key], check=True, stdin=subprocess.DEVNULL)
+        with open(key, "rb") as f:
+            pair = openssh_ed25519_pair(f.read())
+    write_private(path, wrap(KIND_HOST_KEY, pair))
+    print("host key written to %s" % path)
+    print("fingerprint %s" % fingerprint(pair[32:]))
+    return 0
+
+
+def read_password(args):
+    if args.password_file:
+        with open(args.password_file, "rb") as f:
+            pw = f.readline().rstrip(b"\r\n")
+    else:
+        first = getpass.getpass("password for %s: " % args.name)
+        if getpass.getpass("again: ") != first:
+            raise Refused("the two passwords differ")
+        pw = first.encode("utf-8")
+    if not 0 < len(pw) <= MAX_PASSWORD or b"\0" in pw:
+        raise Refused("a password is 1 to %d bytes, without NUL" % MAX_PASSWORD)
+    return pw
+
+
+def passwd_line(name, password):
+    # Test hooks (scripts/tests/test-slmos-ssh-state.sh): a fixed salt and a
+    # low cost make the output reproducible and quick. Never set otherwise.
+    salt_hex = os.environ.get("SLMOS_SSH_STATE_TEST_SALT")
+    salt = bytes.fromhex(salt_hex) if salt_hex else os.urandom(SALT_LEN)
+    log2_n = int(os.environ.get("SLMOS_SSH_STATE_TEST_LOG2N", SCRYPT_LOG2_N))
+    if len(salt) != SALT_LEN or not 0 < log2_n <= SCRYPT_LOG2_N:
+        raise Refused("bad test salt or cost")
+    digest = hashlib.scrypt(password, salt=salt, n=1 << log2_n, r=SCRYPT_R, p=SCRYPT_P,
+                            maxmem=256 * 1024 * 1024, dklen=HASH_LEN)
+    return "%s:$scrypt$N=%d,r=%d,p=%d$%s$%s:0:/" % (
+        name, log2_n, SCRYPT_R, SCRYPT_P, b64(salt), b64(digest))
+
+
+def load_users(d):
+    path = os.path.join(d, PASSWD_NAME)
+    if not os.path.exists(path):
+        return path, []
+    _, payload = check_file(path, KIND_PASSWD)
+    return path, parse_passwd(payload)
+
+
+def store_users(path, entries):
+    if not entries:
+        if os.path.exists(path):
+            os.unlink(path)
+        print("no users left: %s removed" % path)
+        return
+    text = "".join(line + "\n" for _, line in entries).encode("ascii")
+    if len(text) > PASSWD_PAYLOAD_MAX:
+        raise Refused("the user file would be %d bytes; the kernel reads at most %d"
+                      % (len(text), PASSWD_PAYLOAD_MAX))
+    write_private(path, wrap(KIND_PASSWD, text))
+    print("%d user(s) in %s: %s" % (len(entries), path, ", ".join(n for n, _ in entries)))
+
+
+def valid_name(name):
+    if not 0 < len(name) <= MAX_USERNAME or any(
+            not (c.isascii() and (c.isalnum() or c in "._-")) for c in name):
+        raise Refused("a user name is 1 to %d characters from A-Z a-z 0-9 . _ -"
+                      % MAX_USERNAME)
+
+
+def cmd_adduser(args):
+    valid_name(args.name)
+    path, entries = load_users(state_dir(args.dir, create=True))
+    if any(n == args.name for n, _ in entries):
+        raise Refused("user %s exists (passwd changes the password)" % args.name)
+    entries.append((args.name, passwd_line(args.name, read_password(args))))
+    store_users(path, entries)
+    return 0
+
+
+def cmd_passwd(args):
+    valid_name(args.name)
+    path, entries = load_users(state_dir(args.dir, create=False))
+    if not any(n == args.name for n, _ in entries):
+        raise Refused("no user %s" % args.name)
+    line = passwd_line(args.name, read_password(args))
+    store_users(path, [(n, line if n == args.name else l) for n, l in entries])
+    return 0
+
+
+def cmd_deluser(args):
+    path, entries = load_users(state_dir(args.dir, create=False))
+    if not any(n == args.name for n, _ in entries):
+        raise Refused("no user %s" % args.name)
+    store_users(path, [(n, l) for n, l in entries if n != args.name])
+    return 0
+
+
+def cmd_show(args):
+    d = state_dir(args.dir, create=False)
+    bad = 0
+    for name, kind in ((KEY_NAME, KIND_HOST_KEY), (PASSWD_NAME, KIND_PASSWD)):
+        path = os.path.join(d, name)
+        if not os.path.exists(path):
+            print("%-16s absent" % name)
+            continue
+        try:
+            print("%-16s %s" % (name, check_file(path, kind)[0]))
+        except Refused as e:
+            print("%-16s REFUSED: %s" % (name, e))
+            bad = 1
+    return bad
+
+
+def cmd_check(args):
+    bad = 0
+    for path in args.files:
+        base = os.path.basename(path)
+        kind = {KEY_NAME: KIND_HOST_KEY, PASSWD_NAME: KIND_PASSWD}.get(base)
+        try:
+            if kind is None:
+                raise Refused("its name is neither %s nor %s" % (KEY_NAME, PASSWD_NAME))
+            print("%s: ok, %s" % (path, check_file(path, kind)[0]))
+        except (Refused, OSError) as e:
+            print("%s: REFUSED: %s" % (path, e))
+            bad = 1
+    return bad
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description="Make the SSH host key and user file a Jetson boots with (#1400).")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("keygen")
+    p.add_argument("dir")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(fn=cmd_keygen)
+    for name, fn in (("adduser", cmd_adduser), ("passwd", cmd_passwd)):
+        p = sub.add_parser(name)
+        p.add_argument("dir")
+        p.add_argument("name")
+        p.add_argument("--password-file")
+        p.set_defaults(fn=fn)
+    p = sub.add_parser("deluser")
+    p.add_argument("dir")
+    p.add_argument("name")
+    p.set_defaults(fn=cmd_deluser)
+    p = sub.add_parser("show")
+    p.add_argument("dir")
+    p.set_defaults(fn=cmd_show)
+    p = sub.add_parser("check")
+    p.add_argument("files", nargs="+")
+    p.set_defaults(fn=cmd_check)
+    args = ap.parse_args()
+    try:
+        return args.fn(args)
+    except Refused as e:
+        print("slmos-ssh-state: %s" % e, file=sys.stderr)
+        return 1
+    except (OSError, subprocess.CalledProcessError) as e:
+        print("slmos-ssh-state: %s" % e, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

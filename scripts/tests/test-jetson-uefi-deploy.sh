@@ -449,6 +449,97 @@ refuse "--put with no ESP path" "put takes 3 arguments" --put 192.0.2.1 "$T/new.
 refuse "--rm with no ESP path" "rm takes 2 arguments" --rm 192.0.2.1
 BOOT=bogus refuse "BOOT=bogus" "BOOT must be next or none" --session --no-reboot 192.0.2.1 "$T/new.efi"
 
+# sshd's host key and user file (#1400): --ssh-state, --ssh-state-clear
+# and the --check listing. The directory is made by the real tool.
+STATE="$HERE/../slmos-ssh-state.py"
+SD="$T/sshstate"
+printf 'deploy-test-pw\n' > "$T/pw"
+if python3 -I "$STATE" keygen "$SD" > "$T/keygen.out" 2>&1 \
+   && SLMOS_SSH_STATE_TEST_LOG2N=4 python3 -I "$STATE" adduser "$SD" tester --password-file "$T/pw" > /dev/null 2>&1; then
+    fp=$(sed -n 's/^fingerprint //p' "$T/keygen.out")
+    # No output line may hold key or hash material: the seed in hex or
+    # base64, or a field of the passwd line.
+    leaks() {
+        local seed_hex seed_b64 hash
+        seed_hex=$(tail -c 64 "$SD/host_ed25519_key" | head -c 32 | od -An -tx1 | tr -d ' \n')
+        seed_b64=$(tail -c 64 "$SD/host_ed25519_key" | head -c 32 | base64 | tr -d '=\n')
+        hash=$(tail -c +49 "$SD/passwd" | cut -d'$' -f5 | cut -d: -f1)
+        grep -qF -e "$seed_hex" -e "$seed_b64" -e "$hash" -e '$scrypt$' "$T/out"
+    }
+    reset
+    if run --ssh-state 192.0.2.1 "$SD" \
+       && cmp -s "$SD/host_ed25519_key" "$T/esp/slmos/ssh/host_ed25519_key" \
+       && cmp -s "$SD/passwd" "$T/esp/slmos/ssh/passwd" \
+       && [ -n "$(at '^drop_caches 3' "$(at '^umount')")" ] && ! has '^bootnext' && ! has '^systemctl' \
+       && [ -z "$(ls "$T/rtmp" | grep slmos-ssh)" ] && grep -qF "$fp" "$T/out" && grep -q "1 user(s): tester" "$T/out" \
+       && grep -q "slmos/ssh/passwd sha256=.*fresh mount" "$T/out" && ! leaks; then
+        ok "--ssh-state: both files written, flushed, verified, staged copies deleted, no BootNext, no reboot"
+    else fail "--ssh-state"; show; ls -la "$T/rtmp"; fi
+
+    # --check lists them without their contents.
+    : > "$LOG"; rm -f "$T/fsck_count"
+    if run --check 192.0.2.1 && ! has '^mount ro=0' \
+       && grep -q "esp:   slmos/ssh/host_ed25519_key  *112 .*fingerprint $fp\$" "$T/out" \
+       && grep -q "esp:   slmos/ssh/passwd .*users: tester\$" "$T/out" && ! leaks; then
+        ok "--check: lists slmos/ssh with the public fingerprint and the user names, no contents"
+    else fail "--check: slmos/ssh listing"; show; fi
+    printf 'junk' > "$T/esp/slmos/ssh/passwd"; : > "$LOG"; rm -f "$T/fsck_count"
+    if run --check 192.0.2.1 && grep -q "slmos/ssh/passwd .*not an SLMSSH1 file" "$T/out"; then
+        ok "--check: a file the boot would refuse is marked"
+    else fail "--check: damaged slmos/ssh file not marked"; show; fi
+
+    # A directory with the key only: the ESP's user file goes.
+    mkdir "$T/keyonly"; cp "$SD/host_ed25519_key" "$T/keyonly/"
+    : > "$LOG"; rm -f "$T/fsck_count"
+    if run --ssh-state 192.0.2.1 "$T/keyonly" && [ -e "$T/esp/slmos/ssh/host_ed25519_key" ] \
+       && [ ! -e "$T/esp/slmos/ssh/passwd" ] && grep -q "slmos/ssh/passwd absent (fresh mount" "$T/out"; then
+        ok "--ssh-state: a file the directory lacks is removed from the ESP"
+    else fail "--ssh-state: key only"; show; fi
+
+    : > "$LOG"; rm -f "$T/fsck_count"
+    if run --ssh-state-clear 192.0.2.1 && [ ! -e "$T/esp/slmos/ssh" ] && ! has '^bootnext'; then
+        ok "--ssh-state-clear: both files and the directory removed"
+    else fail "--ssh-state-clear"; show; fi
+    : > "$LOG"; rm -f "$T/fsck_count"
+    if run --check 192.0.2.1 && grep -q "esp:   slmos/ssh: none" "$T/out"; then
+        ok "--check: says when there is no slmos/ssh"
+    else fail "--check: no slmos/ssh"; show; fi
+
+    # A file the boot would refuse never reaches the board: one flipped
+    # byte, a truncated file, an oversized one.
+    refused_state() {  # <label> <dir>
+        reset
+        run --ssh-state 192.0.2.1 "$2"; rc=$?
+        if [ "$rc" = 7 ] && grep -q SSH_STATE_REFUSED "$T/out" && ! has 'ssh-call|scp-call' \
+           && [ ! -e "$T/esp/slmos" ]; then ok "--ssh-state: $1 refused on the host (exit 7), board not contacted"
+        else fail "--ssh-state: $1 not refused (rc=$rc)"; show; fi
+    }
+    mkdir "$T/flip" "$T/short" "$T/big"
+    cp "$SD/passwd" "$T/flip/"; cp "$SD/host_ed25519_key" "$T/flip/"
+    printf '\377' | dd of="$T/flip/host_ed25519_key" bs=1 seek=60 conv=notrunc 2>/dev/null
+    refused_state "a damaged host key" "$T/flip"
+    head -c 100 "$SD/host_ed25519_key" > "$T/short/host_ed25519_key"
+    refused_state "a truncated host key" "$T/short"
+    { cat "$SD/passwd"; head -c 4096 /dev/zero; } > "$T/big/passwd"
+    refused_state "an oversized user file" "$T/big"
+
+    # A write refused on the board (dirty FAT) leaves no staged copy.
+    reset
+    if FSCK_FAIL_AT=1 run --ssh-state 192.0.2.1 "$SD"; then fail "--ssh-state: dirty FAT accepted"; show
+    elif [ -z "$(ls "$T/rtmp" | grep slmos-ssh)" ] && [ ! -e "$T/esp/slmos" ] && ! has '^mount ro=0'; then
+        ok "--ssh-state: dirty FAT stops the write and the staged copies are deleted"
+    else fail "--ssh-state: dirty FAT left staged copies"; show; ls -la "$T/rtmp"; fi
+
+    mkdir "$T/emptystate"
+    refuse "--ssh-state with an empty directory" "neither host_ed25519_key nor passwd" --ssh-state 192.0.2.1 "$T/emptystate"
+    refuse "--ssh-state with no directory" "ssh-state takes 2 arguments" --ssh-state 192.0.2.1
+    refuse "--ssh-state with a missing directory" "is not a directory" --ssh-state 192.0.2.1 "$T/nosuchdir"
+    refuse "--ssh-state --no-reboot" "goes with --session only" --ssh-state --no-reboot 192.0.2.1 "$SD"
+    refuse "surplus argument (--ssh-state-clear)" "takes at most 1" --ssh-state-clear 192.0.2.1 extra
+else
+    fail "slmos-ssh-state.py could not make a state directory"; cat "$T/keygen.out"
+fi
+
 # The waits above were near zero; a real board keeps the 1 s defaults.
 if grep -qF 'tick="${JUD_ESP_TICK:-1}"' "$SCRIPT" && grep -qF 'reboot_delay="${JUD_REBOOT_DELAY:-1}"' "$SCRIPT"; then
     ok "board waits default to 1 s (ESP wait step, reboot delay)"

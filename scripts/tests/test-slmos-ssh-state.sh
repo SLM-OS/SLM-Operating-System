@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# test-slmos-ssh-state.sh - host test for scripts/slmos-ssh-state.py (#1400).
+#
+# The tool writes the two files a Jetson's EFI stub hands to sshd, so its
+# output must be what the kernel accepts and its checks what the kernel
+# refuses. The kernel side is kernel/tests/test_boot_ssh.c; the two tests
+# share these known answers, so a format change on one side only fails:
+#   - the envelope checksum of the RFC 8032 test-1 key pair;
+#   - the passwd line for user "tester", password "golden-pw", salt
+#     00..0f, scrypt N=2^4 r=8 p=1.
+# Also checked: file and directory modes, that keygen does not replace a
+# key unasked, that show and check print no key or hash material, and each
+# refusal (damaged, truncated, oversized, wrong kind, bad line, duplicate
+# name, cost above the kernel's bound).
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TOOL="$HERE/../slmos-ssh-state.py"
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+fails=0
+ok()   { echo "  ok   $*"; }
+fail() { echo "  FAIL $*"; fails=$((fails + 1)); }
+tool() { python3 -I "$TOOL" "$@"; }
+
+GOLDEN_SUM=e8ba0daa52a2cdba72463f67b985b97878063ca1247f26f49f1c81958936a450
+GOLDEN_FP='SHA256:bbXpuKG6zhzdmnxq256TlqzFBzRl2f6OOg722cYNbU8'
+GOLDEN_LINE='tester:$scrypt$N=4,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$ZLW1hQzWlFXgL+rP77Ye2f2vXvQ0igfD9NciQU65FSw:0:/'
+
+echo "test-slmos-ssh-state:"
+
+# 1. Known answers shared with the kernel test.
+mkdir "$T/g"
+out=$(python3 -I - "$TOOL" "$T/g/host_ed25519_key" <<'PY'
+import importlib.util, sys
+from importlib.machinery import SourceFileLoader
+loader = SourceFileLoader("state", sys.argv[1])
+spec = importlib.util.spec_from_loader("state", loader)
+m = importlib.util.module_from_spec(spec); loader.exec_module(m)
+seed = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+pub = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+data = m.wrap(m.KIND_HOST_KEY, seed + pub)
+open(sys.argv[2], "wb").write(data)
+print(len(data), data[16:48].hex(), m.fingerprint(pub))
+PY
+)
+if [ "$out" = "112 $GOLDEN_SUM $GOLDEN_FP" ]; then ok "RFC 8032 test-1 key: 112 bytes, the kernel test's checksum and fingerprint"
+else fail "golden key envelope: $out"; fi
+if tool check "$T/g/host_ed25519_key" | grep -qF "$GOLDEN_FP"; then ok "check accepts the golden key file"
+else fail "check refused the golden key file"; fi
+
+printf 'golden-pw\n' > "$T/pw"
+if SLMOS_SSH_STATE_TEST_SALT=000102030405060708090a0b0c0d0e0f SLMOS_SSH_STATE_TEST_LOG2N=4 \
+       tool adduser "$T/g" tester --password-file "$T/pw" > "$T/out" 2>&1 \
+   && [ "$(tail -c +49 "$T/g/passwd")" = "$GOLDEN_LINE" ]; then
+    ok "adduser with the test salt writes the kernel test's passwd line"
+else fail "golden passwd line: $(tail -c +49 "$T/g/passwd" 2>/dev/null)"; cat "$T/out"; fi
+
+# 2. A real directory: keygen, users, modes, no secrets in the output.
+D="$T/d"
+if tool keygen "$D" > "$T/keygen" 2>&1 && [ "$(stat -c %a "$D")" = 700 ] \
+   && [ "$(stat -c '%a %s' "$D/host_ed25519_key")" = "600 112" ]; then ok "keygen: directory 0700, key file 0600 and 112 bytes"
+else fail "keygen"; cat "$T/keygen"; fi
+fp=$(sed -n 's/^fingerprint //p' "$T/keygen")
+# The same fingerprint ssh-keygen gives for the public half.
+pub_b64=$( { printf '\0\0\0\013ssh-ed25519\0\0\0\040'; tail -c 32 "$D/host_ed25519_key"; } | base64 -w0)
+echo "ssh-ed25519 $pub_b64" > "$T/k.pub"
+if [ -n "$fp" ] && [ "$(ssh-keygen -lf "$T/k.pub" | cut -d' ' -f2)" = "$fp" ]; then ok "the fingerprint is the one ssh-keygen -l prints"
+else fail "fingerprint differs from ssh-keygen -l: $fp"; fi
+before=$(sha256sum < "$D/host_ed25519_key")
+if tool keygen "$D" > "$T/out" 2>&1; then fail "keygen replaced a key without --force"
+elif [ "$(sha256sum < "$D/host_ed25519_key")" = "$before" ] && grep -q -- "--force" "$T/out"; then
+    ok "keygen leaves an existing key alone without --force"
+else fail "keygen without --force changed the key"; fi
+if tool keygen "$D" --force > /dev/null 2>&1 && [ "$(sha256sum < "$D/host_ed25519_key")" != "$before" ]; then
+    ok "keygen --force makes a new key"
+else fail "keygen --force"; fi
+
+export SLMOS_SSH_STATE_TEST_LOG2N=4     # quick hashes from here on
+if tool adduser "$D" alice --password-file "$T/pw" > /dev/null 2>&1 \
+   && tool adduser "$D" bob --password-file "$T/pw" > /dev/null 2>&1 \
+   && [ "$(stat -c %a "$D/passwd")" = 600 ] && tool show "$D" > "$T/show" 2>&1 \
+   && grep -q "2 user(s): alice, bob" "$T/show"; then ok "adduser twice: file 0600, show lists both names"
+else fail "adduser"; cat "$T/show" 2>/dev/null; fi
+# Two users with one password get different salts, so different lines.
+if [ "$(tail -c +49 "$D/passwd" | cut -d: -f2 | sort -u | wc -l)" = 2 ]; then ok "each user gets a salt of its own"
+else fail "two users share a salt and hash"; fi
+if tool adduser "$D" alice --password-file "$T/pw" > "$T/out" 2>&1; then fail "a second alice was added"
+else ok "adduser refuses a name that exists"; fi
+if tool adduser "$D" 'bad:name' --password-file "$T/pw" > "$T/out" 2>&1; then fail "a name with ':' was added"
+else ok "adduser refuses a name with ':'"; fi
+old=$(tail -c +49 "$D/passwd" | grep '^alice:')
+printf 'other-pw\n' > "$T/pw2"
+if tool passwd "$D" alice --password-file "$T/pw2" > /dev/null 2>&1 \
+   && [ "$(tail -c +49 "$D/passwd" | grep '^alice:')" != "$old" ] \
+   && [ "$(tail -c +49 "$D/passwd" | grep -c .)" = 2 ]; then ok "passwd changes one line and keeps the other"
+else fail "passwd"; fi
+# show and check never print the seed or a hash.
+tool check "$D/host_ed25519_key" "$D/passwd" >> "$T/show" 2>&1
+seed_hex=$(tail -c 64 "$D/host_ed25519_key" | head -c 32 | od -An -tx1 | tr -d ' \n')
+seed_b64=$(tail -c 64 "$D/host_ed25519_key" | head -c 32 | base64 | tr -d '=\n')
+if grep -qF -e "$seed_hex" -e "$seed_b64" -e '$scrypt$' "$T/show"; then fail "show or check printed key or hash material"; cat "$T/show"
+else ok "show and check print the fingerprint and names only"; fi
+if tool deluser "$D" alice > /dev/null 2>&1 && tool deluser "$D" bob > "$T/out" 2>&1 && [ ! -e "$D/passwd" ]; then
+    ok "deluser of the last user removes the file (an empty user file would be refused at boot)"
+else fail "deluser"; cat "$T/out"; fi
+unset SLMOS_SSH_STATE_TEST_LOG2N
+
+# 3. Refusals: each must exit 1 and name the reason.
+refused() {  # <label> <reason regex> <file>
+    if tool check "$3" > "$T/out" 2>&1; then fail "$1: accepted"; cat "$T/out"
+    elif grep -qE "REFUSED: .*($2)" "$T/out"; then ok "check refuses $1"
+    else fail "$1: refused for another reason"; cat "$T/out"; fi
+}
+K="$T/g/host_ed25519_key"; P="$T/g/passwd"
+mk() { mkdir -p "$T/r/$1"; echo "$T/r/$1/$2"; }
+f=$(mk flip host_ed25519_key); cp "$K" "$f"; printf '\377' | dd of="$f" bs=1 seek=60 conv=notrunc 2>/dev/null
+refused "a key with one byte changed" "SHA-256 mismatch" "$f"
+f=$(mk sum host_ed25519_key); cp "$K" "$f"; printf '\377' | dd of="$f" bs=1 seek=20 conv=notrunc 2>/dev/null
+refused "a key with its checksum changed" "SHA-256 mismatch" "$f"
+f=$(mk short host_ed25519_key); head -c 111 "$K" > "$f"
+refused "a key one byte short" "disagree" "$f"
+f=$(mk hdr host_ed25519_key); head -c 20 "$K" > "$f"
+refused "a key cut inside its header" "shorter than its 48-byte header" "$f"
+f=$(mk empty host_ed25519_key); : > "$f"
+refused "an empty key file" "shorter than its 48-byte header" "$f"
+f=$(mk long host_ed25519_key); { cat "$K"; printf 'x'; } > "$f"
+refused "a key one byte long" "larger than the bound" "$f"
+f=$(mk magic host_ed25519_key); cp "$K" "$f"; printf 'X' | dd of="$f" bs=1 seek=0 conv=notrunc 2>/dev/null
+refused "a key with a bad magic" "bad magic" "$f"
+f=$(mk kind host_ed25519_key); cp "$P" "$f"
+refused "a user file under the key's name (the size bound comes first)" "larger than the bound" "$f"
+f=$(mk kind2 passwd); cp "$K" "$f"
+refused "a key under the user file's name" "other kind" "$f"
+f=$(mk big passwd); { cat "$P"; head -c 4096 /dev/zero; } > "$f"
+refused "an oversized user file" "larger than the bound" "$f"
+f=$(mk name other); cp "$K" "$f"
+refused "a file under another name" "its name is neither" "$f"
+# Well-formed envelopes around text the kernel's parser refuses.
+envelope() {  # <file> <text>
+    python3 -I -c '
+import hashlib, struct, sys
+p = sys.argv[2].encode("latin-1").decode("unicode_escape").encode("latin-1")
+h = b"SLMSSH1\0" + struct.pack("<II", 2, len(p))
+open(sys.argv[1], "wb").write(h + hashlib.sha256(h + p).digest() + p)' "$1" "$2"
+}
+f=$(mk badline passwd); envelope "$f" 'tester:plaintext:0:/\n'
+refused "a user line that is not scrypt" "line 1 is not a usable entry" "$f"
+f=$(mk half passwd); envelope "$f" "$GOLDEN_LINE"'\nbroken\n'
+refused "a good line followed by a broken one (no half use)" "line 2 is not a usable entry" "$f"
+f=$(mk dup passwd); envelope "$f" "$GOLDEN_LINE"'\n'"$GOLDEN_LINE"'\n'
+refused "a name that is there twice" "there twice" "$f"
+f=$(mk cost passwd); envelope "$f" "${GOLDEN_LINE/N=4/N=16}"'\n'
+refused "a cost above the kernel's bound (N=2^16)" "line 1 is not a usable entry" "$f"
+f=$(mk nul passwd); envelope "$f" "$GOLDEN_LINE"'\n\x00'
+refused "a user file with a NUL byte" "NUL" "$f"
+f=$(mk zero passwd); envelope "$f" ''
+refused "a user file with no payload" "payload length" "$f"
+
+[ "$fails" -eq 0 ] && echo "test-slmos-ssh-state: PASS" || { echo "test-slmos-ssh-state: $fails FAILED"; exit 1; }

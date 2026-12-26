@@ -603,4 +603,22 @@ struct boot_entropy_record;
 uint32_t efi_rng_fetch(efi_boot_services_t *bs,
                        volatile struct boot_entropy_record *rec);
 
+/*
+ * Rank of a volume's device path (efi_model.c): 0 for NVMe, 1 for
+ * everything else. Model delivery and the SSH state reader both try the
+ * NVMe volumes first.
+ */
+int efi_model_volume_rank(efi_boot_services_t *bs, efi_handle_t handle);
+
+/*
+ * SSH host key and user file (#1400, efi_ssh.c, boot_ssh.h): read
+ * \slmos\ssh\host_ed25519_key and \slmos\ssh\passwd from the first volume
+ * that has a \slmos\ssh directory into `rec`, each only if the whole file
+ * fits its bound. Never fails the boot; a file that could not be read is
+ * recorded as such and the kernel refuses it. Boot services only, after
+ * efi_models_load() (which connects the block devices).
+ */
+struct boot_ssh_record;
+void efi_ssh_load(efi_system_table_t *sys_table, struct boot_ssh_record *rec);
+
 #endif /* EFI_H */
