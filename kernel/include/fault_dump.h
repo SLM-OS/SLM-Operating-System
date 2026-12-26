@@ -136,6 +136,8 @@ extern volatile uint32_t fault_dump_selftest_stop_cpu;
 extern volatile uint32_t fault_dump_selftest_nest_cpu;
 extern volatile uint32_t fault_dump_selftest_nest_hits;
 void fault_dump_selftest_reset_nest(uint32_t limit, bool panics);
+/* The function that does it; the test prints its address. */
+void fault_dump_selftest_go_wrong(bool panics);
 /* Selftest only: called where cpu_par_cpu_lost() reads the task slot. On
  * the CPU above it faults, as a slot that cannot be read would. */
 void fault_dump_selftest_slot_read(uint32_t cpu);

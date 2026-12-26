@@ -319,13 +319,13 @@ static bool task_never_runs(par_id_t id)
             if (__atomic_load_n(&lost_task[c], __ATOMIC_ACQUIRE) == id) {
                 return true;
             }
-            /* No generation was recorded, but the one checked above is
-             * current, and a slot is not reused while its task is the one a
-             * stopped CPU was running (on_cpu stays set, so task_destroy
-             * refuses it). assigned_cpu names the CPU a task runs on: it
-             * rules out a slot reused before that CPU had switched to it. */
-            if (__atomic_load_n(&lost_slot[c], __ATOMIC_ACQUIRE) == (uint32_t)id &&
-                __atomic_load_n(&t->assigned_cpu, __ATOMIC_ACQUIRE) == c) {
+            /* No generation was recorded, and none is needed: the slot is
+             * never reused. schedule() sets on_cpu before it makes a task
+             * current, and only the CPU's next switch clears it, so on_cpu
+             * of a stopped CPU's task stays set and task_destroy refuses
+             * the slot. (assigned_cpu proves nothing here: a wake can queue
+             * the task elsewhere before its CPU has switched out.) */
+            if (__atomic_load_n(&lost_slot[c], __ATOMIC_ACQUIRE) == (uint32_t)id) {
                 return true;
             }
         }

@@ -221,7 +221,9 @@ static void nest_fault_task(void *arg)
         __asm__ volatile("brk #0x7");
 #endif
     } else {
-        (void)*(volatile uint64_t *)(uintptr_t)0x00007F0000000000ULL;
+        /* Faults inside the print, with the UART lock held: the halt must
+         * give that back too, or this file's next print never returns. */
+        uart_printf("%s\n", (const char *)(uintptr_t)0x00007F0000000000ULL);
     }
     for (;;) {
     }
@@ -234,6 +236,9 @@ static void test_fault_dump_nested_halts_with_one_line(void)
         return;
     }
     const uint64_t f = timer_get_frequency();
+    /* For scripts/check-nested-dump-log.py. */
+    uart_printf("[fault_dump selftest] goes wrong in 0x%lx\n",
+                (unsigned long)(uintptr_t)fault_dump_selftest_go_wrong);
     for (uint32_t i = 0; i < NEST_CASES; i++) {
         const struct nest_case *c = &nest_cases[i];
         const uint32_t cpu = i + 1u;
@@ -268,6 +273,13 @@ static void test_fault_dump_nested_halts_with_one_line(void)
         /* The CPU pool knows that the task is gone, without the slot having
          * been read: fault_dump_selftest_slot_read() would have faulted. */
         TEST_ASSERT_TRUE(cpu_par_never_runs_for_test(t));
+        /* A wake before the CPU had switched out can have queued the task
+         * on another CPU: still the same task. */
+        const uint32_t assigned = t->assigned_cpu;
+        t->assigned_cpu = 0;
+        const bool gone = cpu_par_never_runs_for_test(t);
+        t->assigned_cpu = assigned;
+        TEST_ASSERT_TRUE(gone);
     }
     TEST_ASSERT_FALSE(cpu_par_never_runs_for_test(task_current()));
 }

@@ -969,7 +969,8 @@ after it.
 - **No lock can block a dump.** The dumping CPU's own prints skip the UART
   lock. The dump takes the UART lock itself if it is free within 20 ms, so
   other CPUs' ordinary prints wait instead of splitting dump lines; if it is
-  not (a CPU faulted while printing), the dump prints without it.
+  not, the dump prints without it. A CPU that faulted while it was printing
+  has the lock already: its dump keeps it, and gives it back at the end.
 - **A stopped dump cannot silence the console.** An ordinary print waits for
   the UART lock only while the dump's holder keeps printing. Once the holder
   has printed nothing for 50 ms (it hung, or parked without ending its
