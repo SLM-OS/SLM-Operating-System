@@ -3644,7 +3644,7 @@ static int l_model_load(lua_State *L) {
     /* Derive model name: explicit arg 2 wins; otherwise use the
      * last path component, extension stripped (matches shell's
      * `model load` behavior). */
-    char derived[32];
+    char derived[VFS_MAX_PATH];
     const char *name = luaL_optstring(L, 2, NULL);
     if (!name) {
         const char *base = resolved;
@@ -3654,7 +3654,7 @@ static int l_model_load(lua_State *L) {
             }
         }
         size_t n = 0;
-        for (const char *p = base; *p && *p != '.' && n < 31; p++) {
+        for (const char *p = base; *p && *p != '.'; p++) {      /* fits: part of `resolved` */
             derived[n++] = *p;
         }
         derived[n] = '\0';
@@ -3734,7 +3734,7 @@ static int l_model_swap(lua_State *L) {
         return 1;
     }
 
-    char derived[32];
+    char derived[VFS_MAX_PATH];
     const char *name = luaL_optstring(L, 3, NULL);
     if (!name) {
         const char *base = resolved;
@@ -3744,7 +3744,7 @@ static int l_model_swap(lua_State *L) {
             }
         }
         size_t n = 0;
-        for (const char *p = base; *p && *p != '.' && n < 31; p++) {
+        for (const char *p = base; *p && *p != '.'; p++) {      /* fits: part of `resolved` */
             derived[n++] = *p;
         }
         derived[n] = '\0';

@@ -5600,6 +5600,25 @@ pub extern "C" fn rust_model_count() -> u32 {
     loader::registry::count() as u32
 }
 
+/// Find a model by its whole name only (`rust_model_find` also takes a name
+/// as a list shows it, cut to 31 bytes).
+///
+/// Returns registry index (>= 0) if found, -1 if not found.
+///
+/// # Safety
+/// - `name` must be a valid null-terminated string pointer
+#[no_mangle]
+pub unsafe extern "C" fn rust_model_find_whole(name: *const u8) -> i32 {
+    if name.is_null() {
+        return -1;
+    }
+
+    match loader::registry::find_by_whole_name(model_name_arg(name)) {
+        Some(idx) => idx as i32,
+        None => -1,
+    }
+}
+
 /// Find a model by name.
 ///
 /// Returns registry index (>= 0) if found, -1 if not found.

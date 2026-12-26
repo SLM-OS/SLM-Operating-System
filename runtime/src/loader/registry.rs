@@ -1036,21 +1036,25 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
     } else {
         name
     };
-    let key = ModelKey::new(name);
-    let name = key.as_bytes();
+    find(name, name.len() == MODEL_NAME_LEN - 1)
+}
 
+/// Find a model by its whole name, and only by that: for a caller that would
+/// otherwise take a longer name's model for its own.
+pub fn find_by_whole_name(name: &[u8]) -> Option<usize> {
+    find(name, false)
+}
+
+fn find(name: &[u8], or_as_shown: bool) -> Option<usize> {
+    let key = ModelKey::new(name);
     let _g = LOCK.lock_yielding();
     // SAFETY: LOCK held — exclusive read access to REGISTRY.
     let entries = unsafe { &(*REGISTRY.get()).entries };
-    let find = |same: &dyn Fn(&LoadedModelEntry) -> bool| {
-        entries.iter().position(|e| e.active && same(e))
-    };
-    find(&|e| e.key.as_bytes() == name).or_else(|| {
-        if name.len() != MODEL_NAME_LEN - 1 {
-            return None;
-        }
-        find(&|e| e.name[..MODEL_NAME_LEN - 1] == *name)
-    })
+    let whole = entries.iter().position(|e| e.active && e.key.as_bytes() == key.as_bytes());
+    if whole.is_some() || !or_as_shown {
+        return whole;
+    }
+    entries.iter().position(|e| e.active && e.name[..MODEL_NAME_LEN - 1] == *name)
 }
 
 /// Get the number of loaded models.
@@ -1191,6 +1195,8 @@ pub(crate) mod shape_tests {
         // As a list shows it: the first of the two.
         assert_eq!(find_by_name(&a[..31]), Some(ia.min(ib)));
         assert_eq!(find_by_name(&a[..30]), None);
+        assert_eq!(find_by_whole_name(&a[..31]), None);
+        assert_eq!(find_by_whole_name(b), Some(ib));
         swap_model(ia, b"/mnt/files/models/long-name-test-c.onnx", &m).expect("swap");
         assert_eq!(find_by_name(a), None);
         assert_eq!(find_by_name(b"/mnt/files/models/long-name-test-c.onnx"), Some(ia));

@@ -82,8 +82,8 @@ A component's state is one of `COMPONENT_LOADED`, `_INITIALIZING`,
 4. if the entry sets `.model_name`, makes sure that model is loaded first:
    it waits up to 2 s for an in-flight `model preload`, otherwise loads it
    (only the built-in MNIST model can be loaded this way). A preload still
-   loading after the 2 s is left to finish: the component starts without the
-   model, with a `[WARN]` line, and no second load is started;
+   loading after the 2 s is left to finish: no second load is started, the
+   start fails with a `[WARN]` line, and it can be tried again later;
 5. creates the task at the component's priority, pinned to CPU 0 (where the
    shell runs), and links the task to the registry slot.
 

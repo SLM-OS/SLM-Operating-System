@@ -4189,9 +4189,9 @@ static int model_load(int argc, char *argv[])
         if (*p == '/') name = p + 1;
     }
     /* Strip .onnx extension if present */
-    char model_name[32];
+    char model_name[VFS_MAX_PATH];
     size_t name_len = 0;
-    for (const char *p = name; *p && *p != '.' && name_len < 31; p++) {
+    for (const char *p = name; *p && *p != '.'; p++) {      /* fits: part of `resolved` */
         model_name[name_len++] = *p;
     }
     model_name[name_len] = '\0';
@@ -4357,9 +4357,9 @@ static int model_swap(int argc, char *argv[])
             base = p + 1;
         }
     }
-    char model_name[32];
+    char model_name[VFS_MAX_PATH];
     size_t name_len = 0;
-    for (const char *p = base; *p && *p != '.' && name_len < 31; p++) {
+    for (const char *p = base; *p && *p != '.'; p++) {      /* fits: part of `resolved` */
         model_name[name_len++] = *p;
     }
     model_name[name_len] = '\0';
@@ -6953,7 +6953,7 @@ static void nvgpu_cold_race_task(void *arg)
     for (uint32_t i = 0; i < n && !bg_task_stopping(&g_race_task); i++) {
         /* A kill waits for the round's end: a dispatch cut short keeps what
          * it holds, a channel recovery among it. */
-        if (!kill_defer_enter()) {
+        if (!kill_defer_enter_unforced()) {
             return;             /* being killed: the cleanup ends it */
         }
         uint64_t t0 = slm_get_time_ns();
@@ -6992,7 +6992,7 @@ static void nvgpu_cold_race_task(void *arg)
         g_race.iters++;
         uint64_t dt = slm_get_time_ns() - t0;
         if (dt > g_race.worst_ns) g_race.worst_ns = dt;
-        kill_defer_exit();
+        kill_defer_exit_unforced();
         task_sleep_ms(2);
     }
     uart_printf("[race] done after %u rounds: `nvgpu cold race status` for the results\n",
@@ -7235,11 +7235,11 @@ static void nvgpu_vmrace_task(void *arg)
     for (uint32_t i = 0; i < n && !bg_task_stopping(&g_vmrace_task); i++) {
         /* A round holds the GPU VM lock with IRQs on: a kill waits for its
          * end, or the lock would stay held. */
-        if (!kill_defer_enter()) {
+        if (!kill_defer_enter_unforced()) {
             return;             /* being killed: the cleanup ends it */
         }
         (void)oplib_cold_vmrace_round(&g_vmrace);
-        kill_defer_exit();
+        kill_defer_exit_unforced();
         timer_busy_wait_us(1000u);
         yield();
     }

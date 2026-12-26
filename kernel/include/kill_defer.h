@@ -45,13 +45,16 @@
  *     refused at once (TASK_KILL_HOLDS_LOCK), as task_kill() does, and its
  *     prompt goes on. One taken inside the section only delays the forced
  *     stop: if it is still held a second after the bound, the kill returns
- *     TASK_KILL_PENDING and the request stays. A section that must never be
- *     stopped by force and ends by itself can hold one for that
- *     (model_preload.c).
+ *     TASK_KILL_PENDING and the request stays.
+ *
+ * What nobody can give back from outside goes into a section opened with
+ * kill_defer_enter_unforced() (#1869, #1871): a kill that is out of time
+ * leaves its task alone and returns TASK_KILL_PENDING. Only for a section
+ * that ends by itself.
  *
  * The killer runs the dead task's cleanup callback. task_kill_deferring() does
- * that in a section of its own, so a killer that is killed meanwhile finishes
- * it first (#1871); a killer already being killed gets TASK_KILL_BUSY.
+ * that in such a section, so a killer that is killed meanwhile finishes it
+ * first (#1871); a killer already being killed gets TASK_KILL_BUSY.
  */
 
 #ifndef KILL_DEFER_H
@@ -87,6 +90,13 @@ bool kill_defer_enter(void);
  * this is the outermost section, does not return: the task ends here
  * (task_exit()). Call it only once everything the section took is released. */
 void kill_defer_exit(void);
+
+/* The same, for a section that a kill never stops by force, however long it
+ * takes: it holds a pi_mutex of its own. Close it with
+ * kill_defer_exit_unforced(). Nests, also inside a plain section, whose rest
+ * can be stopped by force again. */
+bool kill_defer_enter_unforced(void);
+void kill_defer_exit_unforced(void);
 
 /* Whether a kill is pending for the current task. Cheap: one load. */
 bool kill_defer_requested(void);

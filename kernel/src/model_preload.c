@@ -5,15 +5,13 @@
  * What a preload task holds, and who gives it back when it is killed:
  *   - The slot: the task's cleanup callback.
  *   - The file buffer, and the locks and memory of the file system and the
- *     loader: only the task itself can. So the load runs in a kill-deferred
- *     section (kill_defer.h) and holds its slot's pi_mutex, which makes a kill
- *     that is out of time leave the task alone: it always ends by itself.
+ *     loader: only the task itself can. So the load runs in a section that a
+ *     kill never stops by force (kill_defer.h); it always ends by itself.
  */
 
 #include "model_preload.h"
 
 #include "kill_defer.h"
-#include "pi_mutex.h"
 #include "pmm.h"
 #include "sched.h"
 #include "shell_internal.h"     /* shell_resolve_path */
@@ -42,14 +40,6 @@ struct preload_slot {
 static DEFINE_SPINLOCK(preload_lock);
 static struct preload_slot preload_slots[MODEL_PRELOAD_MAX];
 static uint64_t preload_last_ticket;
-
-/* Held by the slot's task while it loads. Nobody waits for one: a slot has
- * one task at a time. */
-static pi_mutex_t preload_no_force[] = {
-    PI_MUTEX_INIT, PI_MUTEX_INIT, PI_MUTEX_INIT, PI_MUTEX_INIT,
-};
-_Static_assert(sizeof(preload_no_force) / sizeof(preload_no_force[0]) == MODEL_PRELOAD_MAX,
-               "one per slot");
 
 #if defined(ENABLE_BOOT_TESTS)
 static uint32_t preload_hold_at;        /* __atomic access only */
@@ -150,10 +140,8 @@ static int preload_load_buf(const char *path, uint8_t *buf, size_t size,
 
 static int preload_load(const char *key, char why[MODEL_LOAD_FAILURE_LEN])
 {
-    /* It may have been loaded since model_preload_start() looked. Not looked
-     * up there again: the registry lock can keep a caller waiting, and the
-     * slot had no task yet to release it. */
-    int idx = rust_model_find(key);
+    /* It may have been loaded since model_preload_start() looked. */
+    int idx = rust_model_find_whole(key);
     if (idx >= 0) {
         return idx;
     }
@@ -193,11 +181,8 @@ static void preload_run(uint64_t ticket)
     memcpy(key, s->key, sizeof(key));
     spin_unlock_irqrestore(&preload_lock, flags);
 
-    pi_mutex_t *no_force = &preload_no_force[s - preload_slots];
     char why[MODEL_LOAD_FAILURE_LEN] = "";
-    pi_mutex_lock(no_force);
     const int idx = preload_load(key, why);
-    pi_mutex_unlock(no_force);
     preload_end(ticket, idx, why);      /* after it the slot may have a new task */
 }
 
@@ -206,12 +191,12 @@ static void preload_task_entry(void *arg)
 #if defined(ENABLE_BOOT_TESTS)
     preload_test_hold(MODEL_PRELOAD_HOLD_START);
 #endif
-    if (!kill_defer_enter()) {
+    if (!kill_defer_enter_unforced()) {
         return;                 /* being killed: the cleanup ends the load */
     }
     kill_defer_set_bound_ms(PRELOAD_KILL_BOUND_MS);
     preload_run((uint64_t)(uintptr_t)arg);
-    kill_defer_exit();
+    kill_defer_exit_unforced();
 }
 
 /* What the slots and the registry know the model by: BUILTIN_KEY, or the
@@ -259,8 +244,8 @@ static int preload_claim(const char *key, uint64_t *ticket, int *slot)
     return rc;
 }
 
-/* From the claim until the task has its cleanup, nothing here may wait: a
- * kill that is out of time would leave the slot taken. */
+/* From the claim until the task has its cleanup, the slot's only owner is the
+ * caller, in a section that no kill stops by force. */
 static int preload_start_section(const char *key, uint64_t *ticket)
 {
     int slot = 0;
@@ -268,6 +253,9 @@ static int preload_start_section(const char *key, uint64_t *ticket)
     if (rc != MODEL_PRELOAD_STARTED) {
         return rc;
     }
+#if defined(ENABLE_BOOT_TESTS)
+    preload_test_hold(MODEL_PRELOAD_HOLD_CLAIMED);
+#endif
 
     char task_name[16];
     uart_snprintf(task_name, sizeof(task_name), "preload_%d", slot);
@@ -294,7 +282,7 @@ int model_preload_start(const char *name, uint64_t *ticket)
     if (preload_key(name, key) != 0) {
         return MODEL_PRELOAD_ERR_PATH;
     }
-    if (rust_model_find(key) >= 0) {
+    if (rust_model_find_whole(key) >= 0) {
         return MODEL_PRELOAD_LOADED;
     }
     struct vfs_entry_info finfo;
@@ -303,11 +291,11 @@ int model_preload_start(const char *name, uint64_t *ticket)
     }
     /* A kill of the caller waits until the slot has a task that can release
      * it. */
-    if (!kill_defer_enter()) {
+    if (!kill_defer_enter_unforced()) {
         return MODEL_PRELOAD_ERR_TASK;
     }
     int rc = preload_start_section(key, ticket);
-    kill_defer_exit();
+    kill_defer_exit_unforced();
     return rc;
 }
 
@@ -359,7 +347,7 @@ int model_preload_wait(const char *name, uint32_t timeout_ms)
         const uint64_t ticket = preload_find_loading_locked(key);
         spin_unlock_irqrestore(&preload_lock, flags);
         if (ticket == 0) {
-            const int idx = rust_model_find(key);
+            const int idx = rust_model_find_whole(key);
             return idx >= 0 ? idx : MODEL_PRELOAD_WAIT_NONE;
         }
         const int rc = preload_wait_until(ticket, deadline);

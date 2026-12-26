@@ -40,6 +40,7 @@
 
 #include "config.h"
 #include "debug.h"
+#include "pi_mutex.h"
 #include "slm_ffi.h"
 #include "string.h"
 #include "task.h"
@@ -68,7 +69,12 @@ static struct {
     uint32_t depth;
     uint32_t bound_ms;          /* kill_defer_set_bound_ms(); 0: the default */
     uint8_t outer_mutexes;      /* pi_mutexes held when the section opened */
+    uint32_t unforced;          /* depth of kill_defer_enter_unforced(); own use */
 } kd_section[MAX_TASKS];
+
+/* Held by the slot's task while `unforced` is not 0: task_kill() refuses a
+ * task that holds a pi_mutex. Nobody waits for one. */
+static pi_mutex_t kd_no_force[MAX_TASKS];
 
 static uint32_t kd_wait_ms = KILL_DEFER_WAIT_MS;
 
@@ -192,7 +198,32 @@ bool kill_defer_enter(void)
                                           __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
     kd_section[i].gen = gen;
     kd_section[i].depth = 1u;
+    kd_section[i].unforced = 0u;
     return true;
+}
+
+bool kill_defer_enter_unforced(void)
+{
+    if (!kill_defer_enter()) {
+        return false;
+    }
+    uint32_t i;
+    if (kd_index(task_current(), &i) && kd_section[i].unforced++ == 0u) {
+        /* A task stopped by scheduler_terminate_task() can have left it
+         * locked to the next one in its slot. */
+        pi_mutex_init(&kd_no_force[i]);
+        pi_mutex_lock(&kd_no_force[i]);
+    }
+    return true;
+}
+
+void kill_defer_exit_unforced(void)
+{
+    uint32_t i;
+    if (kd_index(task_current(), &i) && --kd_section[i].unforced == 0u) {
+        pi_mutex_unlock(&kd_no_force[i]);
+    }
+    kill_defer_exit();
 }
 
 void kill_defer_set_bound_ms(uint32_t ms)
@@ -261,22 +292,22 @@ static uint64_t kd_ticks(uint32_t ms)
 /* Ending a task runs its cleanup callback and frees its stack here, in the
  * killer. A killer that is itself killed in between must do that first, or
  * nobody does: what the callback releases would stay taken (#1871). So both
- * of these run in a section of their own. */
+ * of these run in a section that no kill stops by force. */
 static int kd_kill_whole(struct task *t, uint32_t generation)
 {
-    if (!kill_defer_enter()) {
+    if (!kill_defer_enter_unforced()) {
         return TASK_KILL_BUSY;      /* being killed: leave the task alone */
     }
     const int rc = task_kill(t, generation);
-    kill_defer_exit();              /* does not return if a kill came */
+    kill_defer_exit_unforced();     /* does not return if a kill came */
     return rc;
 }
 
 static void kd_destroy_whole(struct task *t, uint32_t generation)
 {
-    if (kill_defer_enter()) {
+    if (kill_defer_enter_unforced()) {
         (void)task_destroy_gen(t, generation);      /* waits up to 2 s */
-        kill_defer_exit();
+        kill_defer_exit_unforced();
     }
 }
 

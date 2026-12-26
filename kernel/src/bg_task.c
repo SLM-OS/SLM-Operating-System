@@ -54,14 +54,14 @@ int bg_task_launch(struct bg_task *bg, const char *name, task_entry_t entry, voi
 {
     /* A kill of the caller waits until the state has an owner that can
      * release it: the new task, or nobody. */
-    if (!kill_defer_enter()) {
+    if (!kill_defer_enter_unforced()) {
         return BG_BUSY;
     }
     int rc = BG_BUSY;
     if (bg_move(bg, BG_IDLE, BG_STARTING)) {
         rc = bg_task_launch_claimed(bg, name, entry, arg, cpu, prepare);
     }
-    kill_defer_exit();
+    kill_defer_exit_unforced();
     return rc;
 }
 

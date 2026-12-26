@@ -25,6 +25,7 @@
 #include "bg_task.h"
 #include "component.h"
 #include "kill_defer.h"
+#include "littlefs_slm.h"
 #include "model_preload.h"
 #include "pmm.h"
 #include "sched.h"
@@ -102,8 +103,8 @@ static void bt_lingerer(void *arg)
 {
     (void)arg;
     bg_task_end(&bt);
-    bt_ended = true;
-    while (!bt_release) {
+    __atomic_store_n(&bt_ended, true, __ATOMIC_RELEASE);
+    while (!__atomic_load_n(&bt_release, __ATOMIC_ACQUIRE)) {
         task_sleep_ms(1);
     }
 }
@@ -255,8 +256,8 @@ static void test_bg_stop_taken_back(void)
  * not make the next one's state idle. */
 static void test_bg_late_reclaim(void)
 {
-    bt_release = false;
-    bt_ended = false;
+    __atomic_store_n(&bt_release, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&bt_ended, false, __ATOMIC_RELEASE);
     TEST_ASSERT_EQUAL_INT(BG_OK, bg_task_launch(&bt, "bg_old", bt_lingerer, NULL, other_cpu(),
                                                 NULL));
     TEST_ASSERT_TRUE(test_wait_flag("bg_old ended", &bt_ended, TEST_WAIT_S(3)) >= 0);
@@ -278,6 +279,79 @@ static void test_bg_no_cpu(void)
     TEST_ASSERT_FALSE_MESSAGE(bg_task_active(&bt), "a failed start left its state taken");
 }
 
+/* ---- A launcher or killer out of time ---- */
+
+static bool is_gone(void *ctx)
+{
+    return find_task(ctx) == NULL;
+}
+
+/* Kill `t`, held inside a section that no kill may stop by force: the kill
+ * gives up. Then `let_go`, and the task ends by itself. */
+static void kill_out_of_time(struct task *t, uint32_t gen, void (*let_go)(void),
+                             const char *msg)
+{
+    static char name[16];
+    strncpy(name, t->name, sizeof(name) - 1u);
+    const int rc = task_kill_deferring_wait(t, gen, 20u);
+    let_go();
+    const bool gone = test_wait_until("killed task gone", is_gone, name, TEST_WAIT_S(3)) >= 0;
+    EXPECT_EQUAL(TASK_KILL_PENDING, rc, msg);
+    TEST_ASSERT_TRUE(gone);
+}
+
+static struct task *start_on_cpu1(const char *name, task_entry_t entry, uint32_t *gen)
+{
+    struct task *t = task_create(name, entry, NULL);
+    if (!t) {
+        return NULL;
+    }
+    t->cpu_affinity = 1u;
+    *gen = t->generation;
+    if (scheduler_add_task_to_cpu(t, 1u) != 0) {
+        scheduler_terminate_task(t);
+        task_destroy(t);
+        return NULL;
+    }
+    return t;
+}
+
+static void bt_let_go(void)
+{
+    __atomic_store_n(&bt_release, true, __ATOMIC_RELEASE);
+}
+
+static void bt_held_prepare(void)
+{
+    __atomic_store_n(&bt_ended, true, __ATOMIC_RELEASE);
+    while (!__atomic_load_n(&bt_release, __ATOMIC_ACQUIRE)) {
+        task_sleep_ms(1);
+    }
+}
+
+static void bt_launcher(void *arg)
+{
+    (void)arg;
+    (void)bg_task_launch(&bt, "bg_test", bt_sleeper, NULL, other_cpu(), bt_held_prepare);
+}
+
+/* A launcher killed between taking the state and handing it to the task. */
+static void test_bg_kill_launcher(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    __atomic_store_n(&bt_release, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&bt_ended, false, __ATOMIC_RELEASE);
+    struct task *l = start_on_cpu1("bg_launcher", bt_launcher, &gen);
+    TEST_ASSERT_NOT_NULL(l);
+    TEST_ASSERT_TRUE(test_wait_flag("launcher held", &bt_ended, TEST_WAIT_S(3)) >= 0);
+    kill_out_of_time(l, gen, bt_let_go, "a launcher was stopped with the state taken (#1871)");
+    bg_task_stop(&bt);
+    expect_bt_idle("a killed launcher left the state taken (#1871)");
+}
+
 /* The killer runs the dead task's cleanup. Killed while it does, it must
  * finish that first: what the cleanup releases has no other owner. */
 static uint32_t kk_cleanup;     /* 1: begun, 2: done */
@@ -286,7 +360,9 @@ static void kk_slow_cleanup(void *arg)
 {
     (void)arg;
     __atomic_store_n(&kk_cleanup, 1u, __ATOMIC_RELEASE);
-    timer_busy_wait_us(60000u);         /* some ticks: time to be preempted */
+    while (!__atomic_load_n(&bt_release, __ATOMIC_ACQUIRE)) {
+        timer_busy_wait_us(100u);       /* a cleanup may not sleep; ticks preempt it */
+    }
     __atomic_store_n(&kk_cleanup, 2u, __ATOMIC_RELEASE);
 }
 
@@ -314,20 +390,20 @@ static void test_killed_killer_finishes_the_cleanup(void)
     if (cpu_count < 2u) {
         TEST_IGNORE_MESSAGE("needs two CPUs");
     }
+    __atomic_store_n(&bt_release, false, __ATOMIC_RELEASE);
     __atomic_store_n(&kk_cleanup, 0u, __ATOMIC_RELEASE);
     struct task *v = task_create("kk_victim", kk_victim, NULL);
     TEST_ASSERT_NOT_NULL(v);
     task_set_cleanup(v, kk_slow_cleanup, NULL);
     TEST_ASSERT_EQUAL_INT(0, scheduler_add_task(v));
     task_sleep_ms(5);
-    struct task *k = task_create("kk_killer", kk_killer, NULL);
+    uint32_t gen;
+    struct task *k = start_on_cpu1("kk_killer", kk_killer, &gen);
     TEST_ASSERT_NOT_NULL(k);
-    k->cpu_affinity = 1u;
-    const uint32_t gen = k->generation;
-    TEST_ASSERT_EQUAL_INT(0, scheduler_add_task_to_cpu(k, 1u));
     uint32_t want = 1u;
     TEST_ASSERT_TRUE(test_wait_until("cleanup begun", kk_reached, &want, TEST_WAIT_S(3)) >= 0);
-    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill_deferring(k, gen));
+    kill_out_of_time(k, gen, bt_let_go,
+                     "a killer was stopped in the cleanup of its victim (#1871)");
     want = 2u;
     TEST_ASSERT_TRUE_MESSAGE(test_wait_until("cleanup done", kk_reached, &want,
                                              TEST_WAIT_S(1)) >= 0,
@@ -437,6 +513,36 @@ static void test_preload_kills_free_the_slots(void)
     const int idx = model_preload_wait_ticket(ticket, 5000u);
     TEST_ASSERT_TRUE(idx >= 0);
     TEST_ASSERT_EQUAL_INT(idx, rust_model_find("mnist"));
+}
+
+static void preload_let_go(void)
+{
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
+}
+
+static void preload_starter(void *arg)
+{
+    (void)arg;
+    uint64_t ticket;
+    (void)model_preload_start("mnist", &ticket);
+}
+
+/* A starter killed between taking the slot and starting its task. */
+static void test_preload_kill_starter(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    unload_mnist();
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_CLAIMED);
+    struct task *s = start_on_cpu1("preload_st", preload_starter, &gen);
+    TEST_ASSERT_NOT_NULL(s);
+    wait_held(1u);
+    kill_out_of_time(s, gen, preload_let_go,
+                     "a preload's starter was stopped with the slot taken (#1869)");
+    TEST_ASSERT_TRUE_MESSAGE(model_preload_wait("mnist", 5000u) >= 0,
+                             "a killed starter left its slot loading (#1869)");
 }
 
 /* A result stays with its ticket until every older one is gone, and an old
@@ -597,6 +703,89 @@ static void test_preload_long_name_is_not_the_other_model(void)
     TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_WAIT_FAILED, end_b);
 }
 
+/* A path as long as the 31 characters that lists show, and equal to those of
+ * a loaded model: still another model. */
+#define SHOWN_A "/mnt/files/kill-latch-a-rather-"
+_Static_assert(sizeof(SHOWN_A) == 32, "as RustModelInfo.name holds it");
+
+static void test_preload_shown_name_is_not_the_other_model(void)
+{
+    if (shell_execute("write " SHOWN_A " not-a-model") != 0) {
+        TEST_IGNORE_MESSAGE("no /mnt/files here");
+    }
+    const int a = rust_model_load(LONG_A, mnist_onnx_start,
+                                  (size_t)(mnist_onnx_end - mnist_onnx_start));
+    uint64_t ticket = 0;
+    const int shown = rust_model_find(SHOWN_A);
+    const int found = model_preload_wait(SHOWN_A, 0u);
+    const int rc = model_preload_start(SHOWN_A, &ticket);
+    const int end = model_preload_wait_ticket(ticket, 5000u);
+    if (a >= 0) {
+        (void)rust_model_unload((uint32_t)a);
+    }
+    (void)shell_execute("rm " SHOWN_A);
+    TEST_ASSERT_TRUE(a >= 0);
+    TEST_ASSERT_EQUAL_INT(a, shown);        /* the shell takes it as short for it */
+    EXPECT_EQUAL(MODEL_PRELOAD_WAIT_NONE, found, "a wait returned another model's index (#1869)");
+    EXPECT_EQUAL(MODEL_PRELOAD_STARTED, rc, "another model counted as this one (#1869)");
+    TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_WAIT_FAILED, end);
+}
+
+#define BASE_A  "kill-latch-a-rather-long-basename-1"
+#define BASE_B  "kill-latch-a-rather-long-basename-2"
+_Static_assert(sizeof(BASE_A) > 32, "longer than RustModelInfo.name");
+
+static bool write_mnist(const char *path)
+{
+    const char *subpath;
+    struct lfs_mount *mnt = vfs_get_mount_ctx(path, &subpath);
+    if (!mnt) {
+        return false;
+    }
+    const uint32_t len = (uint32_t)(mnist_onnx_end - mnist_onnx_start);
+    int fd = littlefs_file_open(mnt, subpath, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+    if (fd < 0) {
+        return false;
+    }
+    const bool ok = littlefs_file_write(mnt, fd, mnist_onnx_start, len) == (int)len;
+    return littlefs_file_close(mnt, fd) == 0 && ok;
+}
+
+/* The commands take a model's name from its file, whole: two files alike in
+ * the first 31 characters are two names (#1882). */
+static void test_model_commands_keep_long_names(void)
+{
+    int swapped = -1, a = -1, b = -1, lua_b = -1, idx[3] = { -1, -1, -1 };
+    if (!write_mnist("/mnt/files/" BASE_A ".onnx") || !write_mnist("/mnt/files/" BASE_B ".onnx")) {
+        TEST_IGNORE_MESSAGE("no /mnt/files here");
+    }
+    if (shell_execute("model load /mnt/files/" BASE_A ".onnx") == 0) {
+        a = idx[0] = rust_model_find_whole(BASE_A);
+        b = rust_model_find_whole(BASE_B);          /* not loaded */
+    }
+    if (a >= 0) {
+        char cmd[96];
+        uart_snprintf(cmd, sizeof(cmd), "model swap %d /mnt/files/" BASE_B ".onnx", a);
+        if (shell_execute(cmd) == 0) {
+            swapped = rust_model_find_whole(BASE_B);
+        }
+    }
+    if (shell_execute("lua-admin -e \"slm.model_load('/mnt/files/" BASE_A ".onnx')\"") == 0) {
+        lua_b = idx[1] = rust_model_find_whole(BASE_A);
+    }
+    for (uint32_t i = 0; i < 2u; i++) {
+        if (idx[i] >= 0) {
+            (void)rust_model_unload((uint32_t)idx[i]);
+        }
+    }
+    (void)shell_execute("rm /mnt/files/" BASE_A ".onnx");
+    (void)shell_execute("rm /mnt/files/" BASE_B ".onnx");
+    TEST_ASSERT_TRUE_MESSAGE(a >= 0, "`model load` cut the model's name (#1882)");
+    TEST_ASSERT_EQUAL_INT(-1, b);
+    EXPECT_EQUAL(a, swapped, "`model swap` cut the model's name (#1882)");
+    TEST_ASSERT_TRUE_MESSAGE(lua_b >= 0 && lua_b != a, "slm.model_load cut the name (#1882)");
+}
+
 static void kill_with_buffer(enum model_preload_hold hold, int want_rc)
 {
     uint64_t ticket = 0;
@@ -639,7 +828,7 @@ static void test_preload_kill_frees_the_buffer(void)
 
 #if !defined(PLATFORM_X86_64)
 /* A component whose model is still loading after its 2 s wait must not load
- * it a second time. */
+ * it a second time, and must not claim that it started. */
 static void test_component_does_not_load_twice(void)
 {
     uint64_t ticket = 0;
@@ -649,15 +838,21 @@ static void test_component_does_not_load_twice(void)
     TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_STARTED, model_preload_start("mnist", &ticket));
     const int comp = component_run("digit_classifier");
     const uint32_t meanwhile = rust_model_count();
-    task_sleep_ms(100);                 /* it ends: no model */
+    const int registered = component_find("digit_classifier");
     model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
     const int idx = model_preload_wait_ticket(ticket, 5000u);
     const uint32_t after = rust_model_count();
-    TEST_ASSERT_TRUE(comp >= 0);
+    const int again = component_run("digit_classifier");
+    task_sleep_ms(50);
+    const bool runs = find_task("digit_classifie") != NULL;
     EXPECT_EQUAL(before, meanwhile,
                                      "a wait that timed out started a second load (#1869)");
+    EXPECT_EQUAL(-1, comp, "a component without its model counts as started");
+    TEST_ASSERT_EQUAL_INT(-1, registered);
     TEST_ASSERT_TRUE(idx >= 0);
     TEST_ASSERT_EQUAL_UINT32(before + 1u, after);
+    TEST_ASSERT_TRUE(again >= 0);
+    TEST_ASSERT_TRUE_MESSAGE(runs, "the component did not start once its model was there");
 }
 
 /* `component send` as the shell runs it: the sender yields until the answer
@@ -690,6 +885,39 @@ static void test_echo_after_kill(void)
     TEST_ASSERT_EQUAL_INT(0, send_echo());
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_named("echo"));
 }
+
+static bool es_sending;
+static bool es_sent;
+
+static void es_sender(void *arg)
+{
+    (void)arg;
+    __atomic_store_n(&es_sending, true, __ATOMIC_RELEASE);
+    (void)shell_execute("component send hello");
+    __atomic_store_n(&es_sent, true, __ATOMIC_RELEASE);
+}
+
+/* A message on its way when its receiver is killed: the sender is told, and
+ * does not wait out its 5 s. This task keeps CPU 0 from the echo task (IDLE)
+ * until the kill, so that the message stays unanswered. */
+static void test_echo_killed_during_send(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    __atomic_store_n(&es_sending, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&es_sent, false, __ATOMIC_RELEASE);
+    TEST_ASSERT_TRUE(component_run("echo") >= 0);
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_sender", es_sender, &gen));
+    for (uint32_t ms = 0; ms < 3000u && !__atomic_load_n(&es_sending, __ATOMIC_ACQUIRE); ms++) {
+        timer_busy_wait_us(1000u);
+    }
+    timer_busy_wait_us(100000u);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_named("echo"));
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_flag("send ended", &es_sent, 2000000u) >= 0,
+                             "a sender waited for a killed echo task (#1871)");
+}
 #endif
 
 /* ---- Suite ---- */
@@ -699,11 +927,11 @@ static void clean_up_after_test(void)
 {
     static const char *const names[] = {
         "bg_test", "bg_old", "bg_new", "gpu_race", "preload_st", "echo", "thermal_log",
-        "kk_killer", "kk_victim",
+        "kk_killer", "kk_victim", "bg_launcher", "echo_sender", "digit_classifie",
     };
     model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
     kill_defer_set_wait_ms_for_test(0u);
-    bt_release = true;
+    bt_let_go();
     for (uint32_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         struct task *t = find_task(names[i]);
         if (t) {
@@ -739,6 +967,7 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_bg_stop_taken_back);
     RUN_LATCH_TEST(test_bg_late_reclaim);
     RUN_LATCH_TEST(test_bg_no_cpu);
+    RUN_LATCH_TEST(test_bg_kill_launcher);
     RUN_LATCH_TEST(test_killed_killer_finishes_the_cleanup);
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     RUN_LATCH_TEST(test_gpu_race_after_kill);
@@ -747,15 +976,19 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_thermal_log_after_kill);
 #endif
     RUN_LATCH_TEST(test_preload_kills_free_the_slots);
+    RUN_LATCH_TEST(test_preload_kill_starter);
     RUN_LATCH_TEST(test_preload_ticket_names_one_load);
     RUN_LATCH_TEST(test_preload_one_load_per_model);
     RUN_LATCH_TEST(test_preload_two_starters);
     RUN_LATCH_TEST(test_preload_long_names);
     RUN_LATCH_TEST(test_preload_long_name_is_not_the_other_model);
+    RUN_LATCH_TEST(test_preload_shown_name_is_not_the_other_model);
+    RUN_LATCH_TEST(test_model_commands_keep_long_names);
     RUN_LATCH_TEST(test_preload_kill_frees_the_buffer);
 #if !defined(PLATFORM_X86_64)
     RUN_LATCH_TEST(test_component_does_not_load_twice);
     RUN_LATCH_TEST(test_echo_after_kill);
+    RUN_LATCH_TEST(test_echo_killed_during_send);
 #endif
     return (int)UnityEnd();
 }

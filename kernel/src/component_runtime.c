@@ -674,10 +674,12 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
                             "(idx %d) for %s\n",
                             bc->model_name, model_idx, bc->name);
             } else if (wait_idx == MODEL_PRELOAD_WAIT_TIMEOUT) {
-                /* Still loading: a load here would make a second copy
-                 * (#1869). The component reports the missing model. */
-                uart_printf("[WARN] Model '%s' is still loading; starting %s "
-                            "without it\n", bc->model_name, bc->name);
+                /* A load here would make a second copy (#1869), and without
+                 * the model the component would end at once. */
+                uart_printf("[WARN] Model '%s' is still loading: %s not started, "
+                            "try again once it is loaded\n", bc->model_name, bc->name);
+                component_unregister((uint32_t)comp_idx);
+                return -1;
             } else {
                 /* Not in-flight, or its preload failed: load it here. */
                 const char *mn = bc->model_name;
@@ -763,7 +765,8 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
  */
 int component_send_echo(const char *message)
 {
-    if (__atomic_load_n(&echo_task, __ATOMIC_ACQUIRE) == 0u) {
+    const uint32_t receiver = __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE);
+    if (receiver == 0u) {
         uart_printf("Echo service not running\n");
         return -1;
     }
@@ -793,9 +796,15 @@ int component_send_echo(const char *message)
     /* Both shell and echo are IDLE priority — yield() round-robins between them */
     uint64_t send_start = hw_timeout_start();
     while (!hw_timeout_expired(send_start, 5)) {
+        /* Before the ack: a receiver that is gone answered by now or never. */
+        const bool gone = __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE) != receiver;
         if (__atomic_load_n(&echo_mailbox.ack, __ATOMIC_ACQUIRE)) {
             uart_printf("Message delivered to echo service\n");
             return 0;
+        }
+        if (gone) {
+            uart_printf("Echo service ended before it took the message\n");
+            return -1;
         }
         yield();
     }

@@ -72,6 +72,7 @@ bool model_preload_get(int slot, struct model_preload_info *out);
 /* Tests: hold every preload task at a point until this is set back to NONE. */
 enum model_preload_hold {
     MODEL_PRELOAD_HOLD_NONE = 0,
+    MODEL_PRELOAD_HOLD_CLAIMED,     /* the starter: slot taken, no task yet */
     MODEL_PRELOAD_HOLD_START,       /* before its kill-deferred section */
     MODEL_PRELOAD_HOLD_BUFFER,      /* file read, buffer held; until a kill is asked */
     MODEL_PRELOAD_HOLD_STUCK,       /* the same, but deaf to a kill */

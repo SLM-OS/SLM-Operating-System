@@ -863,6 +863,9 @@ extern uint32_t rust_model_count(void);
  */
 extern int rust_model_find(const char *name);
 
+/* The same, by the whole name only. */
+extern int rust_model_find_whole(const char *name);
+
 /*
  * Pin a model to prevent LRU eviction.
  * Returns: 0 on success, -1 on error.
