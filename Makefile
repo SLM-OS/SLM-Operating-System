@@ -2453,8 +2453,9 @@ endif
 	fi; \
 	echo "[PASS] $(or $(SW_TARGET),test-sched-wake) $(SW_NAME) ($(SW_LOG))"
 
-# #1553: the page allocator must hold only usable RAM. Boots the memory-map
-# test alone in two guests with a hole between the kernel and the end of RAM:
+# #1553, #1574: the page allocator must hold only usable RAM, and refuse a free
+# of anything else. Boots the memory-map tests alone in two guests with a hole
+# between the kernel and the end of RAM:
 #   split  1 GB, of which 512 MB sits above the 4 GB device window
 #          (max-ram-below-4g); needs no more host memory than `make test`
 #   8g     8 GB, the usual PC layout (2 GB below the window, 6 GB above).
@@ -2466,7 +2467,7 @@ endif
 # running it.
 # An unfiltered `make test PLATFORM=X86_64` runs it first: its own guest is the
 # plain 1 GB one, which has no such hole, so there the test cannot fail.
-X86_MEMMAP_TESTS := test_pmm_free_memory_is_usable_ram
+X86_MEMMAP_TESTS := test_pmm_free_memory_is_usable_ram,test_free_in_memory_hole_rejected
 X86_HIGHBAR_TESTS := test_vmm_map_region_high,test_vmm_map_region_refuses,test_net_init_live,test_net_dhcp_binds,test_net_pci_high_bar_mapped,test_pci_map_large_high_bar
 # romfile= : no option ROM, which a CI runner may not have installed.
 X86_HIGHBAR_QEMU := -device virtio-net-pci,netdev=net0,romfile= -netdev user,id=net0 \

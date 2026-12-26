@@ -874,7 +874,7 @@ uintptr_t buddy_addr = block_addr ^ (PAGE_SIZE << order);
 
 **Freeing:**
 1. Round count up to power of 2 to find block order
-2. Reject the free unless every page of the range is allocated (first page free: double free, WARN; a free page further in: ERROR)
+2. Reject the free unless every page of the range is allocated (first page free: double free, WARN; a free page further in, or a `BLOCK_RESERVED` page, one never given to the allocator such as a hole or a reserve: ERROR, #1574)
 3. Check if the buddy is one free block of the same order: its first page's `block_state[]` byte is `BLOCK_FREE_HEAD | order`
 4. If it is, remove it and merge into parent (order + 1)
 5. Repeat until the buddy is not such a block or MAX_ORDER reached

@@ -54,16 +54,29 @@ _Static_assert(MAX_ORDER == PMM_MAX_ORDER,
 /*
  * Per-page state (block_state[]).
  *
- * A free block is recorded twice: every page of it is "not allocated",
- * and its first page carries BLOCK_FREE_HEAD | order while the block is on
- * that order's free list. The merge test in buddy_free reads the head
- * value, so a buddy is merged only when it is one listed block of exactly
- * that order (#1207). The page-by-page state alone cannot tell one free
- * block of order n from two free blocks of order n-1 lying side by side.
+ * A free block is recorded twice: every page of it is free
+ * (page_state_is_free), and its first page carries BLOCK_FREE_HEAD | order
+ * while the block is on that order's free list. The merge test in
+ * buddy_free reads the head value, so a buddy is merged only when it is one
+ * listed block of exactly that order (#1207). The page-by-page state alone
+ * cannot tell one free block of order n from two free blocks of order n-1
+ * lying side by side.
+ *
+ * Every page starts out BLOCK_RESERVED, and only pmm_add_region changes
+ * that. So a page the allocator was never given keeps it: a hole between
+ * two RAM regions, a firmware or user reserve, the DTB blob. Such a page may
+ * not be mapped. It is neither free nor allocated, and a free of it is
+ * rejected (#1574).
  */
 #define BLOCK_FREE      0           /* Free page, not the first of a listed block */
 #define BLOCK_ALLOCATED 1
+#define BLOCK_RESERVED  2           /* Never given to the allocator */
 #define BLOCK_FREE_HEAD 0x80        /* | order: first page of a listed free block */
+
+static inline bool page_state_is_free(uint8_t state)
+{
+    return state == BLOCK_FREE || (state & BLOCK_FREE_HEAD) != 0;
+}
 
 /* ==========================================================================
  * Data Structures
@@ -294,14 +307,14 @@ static void pmm_chk_fail(const char *what, uintptr_t addr, unsigned int order)
 }
 
 /* A listed element: in the heap, aligned for its order, tagged as listed
- * at that order, first page not allocated. (The tag is the option's own
+ * at that order, first page free. (The tag is the option's own
  * record, kept apart from block_state[]'s head value so the two can
  * disagree.) */
 static bool pmm_chk_listed(uintptr_t a, unsigned int order)
 {
     return pmm_chk_ptr_ok(a, order) &&
            pmm_chk_tag[addr_to_block_index(a)] == PMM_TAG_LISTED(order) &&
-           block_state[addr_to_block_index(a)] != BLOCK_ALLOCATED;
+           page_state_is_free(block_state[addr_to_block_index(a)]);
 }
 
 static void pmm_chk_add(uintptr_t addr, unsigned int order)
@@ -485,7 +498,7 @@ static void pmm_chk_init_report(void)
     /* The address range, not total_pages: that leaves out holes on x86-64. */
     size_t span = (buddy_state.heap_end - buddy_state.heap_start) >> PAGE_SHIFT;
     for (size_t i = 0; i < span; i++) {
-        if (block_state[i] != BLOCK_ALLOCATED) {
+        if (page_state_is_free(block_state[i])) {
             free_state++;
         }
     }
@@ -566,8 +579,8 @@ static unsigned pmm_chk_walk_locked(size_t *blocks_out)
                              "element", a, o);
                 break;
             }
-            if (block_state[addr_to_block_index(a) + order_to_pages(o) - 1] ==
-                BLOCK_ALLOCATED) {
+            if (!page_state_is_free(block_state[addr_to_block_index(a) +
+                                                order_to_pages(o) - 1])) {
                 pmm_chk_fail("walk: last page of a listed block is not free",
                              a, o);
                 break;
@@ -697,8 +710,8 @@ static bool pmm_block_ptr_ok(uintptr_t a, unsigned int order)
  * those are mapped RAM. The heap range itself is not enough: it spans
  * holes that are not mapped (on Jetson the OP-TEE carve-out
  * 0xBE000000-0xC2000000 and everything from 0x240000000 to heap_end), and
- * a read there faults inside the dump. An allocated page is not read
- * either: it may be one of those holes, which are marked allocated.
+ * a read there faults inside the dump. Those holes are BLOCK_RESERVED. An
+ * allocated page is not read either: it is not the allocator's to read.
  */
 static bool pmm_dump_readable(uintptr_t a)
 {
@@ -709,8 +722,8 @@ static bool pmm_dump_readable(uintptr_t a)
     if ((a >> PAGE_SHIFT) != ((a + 63) >> PAGE_SHIFT)) {
         return false;
     }
-    return block_state[addr_to_block_index(a & ~(uintptr_t)(PAGE_SIZE - 1))] !=
-           BLOCK_ALLOCATED;
+    return page_state_is_free(
+        block_state[addr_to_block_index(a & ~(uintptr_t)(PAGE_SIZE - 1))]);
 }
 
 /* Eight 64-bit words starting at `a`, when they may be read. */
@@ -1570,6 +1583,23 @@ bool pmm_test_dump_readable(uintptr_t addr)
     return ok;
 }
 
+bool pmm_test_page_is_reserved(uintptr_t addr)
+{
+    irq_flags_t flags = spin_lock_irqsave(&pmm_lock);
+    size_t idx = (addr - buddy_state.heap_start) >> PAGE_SHIFT;
+    bool reserved = addr >= buddy_state.heap_start && idx < MAX_BLOCKS &&
+                    block_state[idx] == BLOCK_RESERVED;
+    spin_unlock_irqrestore(&pmm_lock, flags);
+    return reserved;
+}
+
+void pmm_test_set_reserved(uintptr_t addr, bool reserved)
+{
+    irq_flags_t flags = spin_lock_irqsave(&pmm_lock);
+    set_block_state(addr, 0, reserved ? BLOCK_RESERVED : BLOCK_ALLOCATED);
+    spin_unlock_irqrestore(&pmm_lock, flags);
+}
+
 int pmm_free_block_order(uintptr_t addr)
 {
     int found = -1;
@@ -1616,9 +1646,9 @@ void pmm_init(void)
         buddy_state.free_counts[o] = 0;
     }
 
-    /* Clear block state array */
+    /* No page belongs to the allocator until pmm_add_region adds it */
     for (size_t i = 0; i < MAX_BLOCKS; i++) {
-        block_state[i] = BLOCK_ALLOCATED;
+        block_state[i] = BLOCK_RESERVED;
     }
     PMM_CHK_INIT();
 
@@ -1669,7 +1699,7 @@ void pmm_init(void)
     /*
      * Only what the loader's memory map marks available (#1553). ACPI
      * tables, firmware areas and the device window below 4 GB lie inside
-     * [heap_start, heap_end) too; their pages stay BLOCK_ALLOCATED, so a
+     * [heap_start, heap_end) too; their pages stay BLOCK_RESERVED, so a
      * free block never merges across them.
      */
     static struct x86_ram_region regions[X86_MAX_RAM_REGIONS];
@@ -1960,7 +1990,7 @@ void pmm_free_pages(void *page, size_t count)
     PMM_CHK_ENTER();
 
     /* Check for double-free */
-    if (get_block_state(addr) != BLOCK_ALLOCATED) {
+    if (page_state_is_free(get_block_state(addr))) {
         spin_unlock_irqrestore(&pmm_lock, flags);
         WARN("PMM: Double-free detected at 0x%lx", addr);
         return;
@@ -1969,12 +1999,17 @@ void pmm_free_pages(void *page, size_t count)
     /* Every page of the range must be allocated. A range that holds a
      * free page (an over-sized count, or a free after part of the block
      * was freed) would go onto a free list over the block already listed
-     * inside it; the two then share pages and each other's list links. */
+     * inside it; the two then share pages and each other's list links. A
+     * reserved page would be handed out later, though it is a hole or
+     * belongs to someone else (#1574). */
     uintptr_t bad;
     if (!range_is_allocated(addr, order, &bad)) {
+        bool reserved = bad < buddy_state.heap_end &&
+                        get_block_state(bad) == BLOCK_RESERVED;
         spin_unlock_irqrestore(&pmm_lock, flags);
-        ERROR("PMM: free of %u pages at 0x%lx rejected: page 0x%lx is not "
-              "allocated", (unsigned)order_to_pages(order), addr, bad);
+        ERROR("PMM: free of %u pages at 0x%lx rejected: page 0x%lx is %s",
+              (unsigned)order_to_pages(order), addr, bad,
+              reserved ? "reserved, or not RAM" : "not allocated");
         return;
     }
     PMM_CHK_FREE(addr, order);

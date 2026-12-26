@@ -275,6 +275,11 @@ allocated", and the first page of a block on a free list carries
   holds a free page further in (ERROR): an over-sized count, or a free
   after part of the block was already freed. Freeing part of an allocated
   block is allowed; the rest stays allocated.
+- **A page the allocator was never given can't be freed.** Holes between RAM
+  regions, firmware and user reserves and the DTB blob keep the state
+  `BLOCK_RESERVED` that `pmm_init` gives every page before it adds the
+  regions, and a free that touches one is rejected (ERROR). Before #1574 they
+  looked allocated, so a wild free put a hole on a free list.
 - **Regions are added in whole pages.** `pmm_add_region` rounds the start
   up and the end down, so a page shared with a reservation is never
   listed.

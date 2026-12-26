@@ -1205,10 +1205,10 @@ static void test_verify_reports_a_cleared_link(void)
 /*
  * Test: the verifier's dump reads only free pages inside the heap. The
  * heap range spans holes that are not mapped on Jetson (the OP-TEE
- * carve-out, everything above the last RAM region); they are marked
- * allocated, like pages in use, and a dump that read "the 64 bytes before"
- * a block at the start of a region, or the target of a bad link, would
- * fault there.
+ * carve-out, everything above the last RAM region). Those pages are
+ * reserved. A dump that read "the 64 bytes before" a block at the start of a
+ * region, or the target of a bad link, would fault there. Pages in use are
+ * not read either.
  */
 static void test_verify_dump_reads_only_free_heap_pages(void)
 {
@@ -1219,7 +1219,7 @@ static void test_verify_dump_reads_only_free_heap_pages(void)
     TEST_ASSERT_NOT_NULL(pages);
     uintptr_t base = (uintptr_t)pages;
 
-    /* Allocated pages are not read (an unmapped hole looks the same). */
+    /* Allocated pages are not read. */
     bool alloc_first = pmm_test_dump_readable(base);
     bool alloc_before_second = pmm_test_dump_readable(base + PAGE_SIZE - 64);
 
@@ -1244,6 +1244,68 @@ static void test_verify_dump_reads_only_free_heap_pages(void)
     TEST_ASSERT_FALSE(pmm_test_dump_readable(stats.heap_end - 32));
     TEST_ASSERT_FALSE(pmm_test_dump_readable((uintptr_t)-32));
     TEST_ASSERT_FALSE(pmm_test_dump_readable(0));
+}
+
+/*
+ * Test: a reserved page is neither freed nor read (#1574), alone or inside
+ * a larger range. Two ERROR lines are expected.
+ */
+static void test_free_rejects_a_reserved_page(void)
+{
+    struct pmm_stats before, after;
+
+    void *pages = pmm_alloc_pages(2);
+    TEST_ASSERT_NOT_NULL(pages);
+    uintptr_t second = (uintptr_t)pages + PAGE_SIZE;
+    bool in_use = pmm_test_page_is_reserved(second);
+
+    pmm_test_set_reserved(second, true);
+    pmm_get_stats(&before);
+    pmm_free_page((void *)second);
+    pmm_free_pages(pages, 2);
+    pmm_get_stats(&after);
+    bool still = pmm_test_page_is_reserved(second);
+    bool readable = pmm_test_dump_readable(second);
+    int listed = pmm_free_block_order(second);
+
+    pmm_test_set_reserved(second, false);
+    pmm_free_pages(pages, 2);
+
+    TEST_ASSERT_FALSE(in_use);
+    TEST_ASSERT_EQUAL_UINT64(before.free_pages, after.free_pages);
+    TEST_ASSERT_TRUE(still);
+    TEST_ASSERT_FALSE(readable);
+    TEST_ASSERT_EQUAL_INT(-1, listed);
+
+    /* What pmm_init leaves for a page nobody added. The state table is as
+     * long as RAM and starts at the heap, so it covers the first page after
+     * the heap; no guest needs a hole for this. */
+    TEST_ASSERT_TRUE(pmm_test_page_is_reserved(after.heap_end));
+}
+
+/*
+ * Test: a free inside a real hole or reserve of the heap range is rejected
+ * (#1574). QEMU ARM64 and the plain x86-64 guest have none; Jetson and the
+ * guests of `make test-x86-memmap` do.
+ */
+static void test_free_in_memory_hole_rejected(void)
+{
+    struct pmm_stats before, after;
+    pmm_get_stats(&before);
+
+    uintptr_t hole = before.heap_start;
+    while (hole < before.heap_end && !pmm_test_page_is_reserved(hole)) {
+        hole += PAGE_SIZE;
+    }
+    if (hole >= before.heap_end) {
+        TEST_IGNORE_MESSAGE("no hole or reserve inside the heap range");
+        return;
+    }
+    pmm_free_page((void *)hole);
+    pmm_get_stats(&after);
+    TEST_ASSERT_EQUAL_UINT64(before.free_pages, after.free_pages);
+    TEST_ASSERT_TRUE(pmm_test_page_is_reserved(hole));
+    TEST_ASSERT_EQUAL_UINT64(0, pmm_free_overlap_count_locked(hole, hole + PAGE_SIZE));
 }
 
 /* ============================================================================
@@ -2099,6 +2161,8 @@ int test_suite_pmm(void)
     RUN_TEST(test_free_rejects_range_holding_a_free_page);
     RUN_TEST(test_verify_reports_a_cleared_link);
     RUN_TEST(test_verify_dump_reads_only_free_heap_pages);
+    RUN_TEST(test_free_rejects_a_reserved_page);
+    RUN_TEST(test_free_in_memory_hole_rejected);
 
     /* /memreserve/ carve helper */
     RUN_TEST(test_carve_no_reserves_returns_full_region);
