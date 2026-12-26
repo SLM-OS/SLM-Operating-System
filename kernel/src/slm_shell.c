@@ -1158,9 +1158,15 @@ static int run_prompt(uint32_t sid, const char *text, uint32_t flags,
         slm_print_needs_reload("slm prompt", sid);
         return -1;
     }
+    if (rc == SLM_ERR_STALE_MODEL) {
+        shell_printf("slm prompt: the model of session %lu was unloaded "
+                     "(slm close %lu, then slm launch)\r\n",
+                     (unsigned long)sid, (unsigned long)sid);
+        return -1;
+    }
     if (rc != 0) {
         shell_printf("slm prompt: failed rc=%ld (no such session, invalid "
-                     "UTF-8, its model was unloaded, or out of memory)\r\n",
+                     "UTF-8, or out of memory)\r\n",
                      (long)rc);
         return -1;
     }
