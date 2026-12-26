@@ -1073,7 +1073,7 @@ static void expect_trips(uint32_t client, uint32_t server, uint32_t trips, uint3
         if (server == client) {
             TEST_ASSERT_TRUE(client_in >= 32u + trips + 1u);
             TEST_ASSERT_TRUE(server_in >= 32u + trips + 1u);
-            if (i % 3u == 0) {
+            if (i % 2u == 0) {
                 expect_verdict(w, trips, 4000);
             }
         }

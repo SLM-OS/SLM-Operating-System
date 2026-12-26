@@ -71,10 +71,13 @@ void cpu_security_init_this_cpu(uint32_t cpu)
         __asm__ volatile("msr pan, #1" ::: "memory");
     }
     if (ssbs >= 2) {
-        /* MSR SSBS, #0: only where the core has the instruction. The
-         * A76 and the A78AE report 1, the bit without it; their handlers
-         * get SSBS = 0 from DSSBS above. */
-        __asm__ volatile(".inst 0xd503403f" ::: "memory");   /* op1 3, CRm 0, op2 1 */
+        /* MSR SSBS, #0: only where the core has the instruction; a core
+         * that reports 1 has the bit without it, and its handlers get
+         * SSBS = 0 from DSSBS above. The ISB follows because on several Arm
+         * cores (Cortex-A76 erratum 3324349 among them) the write does not
+         * synchronise itself: without a barrier the instructions after it
+         * could still run speculatively under the old value. */
+        __asm__ volatile(".inst 0xd503403f\n\tisb" ::: "memory");   /* op1 3, CRm 0, op2 1 */
     }
 
     if (cpu < MAX_CPUS) {

@@ -826,6 +826,19 @@ int vmm_kernel_l1_prepare(void)
         }
     }
 
+#if defined(ENABLE_BOOT_TESTS) && defined(PLATFORM_QEMU_VIRT)
+    /* Test kernels only: test_lua's high-pointer arena (#1199) needs an
+     * address with bit 31 set below 4 GB. QEMU's RAM ends at 2 GB, so the
+     * test maps an alias in slot 2 or 3 (0x80000000-0xFFFFFFFF), which are
+     * empty here; on the boards they are RAM. Give both a level-2 table
+     * now, since the test runs after the first user process. */
+    for (uint64_t va = 0x80000000UL; va < 0x100000000UL; va += L1_BLOCK_SIZE) {
+        if (vmm_ensure_kernel_l2_table(va) != 0) {
+            failed++;
+        }
+    }
+#endif
+
     uart_printf("vmm: kernel level-1 table: %u of %u slots in use before the "
                 "first user process\n",
                 vmm_kernel_l1_slots_used(), (unsigned)USER_L1_FIRST);

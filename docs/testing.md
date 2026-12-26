@@ -1269,14 +1269,63 @@ verdict, with which limit, and the verdict just below, at and just above each li
 the refusals of the bench system calls, the timeout paths, the kill of a caller in the middle of a run,
 and that no run leaves a task, page, address-space id or queue behind. It checks no
 latency. The build looks for the hardening steps in the disassembly of every
-`USER_BENCH=ON` image, production ones included (`scripts/check-ubench-code.py`;
-`make check-ubench-code` runs its self-test).
+ARM64 image, production ones included (`scripts/check-ubench-code.py`;
+`make check-ubench-code` runs its self-test): the kernel's own steps in every
+image, the bench handlers' as well in a `USER_BENCH=ON` one
+([below](#user-copies-pan-and-speculation-set-up-1673)).
 Test kernels do not register the `ubench` command, because `help.c` has no
 entry for it; the suite calls it directly.
 
 The EL0 programs share one page with those of `user_smoke.c`; the linker
 scripts fail the build if they outgrow it, because the EL0 stack is mapped
 right after it.
+
+### User copies, PAN and speculation set-up (#1673)
+
+`test_suite_uaccess` (`kernel/tests/test_uaccess.c`, ARM64 only, after
+`test_suite_syscall`) covers stage 1 part (a) of
+[ADR 0019](adr/0019-user-mode-isolation.md); what the code does is in
+[`security.md`](security.md#user-memory-and-speculation). It runs in QEMU and,
+in a board test kernel, on the Pi 5 and the Jetson (`ktest <names>` from the
+shell reruns it).
+
+| Test | What it shows |
+|---|---|
+| `test_nospec_index_mask` | `array_index_nospec()` returns the index below the bound and 0 from the bound up |
+| `test_user_range_ok_bounds` | the range check at both ends of the user window, for length 0 and for a length that wraps |
+| `test_copy_user_copies_every_length` | lengths from 0 to 300 bytes (every one up to 70) at nine alignments arrive whole, in both directions, and nothing beside it is written |
+| `test_copy_user_refuses_ranges_outside_the_window` | NULL, kernel addresses and a range that leaves the window return -1 and copy nothing |
+| `test_copy_user_fault_returns_an_error` | an unmapped page, a read-only page (for a write) and a range that straddles into an unmapped page return -1, and the kernel continues |
+| `test_strncpy_from_user` | the string copy: length, a missing NUL (-2), a fault (-1) |
+| `test_syscalls_refuse_bad_pointers` | every call that takes a pointer, called from kernel context under a user task's address space with NULL, kernel, unmapped, read-only and page-straddling pointers, returns an error |
+| `test_sys_recv_keeps_the_message_when_the_copy_faults` | `SYS_RECV` into a bad buffer fails and the message is still in the queue |
+| `test_direct_user_read_faults_under_pan` | a test-only handler that reads its pointer argument without the copy routines takes a permission fault, which the test catches |
+| `test_el0_bad_pointers_return_errors` | an EL0 program makes the same bad calls through `SVC` and reports each result; its last call still works |
+| `test_kernel_l1_is_closed_after_the_first_process` | every user table has all kernel level-1 entries; an attempt to fill an empty one afterwards reaches the panic site (the test replaces the panic with a hook) |
+| `test_cpu_security_on_every_cpu` | each CPU that is up read its `CSV3` field, has `SCTLR.SPAN` = 0 and `DSSBS` = 0, and runs with `PSTATE.PAN` = 1 |
+| `test_no_user_process_when_csv3_is_zero` | with the test switch that stands for a core reporting `CSV3` = 0, `task_create_user()` and `task_create_user_elf()` refuse |
+| `test_el0_vectors_clear_the_branch_history` | the code of each of the four EL0 vectors contains the history loop before its first call |
+
+The two `[ERROR] ... refused, a CPU is not fit for user processes` lines in a
+run come from `test_no_user_process_when_csv3_is_zero` and are expected.
+
+`test_suite_syscall` makes its pointer arguments from a user task's stack page
+(`sc_user_begin()` in `test_syscall.c`): a kernel address is now refused by
+every call.
+
+**Build check.** `scripts/check-ubench-code.py` reads the disassembly of every
+linked ARM64 image and fails the build (the image is deleted) when one of these
+is missing: `LDTR` in `__user_copy_in` and `STTR` in `__user_copy_out`, the
+calls to them in `copy_from_user()` and `copy_to_user()`, the index mask after
+the bounds check in `syscall_dispatch`, and the branch-history loop before the
+first call in `el0_sync`, `el0_irq`, `el0_fiq` and `el0_serror`. A
+`USER_BENCH=ON` image gets the same check for the bench handlers. Its self-test
+(`scripts/tests/test-check-ubench-code.sh`, `make check-ubench-code`) removes
+each sequence from a copy of a disassembly in turn and expects the refusal.
+
+**Each test fails without its change.** The runs with the change taken out,
+one group at a time, are in
+[`evidence/user-copies-1673/`](evidence/user-copies-1673/README.md).
 
 ### PD_WITNESS (preempt_disabled[] Protocol Checks, #1287)
 
