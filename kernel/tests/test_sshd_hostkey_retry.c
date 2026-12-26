@@ -23,8 +23,11 @@
  *
  * The suite needs /mnt/files, a network stack that comes up and a stopped
  * sshd. Where one of them is missing (a board without a NIC or without
- * carrier, a board whose sshd autostart is listening) its tests are skipped
- * by name, and it only shuts the stack down if it brought it up.
+ * carrier, an sshd someone started with `sshd start` before `ktest`; a
+ * test kernel runs no autostart) its tests are skipped by name, and it only
+ * shuts the stack down if it brought it up. Directories it had to make
+ * (/etc, /etc/ssh) stay. The copies it keeps of the key are wiped when
+ * each test ends.
  */
 
 #if defined(NET_SSHD) && defined(ENABLE_NETWORKING)
@@ -285,6 +288,9 @@ static struct rt_ended rt_end(void)
         e.restored = key && pub && conf;
         rt.files = NULL;
     }
+    /* A board's real private key was in here. */
+    memset(rt.key.data, 0, sizeof(rt.key.data));
+    rt.key.len = -1;
     sshd_invalidate_hostkey();
     return e;
 }
@@ -832,6 +838,16 @@ static void test_retry_fixture_puts_key_and_pub_back(void)
         as_found = k && p;
     }
     sshd_invalidate_hostkey();
+    const int key0_len = key0.len, pub0_len = pub0.len;
+    const bool key_back = key0_len > 0 && key1.len == key0_len &&
+                          memcmp(key1.data, key0.data, (size_t)key0_len) == 0;
+    const bool pub_back = pub0_len > 0 && pub1.len == pub0_len &&
+                          memcmp(pub1.data, pub0.data, (size_t)pub0_len) == 0;
+    /* A board's real private key was in these. */
+    memset(found_key.data, 0, sizeof(found_key.data));
+    memset(key0.data, 0, sizeof(key0.data));
+    memset(key1.data, 0, sizeof(key1.data));
+    memset(made, 0, sizeof(made));
 
     TEST_ASSERT_EQUAL_INT(0, found);
     TEST_ASSERT_TRUE(have_key);
@@ -843,14 +859,10 @@ static void test_retry_fixture_puts_key_and_pub_back(void)
     TEST_ASSERT_EQUAL_INT(0, unpub);
     TEST_ASSERT_TRUE(e.restored);
     TEST_ASSERT_EQUAL_INT(0, kept1);
-    TEST_ASSERT_EQUAL_INT((int)HOST_KEY_RAW_BUF_LEN, key0.len);
-    TEST_ASSERT_TRUE_MESSAGE(key1.len == key0.len &&
-                             memcmp(key1.data, key0.data, (size_t)key0.len) == 0,
-                             "the key file was not put back");
-    TEST_ASSERT_TRUE_MESSAGE(pub0.len > 0, "there was no .pub file to start from");
-    TEST_ASSERT_TRUE_MESSAGE(pub1.len == pub0.len &&
-                             memcmp(pub1.data, pub0.data, (size_t)pub0.len) == 0,
-                             "the .pub file was not put back");
+    TEST_ASSERT_EQUAL_INT((int)HOST_KEY_RAW_BUF_LEN, key0_len);
+    TEST_ASSERT_TRUE_MESSAGE(key_back, "the key file was not put back");
+    TEST_ASSERT_TRUE_MESSAGE(pub0_len > 0, "there was no .pub file to start from");
+    TEST_ASSERT_TRUE_MESSAGE(pub_back, "the .pub file was not put back");
 }
 
 int test_suite_sshd_hostkey_retry(void)

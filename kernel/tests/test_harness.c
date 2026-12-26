@@ -617,10 +617,6 @@ static int harness_filter_from_boot(void)
     return 1;
 }
 
-/* Run the active filter: g_test_filter.repeat passes over the named
- * tests, each pass entering the selected suites in the usual order, so
- * "a,b" with repeat 3 runs a b a b a b. Returns the failure count:
- * failed iterations plus one for each name that never ran. */
 /*
  * `ktest` runs the tests in the task that typed it, and several tests bind
  * that task to a session and unbind it again. The session binding decides
@@ -643,6 +639,10 @@ int test_harness_run_keeping_session(int (*run)(void))
     return failures;
 }
 
+/* Run the active filter: g_test_filter.repeat passes over the named
+ * tests, each pass entering the selected suites in the usual order, so
+ * "a,b" with repeat 3 runs a b a b a b. Returns the failure count:
+ * failed iterations plus one for each name that never ran. */
 static int harness_run_filtered(void)
 {
     test_filter_t *f = &g_test_filter;

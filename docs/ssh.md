@@ -246,14 +246,18 @@ telnetd is listening before sshd's autostart runs, so a telnet session can
 type `sshd start`, `sshd stop` or `sshd regenerate-host-key` during a wait.
 Those commands run under the shell mutation lock, and each autostart attempt
 (and its `net_init()`) takes the same lock, so an attempt and such a command
-never run at once; the lock is released before each wait. An attempt that
+never run at once; the lock is released before each wait. The other side of
+that: autostart waits for a `mutates` command that a telnet session is
+running at that moment, so the 400 ms above is the retry's own share, and the
+console prompt can come later than that. An attempt that
 follows such a command sees its result: sshd already listening on the same
 port counts as started, on another port autostart reports
 `sshd_start failed (-2)`, and a key regenerated in between is the key that
-loads. One path is outside that lock and is tracked in #1893: `net_init()`
-called by Lua's `slm.telnetd_start()` or `slm.telemetryd_start()` from the
-non-admin `lua` command restarts the listeners that `net down` stopped, sshd
-among them, without the lock. The production image has no trace of the two
+loads. Two callers of `net_init()` are outside that lock and are tracked in
+#1893: Lua's `slm.telnetd_start()` and `slm.telemetryd_start()` from the
+non-admin `lua` command, and `iperf3d_autostart()` in an image built with
+`NET_IPERF3D_AUTOSTART`. `net_init()` restarts the listeners that `net down`
+stopped, sshd among them, so these can start sshd without the lock. The production image has no trace of the two
 test hooks of this path (the replaced wait and the attempt hook): they are
 compiled in test kernels only (`ENABLE_BOOT_TESTS`). The
 other items of #1719 (the `cp` temp-file cases and two smaller ones) are not

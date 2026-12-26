@@ -3,7 +3,8 @@
  *
  * Consumed only by kernel/tests/ (test_sshd.c, test_net.c). Implementations live at
  * the bottom of kernel/net/ssh/sshd.c (always compiled when NET_SSHD
- * is on; dead-stripped from production kernels via --gc-sections).
+ * is on, and linked into production kernels too: the test files that
+ * call them are, and the build uses no --gc-sections).
  *
  * The hooks take and return `void *` rather than `struct sshd_conn *`
  * because that struct is deliberately opaque outside sshd.c.

@@ -1,0 +1,13 @@
+--- a/kernel/tests/test_harness.c
++++ b/kernel/tests/test_harness.c
+@@ -636,10 +636,7 @@
+  */
+ int test_harness_run_keeping_session(int (*run)(void))
+ {
+-    struct task *self = task_current();
+-    struct shell_session *was = shell_session_bound(self);
+     const int failures = run();
+-    shell_session_rebind(self, was);
+     return failures;
+ }
+ 

@@ -140,7 +140,10 @@ static void parse_config(struct sshd_autostart_cfg *cfg, char *buf, size_t len)
  * can run `sshd start`, `sshd stop` or `sshd regenerate-host-key`. Those are
  * `mutates` commands and run under the shell mutation lock; each attempt
  * here takes the same lock, so an attempt and such a command never overlap,
- * and the lock is released before the wait, so the wait holds nobody up. An
+ * and the lock is released before the wait, so the wait holds nobody up.
+ * The other side of that: net_init() and each attempt wait for a `mutates`
+ * command that a telnet session is running at that moment, however long it
+ * takes, before the console prompt appears. An
  * attempt that follows such a command sees what it left: a running sshd on
  * this port is SSHD_OK, one on another port SSHD_E_ALREADY_UP.
  */

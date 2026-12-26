@@ -991,13 +991,14 @@ static void verb_cap_io(struct shell_io *io, struct verb_cap *cap)
 }
 
 /* Run one verb, or with `verb` NULL one command line through the shell's
- * dispatcher, in a network session: a session from the pool, bound to the
- * running task, which is all tcp_shell_server.c (telnet) and sshd.c (SSH)
- * do for theirs. The output is captured; returns what the command returned. */
-/* The session is this task's alone, so nothing else reads its `io` while
- * the command sleeps (#1638), and the task's own binding is put back as it
- * was afterwards, no binding included. With `as_console` the session stands
- * in for the serial console (test kernels only). */
+ * dispatcher, in a session from the pool, bound to the running task: all
+ * that tcp_shell_server.c (telnet) and sshd.c (SSH) do for theirs, so
+ * without `as_console` this is a network session. With `as_console` the
+ * session stands in for the serial console (test kernels only). The output
+ * is captured; returns what the command returned. The session is this
+ * task's alone, so nothing else reads its `io` while the command sleeps
+ * (#1638), and the task's own binding is put back as it was afterwards, no
+ * binding included. */
 static int run_in_pool_session(bool as_console, int (*verb)(int, char **), int argc,
                                char **argv, const char *line, struct verb_cap *cap)
 {

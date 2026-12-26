@@ -241,8 +241,9 @@ bool shell_session_on_console(void);
 struct shell_session *shell_session_bound(struct task *t);
 
 /* Puts back a binding read with shell_session_bound(): binds `t` to `was`,
- * or unbinds it when `was` is NULL. The session's owner_task is left alone
- * unless this call had to bind. */
+ * or unbinds it when `was` is NULL. Nothing changes when the binding is
+ * already `was`; otherwise owner_task follows as in shell_session_bind()
+ * and shell_session_unbind(). */
 void shell_session_rebind(struct task *t, struct shell_session *was);
 
 #if defined(ENABLE_BOOT_TESTS)

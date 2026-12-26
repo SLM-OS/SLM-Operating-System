@@ -1,0 +1,27 @@
+--- a/kernel/net/ssh/sshd_autostart.c
++++ b/kernel/net/ssh/sshd_autostart.c
+@@ -161,15 +161,14 @@
+ {
+     int rc = SSHD_E_HOSTKEY_READ;
+     uint32_t attempts = 0;
++    const bool locked = shell_mutation_lock();
+     while (attempts < SSHD_AUTOSTART_HOSTKEY_ATTEMPTS) {
+-        const bool locked = shell_mutation_lock();
+ #if defined(ENABLE_BOOT_TESTS)
+         if (g_attempt_hook != NULL) {
+             g_attempt_hook();
+         }
+ #endif
+         rc = sshd_start(port);
+-        shell_mutation_unlock(locked);      /* never held across the wait */
+         attempts++;
+         if (rc != SSHD_E_HOSTKEY_READ) {
+             break;
+@@ -182,6 +181,7 @@
+             retry_sleep(SSHD_AUTOSTART_HOSTKEY_WAIT_MS);
+         }
+     }
++    shell_mutation_unlock(locked);
+     if (attempts_out != NULL) {
+         *attempts_out = attempts;
+     }
