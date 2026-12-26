@@ -16,6 +16,7 @@
 #include "../include/fat32.h"
 #include "../include/fs_lock.h"
 #include "../include/kernel_cmd.h"
+#include "../include/littlefs_slm.h"
 #include "../include/persistent_lfs_store.h"
 #include "../include/pmm.h"
 #include "../include/ramdisk.h"
@@ -27,7 +28,9 @@
 #include "../include/string.h"
 #include "../include/task.h"
 #include "../include/timer.h"
+#include "../include/vfs.h"
 #if defined(CONFIG_WEIGHT_PAGER)
+#include "../include/slm_ffi.h"
 #include "../include/slm_pager_sd.h"
 #endif
 
@@ -200,23 +203,23 @@ static void card_create(void)
     fatfs_disk_detach();
 }
 
-/* Also runs after a failed assert (RUN_FAT_TEST below). */
+/* Also runs after a failed assert (RUN_FAT_TEST below). While a user has not
+ * finished, the card stays in place, and the users stay on record for the next
+ * call: a late one must not find freed memory or the board's own card. */
 static void card_destroy(void)
 {
     flag_set(&card.hold, false);
     if (boot_fat_session_held()) {
         (void)boot_fat_session_end();
     }
-    boot_media_test_clear_device();
-    bool idle = true;
     for (uint32_t i = 0; i < g_user_count; i++) {
-        idle = wait_flag(&g_users[i]->done) && idle;
+        if (!wait_flag(&g_users[i]->done)) {
+            unity_fail(__FILE__, __LINE__, "a user of the volume never finished");
+            return;
+        }
     }
     g_user_count = 0;
-    if (!idle) {        /* it may still use the card: keep the memory */
-        unity_fail(__FILE__, __LINE__, "a user of the volume never finished");
-        return;
-    }
+    boot_media_test_clear_device();
     if (card.disk) {
         ramdisk_destroy(card.disk);
     }
@@ -260,6 +263,7 @@ static void test_boot_fat_failed_begin_leaves_the_volume_free(void)
 {
     struct boot_fat_volume vol;
 
+    TEST_ASSERT_NULL(card.disk);    /* else begin could wait for a stuck user */
     boot_media_test_set_no_device(true);
     const enum boot_fat_status none = begin(&vol);
     boot_media_test_set_no_device(false);
@@ -397,12 +401,28 @@ static int user_kill(struct user *u)
     return rc;
 }
 
+/* Whether the user sleeps on a lock that `holder`, who has the volume, owns.
+ * No other lock of `holder` is one that the users take. */
+static bool user_waits_now(const struct user *u, const struct task *holder)
+{
+    struct task *t = u->task;
+    const irq_flags_t flags = task_wait_lock_inspect(t);
+    bool waits = false;
+    if (t->generation == u->gen &&
+        __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
+        t->wait_kind == TASK_WAIT_PI_MUTEX) {
+        const pi_mutex_t *lock = t->wait_obj;   /* stays valid under wait_lock */
+        waits = __atomic_load_n(&lock->owner, __ATOMIC_ACQUIRE) == holder;
+    }
+    task_wait_unlock(t, flags);
+    return waits;
+}
+
 /* False when the user got through instead. */
-static bool user_waits(const struct user *u)
+static bool user_waits(const struct user *u, const struct task *holder)
 {
     for (int i = 0; i < 5000 && !flag_get(&u->done); i++) {
-        if (__atomic_load_n(&u->task->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
-            u->task->wait_kind == TASK_WAIT_PI_MUTEX) {
+        if (user_waits_now(u, holder)) {
             return true;
         }
         sleep_ms(1);
@@ -422,7 +442,7 @@ static void test_boot_fat_second_user_waits_for_the_first(void)
     TEST_ASSERT_TRUE(user_start(&a, 1));
     const bool held = wait_flag(&card.holding);
     const bool b_started = user_start(&b, 0);
-    const bool b_waits = b_started && user_waits(&b);
+    const bool b_waits = b_started && user_waits(&b, a.task);
     flag_set(&card.hold, false);
     const bool a_done = wait_flag(&a.done);
     const bool b_done = b_started && wait_flag(&b.done);
@@ -447,7 +467,7 @@ static void test_boot_fat_kill_does_not_lock_the_volume(void)
     TEST_ASSERT_TRUE(user_start(&a, 1));
     const bool held = wait_flag(&card.holding);
     const int kill_holder = held ? user_kill(&a) : TASK_KILL_GONE;
-    const bool b_waits = user_start(&b, 0) && user_waits(&b);
+    const bool b_waits = user_start(&b, 0) && user_waits(&b, a.task);
     const int kill_waiter = b_waits ? user_kill(&b) : TASK_KILL_GONE;
     flag_set(&card.hold, false);
     const bool a_done = wait_flag(&a.done);
@@ -459,6 +479,24 @@ static void test_boot_fat_kill_does_not_lock_the_volume(void)
     TEST_ASSERT_TRUE(a.ok);
     TEST_ASSERT_FALSE(flag_get(&b.done));
     TEST_ASSERT_TRUE(read_b());
+}
+
+/* With this marker the autoload config comes from the card, whatever
+ * /mnt/files has. test_blob_autoload.c's setUp() removes it before every test. */
+static bool config_from_card(bool on)
+{
+    const char *sub = NULL;
+    struct lfs_mount *mnt = vfs_get_mount_ctx(BLOB_AUTOLOAD_STORE_DIR, &sub);
+    if (!mnt) {
+        return false;
+    }
+    if (!on) {
+        return littlefs_remove(mnt, "/autoload/.fat-authoritative") == 0;
+    }
+    (void)littlefs_mkdir(mnt, "/autoload");     /* it may exist */
+    const int fd = littlefs_file_open(mnt, "/autoload/.fat-authoritative",
+                                      LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+    return fd >= 0 && littlefs_file_close(mnt, fd) == 0;
 }
 
 static bool use_autoload(void)
@@ -530,11 +568,31 @@ static bool use_pager(void)
     slm_pager_sd_close();
     return rc == 0;
 }
+
+/* use_pager() would close the files of a pager that is on. */
+static bool pager_is_on(void)
+{
+    RustSlmPagerStats s;
+    rust_slm_pager_stats(&s);
+    return s.on != 0;
+}
 #endif
 
-/* Every user of the volume waits while another task has it, and works after.
- * The Hailo replay is not in QEMU builds; make check-boot-fat covers it. */
-static void test_boot_fat_every_user_waits(void)
+static bool user_waits_and_works(struct user *u)
+{
+    struct boot_fat_volume vol;
+    FILINFO fno;
+
+    const bool begun = begin(&vol) == BOOT_FAT_OK;
+    const bool started = begun && user_start(u, 1);
+    const bool waits = started && user_waits(u, task_current());
+    const bool intact = begun && f_stat(PATH_A, &fno) == FR_OK;
+    const bool ended = begun && boot_fat_session_end();
+    const bool done = started && wait_flag(&u->done);
+    return waits && intact && ended && done && u->ok;
+}
+
+static void every_user_waits(void)
 {
     static struct user users[] = {
         { .name = "fat_blob", .work = read_a },
@@ -546,29 +604,55 @@ static void test_boot_fat_every_user_waits(void)
 #endif
     };
     const uint32_t bad_callers = fs_lock_bad_callers();
-    struct boot_fat_volume vol;
-    FILINFO fno;
 
     STEP(card_create());
-    /* `ktest` runs this under the shell mutation lock, which `kernel` takes. */
-    const bool paused = shell_mutation_pause();
     for (size_t i = 0; i < sizeof(users) / sizeof(users[0]); i++) {
         struct user *u = &users[i];
-        const bool begun = begin(&vol) == BOOT_FAT_OK;
-        const bool started = begun && user_start(u, 1);
-        const bool waits = started && user_waits(u);
-        const bool intact = begun && f_stat(PATH_A, &fno) == FR_OK;
-        const bool ended = begun && boot_fat_session_end();
-        const bool done = started && wait_flag(&u->done);
-        if (!waits || !intact || !ended || !done || !u->ok) {
-            shell_mutation_resume(paused);
+#if defined(CONFIG_WEIGHT_PAGER)
+        if (u->work == use_pager && pager_is_on()) {
+            continue;
+        }
+#endif
+        /* `ktest` runs this under the shell mutation lock. `kernel` takes that
+         * lock; for the pager it has to stay held (slm_pager_sd.h). */
+        const bool paused = u->work == use_kernel_cmd && shell_mutation_pause();
+        const bool ok = user_waits_and_works(u);
+        shell_mutation_resume(paused);
+        if (!ok) {
             TEST_FAIL_MESSAGE(u->name);
             return;
         }
     }
-    shell_mutation_resume(paused);
     TEST_ASSERT_EQUAL_UINT(bad_callers, fs_lock_bad_callers());
     TEST_ASSERT_TRUE(volume_is_free());
+}
+
+/* Every user of the volume waits while another task has it, and works after.
+ * The Hailo replay is not in QEMU builds; make check-boot-fat covers it. */
+static void test_boot_fat_every_user_waits(void)
+{
+    /* On a board a change of /mnt/files goes to the board's card, so not while
+     * the test card is in its place. */
+    TEST_ASSERT_NULL(card.disk);
+    TEST_ASSERT_TRUE(config_from_card(true));
+    every_user_waits();
+    card_destroy();
+    if (!card.disk) {
+        TEST_ASSERT_TRUE(config_from_card(false));
+    }
+}
+
+/* In a full run the shell has registered `kernel` already. */
+static void ensure_kernel_command(void)
+{
+    extern shell_cmd_t external_commands[];
+    extern int num_external_commands;
+    for (int i = 0; i < num_external_commands; i++) {
+        if (strcmp(external_commands[i].name, "kernel") == 0) {
+            return;
+        }
+    }
+    kernel_cmd_register_shell();
 }
 
 /* Named RUN_*_TEST for scripts/gen-test-index.py. */
@@ -577,7 +661,7 @@ static void test_boot_fat_every_user_waits(void)
 int test_suite_boot_fat(void)
 {
     UNITY_BEGIN();
-    kernel_cmd_register_shell();    /* the shell may not have started yet */
+    ensure_kernel_command();
     RUN_FAT_TEST(test_boot_fat_begin_and_end);
     RUN_FAT_TEST(test_boot_fat_failed_begin_leaves_the_volume_free);
     RUN_FAT_TEST(test_boot_fat_nested_and_unowned_use_is_refused);
