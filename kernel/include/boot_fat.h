@@ -13,8 +13,10 @@
  * refuses an attach or a mount anywhere else in the kernel.
  *
  * The lock is an fs_lock (fs_lock.h), so its rules hold: task context,
- * interrupts on, no spinlock held, not from an lwIP callback. The boot code in
- * kernel_main() is not a task and takes no lock, but is tracked as a holder.
+ * interrupts on, no spinlock held, not from an lwIP callback. (On a CPU of a
+ * cooperative build whose tasks all run with interrupts off, that is a task's
+ * normal state and it can sleep in it: task_entry_unmasks_irq().) The boot code
+ * in kernel_main() is not a task and takes no lock, but is tracked as a holder.
  * task_kill() refuses a holder, and takes a waiter out of the queue.
  *
  * Lock order: shell mutation lock, session, then the file system locks

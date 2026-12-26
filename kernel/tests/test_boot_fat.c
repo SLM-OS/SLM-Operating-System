@@ -161,7 +161,6 @@ static void put_text(const char *path, const char *text)
 
 static void card_blank(void)
 {
-    /* Not over a card that card_destroy() had to leave to a stuck task. */
     TEST_ASSERT_NULL(card.disk);
     memset(&card, 0, sizeof(card));
     card.disk = ramdisk_create("boot_fat", SEC, CARD_SECTORS);
@@ -203,9 +202,10 @@ static void card_create(void)
     fatfs_disk_detach();
 }
 
-/* Also runs after a failed assert (RUN_FAT_TEST below). While a user has not
- * finished, the card stays in place, and the users stay on record for the next
- * call: a late one must not find freed memory or the board's own card. */
+/* Also runs after a failed assert (RUN_FAT_TEST below). Does not return while a
+ * user is still at work: the next test's setUp() takes the test card away, and
+ * a late user would go on with freed memory or with the board's own card. A
+ * user that never finishes ends the run at its time limit. */
 static void card_destroy(void)
 {
     flag_set(&card.hold, false);
@@ -214,8 +214,9 @@ static void card_destroy(void)
     }
     for (uint32_t i = 0; i < g_user_count; i++) {
         if (!wait_flag(&g_users[i]->done)) {
-            unity_fail(__FILE__, __LINE__, "a user of the volume never finished");
-            return;
+            unity_fail(__FILE__, __LINE__, "a user of the volume does not finish; waiting for it");
+            while (!wait_flag(&g_users[i]->done)) {
+            }
         }
     }
     g_user_count = 0;
@@ -263,7 +264,6 @@ static void test_boot_fat_failed_begin_leaves_the_volume_free(void)
 {
     struct boot_fat_volume vol;
 
-    TEST_ASSERT_NULL(card.disk);    /* else begin could wait for a stuck user */
     boot_media_test_set_no_device(true);
     const enum boot_fat_status none = begin(&vol);
     boot_media_test_set_no_device(false);
@@ -535,16 +535,40 @@ static int out_read(struct shell_io *io)
     return -1;      /* no input: end of file */
 }
 
-/* In a session of its own, to see what the command says about the card. */
+/* The `kernel` command. In a full run the shell has registered it already. */
+static const shell_cmd_t *kernel_command(void)
+{
+    extern shell_cmd_t external_commands[];
+    extern int num_external_commands;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < num_external_commands; i++) {
+            if (strcmp(external_commands[i].name, "kernel") == 0) {
+                return &external_commands[i];
+            }
+        }
+        if (pass == 0) {
+            kernel_cmd_register_shell();
+        }
+    }
+    return NULL;
+}
+
+/* In a session of its own, to see what the command says about the card. The
+ * handler is called directly: shell_execute() takes the shell mutation lock,
+ * which `ktest` holds, and `ktest` must not give it up while the test card is
+ * in the place of the board's (another session could change the board's saved
+ * settings by it). */
 static bool use_kernel_cmd(void)
 {
+    static char *argv[] = { "kernel", "status", NULL };
+    const shell_cmd_t *cmd = kernel_command();
     static struct shell_io io = {
         .read_char = out_read,
         .try_read_char = out_read,
         .write = out_write,
         .flush = out_flush,
     };
-    struct shell_session *sess = shell_session_alloc();
+    struct shell_session *sess = cmd ? shell_session_alloc() : NULL;
     if (!sess) {
         return false;
     }
@@ -552,7 +576,7 @@ static bool use_kernel_cmd(void)
     g_out[0] = '\0';
     sess->io = &io;
     shell_session_bind(task_current(), sess);
-    const int rc = shell_execute("kernel status");
+    const int rc = cmd->handler(2, argv);
     shell_session_unbind(task_current());
     shell_session_free(sess);
     return rc == 0 && strstr(g_out, "kernel_2712.img (6 bytes)") != NULL;
@@ -613,12 +637,7 @@ static void every_user_waits(void)
             continue;
         }
 #endif
-        /* `ktest` runs this under the shell mutation lock. `kernel` takes that
-         * lock; for the pager it has to stay held (slm_pager_sd.h). */
-        const bool paused = u->work == use_kernel_cmd && shell_mutation_pause();
-        const bool ok = user_waits_and_works(u);
-        shell_mutation_resume(paused);
-        if (!ok) {
+        if (!user_waits_and_works(u)) {
             TEST_FAIL_MESSAGE(u->name);
             return;
         }
@@ -633,26 +652,10 @@ static void test_boot_fat_every_user_waits(void)
 {
     /* On a board a change of /mnt/files goes to the board's card, so not while
      * the test card is in its place. */
-    TEST_ASSERT_NULL(card.disk);
     TEST_ASSERT_TRUE(config_from_card(true));
     every_user_waits();
     card_destroy();
-    if (!card.disk) {
-        TEST_ASSERT_TRUE(config_from_card(false));
-    }
-}
-
-/* In a full run the shell has registered `kernel` already. */
-static void ensure_kernel_command(void)
-{
-    extern shell_cmd_t external_commands[];
-    extern int num_external_commands;
-    for (int i = 0; i < num_external_commands; i++) {
-        if (strcmp(external_commands[i].name, "kernel") == 0) {
-            return;
-        }
-    }
-    kernel_cmd_register_shell();
+    TEST_ASSERT_TRUE(config_from_card(false));
 }
 
 /* Named RUN_*_TEST for scripts/gen-test-index.py. */
@@ -661,7 +664,6 @@ static void ensure_kernel_command(void)
 int test_suite_boot_fat(void)
 {
     UNITY_BEGIN();
-    ensure_kernel_command();
     RUN_FAT_TEST(test_boot_fat_begin_and_end);
     RUN_FAT_TEST(test_boot_fat_failed_begin_leaves_the_volume_free);
     RUN_FAT_TEST(test_boot_fat_nested_and_unowned_use_is_refused);
