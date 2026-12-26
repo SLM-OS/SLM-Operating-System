@@ -475,6 +475,8 @@ static void test_component_state_invalid_index(void)
  * Stop and Hot-Swap Tests (#1174)
  * ============================================================================ */
 
+#if defined(ENABLE_BOOT_TESTS)  /* the component_test_* hooks exist only there */
+
 extern void msg_router_init(void);
 extern int msg_router_subscribe(const char *topic_name, int component_idx);
 extern void msg_router_get_subscriptions(int component_idx, char topic_names[][16],
@@ -496,18 +498,19 @@ static uint32_t task_of(int idx)
     return component_get_info((uint32_t)idx, &info) == 0 ? info.task_id : 0u;
 }
 
-static bool is_running(void *ctx)
-{
-    component_info_t info;
-    return component_get_info(*(uint32_t *)ctx, &info) == 0 &&
-           info.state == COMPONENT_RUNNING;
-}
-
+/* Sleeps between looks: test_wait.h yields, and a yield never lets the
+ * listener or the sensor monitor (IDLE, on this CPU) run. */
 static bool ran(int idx)
 {
-    uint32_t index = (uint32_t)idx;
-    return idx >= 0 && test_wait_until("component running", is_running, &index,
-                                       TEST_WAIT_S(3)) >= 0;
+    for (int ms = 0; idx >= 0 && ms < 3000; ms++) {
+        component_info_t info;
+        if (component_get_info((uint32_t)idx, &info) == 0 &&
+            info.state == COMPONENT_RUNNING) {
+            return true;
+        }
+        task_sleep_ms(1);
+    }
+    return false;
 }
 
 /* A macro, because a failed assert returns from the function it is in. */
@@ -824,6 +827,8 @@ static void test_component_ops_survive_a_killed_swap(void)
     TEST_ASSERT_EQUAL(0, component_stop("counter"));
 }
 
+#endif /* ENABLE_BOOT_TESTS */
+
 /* ============================================================================
  * Slot Reuse Tests
  * ============================================================================ */
@@ -1080,6 +1085,7 @@ int test_suite_component(void)
     RUN_TEST(test_component_state_illegal_transition);
     RUN_TEST(test_component_state_owner_only);
 
+#if defined(ENABLE_BOOT_TESTS)
     /* Stop and hot swap */
     RUN_TEST(test_component_entry_without_task_is_stale);
     RUN_TEST(test_hot_swap_new_one_fails_to_initialize);
@@ -1090,6 +1096,7 @@ int test_suite_component(void)
     RUN_TEST(test_hot_swap_new_one_does_not_start);
     RUN_TEST(test_hot_swap_state_is_for_its_target);
     RUN_TEST(test_hot_swap_old_one_does_not_stop);
+#endif
 
     /* Slot reuse tests */
     RUN_TEST(test_component_slot_reuse);
