@@ -536,6 +536,8 @@ pub fn load_model(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
 }
 
 fn load_in_kill_section(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
+    // Also for `kill <pid> <ms>` with a shorter wait.
+    crate::kernel_ffi::set_kill_bound_ms(crate::kernel_ffi::KILL_BOUND_LONG_MS);
     let payload = prepare_onnx_payload(name, data)?;
     // Save handles up-front so the install-failure cleanup path
     // doesn't need to keep payload alive after partial moves.
@@ -640,6 +642,7 @@ pub fn swap_model(index: usize, name: &[u8], data: &[u8]) -> Result<(), LoadErro
 }
 
 fn swap_in_kill_section(index: usize, name: &[u8], data: &[u8]) -> Result<(), LoadError> {
+    crate::kernel_ffi::set_kill_bound_ms(crate::kernel_ffi::KILL_BOUND_LONG_MS);
     if index >= MAX_MODELS {
         return Err(LoadError::InvalidIndex);
     }
@@ -1406,7 +1409,7 @@ pub(crate) mod shape_tests {
     fn a_load_pins_the_weights_it_writes() {
         use crate::mm::eviction::{self, BlockMeta, EvictionPolicy, PoolType};
         use core::sync::atomic::{AtomicUsize, Ordering};
-        use crate::test_ffi_stubs::kill_section_depth;
+        use crate::test_ffi_stubs::{kill_section_bound_ms, kill_section_depth};
         static EVICTABLE: AtomicUsize = AtomicUsize::new(usize::MAX);
         static KILL_DEPTH: AtomicUsize = AtomicUsize::new(0);
         struct Look;
@@ -1415,7 +1418,9 @@ pub(crate) mod shape_tests {
                 let weights = mm::model_mem::snapshot_evictable_blocks().iter()
                     .filter(|b| b.pool_type == PoolType::Weight).count();
                 EVICTABLE.store(weights, Ordering::SeqCst);
-                KILL_DEPTH.store(kill_section_depth(), Ordering::SeqCst);
+                // Counted only if the section also has the long bound.
+                let long = kill_section_bound_ms() == crate::kernel_ffi::KILL_BOUND_LONG_MS;
+                KILL_DEPTH.store(if long { kill_section_depth() } else { 0 }, Ordering::SeqCst);
                 0
             }
             fn name(&self) -> &'static str { "Look" }

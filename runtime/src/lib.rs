@@ -722,6 +722,7 @@ mod test_ffi_stubs {
     #[no_mangle]
     pub extern "C" fn kill_defer_enter() -> bool {
         KILL_SECTION_DEPTH.with(|d| d.set(d.get() + 1));
+        KILL_SECTION_BOUND.with(|b| b.set(0));
         true
     }
 
@@ -732,6 +733,13 @@ mod test_ffi_stubs {
 
     std::thread_local! {
         static KILL_SECTION_DEPTH: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+        static KILL_SECTION_BOUND: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    }
+
+    /// The bound the last section of this test thread set, 0 if none.
+    #[cfg(feature = "ai_eviction")]
+    pub fn kill_section_bound_ms() -> u32 {
+        KILL_SECTION_BOUND.with(|b| b.get())
     }
 
     /// How many kill-deferred sections this test thread is in.
@@ -746,7 +754,9 @@ mod test_ffi_stubs {
     }
 
     #[no_mangle]
-    pub extern "C" fn kill_defer_set_bound_ms(_ms: u32) {}
+    pub extern "C" fn kill_defer_set_bound_ms(ms: u32) {
+        KILL_SECTION_BOUND.with(|b| b.set(ms));
+    }
 
     #[no_mangle]
     pub extern "C" fn kill_defer_task_token() -> u64 {
