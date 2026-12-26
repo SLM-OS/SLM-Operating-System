@@ -732,10 +732,12 @@ typedef struct {
  *                 when `do_read != 0`. Fills `out`, returns 0;
  *                 RUST_EVICTION_E2E_IN_USE if refused because an ONNX
  *                 model is loaded or a pool block is in use (#1868);
- *                 another negative on bad args / reset failure / bad
- *                 index / feature-off.
+ *                 RUST_EVICTION_E2E_PAGER_ON if refused because the SLM
+ *                 weight pager owns the pools; another negative on bad
+ *                 args / reset failure / bad index / feature-off.
  */
-#define RUST_EVICTION_E2E_IN_USE (-4)
+#define RUST_EVICTION_E2E_IN_USE   (-4)
+#define RUST_EVICTION_E2E_PAGER_ON (-5)
 
 extern int32_t rust_eviction_e2e_scenario_count(void);
 extern int32_t rust_eviction_e2e_scenario_name(

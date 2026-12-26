@@ -15,6 +15,7 @@
  */
 
 #include "unity.h"
+#include "../include/config.h"      /* MODEL_MEM_*_MB */
 #include "../include/slm_ffi.h"
 #include "../include/string.h"
 #include "../include/uart.h"
@@ -1981,10 +1982,10 @@ static void test_eviction_e2e_harness_accounts_faults(void)
     TEST_ASSERT_EQUAL_INT32(0, rc);
     TEST_ASSERT_EQUAL_UINT64(r.accesses, r.hits + r.faults);
 
-    /* Restore default policy + boot pool sizes (QEMU = 256/128) so later
+    /* Restore default policy + boot pool sizes so later
      * suites that rely on model_mem see the expected pool. */
     (void)rust_eviction_policy_set((const uint8_t *)"lru");
-    (void)rust_model_mem_reinit(256u, 128u);
+    (void)rust_model_mem_reinit(MODEL_MEM_WEIGHT_MB, MODEL_MEM_WORKSPACE_MB);
 }
 
 /* #1868: the replay and the resize refuse while a block is in use, and leave
@@ -2012,7 +2013,7 @@ static void test_eviction_e2e_refused_while_block_in_use(void)
     replay = rust_eviction_e2e_trace(0u, 16u, 8u, 2u, 0u,
                                      (const uint8_t *)"", &r);
     /* The replay left its blocks free, or this would be refused. */
-    resize = rust_model_mem_reinit(256u, 128u);
+    resize = rust_model_mem_reinit(MODEL_MEM_WEIGHT_MB, MODEL_MEM_WORKSPACE_MB);
     ModelHandle again = rust_model_alloc_weights(MODEL_BLOCK_SIZE);
     bool same_slot = again.block_index == held.block_index;
     touch = rust_model_touch(held);
@@ -2057,7 +2058,7 @@ static void test_eviction_e2e_per_scenario_reset_is_deterministic(void)
     }
 
     (void)rust_eviction_policy_set((const uint8_t *)"lru");
-    (void)rust_model_mem_reinit(256u, 128u);
+    (void)rust_model_mem_reinit(MODEL_MEM_WEIGHT_MB, MODEL_MEM_WORKSPACE_MB);
 }
 
 /* ============================================================================

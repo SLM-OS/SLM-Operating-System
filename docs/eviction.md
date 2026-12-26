@@ -733,7 +733,10 @@ turns on the CPU path, sharing one pool:
   resizes the model pools, so it is refused while an ONNX model is loaded
   (`model unload` first) or a pool block is in use (#1868). The pools keep
   the replay's size until a reboot; a model loaded afterwards has that much
-  room.
+  room. A model loaded while the replay runs (`model preload` works in the
+  background) can have its weights evicted by it, as by any full pool, and its
+  next inference then fails
+  ([#1763](https://github.com/SLM-OS/SLM-Operating-System/issues/1763)).
 - **`bench eviction` is deterministic since #1522.** It runs on logical
   ticks of 1 ms per access with pinned globals; before the fix XGBoost
   gave 214 faults on some boots and 108 on others (#1442). The fixed

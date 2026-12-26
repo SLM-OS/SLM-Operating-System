@@ -2574,7 +2574,8 @@ static const char *const EVICT_E2E_POLICIES[] = {
     "first_candidate", "lru", "lfu", "arc", "slm", "xgboost", "mlp", "cacheus"
 };
 
-/* False if the replay was refused because the pools are in use (#1868). */
+/* False if the replay was refused because something else uses the pools
+ * (#1868). */
 static bool bench_eviction_e2e_row(const char *policy, int nscen,
                                    uint32_t weight_mb, uint32_t workspace_mb,
                                    uint32_t block_kb, uint32_t do_read,
@@ -2595,6 +2596,11 @@ static bool bench_eviction_e2e_row(const char *policy, int nscen,
             shell_puts("\r\neviction-e2e: refused, a block of the model "
                        "memory is in use (a model load or an inference). "
                        "The pools were not resized.\r\n");
+            return false;
+        }
+        if (rc == RUST_EVICTION_E2E_PAGER_ON) {
+            shell_puts("\r\neviction-e2e: refused, the SLM weight pager uses "
+                       "the model memory. Run `slm pager off` first.\r\n");
             return false;
         }
         if (rc != 0) {

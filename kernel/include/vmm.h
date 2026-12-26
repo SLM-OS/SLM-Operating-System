@@ -396,8 +396,8 @@ bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len);
  * vmm_lock (vmm.c), and the only change to the boot L1 itself is a table
  * entry that vmm_ensure_kernel_l2_table installs. The copy does not take
  * vmm_lock: each entry is one aligned 64-bit load, so it is seen whole, but
- * an entry installed during or after the copy is missing from the new L1
- * (see the invariant above).
+ * an entry installed after the copy has passed its slot is missing from the
+ * new L1 (see the invariant above).
  *
  * @out_pa: Output — physical address of the new L1 page (caller-owned).
  *          Pass to vmm_destroy_user_l1 when done.

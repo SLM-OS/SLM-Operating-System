@@ -706,7 +706,7 @@ fn what_would_mix_with_the_pager_is_refused() {
     assert_eq!(crate::rust_model_mem_reinit(64, 8), -1);
     let mut out = core::mem::MaybeUninit::uninit();
     // SAFETY: valid pointers.
-    assert_eq!(unsafe { crate::rust_eviction_e2e_trace(0, 16, 8, 2, 0, core::ptr::null(), out.as_mut_ptr()) }, -2);
+    assert_eq!(unsafe { crate::rust_eviction_e2e_trace(0, 16, 8, 2, 0, core::ptr::null(), out.as_mut_ptr()) }, -5);
     // SAFETY: as above.
     assert_eq!(unsafe { crate::rust_model_load(b"m\0".as_ptr(), b"onnx".as_ptr(), 4) }, -1);
     assert_eq!(stats().pool_blocks, 2, "the pool is still the pager's");

@@ -22,6 +22,9 @@
 #include "../include/smp.h"
 #include "../include/spinlock.h"
 #include "../include/task.h"
+#if defined(PLATFORM_X86_64)
+#include "x86_memmap.h"
+#endif
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -1284,23 +1287,43 @@ static void test_free_rejects_a_reserved_page(void)
 }
 
 /*
- * Test: a free inside a real hole or reserve of the heap range is rejected
- * (#1574). QEMU ARM64 and the plain x86-64 guest have none; Jetson and the
- * guests of `make test-x86-memmap` do.
+ * A page of the heap range that is not RAM, or not the kernel's; 0 if this
+ * boot has none. Taken from the platform's memory layout, not from the
+ * allocator, whose view of it is what the test checks.
+ */
+static uintptr_t memory_hole(uintptr_t heap_start, uintptr_t heap_end)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    const uintptr_t optee = 0xBE000000UL;       /* carve-out up to 0xC2000000 */
+    return optee > heap_start && optee < heap_end ? optee : 0;
+#elif defined(PLATFORM_X86_64)
+    static struct x86_ram_region ram[X86_MAX_RAM_REGIONS];
+    size_t n = x86_ram_regions(heap_start, heap_end, ram, X86_MAX_RAM_REGIONS);
+    /* The regions neither touch nor overlap: the page after one is a hole. */
+    return n > 0 && ram[0].end < heap_end ? ram[0].end : 0;
+#else
+    (void)heap_start;
+    (void)heap_end;
+    return 0;
+#endif
+}
+
+/*
+ * Test: a free inside a real hole of the heap range is rejected (#1574). QEMU
+ * ARM64, Pi 5 and the plain x86-64 guest have none; Jetson and the guests of
+ * `make test-x86-memmap` do.
  */
 static void test_free_in_memory_hole_rejected(void)
 {
     struct pmm_stats before, after;
     pmm_get_stats(&before);
 
-    uintptr_t hole = before.heap_start;
-    while (hole < before.heap_end && !pmm_test_page_is_reserved(hole)) {
-        hole += PAGE_SIZE;
-    }
-    if (hole >= before.heap_end) {
-        TEST_IGNORE_MESSAGE("no hole or reserve inside the heap range");
+    uintptr_t hole = memory_hole(before.heap_start, before.heap_end);
+    if (hole == 0) {
+        TEST_IGNORE_MESSAGE("no hole inside the heap range");
         return;
     }
+    TEST_ASSERT_TRUE(pmm_test_page_is_reserved(hole));
     pmm_free_page((void *)hole);
     pmm_get_stats(&after);
     TEST_ASSERT_EQUAL_UINT64(before.free_pages, after.free_pages);

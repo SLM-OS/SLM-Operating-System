@@ -678,6 +678,11 @@ static LOCK: RtLock = RtLock::new("mm::model_mem");
 /// Initialization state.
 static INITIALIZED: AtomicU8 = AtomicU8::new(0);
 
+/// A `model_mem_reinit` is between taking the old pools down and publishing
+/// the new ones. Set under `LOCK`; the page allocation in between runs without
+/// it.
+static RESIZING: AtomicU8 = AtomicU8::new(0);
+
 /// Global allocator instance.
 /// SAFETY: Only accessed while holding LOCK.
 static mut WEIGHT_POOL: MemoryPool = MemoryPool::new();
@@ -866,44 +871,52 @@ unsafe fn free_pool_backing(pool: *mut MemoryPool) {
 /// `loader::registry::count()` is not 0. That check is theirs, because the
 /// registry's lock must not be taken under theirs.
 ///
+/// Also refused with `InUse` while another reinit runs. Two of them would
+/// both find the pools gone and both publish new ones, and the second would
+/// overwrite a pool that already has blocks in use.
+///
 /// No handle from before the call validates after it: every slot gets a new
 /// generation.
 ///
 /// Idempotent w.r.t. an uninitialized pool: if nothing is initialized
 /// yet, this is just `model_mem_init`.
 pub fn model_mem_reinit(weight_mb: usize, workspace_mb: usize) -> Result<(), AllocError> {
-    if is_initialized() {
-        #[cfg(feature = "ai_eviction")]
-        let stale_tracker: Option<super::eviction::EvictedContentTracker>;
-        {
-            let _g = LOCK.lock_irqsave();
-            // SAFETY: LOCK held — exclusive access to the pool
-            // statics. We free each pool's backing pages, then reset the
-            // pool structs and the eviction tracker so a fresh
-            // model_mem_init starts from a clean slate. The tracker is
-            // taken out here and dropped after LOCK is released: freeing
-            // its VecDeque takes the heap lock (#1093).
-            unsafe {
-                if (*addr_of_mut!(WEIGHT_POOL)).in_use()
-                    || (*addr_of_mut!(WORKSPACE_POOL)).in_use()
-                {
-                    return Err(AllocError::InUse);
-                }
-                free_pool_backing(addr_of_mut!(WEIGHT_POOL));
-                free_pool_backing(addr_of_mut!(WORKSPACE_POOL));
-                (*addr_of_mut!(WEIGHT_POOL)).clear();
-                (*addr_of_mut!(WORKSPACE_POOL)).clear();
-                #[cfg(feature = "ai_eviction")]
-                {
-                    stale_tracker = (*addr_of_mut!(EVICTED_CONTENT_TRACKER)).take();
-                }
+    #[cfg(feature = "ai_eviction")]
+    let stale_tracker: Option<super::eviction::EvictedContentTracker>;
+    {
+        let _g = LOCK.lock_irqsave();
+        // SAFETY: LOCK held — exclusive access to the pool
+        // statics. We free each pool's backing pages, then reset the
+        // pool structs and the eviction tracker so a fresh
+        // model_mem_init starts from a clean slate. The tracker is
+        // taken out here and dropped after LOCK is released: freeing
+        // its VecDeque takes the heap lock (#1093). Pools that were never
+        // set up have no blocks and no backing, so all this does nothing
+        // to them.
+        unsafe {
+            if RESIZING.load(Ordering::Relaxed) != 0
+                || (*addr_of_mut!(WEIGHT_POOL)).in_use()
+                || (*addr_of_mut!(WORKSPACE_POOL)).in_use()
+            {
+                return Err(AllocError::InUse);
             }
-            INITIALIZED.store(0, Ordering::Release);
+            RESIZING.store(1, Ordering::Relaxed);
+            free_pool_backing(addr_of_mut!(WEIGHT_POOL));
+            free_pool_backing(addr_of_mut!(WORKSPACE_POOL));
+            (*addr_of_mut!(WEIGHT_POOL)).clear();
+            (*addr_of_mut!(WORKSPACE_POOL)).clear();
+            #[cfg(feature = "ai_eviction")]
+            {
+                stale_tracker = (*addr_of_mut!(EVICTED_CONTENT_TRACKER)).take();
+            }
         }
-        #[cfg(feature = "ai_eviction")]
-        drop(stale_tracker);
+        INITIALIZED.store(0, Ordering::Release);
     }
-    model_mem_init(weight_mb, workspace_mb)
+    #[cfg(feature = "ai_eviction")]
+    drop(stale_tracker);
+    let result = model_mem_init(weight_mb, workspace_mb);
+    RESIZING.store(0, Ordering::Release);
+    result
 }
 
 /// Allocate model memory from the weight pool.
@@ -2234,6 +2247,27 @@ mod eviction_tests {
         free(ws).expect("free");
         assert_eq!(model_mem_reinit(2, 2), Ok(()));
         assert_eq!(sizes(), (1, 1));
+    }
+
+    /// #1868: a second reinit that starts while the first one gets its pages
+    /// is refused, so the first one's pools are the ones that stay.
+    #[test]
+    fn a_reinit_is_refused_while_another_one_runs() {
+        static NESTED_REFUSED: AtomicBool = AtomicBool::new(false);
+        fn second_reinit() {
+            let refused = model_mem_reinit(2, 2) == Err(AllocError::InUse);
+            NESTED_REFUSED.store(refused, Ordering::SeqCst);
+        }
+        let _s = TestSerialGuard::new();
+        let _p = TestPools::new(4, 4);
+        crate::test_ffi_stubs::on_next_alloc_pages(second_reinit);
+        assert_eq!(model_mem_reinit(8, 8), Ok(()));
+        assert!(NESTED_REFUSED.load(Ordering::SeqCst));
+        assert_eq!(weight_pool_stats().total_blocks, 4);
+        // The first one is over, so the next is not refused, also after one
+        // that failed.
+        assert!(model_mem_reinit(3, 2).is_err());
+        assert_eq!(model_mem_reinit(4, 4), Ok(()));
     }
 
     /// #1524: the generation had 8 bits, so the handle of a slot's first block

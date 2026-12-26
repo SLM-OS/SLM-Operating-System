@@ -273,6 +273,12 @@ PAGER_TEST(test_slm_pager_same_tokens_from_ram)
     TEST_ASSERT_NOT_NULL(strstr(out, " faults=8 evictions=6 fill_bytes="));
     TEST_ASSERT_NOT_NULL(strstr(out, " verified=4 verify_fail=0 errors=0\r\n"));
 
+    /* #1868: the replay would resize the pager's pool. The refusal reaches
+     * the session that asked, and the pager keeps its blocks. */
+    TEST_ASSERT_EQUAL_INT(1, run("bench eviction-e2e --policy lru"));
+    TEST_ASSERT_NOT_NULL(strstr(out, "eviction-e2e: refused, the SLM weight pager"));
+    TEST_ASSERT_EQUAL_UINT64(2u, rust_weight_pool_stats().allocated_blocks);
+
     TEST_ASSERT_EQUAL_INT(0, run("slm pager reset"));
     TEST_ASSERT_NOT_NULL(strstr(out, " resident=0 accesses=0 hits=0 faults=0 evictions=0 "));
     TEST_ASSERT_EQUAL_INT(0, run("slm pager off"));

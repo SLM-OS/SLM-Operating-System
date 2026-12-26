@@ -619,11 +619,26 @@ mod test_ffi_stubs {
         FREE_PAGE_CALLS.load(core::sync::atomic::Ordering::SeqCst)
     }
 
+    /// A function the next `slm_alloc_pages` calls first (as an address; 0:
+    /// none), to run something in the middle of a caller that allocates.
+    static ALLOC_PAGES_HOOK: AtomicUsize = AtomicUsize::new(0);
+
+    #[cfg(feature = "ai_eviction")]
+    pub fn on_next_alloc_pages(f: fn()) {
+        ALLOC_PAGES_HOOK.store(f as usize, Ordering::SeqCst);
+    }
+
     #[no_mangle]
     pub extern "C" fn slm_print(_s: *const core::ffi::c_char) {}
 
     #[no_mangle]
     pub extern "C" fn slm_alloc_pages(count: usize) -> *mut u8 {
+        let hook = ALLOC_PAGES_HOOK.swap(0, Ordering::SeqCst);
+        if hook != 0 {
+            // SAFETY: only `on_next_alloc_pages` stores a non-zero value, the
+            // address of a `fn()`.
+            unsafe { core::mem::transmute::<usize, fn()>(hook)() };
+        }
         // 4 KB pages → bytes.
         let bytes = count.saturating_mul(4096);
         let align = 2 * 1024 * 1024usize; // 2 MB
@@ -2094,8 +2109,9 @@ pub unsafe extern "C" fn rust_eviction_e2e_scenario_name(
 /// the bytes read from `path` per fault (only when `do_read != 0`).
 ///
 /// Fills `out`, returns 0; -4 if refused because an ONNX model is loaded or
-/// a block of the pools is in use (#1868), another negative on bad args /
-/// reset failure / bad scenario index / feature-off.
+/// a block of the pools is in use (#1868), -5 if refused because the SLM
+/// weight pager is on, another negative on bad args / reset failure / bad
+/// scenario index / feature-off.
 ///
 /// # Safety
 /// `path` must be a valid null-terminated C string; `out` must point at
@@ -2123,7 +2139,7 @@ pub unsafe extern "C" fn rust_eviction_e2e_trace(
         }
         #[cfg(feature = "weight_pager")]
         if pager_owns_pools("eviction replay") {
-            return -2;
+            return -5;
         }
         // Copy the (optional) C path into a bounded, null-terminated buffer.
         let mut buf = [0u8; 128];
