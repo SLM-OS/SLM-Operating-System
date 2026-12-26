@@ -902,6 +902,50 @@ static void test_preauth_deadline(void)
     TEST_ASSERT_FALSE(sshd_test_preauth_expired(0, UINT64_MAX, 0, lim));
 }
 
+/* #1838: a password that was not checked (no turn for scrypt, no memory)
+ * is not answered like a wrong one: the client is disconnected with a
+ * reason code. Every other failure stays USERAUTH_FAILURE. */
+static void test_auth_not_checked_is_not_wrong_password(void)
+{
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_SUCCESS,
+                          sshd_test_auth_result(PASSWD_OK));
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_FAILURE,
+                          sshd_test_auth_result(PASSWD_E_WRONG));
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_FAILURE,
+                          sshd_test_auth_result(PASSWD_E_NOT_FOUND));
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_FAILURE,
+                          sshd_test_auth_result(PASSWD_E_KDF));
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_NOT_CHECKED,
+                          sshd_test_auth_result(PASSWD_E_BUSY));
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_NOT_CHECKED,
+                          sshd_test_auth_result(PASSWD_E_NOMEM));
+    /* SSH_DISCONNECT_TOO_MANY_CONNECTIONS, _SERVICE_NOT_AVAILABLE. */
+    TEST_ASSERT_EQUAL_UINT32(12u, sshd_test_auth_disconnect_reason(PASSWD_E_BUSY));
+    TEST_ASSERT_EQUAL_UINT32(7u, sshd_test_auth_disconnect_reason(PASSWD_E_NOMEM));
+}
+
+/* #1838: the wait for the check's turn ends with the pre-auth deadline. */
+static void test_auth_wait_ends_with_preauth_deadline(void)
+{
+    const uint64_t freq = 1000000u;
+    const uint32_t lim  = sshd_test_preauth_timeout_s();
+    TEST_ASSERT_EQUAL_UINT32(lim * 1000u, sshd_test_preauth_left_ms(5, 5, freq, lim));
+    TEST_ASSERT_EQUAL_UINT32(lim * 1000u - 1500u,
+        sshd_test_preauth_left_ms(0, 1500000u, freq, lim));
+    TEST_ASSERT_EQUAL_UINT32(1u,
+        sshd_test_preauth_left_ms(0, freq * lim - 1000u, freq, lim));
+    TEST_ASSERT_EQUAL_UINT32(0u, sshd_test_preauth_left_ms(0, freq * lim, freq, lim));
+    TEST_ASSERT_EQUAL_UINT32(0u,
+        sshd_test_preauth_left_ms(0, freq * lim * 10u, freq, lim));
+    /* Across a counter wrap the elapsed time is still small. */
+    uint64_t start = UINT64_MAX - 10u;
+    TEST_ASSERT_EQUAL_UINT32(lim * 1000u - 1000u,
+        sshd_test_preauth_left_ms(start, start + freq, freq, lim));
+    /* Unknown frequency: the whole limit (the deadline never fires then). */
+    TEST_ASSERT_EQUAL_UINT32(lim * 1000u,
+        sshd_test_preauth_left_ms(0, UINT64_MAX, 0, lim));
+}
+
 static void test_slot_pool_respects_max_sessions(void)
 {
     sshd_test_release_all_slots();
@@ -1063,6 +1107,8 @@ int test_suite_sshd(void)
     RUN_TEST(test_ring_wraps_around);
     RUN_TEST(test_slot_pool_respects_max_sessions);
     RUN_TEST(test_preauth_deadline);
+    RUN_TEST(test_auth_not_checked_is_not_wrong_password);
+    RUN_TEST(test_auth_wait_ends_with_preauth_deadline);
     RUN_TEST(test_sshd_status_writes_to_session);
     RUN_TEST(test_sshd_fingerprint_writes_to_session);
     RUN_TEST(test_adduser_writes_to_session);

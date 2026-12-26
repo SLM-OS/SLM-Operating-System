@@ -19,8 +19,10 @@
 #if defined(NET_SSHD)
 
 #include "wolf_heap.h"
+#include "uart.h"
 #include "unity.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -165,6 +167,60 @@ static void test_many_small_alloc_free_roundtrip(void)
     wolf_heap_free(big);
 }
 
+/*
+ * #1838: scrypt's 32 MB buffer must still fit after small blocks have come
+ * and gone around earlier ones. With one first-fit list, `during` (a block
+ * allocated while a derivation runs) sat above the 32 MB run and `after`
+ * (allocated once it was freed) at its start, so the next 32 MB request
+ * failed with the heap nearly empty; the client was then told the password
+ * was wrong. Large requests have their own region now.
+ */
+static void test_large_block_fits_after_small_blocks_come_and_go(void)
+{
+    const size_t kdf = 32u * 1024u * 1024u;   /* 128 * r * N, N=2^15 r=8 */
+    void *first = wolf_heap_alloc(kdf);
+    TEST_ASSERT_NOT_NULL(first);
+    void *during = wolf_heap_alloc(4096);
+    TEST_ASSERT_NOT_NULL(during);
+    wolf_heap_free(first);
+    void *after = wolf_heap_alloc(4096);
+    TEST_ASSERT_NOT_NULL(after);
+
+    void *second = wolf_heap_alloc(kdf);
+    uart_printf("  32 MB again with two 4 KB blocks live: %s\n",
+                second != NULL ? "fits" : "does not fit");
+    wolf_heap_free(second);
+    wolf_heap_free(during);
+    wolf_heap_free(after);
+    TEST_ASSERT_NOT_NULL_MESSAGE(second,
+        "no 32 MB block although only 8 KB of the heap is in use");
+}
+
+/* A second large block still gets memory when the first holds the large
+ * region (16 MB fits nowhere else; 8 MB does), and a small request is never
+ * placed in the large region. */
+static void test_large_request_falls_back_small_one_does_not(void)
+{
+    void *kdf = wolf_heap_alloc(32u * 1024u * 1024u);
+    TEST_ASSERT_NOT_NULL(kdf);
+    void *other = wolf_heap_alloc(8u * 1024u * 1024u);
+    TEST_ASSERT_NOT_NULL(other);
+    wolf_heap_free(other);
+    wolf_heap_free(kdf);
+
+    uint8_t *large = wolf_heap_alloc(1024u * 1024u);
+    uint8_t *small = wolf_heap_alloc(1024u * 1024u - 16u);
+    TEST_ASSERT_NOT_NULL(large);
+    TEST_ASSERT_NOT_NULL(small);
+    /* The large region is the first 32 MB + 4 KB of the heap. */
+    bool apart = small > large &&
+                 (size_t)(small - large) >= 32u * 1024u * 1024u;
+    wolf_heap_free(large);
+    wolf_heap_free(small);
+    TEST_ASSERT_TRUE_MESSAGE(apart,
+        "a request under 1 MB was placed in the large-block region");
+}
+
 static void test_realloc_of_non_wolf_pointer_returns_null(void)
 {
     /* The magic-stamp check in wolf_heap_realloc rejects pointers
@@ -212,6 +268,8 @@ int test_suite_wolf_heap(void)
     RUN_TEST(test_realloc_grow_copies_payload);
     RUN_TEST(test_alloc_after_free_reuses_block);
     RUN_TEST(test_many_small_alloc_free_roundtrip);
+    RUN_TEST(test_large_block_fits_after_small_blocks_come_and_go);
+    RUN_TEST(test_large_request_falls_back_small_one_does_not);
     RUN_TEST(test_realloc_of_non_wolf_pointer_returns_null);
 
     return UnityEnd();

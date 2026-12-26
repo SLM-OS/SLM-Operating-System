@@ -1,0 +1,68 @@
+sshd-logins: tester@127.0.0.1:45371, password auth, prompt 'slmos>'
+round   1: 2 of 2 logins ok   [ok 12.8s  ok 24.2s]
+round   2: 3 of 3 logins ok   [ok 36.1s  ok 24.4s  ok 12.4s]
+round   3: 4 of 4 logins ok   [ok 23.8s  ok 43.9s  ok 34.0s  ok 12.0s]
+round   4: 2 of 2 logins ok   [ok 10.3s  ok 21.1s]
+round   5: 3 of 3 logins ok   [ok 30.7s  ok 20.3s  ok 10.7s]
+round   6: 4 of 4 logins ok   [ok 40.9s  ok 9.8s  ok 31.3s  ok 20.3s]
+round   7: 2 of 2 logins ok   [ok 9.0s  ok 19.3s]
+round   8: 3 of 3 logins ok   [ok 23.2s  ok 34.4s  ok 11.9s]
+round   9: 4 of 4 logins ok   [ok 11.7s  ok 35.0s  ok 45.1s  ok 23.9s]
+round  10: 2 of 2 logins ok   [ok 11.5s  ok 23.3s]
+round  11: 3 of 3 logins ok   [ok 22.2s  ok 12.0s  ok 32.5s]
+round  12: 4 of 4 logins ok   [ok 11.6s  ok 32.3s  ok 22.8s  ok 43.8s]
+round  13: 2 of 2 logins ok   [ok 12.6s  ok 24.2s]
+round  14: 3 of 3 logins ok   [ok 34.2s  ok 11.7s  ok 23.2s]
+round  15: 4 of 4 logins ok   [ok 23.2s  ok 47.1s  ok 34.7s  ok 12.4s]
+round  16: 2 of 2 logins ok   [ok 24.7s  ok 12.5s]
+round  17: 3 of 3 logins ok   [ok 13.2s  ok 24.7s  ok 37.9s]
+round  18: 4 of 4 logins ok   [ok 27.2s  ok 40.9s  ok 54.4s  ok 13.7s]
+round  19: 2 of 2 logins ok   [ok 13.8s  ok 27.5s]
+round  20: 3 of 3 logins ok   [ok 11.4s  ok 35.0s  ok 24.3s]
+round  21: 4 of 4 logins ok   [ok 27.4s  ok 13.9s  ok 54.4s  ok 41.0s]
+round  22: 2 of 2 logins ok   [ok 28.1s  ok 13.9s]
+round  23: 3 of 3 logins ok   [ok 25.4s  ok 34.1s  ok 13.8s]
+round  24: 4 of 4 logins ok   [ok 16.2s  ok 33.7s  ok 8.4s  ok 24.3s]
+round  25: 2 of 2 logins ok   [ok 17.5s  ok 9.0s]
+round  26: 3 of 3 logins ok   [ok 8.6s  ok 17.9s  ok 27.6s]
+round  27: 4 of 4 logins ok   [ok 12.2s  ok 37.3s  ok 47.6s  ok 24.8s]
+round  28: 2 of 2 logins ok   [ok 21.9s  ok 10.1s]
+round  29: 3 of 3 logins ok   [ok 13.3s  ok 25.4s  ok 37.3s]
+round  30: 4 of 4 logins ok   [ok 50.5s  ok 38.1s  ok 12.9s  ok 25.6s]
+round  31: 2 of 2 logins ok   [ok 25.2s  ok 12.7s]
+round  32: 3 of 3 logins ok   [ok 37.7s  ok 13.2s  ok 25.9s]
+round  33: 4 of 4 logins ok   [ok 37.8s  ok 13.4s  ok 49.5s  ok 26.1s]
+round  34: 2 of 2 logins ok   [ok 10.7s  ok 20.5s]
+round  35: 3 of 3 logins ok   [ok 13.5s  ok 34.3s  ok 23.9s]
+round  36: 4 of 4 logins ok   [ok 24.8s  ok 11.9s  ok 49.8s  ok 37.7s]
+round  37: 2 of 2 logins ok   [ok 27.4s  ok 13.6s]
+round  38: 3 of 3 logins ok   [ok 42.8s  ok 14.4s  ok 28.8s]
+round  39: 4 of 4 logins ok   [ok 42.4s  ok 14.3s  ok 53.4s  ok 28.3s]
+round  40: 2 of 2 logins ok   [ok 10.7s  ok 20.1s]
+round  41: 3 of 3 logins ok   [ok 8.9s  ok 29.9s  ok 18.7s]
+round  42: 4 of 4 logins ok   [ok 51.6s  ok 25.1s  ok 38.6s  ok 12.5s]
+round  43: 2 of 2 logins ok   [ok 27.5s  ok 14.0s]
+round  44: 3 of 3 logins ok   [ok 29.3s  ok 43.7s  ok 14.8s]
+round  45: 4 of 4 logins ok   [ok 55.7s  ok 28.3s  ok 41.9s  ok 14.1s]
+round  46: 2 of 2 logins ok   [ok 27.2s  ok 13.8s]
+round  47: 3 of 3 logins ok   [ok 13.9s  ok 41.2s  ok 27.4s]
+round  48: 4 of 4 logins ok   [ok 25.1s  ok 36.6s  ok 48.4s  ok 13.5s]
+round  49: 2 of 2 logins ok   [ok 22.7s  ok 11.5s]
+round  50: 3 of 3 logins ok   [ok 23.6s  ok 11.9s  ok 34.3s]
+round  51: 4 of 4 logins ok   [ok 41.5s  ok 10.2s  ok 20.5s  ok 31.2s]
+logins at the same moment: 153 of 153 succeeded in 51 rounds (34 of 34 with 2 at once, 51 of 51 with 3 at once, 68 of 68 with 4 at once)
+outcomes: ok 153
+alone 1: ok 11.3s
+alone 2: ok 10.3s
+alone 3: ok 10.1s
+alone 4: ok 10.8s
+alone 5: ok 9.4s
+with 3 guessing clients, login 1: ok 40.8s
+with 3 guessing clients, login 2: ok 54.3s
+with 3 guessing clients, login 3: ok 44.5s
+with 3 guessing clients, login 4: ok 44.5s
+with 3 guessing clients, login 5: ok 44.5s
+login alone: 11.3 10.3 10.1 10.8 9.4 s (slowest 11.3 s); bound with 3 guessing clients: 59.3 s
+right password beside 3 guessing clients: 5 of 5 ok within the bound (40.8 54.3 44.5 44.5 44.5 s)
+wrong-password logins: 19 (denied 19)
+sshd-logins: PASS

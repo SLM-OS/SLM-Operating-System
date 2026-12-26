@@ -18,6 +18,10 @@
  * file or the new one. Changes (adduser / passwd / deluser) run one at
  * a time under g_passwd_lock, in a kill-deferred section.
  *
+ * One scrypt derivation runs at a time (#1838, "One derivation at a time"
+ * below): each needs 32 MB of the 48 MB wolfssl heap, so two at once left
+ * one without memory. The others wait their turn, first come first served.
+ *
  * Read errors (#1609): only a missing file means no users. A file that
  * cannot be read, or is larger than the read buffer, is never rewritten.
  */
@@ -29,6 +33,8 @@
 #include "pi_mutex.h"
 #include "rng.h"
 #include "string.h"
+#include "task.h"
+#include "timer.h"
 #include "uart.h"
 #include "vfs.h"
 
@@ -36,6 +42,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <wolfssl/wolfcrypt/error-crypt.h>
 #include <wolfssl/wolfcrypt/pwdbased.h>
 
 /* ---------------------------------------------------------------- */
@@ -55,6 +62,7 @@
 
 #if defined(ENABLE_BOOT_TESTS)
 void (*passwd_test_tmp_open_hook)(void);
+void (*passwd_test_kdf_hook)(void);
 int passwd_test_log2_n = PASSWD_SCRYPT_LOG2_N;
 #define NEW_HASH_LOG2_N  passwd_test_log2_n
 #else
@@ -374,9 +382,198 @@ static int derive_hash(const char *password,
          * without rebuilding. */
         uart_printf("[PASSWD] wc_scrypt failed: rc=%d (log2_n=%d r=%d p=%d)\r\n",
                     rc, log2_n, r, p);
-        return PASSWD_E_KDF;
+        /* No memory says nothing about the password (#1838). */
+        return (rc == MEMORY_E) ? PASSWD_E_NOMEM : PASSWD_E_KDF;
     }
     return PASSWD_OK;
+}
+
+/* ---------------------------------------------------------------- */
+/* One derivation at a time (#1838)                                  */
+/* ---------------------------------------------------------------- */
+
+/*
+ * A derivation needs 32 MB and the wolfssl heap all SSH sessions share has
+ * 48 MB, so a second one that started while the first ran got MEMORY_E, and
+ * its login was refused like one with a wrong password. Now each caller
+ * queues here, and one derivation runs at a time.
+ *
+ * The queue is first come, first served: a caller is served after the ones
+ * that were queued when it arrived, and a caller that comes back (a client
+ * guessing passwords) goes to the end. So a check waits for at most as many
+ * derivations as there were other callers at that moment; docs/security.md
+ * "Password checks run one at a time" has the bound.
+ *
+ * Waiting is a sleep (task_sleep_ms) between looks at the queue, bounded by
+ * the caller's wait_ms; a caller that runs out of time leaves the queue and
+ * gets PASSWD_E_BUSY. The caller whose turn it is holds g_kdf_mutex for the
+ * derivation. It is a pi_mutex only so that task_kill() refuses its holder
+ * (kernel/CLAUDE.md "Blocking waits and kill"): a task killed inside
+ * wc_scrypt would keep the 32 MB for good. It is only ever taken with a
+ * trylock, by the head of the queue.
+ *
+ * A task killed while it waits leaves its entry behind. Every waiter stamps
+ * its entry on each look, and the others drop a head entry not stamped for
+ * KDF_STALE_MS. A live waiter that was dropped by mistake (it did not run
+ * for that long) gets PASSWD_E_BUSY, never a wrong-password result.
+ */
+#define KDF_QUEUE_CAP   16u
+#define KDF_POLL_MS     10u
+#define KDF_STALE_MS    2000u
+
+struct kdf_waiter {
+    uint32_t ticket;
+    uint64_t seen;      /* timer count at the waiter's last look */
+};
+
+static DEFINE_SPINLOCK(g_kdf_q_lock);
+static struct kdf_waiter g_kdf_q[KDF_QUEUE_CAP];    /* [0] is served next */
+static uint32_t          g_kdf_q_len;
+static uint32_t          g_kdf_ticket;
+static pi_mutex_t        g_kdf_mutex = PI_MUTEX_INIT;
+static struct passwd_kdf_stats g_kdf_stats;         /* under g_kdf_q_lock */
+
+static uint64_t kdf_elapsed_ms(uint64_t from, uint64_t to, uint64_t freq)
+{
+    if (freq == 0u) return 0u;
+    uint64_t ticks = to - from;         /* right across a counter wrap */
+    /* Whole seconds first: ticks * 1000 could overflow only after 500
+     * years at 1 GHz, but the split costs nothing. */
+    return (ticks / freq) * 1000u + ((ticks % freq) * 1000u) / freq;
+}
+
+/* Index of the entry with this ticket, or -1. g_kdf_q_lock held. */
+static int kdf_find_locked(uint32_t ticket)
+{
+    for (uint32_t i = 0; i < g_kdf_q_len; i++) {
+        if (g_kdf_q[i].ticket == ticket) return (int)i;
+    }
+    return -1;
+}
+
+static void kdf_remove_locked(uint32_t idx)
+{
+    for (uint32_t i = idx + 1u; i < g_kdf_q_len; i++) {
+        g_kdf_q[i - 1u] = g_kdf_q[i];
+    }
+    g_kdf_q_len--;
+}
+
+static void kdf_leave(uint32_t ticket)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_kdf_q_lock);
+    int idx = kdf_find_locked(ticket);
+    if (idx >= 0) kdf_remove_locked((uint32_t)idx);
+    spin_unlock_irqrestore(&g_kdf_q_lock, flags);
+}
+
+/*
+ * Wait for this caller's turn, at most wait_ms (0: one try). PASSWD_OK with
+ * g_kdf_mutex held, or PASSWD_E_BUSY with nothing held.
+ */
+static int kdf_enter(uint32_t wait_ms)
+{
+    uint64_t freq  = timer_get_frequency();
+    uint64_t start = timer_get_count();
+
+    irq_flags_t flags = spin_lock_irqsave(&g_kdf_q_lock);
+    if (g_kdf_q_len == KDF_QUEUE_CAP) {
+        g_kdf_stats.busy++;
+        spin_unlock_irqrestore(&g_kdf_q_lock, flags);
+        return PASSWD_E_BUSY;
+    }
+    uint32_t ticket = ++g_kdf_ticket;
+    g_kdf_q[g_kdf_q_len].ticket = ticket;
+    g_kdf_q[g_kdf_q_len].seen   = timer_get_count();    /* under the lock */
+    g_kdf_q_len++;
+    spin_unlock_irqrestore(&g_kdf_q_lock, flags);
+
+    bool waited = false;
+    for (;;) {
+        bool head = false;
+
+        flags = spin_lock_irqsave(&g_kdf_q_lock);
+        /* Read under the lock, so that no stamp in the queue is later than
+         * `now`: a stamp taken before the lock and compared with a newer
+         * one made a live head look stale. */
+        uint64_t now = timer_get_count();
+        int idx = kdf_find_locked(ticket);
+        if (idx > 0 &&
+            kdf_elapsed_ms(g_kdf_q[0].seen, now, freq) >= KDF_STALE_MS) {
+            /* The head has not looked for a long time: killed. */
+            kdf_remove_locked(0u);
+            g_kdf_stats.evicted++;
+            idx--;
+        }
+        if (idx >= 0) {
+            g_kdf_q[idx].seen = now;
+            head = (idx == 0);
+        } else {
+            g_kdf_stats.busy++;
+        }
+        spin_unlock_irqrestore(&g_kdf_q_lock, flags);
+
+        if (idx < 0) return PASSWD_E_BUSY;      /* dropped as stale */
+
+        if (head && pi_mutex_trylock(&g_kdf_mutex)) {
+            flags = spin_lock_irqsave(&g_kdf_q_lock);
+            idx = kdf_find_locked(ticket);
+            if (idx >= 0) kdf_remove_locked((uint32_t)idx);
+            g_kdf_stats.runs++;
+            if (waited) g_kdf_stats.waited++;
+            spin_unlock_irqrestore(&g_kdf_q_lock, flags);
+            return PASSWD_OK;
+        }
+
+        if (kdf_elapsed_ms(start, now, freq) >= wait_ms) {
+            flags = spin_lock_irqsave(&g_kdf_q_lock);
+            g_kdf_stats.busy++;
+            spin_unlock_irqrestore(&g_kdf_q_lock, flags);
+            kdf_leave(ticket);
+            return PASSWD_E_BUSY;
+        }
+        waited = true;
+        task_sleep_ms(KDF_POLL_MS);
+    }
+}
+
+static void kdf_exit(void)
+{
+    pi_mutex_unlock(&g_kdf_mutex);
+}
+
+/* derive_hash() in this caller's turn. PASSWD_E_BUSY: no turn within
+ * wait_ms, nothing derived. PASSWD_E_NOMEM: scrypt got no memory. */
+static int derive_hash_in_turn(const char *password,
+                               const uint8_t salt[PASSWD_SALT_LEN],
+                               int log2_n, int r, int p,
+                               uint8_t out[PASSWD_HASH_LEN],
+                               uint32_t wait_ms)
+{
+    int rc = kdf_enter(wait_ms);
+    if (rc != PASSWD_OK) return rc;
+#if defined(ENABLE_BOOT_TESTS)
+    if (passwd_test_kdf_hook) {
+        passwd_test_kdf_hook();
+    }
+#endif
+    rc = derive_hash(password, salt, log2_n, r, p, out);
+    kdf_exit();
+    if (rc == PASSWD_E_NOMEM) {
+        irq_flags_t flags = spin_lock_irqsave(&g_kdf_q_lock);
+        g_kdf_stats.nomem++;
+        spin_unlock_irqrestore(&g_kdf_q_lock, flags);
+    }
+    return rc;
+}
+
+void passwd_kdf_get_stats(struct passwd_kdf_stats *out)
+{
+    if (!out) return;
+    irq_flags_t flags = spin_lock_irqsave(&g_kdf_q_lock);
+    *out = g_kdf_stats;
+    out->queued = g_kdf_q_len;
+    spin_unlock_irqrestore(&g_kdf_q_lock, flags);
 }
 
 static int constant_time_compare(const uint8_t *a, const uint8_t *b, size_t n)
@@ -471,6 +668,12 @@ bool passwd_any_users(void)
 
 int passwd_verify(const char *username, const char *password)
 {
+    return passwd_verify_wait(username, password, PASSWD_KDF_WAIT_MS);
+}
+
+int passwd_verify_wait(const char *username, const char *password,
+                       uint32_t wait_ms)
+{
     if (!username || !password) return PASSWD_E_BAD_ARG;
 
     struct lfs_mount *mnt = resolve_mount();
@@ -489,8 +692,9 @@ int passwd_verify(const char *username, const char *password)
     if (!fc.found) return PASSWD_E_NOT_FOUND;
 
     uint8_t derived[PASSWD_HASH_LEN];
-    int rc = derive_hash(password, entry.salt,
-                         entry.log2_n, entry.r, entry.p, derived);
+    int rc = derive_hash_in_turn(password, entry.salt,
+                                 entry.log2_n, entry.r, entry.p, derived,
+                                 wait_ms);
     if (rc != PASSWD_OK) return rc;
     int match = constant_time_compare(derived, entry.hash, PASSWD_HASH_LEN);
     /* Wipe the derived hash from the stack — secure_zero defeats the
@@ -661,7 +865,8 @@ int passwd_adduser(const char *username, const char *password)
     e.log2_n = NEW_HASH_LOG2_N;
     e.r      = PASSWD_SCRYPT_R;
     e.p      = PASSWD_SCRYPT_P;
-    int rc = derive_hash(password, e.salt, e.log2_n, e.r, e.p, e.hash);
+    int rc = derive_hash_in_turn(password, e.salt, e.log2_n, e.r, e.p, e.hash,
+                                 PASSWD_KDF_WAIT_MS);
     if (rc != PASSWD_OK) return rc;
 
     return rebuild_and_persist(username, &e, MODE_ADD);
@@ -684,7 +889,8 @@ int passwd_set(const char *username, const char *new_password)
     e.log2_n = NEW_HASH_LOG2_N;
     e.r      = PASSWD_SCRYPT_R;
     e.p      = PASSWD_SCRYPT_P;
-    int rc = derive_hash(new_password, e.salt, e.log2_n, e.r, e.p, e.hash);
+    int rc = derive_hash_in_turn(new_password, e.salt, e.log2_n, e.r, e.p,
+                                 e.hash, PASSWD_KDF_WAIT_MS);
     if (rc != PASSWD_OK) return rc;
 
     return rebuild_and_persist(username, &e, MODE_SET);

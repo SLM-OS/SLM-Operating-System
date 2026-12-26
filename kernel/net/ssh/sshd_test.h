@@ -86,4 +86,18 @@ bool     sshd_test_preauth_expired(uint64_t start, uint64_t now,
                                    uint64_t freq, uint32_t limit_s);
 uint32_t sshd_test_preauth_timeout_s(void);
 
+/* What the auth callback makes of a passwd_verify result (#1838): the
+ * client is let in, is told the password is wrong (USERAUTH_FAILURE), or
+ * is disconnected because the password was not checked. */
+#define SSHD_TEST_AUTH_SUCCESS      0
+#define SSHD_TEST_AUTH_FAILURE      1
+#define SSHD_TEST_AUTH_NOT_CHECKED  2
+int      sshd_test_auth_result(int passwd_rc);
+/* The SSH disconnect reason code sent in the last case. */
+uint32_t sshd_test_auth_disconnect_reason(int passwd_rc);
+/* Milliseconds left of the pre-auth deadline: the longest the callback
+ * waits for the password check's turn. */
+uint32_t sshd_test_preauth_left_ms(uint64_t start, uint64_t now,
+                                   uint64_t freq, uint32_t limit_s);
+
 #endif /* SSHD_TEST_H */

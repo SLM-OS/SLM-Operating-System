@@ -1,0 +1,232 @@
+S
+[BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40a36520
+
+========================================
+  SLM-OS v0.4.0 build 20261226082255 (68a4f8485-dirty)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL1 on QEMU virt
+[INFO] DTB parsed successfully at 0x40a36520
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x40000000 - 0x80000000 (1024 MB)
+  UART:      0x9000000 (IRQ 33)
+  GIC dist:  0x8000000
+  GIC cpu:   0x8010000
+  CPUs:      4
+  Timer IRQ: 30
+  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x40000000 - 0x402fb178
+  .data:   0x40700000 - 0x40725a00
+  .bss:    0x40730000 - 0x4275bd40
+  End:     0x42760000
+  RAM:     0x40000000 - 0x80000000 (1024 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x4078f000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x4078a003 (covers VA 0x0)
+  L1[1]: 0x4078b003 (covers VA 0x40000000)
+  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x40a36000-0x40a39000 (7976 bytes) is clear of every free block (heap starts 0x42760000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x42760000 - 0x80000000
+  Total pages:     252064 (1008256 KB)
+  Free pages:      252064 (1008256 KB)
+  Used pages:      0 (0 KB)
+  Reserved:        10080 pages (kernel)
+
+  Free list distribution:
+    Order  5 (  128 KB): 1 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order 11 ( 8192 KB): 1 blocks
+    Order 12 (16384 KB): 1 blocks
+    Order 14 (65536 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 40 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x42800000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: qemu-gpex backend, 1 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] /mnt/files: no SD card with a FAT partition
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] Task 'main' (id=5) exiting
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> adduser tester <password>
+[WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+adduser tester: ok
+slmos> sshd start
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing VirtIO-Net driver...
+[INFO] VirtIO-Net found at 0xa003e00 (mmio version=2)
+[INFO] Device features: 0x10130bf8024
+[INFO] VirtIO queue 0 initialized: size=256
+[INFO] VirtIO queue 1 initialized: size=256
+[INFO] MAC address: <mac>
+[INFO] Link status: UP
+[INFO] VirtIO-Net IRQ 79 registered
+[INFO] VirtIO-Net driver initialized
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[INFO] DHCP bound on eth0: IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos> [PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 2: peer disconnected during KEX
+[INFO] Task 'sshd-2' (id=10) exiting
+[INFO] Task 'sshd-1' (id=9) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 4: peer disconnected during KEX
+[INFO] Task 'sshd-4' (id=12) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 5: peer disconnected during KEX
+[INFO] Task 'sshd-5' (id=13) exiting
+[INFO] Task 'sshd-3' (id=11) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 6: peer disconnected during KEX
+[INFO] Task 'sshd-6' (id=14) exiting
+[SSHD] conn 7: peer disconnected during KEX
+[INFO] Task 'sshd-7' (id=15) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 9: peer disconnected during KEX
+[INFO] Task 'sshd-9' (id=17) exiting
+[INFO] Task 'sshd-8' (id=16) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 11: peer disconnected during KEX
+[INFO] Task 'sshd-11' (id=19) exiting
+[INFO] Task 'sshd-10' (id=18) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 14: peer disconnected during KEX
+[INFO] Task 'sshd-14' (id=22) exiting
+[SSHD] conn 13: peer disconnected during KEX
+[INFO] Task 'sshd-13' (id=21) exiting
+[INFO] Task 'sshd-12' (id=20) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 16: peer disconnected during KEX
+[INFO] Task 'sshd-16' (id=24) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 17: peer disconnected during KEX
+[INFO] Task 'sshd-17' (id=25) exiting
+[SSHD] conn 18: peer disconnected during KEX
+[INFO] Task 'sshd-18' (id=26) exiting
+[WARN] TX descriptors stuck: no completion for 6979 ms (virtio-mmio)
+[INFO] Task 'sshd-15' (id=23) exiting
+sshd status
+sshd: running port=2222 accepted=18 kex_ok=6 kex_fail=12 active=0 timeouts=0 last_err=-1010 last_cpu=0
+slmos> 

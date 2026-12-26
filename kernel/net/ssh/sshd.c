@@ -33,6 +33,7 @@
  */
 
 #include "sshd.h"
+#include "sshd_test.h"
 
 #include "config.h"
 #include "host_key.h"
@@ -108,6 +109,14 @@ struct sshd_conn {
 
     /* Stats */
     uint32_t         session_id;
+
+    /* Password check (#1838). preauth_start: timer count when the session
+     * task started, the origin of the pre-auth deadline. auth_not_checked:
+     * the PASSWD_E_* of a check that was not done (no turn, no memory);
+     * the session task then disconnects the client instead of answering
+     * "wrong password". Both are used by the session task only. */
+    uint64_t         preauth_start;
+    int              auth_not_checked;
 };
 
 /* ---------------------------------------------------------------- */
@@ -130,6 +139,7 @@ static volatile uint32_t   g_kex_completed;
 static volatile uint32_t   g_kex_failed;
 static volatile uint32_t   g_kex_timeouts;
 static volatile uint32_t   g_active;
+static volatile uint32_t   g_auth_not_checked;
 static volatile int        g_last_kex_err;
 static volatile uint32_t   g_last_kex_cpu;
 
@@ -163,7 +173,48 @@ static volatile uint32_t   g_last_kex_cpu;
  * OFF in this PR so real auth is the default once #199d landed; an
  * operator who wants the demo bypass can rebuild with
  * `-DNET_SSHD_DEMO_ALLOW_ALL=ON`.
+ *
+ * One scrypt derivation runs at a time (#1838, passwd.c), so the callback
+ * sleeps in passwd_verify_wait() until its turn, for at most what is left
+ * of the pre-auth deadline. A check that was not done (PASSWD_E_BUSY: no
+ * turn in that time; PASSWD_E_NOMEM: scrypt got no memory) is not answered
+ * with USERAUTH_FAILURE, which a client shows as a wrong password: the
+ * callback returns WOULD_BLOCK, wolfSSH sends nothing and wolfSSH_accept
+ * fails with WS_AUTH_PENDING, and the session task ends the connection
+ * with an SSH disconnect message (sshd_auth_disconnect_reason).
  */
+
+/* What wolfSSH is told for a passwd_verify result. */
+static int sshd_auth_result(int passwd_rc)
+{
+    if (passwd_rc == PASSWD_OK) return WOLFSSH_USERAUTH_SUCCESS;
+    if (passwd_result_not_checked(passwd_rc)) return WOLFSSH_USERAUTH_WOULD_BLOCK;
+    return WOLFSSH_USERAUTH_FAILURE;
+}
+
+/* The disconnect reason a client gets when its password was not checked.
+ * wolfSSH's SendDisconnect carries no description text, so the reason
+ * code is all the client sees (OpenSSH prints it: "Received disconnect
+ * from <host> port <port>:12: "). */
+static uint32_t sshd_auth_disconnect_reason(int passwd_rc)
+{
+    return (passwd_rc == PASSWD_E_NOMEM)
+        ? (uint32_t)WOLFSSH_DISCONNECT_SERVICE_NOT_AVAILABLE    /* 7 */
+        : (uint32_t)WOLFSSH_DISCONNECT_TOO_MANY_CONNECTIONS;    /* 12 */
+}
+
+/* Milliseconds left of a pre-auth deadline of limit_s seconds that began
+ * at timer count `start`. */
+static uint32_t sshd_preauth_left_ms(uint64_t start, uint64_t now,
+                                     uint64_t freq, uint32_t limit_s)
+{
+    if (freq == 0u) return limit_s * 1000u;
+    uint64_t ticks = now - start;       /* right across a counter wrap */
+    uint64_t ms = (ticks / freq) * 1000u + ((ticks % freq) * 1000u) / freq;
+    uint64_t limit_ms = (uint64_t)limit_s * 1000u;
+    return (ms >= limit_ms) ? 0u : (uint32_t)(limit_ms - ms);
+}
+
 #if defined(NET_SSHD_DEMO_ALLOW_ALL) && NET_SSHD_DEMO_ALLOW_ALL
 static int sshd_userauth_allow_all(uint8_t auth_type,
                                    WS_UserAuthData *data,
@@ -180,7 +231,8 @@ static int sshd_userauth_passwd(uint8_t auth_type,
     (void)ctx;
     return WOLFSSH_USERAUTH_SUCCESS;
 #else
-    (void)ctx;
+    /* The connection (wolfSSH_SetUserAuthCtx in on_accept). */
+    struct sshd_conn *c = (struct sshd_conn *)ctx;
     if (!passwd_any_users()) {
         return WOLFSSH_USERAUTH_FAILURE;
     }
@@ -203,15 +255,31 @@ static int sshd_userauth_passwd(uint8_t auth_type,
     memcpy(password, data->sf.password.password, data->sf.password.passwordSz);
     password[data->sf.password.passwordSz] = '\0';
 
-    int rc = passwd_verify(username, password);
+    /* Wait for the check's turn no longer than the login may still take. */
+    uint32_t wait_ms = PASSWD_KDF_WAIT_MS;
+    if (c != NULL) {
+        wait_ms = sshd_preauth_left_ms(c->preauth_start, timer_get_count(),
+                                       timer_get_frequency(),
+                                       SSHD_PREAUTH_TIMEOUT_S);
+    }
+    int rc = passwd_verify_wait(username, password, wait_ms);
 
     /* Wipe the plaintext password from the stack before returning.
      * secure_zero is the standard helper (kernel/include/string.h)
      * — defeats dead-store-elim on the stack copy. */
     secure_zero(password, sizeof(password));
 
-    return (rc == PASSWD_OK) ? WOLFSSH_USERAUTH_SUCCESS
-                             : WOLFSSH_USERAUTH_FAILURE;
+    int result = sshd_auth_result(rc);
+    if (result == WOLFSSH_USERAUTH_WOULD_BLOCK) {
+        if (c == NULL) {
+            /* No session to record the outcome in, so nobody would send
+             * the disconnect: the client gets the ordinary failure answer.
+             * Not reached: on_accept always sets the callback context. */
+            return WOLFSSH_USERAUTH_REJECTED;
+        }
+        c->auth_not_checked = rc;
+    }
+    return result;
 #endif
 }
 
@@ -511,6 +579,7 @@ static void sshd_session_task(void *arg)
     bool kex_ok = false;
     uint64_t preauth_start = timer_get_count();
     uint64_t counter_freq  = timer_get_frequency();
+    c->preauth_start = preauth_start;
     for (;;) {
         int ret = wolfSSH_accept(c->ssh);
         if (ret == WS_SUCCESS) {
@@ -521,6 +590,27 @@ static void sshd_session_task(void *arg)
             break;
         }
         int err = wolfSSH_get_error(c->ssh);
+        if (c->auth_not_checked != 0) {
+            /* The password was not checked (#1838): no turn for the scrypt
+             * derivation in the time the login had left, or no memory for
+             * it. Not a wrong password, so no USERAUTH_FAILURE was sent
+             * (sshd_auth_result): tell the client with a disconnect. */
+            int why = c->auth_not_checked;
+            uint32_t reason = sshd_auth_disconnect_reason(why);
+            irq_flags_t mflags = spin_lock_irqsave(&g_mod_lock);
+            g_auth_not_checked++;
+            spin_unlock_irqrestore(&g_mod_lock, mflags);
+            uart_printf("[SSHD] conn %u: password not checked (%s), "
+                        "client disconnected with reason %u; "
+                        "not a wrong password\r\n",
+                        (unsigned)c->session_id,
+                        (why == PASSWD_E_NOMEM)
+                            ? "no memory for scrypt"
+                            : "no turn for scrypt before the login deadline",
+                        (unsigned)reason);
+            (void)SendDisconnect(c->ssh, reason);
+            break;
+        }
         if (err == WS_WANT_READ || err == WS_WANT_WRITE) {
             sleep_ms(10);
             /* If peer hung up while we were waiting, get out. */
@@ -691,6 +781,8 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     c->peer_closed = false;
     c->rx_pending  = NULL;
     c->session_id  = ++g_accepted;
+    c->preauth_start    = 0;
+    c->auth_not_checked = 0;
     c->lock        = (spinlock_t)SPINLOCK_INIT;
     g_active++;
     spin_unlock_irqrestore(&g_mod_lock, flags);
@@ -705,6 +797,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     }
     wolfSSH_SetIOReadCtx(c->ssh,  c);
     wolfSSH_SetIOWriteCtx(c->ssh, c);
+    wolfSSH_SetUserAuthCtx(c->ssh, c);
 
     /* Wire lwIP-side TCP callbacks now. */
     conn_wire_pcb(c, newpcb);
@@ -923,6 +1016,7 @@ void sshd_get_stats(struct sshd_stats *out)
     out->kex_completed        = g_kex_completed;
     out->kex_failed           = g_kex_failed;
     out->kex_timeouts         = g_kex_timeouts;
+    out->auth_not_checked     = g_auth_not_checked;
     out->active               = g_active;
     out->last_kex_err         = g_last_kex_err;
     out->last_kex_cpu         = g_last_kex_cpu;
@@ -1159,4 +1253,24 @@ bool sshd_test_preauth_expired(uint64_t start, uint64_t now,
 uint32_t sshd_test_preauth_timeout_s(void)
 {
     return SSHD_PREAUTH_TIMEOUT_S;
+}
+
+int sshd_test_auth_result(int passwd_rc)
+{
+    switch (sshd_auth_result(passwd_rc)) {
+    case WOLFSSH_USERAUTH_SUCCESS:     return SSHD_TEST_AUTH_SUCCESS;
+    case WOLFSSH_USERAUTH_WOULD_BLOCK: return SSHD_TEST_AUTH_NOT_CHECKED;
+    default:                           return SSHD_TEST_AUTH_FAILURE;
+    }
+}
+
+uint32_t sshd_test_auth_disconnect_reason(int passwd_rc)
+{
+    return sshd_auth_disconnect_reason(passwd_rc);
+}
+
+uint32_t sshd_test_preauth_left_ms(uint64_t start, uint64_t now,
+                                   uint64_t freq, uint32_t limit_s)
+{
+    return sshd_preauth_left_ms(start, now, freq, limit_s);
 }

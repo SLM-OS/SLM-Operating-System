@@ -67,6 +67,14 @@ static void print_status(void)
                             (unsigned)st.kex_timeouts,
                             st.last_kex_err, (unsigned)st.last_kex_cpu);
     }
+    /* Logins whose password could not be checked (#1838); shown only when
+     * there were any, so the usual line is unchanged. */
+    n = (int)strlen(buf);
+    if (st.auth_not_checked > 0u && (size_t)n < sizeof(buf)) {
+        (void)uart_snprintf(buf + n, sizeof(buf) - (size_t)n,
+                            " pw_not_checked=%u",
+                            (unsigned)st.auth_not_checked);
+    }
     shell_printf("%s\r\n", buf);
 }
 

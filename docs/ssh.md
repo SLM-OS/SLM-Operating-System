@@ -97,6 +97,18 @@ measured, so a pause of a moment is expected. KEX and the password must
 finish within 60 s of the session starting (just after the TCP
 connect), or sshd drops the connection.
 
+Logins that arrive at the same moment all get in: their password checks
+run one after the other (#1838), because two scrypt runs do not fit in the
+48 MB heap together. A login whose check got no turn within its 60 s, or
+no memory, is not told that the password is wrong. OpenSSH prints
+`Received disconnect from <board-ip> port 2222:12:` (or `:7:` for no
+memory), and the login can be tried again; the console line starts with
+`[SSHD] conn <n>: password not checked`. `adduser` and `passwd` take a
+turn in the same queue and print `busy with other password checks;
+nothing changed, try again` after 60 s without one. Details and the bound
+on what a client that keeps guessing costs other logins:
+[`security.md`](security.md#password-checks-run-one-at-a-time).
+
 The console line
 `[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key`
 does not mean the key survives a reboot: "persisted" means written to that
@@ -111,7 +123,7 @@ the Pi 5 it is on the SD card (#1551).
 | `passwd <name> <new-password>` | Set a user's password; the old one is not asked for. Open sessions are not ended |
 | `deluser <name>` | Remove a user; refuses to remove the last one. Open sessions of that user are not ended (`sshd stop` ends all) |
 | `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
-| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also closes every open SSH session. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
+| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also closes every open SSH session. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed, and `pw_not_checked=` once a login's password check could not be done (#1838) |
 | `sshd fingerprint` | The host key's SHA-256 fingerprint |
 | `sshd regenerate-host-key` | Make and save a new host key. Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console. If the key cannot be saved the command fails and sshd keeps the old key; if only the last sync of the rename failed, the card may already hold the new key, so the fingerprint can change at the next boot. The command also returns an error when the new key was saved but its `.pub` file was not |
 
@@ -186,7 +198,10 @@ says otherwise (#1520).
   console, drop the old one with
   `ssh-keygen -R "[<board-ip>]:2222"`.
 - **No rate limiting** of password guesses (scrypt at N=2^15 makes each
-  guess expensive, not impossible), and no idle timeout on an open session.
+  guess expensive, not impossible; a client that keeps guessing delays
+  another login's password check by at most 3 checks, #1838, but four
+  such connections fill every session slot), and no idle timeout on an
+  open session.
   An idle session stays open as long as its client answers, however long
   nobody types; the client needs no setting for that. Only a session whose
   client is gone ends by itself: after 60 s without data from the client the
@@ -296,7 +311,7 @@ appeared once during these sessions; it was seen only in this QEMU run.
 | `kernel/lib/wolfcrypt/`, `kernel/lib/wolfssh/` | Vendored wolfSSL 5.7.4 + wolfSSH 1.4.18 (with two SLM-OS-local patches documented in `kernel/lib/wolfssh/VENDOR.md`) |
 | `kernel/lib/wolfcrypt/user_settings.h` | SLM-OS-side wolfssl/wolfssh config — algorithm gating, custom RNG, custom heap |
 | `kernel/net/ssh/wolf_os.{c,h}` | SLM-OS-side glue: `XMALLOC/XFREE/XREALLOC`, RNG seed, WLOG callback, freestanding `strncasecmp/strtok_r` |
-| `kernel/net/ssh/wolf_heap.{c,h}` | Dedicated 48 MB PMM-backed allocator behind XMALLOC — scrypt's 32 MB working buffer wouldn't fit in `lua_stubs.c`'s 1 MB pool |
+| `kernel/net/ssh/wolf_heap.{c,h}` | Dedicated 48 MB PMM-backed allocator behind XMALLOC — scrypt's 32 MB working buffer wouldn't fit in `lua_stubs.c`'s 1 MB pool. Its first 32 MB + 4 KB take only requests of 1 MB or more, so that session allocations cannot break up the run scrypt needs (#1838) |
 | `kernel/net/ssh/host_key.{c,h}` | Ed25519 keypair gen / persist / fingerprint. PHC-style file layout under `/mnt/files/etc/ssh/`. Atomic `.tmp + rename` |
 | `kernel/net/ssh/passwd.{c,h}` + `passwd_shell.c` | `/mnt/files/etc/passwd` (scrypt N=2^15 hashes, PHC line format). `adduser` / `passwd` / `deluser` / `whoami` shell verbs |
 | `kernel/net/ssh/sshd.{c,h}` | Listener + per-connection accept loop + session task that drives `wolfSSH_accept` to the shell-channel bind |
@@ -355,7 +370,7 @@ these drops as `timeouts=` (they also count in `kex_fail`).
 
 Concurrency knobs:
 
-- `g_mod_lock` (module spinlock) — protects `g_conns[]` slot allocation, `g_active` / `g_kex_completed` / `g_kex_failed` / `g_last_kex_err` / `g_last_kex_cpu` counter mutates, and `conn_close_locked`. Idempotent on double-close.
+- `g_mod_lock` (module spinlock) — protects `g_conns[]` slot allocation, `g_active` / `g_kex_completed` / `g_kex_failed` / `g_last_kex_err` / `g_last_kex_cpu` / `g_auth_not_checked` counter mutates, and `conn_close_locked`. Idempotent on double-close.
 - per-conn `c->lock` — protects the RX ring (`rx_head` / `rx_tail` / `rx[]` / `peer_closed`).
 - lwIP core lock — `rx_pending`, the received bytes that do not fit the 8 KB ring yet. After a lost segment is sent again, lwIP delivers everything it held behind it as one chain, which can be larger than the ring (#1687). `on_tcp_recv` keeps the rest there, and `wolf_io_recv` refills the ring from it before each read. The receive window is given back only for bytes that reached the ring. While part of a chain waits, a further chain is refused and lwIP offers it again.
 - shell-task pinning to CPU 0 — keeps UART output ordering consistent with the existing console.
@@ -442,13 +457,21 @@ host-key fingerprint.
 | Test | Suite size | Scope |
 |---|---|---|
 | `kernel/tests/test_rng.c` | 19 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test; boot entropy class (all-zero and short seeds jitter-only, the 32 B threshold, TRNG failure demotion), the refusal lines and the forced jitter-only class (#1648) |
-| `kernel/tests/test_sshd.c` | 25 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
+| `kernel/tests/test_sshd.c` | 27 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355); a password that was not checked (no turn for scrypt, no memory) ends in a disconnect, not in the wrong-password answer, and the wait for the turn ends with the pre-auth deadline (#1838) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
-| `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
-| `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
+| `kernel/tests/test_passwd.c` | 15 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour; one scrypt at a time (#1838): two checks at once at N=2^15 both succeed, one after the other; no turn within the wait is `PASSWD_E_BUSY` and no memory `PASSWD_E_NOMEM`, for a right and a wrong password; a right password beside three tasks that keep checking a wrong one waits for at most three checks; a waiter that was killed does not block the queue, and the task whose turn it is cannot be killed |
+| `kernel/tests/test_wolf_heap.c` | 13 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression; a 32 MB block still fits after small blocks came and went around an earlier one, and a request under 1 MB is never placed in the large-block region (#1838) |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 
-91 cases. They are built only with `NET_SSHD=ON`: run them with
+100 cases. `make test-sshd-logins` (#1838, not part of `make test` or CI;
+it needs `ssh` and `sshpass` on the host and about an hour) boots a
+`NET_SSHD=ON` kernel in QEMU and logs in over SSH from the host with
+`scripts/sshd-logins.py`: rounds of 2, 3 and 4 logins at the same moment,
+which must all succeed, then logins beside three clients that keep sending
+a wrong password ([`testing.md`](testing.md#simultaneous-ssh-logins)). The
+same script runs against a board.
+
+The suites are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
 CMake; the suite takes longer than the default one, since real scrypt is slow under
 TCG, and has the same 600 s limit). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and
@@ -533,4 +556,4 @@ removed in ADR 0018) and `pi-5-2`:
 
 ---
 
-*Last updated: 14 December 2026*
+*Last updated: 26 December 2026*

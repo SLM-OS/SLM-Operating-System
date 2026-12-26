@@ -1102,6 +1102,61 @@ The power-cut, damage and card-error cases are in the test kernel,
 part of the sectors written since the last sync. The same file tests `sync`, the
 freeze before a reset, and that the commands refuse to go on after a failed sync.
 
+### Simultaneous SSH logins (`make test-sshd-logins`, #1838)
+
+Not part of `make test` or CI: it needs `ssh` and `sshpass` on the host and
+takes about an hour. `scripts/test-sshd-logins.sh` boots a production
+`NET_SSHD=ON` QEMU ARM64 kernel (built in `build/kernel-sshd-logins`) with
+the guest's port 2222 forwarded to a free port on 127.0.0.1, creates a user
+with a random password on the console, starts sshd and runs
+`scripts/sshd-logins.py` against it in two parts:
+
+- **Rounds.** `SSHD_LOGIN_ROUNDS` (default 51) rounds of 2, 3 and 4 logins
+  with the right password started at the same moment; 4 is
+  `SSHD_MAX_SESSIONS`. Every login must reach the shell prompt. The result
+  is printed as successes of attempts, in total and by round size.
+- **Guessing.** `SSHD_LOGIN_GUESSERS` (default 3) clients keep sending a
+  wrong password while logins with the right password run one after the
+  other. Each of those must succeed within (guessing clients + 1) × the
+  slowest login measured alone × 1.25 + 3 s, which is the bound of
+  `docs/security.md` ("Password checks run one at a time") with a margin
+  for the host. No guess may get in.
+
+A login that ends with an SSH disconnect of reason 12 or 7 is counted as
+"not checked", apart from `Permission denied`; either fails the run, and so
+do the console lines `[PASSWD] wc_scrypt failed`, `password not checked`,
+`[ERROR]` and `PANIC`. The console log and the result are left in
+`build/sshd-logins/` (`console.log`, with the password replaced, and
+`logins.txt`). `SSHD_LOGIN_ROUNDS=6` is a short run of about ten minutes.
+
+Under TCG one password check takes about 10 s (0.2 to 0.3 s on the boards),
+so four logins at once use 40 to 48 s of sshd's 60 s login deadline. A
+loaded host can push the fourth past it, which the run reports as a login
+that was not checked: run it on a host that is otherwise idle, or judge the
+4-at-once rounds on a board. Against a board the Python script is run by
+itself, one run at a time:
+
+```bash
+SSHPASS=<password> python3 scripts/sshd-logins.py <board-ip> -u <user> \
+    --rounds 51 --guessers 3 --timed 40
+```
+
+Results of 2026-12-26 (build `23ddc09d3`), raw files in
+`docs/evidence/sshd-logins-1838/`: QEMU 153 of 153 in 51 rounds (34 of 34
+with 2 at once, 51 of 51 with 3, 68 of 68 with 4; the slowest login of a
+round of 4 took 51.6 s) and 5 of 5 beside three guessing clients (40.8 to
+54.3 s against a bound of 59.3 s; 19 guesses, all denied); jetson-nano-1
+153 of 153 and 40 of 40 beside three guessing clients (148 guesses, all
+denied), in the clock governor's auto mode; pi-5-2 153 of 153 and 40 of 40
+(124 guesses, all denied). With the queue taken out, a 6-round QEMU
+run let 6 of 18 logins in.
+
+The same behaviour at the function level is in the test kernel
+(`kernel/tests/test_passwd.c`, `test_sshd.c`, `test_wolf_heap.c`, run by
+`make test NET_SSHD=ON`): two checks at once at the real N=2^15, a check
+that gets no turn, a check that gets no memory, the order behind guessing
+tasks, a killed waiter, and the heap region kept for scrypt's buffer.
+
 ### Interrupt during EL0 entry (#1580)
 
 `test_el0_enter_irq_after_elr_write` and `test_el0_enter_irq_after_spsr_write`
@@ -1578,4 +1633,4 @@ prints a fault dump ([Fault Dumps](#fault-dumps)).
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 26 December 2026*
