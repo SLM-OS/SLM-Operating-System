@@ -1367,7 +1367,7 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
     test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-qemu-slot test-ga10b-cg \
-    test-clock-governor test-bpmp-mrq check-evidence-scrub test-slm-trace-to-evt \
+    test-clock-governor test-bpmp-mrq test-camrtc check-evidence-scrub test-slm-trace-to-evt \
     check-slm-default-threads
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
@@ -1427,6 +1427,18 @@ $(eval $(call host_c_test,test_mrq_late_reply,$(HOST_TEST_DIR),\
 test-bpmp-mrq: $(HOST_TEST_DIR)/test_mrq_late_reply
 	@echo "Running BPMP request tests..."
 	@$(HOST_TEST_DIR)/test_mrq_late_reply
+
+# The Jetson camera firmware (RCE) drivers against a fake RCE that answers late
+# or never (#1874). The test compiles the drivers into itself and maps memory at
+# the Tegra234 addresses.
+$(eval $(call host_c_test,test_camrtc_late_reply,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O1 -g -fno-strict-aliasing \
+    -DPLATFORM_JETSON_ORIN_NANO -Ikernel/include,\
+    host-tools/camrtc/test_camrtc_late_reply.c))
+.PHONY: test-camrtc
+test-camrtc: $(HOST_TEST_DIR)/test_camrtc_late_reply
+	@echo "Running camera firmware driver tests..."
+	@$(HOST_TEST_DIR)/test_camrtc_late_reply
 
 # The Jetson's clock table for the governor (#39) against a fake BPMP: which
 # clock each domain sets, and what counts as a failure.

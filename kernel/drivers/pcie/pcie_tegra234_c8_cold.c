@@ -1774,13 +1774,32 @@ int pcie_tegra_host_init(void)
     return rc;
 }
 
+/* Set only by test_pcie_tegra_cold.c: pcie_tegra_start_link finds C8 as
+ * another CPU's `c8 off` leaves it when that ends just before start_link
+ * gets g_busy (#1875). */
+static bool g_test_off_before_start_link;
+
+void tegra_pcie_c8_test_off_before_start_link(bool on)
+{
+    g_test_off_before_start_link = on;
+}
+
 int pcie_tegra_start_link(uint32_t timeout_ms, uint32_t *ltssm_out)
 {
-    if (!tegra_pcie_c8_is_powered()) {
-        return TEGRA_PCIE_ERR_NOT_POWERED;
-    }
     if (__atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQ_REL) != 0) {
         return TEGRA_PCIE_ERR_BUSY;
+    }
+    if (g_test_off_before_start_link) {
+        __atomic_store_n(&g_ready, 0, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&g_link_up, 0, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&g_powered, 0, __ATOMIC_SEQ_CST);
+    }
+    /* Only under g_busy, which every power transition holds: a check made
+     * before it can be stale, and MMIO on an unpowered C8 stops the board
+     * in EL3 (#1875). */
+    if (!tegra_pcie_c8_is_powered()) {
+        __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
+        return TEGRA_PCIE_ERR_NOT_POWERED;
     }
     struct tegra_pcie_c8_cfg c = tegra_pcie_c8_default_cfg();
     c.link_timeout_ms = timeout_ms;

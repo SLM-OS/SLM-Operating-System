@@ -12296,7 +12296,7 @@ int cmd_csidiag(int argc, char *argv[])
         /* Echo the most recent capture_status fields too — useful for
          * confirming SOF/EOF timestamps and frame_id increments on
          * back-to-back csidiag runs. Copied under the driver's lock
-         * (#1235): another task's capture may be rewriting slot 0. */
+         * (#1235): another task may be starting a capture. */
         struct camrtc_capture_status cs = {0};
         if (imx219_last_capture_status(&cs) == 0) {
             uart_printf("  capture_status: status=%u frame_id=%u "
