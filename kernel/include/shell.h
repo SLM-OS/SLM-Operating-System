@@ -169,7 +169,8 @@ int shell_read_line(char *buf, int max_len);
 /*
  * Non-blocking check for a request to abandon a long-running command: true
  * if Ctrl-C (0x03) has arrived on the current session or its peer has gone
- * away. Other bytes typed meanwhile stay queued for the next command.
+ * away. Other bytes typed meanwhile stay queued for the next command. False in
+ * a task without a session of its own: the console's keys are the shell's.
  */
 bool shell_session_poll_interrupt(void);
 

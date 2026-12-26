@@ -537,36 +537,27 @@ static int session_wait_buf(struct shell_session *s, char *dst, int max_len)
 }
 
 /*
- * The console's prefetch has several readers: a task without a session of its
- * own (a Lua task in slm.try_getc) reads it beside the shell task. Every other
- * session has one, and takes no lock: a pasted `xput chunk` line is 32 K
- * calls. Never held across a backend call.
+ * The prefetch holds input for the task that runs the session, and only that
+ * task reads or writes it, so it needs no lock. A task without a session of
+ * its own (a Lua task) falls back to the console session, but input typed
+ * behind the shell's commands is not for it: it reads the backend only.
  */
-static DEFINE_SPINLOCK(console_prefetch_lock);
-
-static irq_flags_t prefetch_lock(const struct shell_session *s)
+static bool prefetch_is_mine(const struct shell_session *s)
 {
-    return s->id == 0 ? spin_lock_irqsave(&console_prefetch_lock) : 0;
+    return s->owner_task == task_current();
 }
 
-static void prefetch_unlock(const struct shell_session *s, irq_flags_t flags)
-{
-    if (s->id == 0) {
-        spin_unlock_irqrestore(&console_prefetch_lock, flags);
-    }
-}
-
-/* Move up to `max_len` bytes from the prefetch to `dst`; 0 if it is empty. */
+/* Move up to `max_len` bytes from the prefetch to `dst`; 0 if there are none
+ * for this task. */
 static int prefetch_take(struct shell_session *s, char *dst, int max_len)
 {
-    irq_flags_t flags = prefetch_lock(s);
-    const int avail = (int)s->read_prefetch_len - (int)s->read_prefetch_pos;
-    const int n = (avail < max_len) ? avail : max_len;
-    if (n > 0) {
-        memcpy(dst, &s->read_prefetch[s->read_prefetch_pos], (size_t)n);
-        s->read_prefetch_pos += (uint16_t)n;
+    if (!prefetch_is_mine(s) || s->read_prefetch_pos >= s->read_prefetch_len) {
+        return 0;
     }
-    prefetch_unlock(s, flags);
+    const int avail = (int)(s->read_prefetch_len - s->read_prefetch_pos);
+    const int n = (avail < max_len) ? avail : max_len;
+    memcpy(dst, &s->read_prefetch[s->read_prefetch_pos], (size_t)n);
+    s->read_prefetch_pos += (uint16_t)n;
     return n;
 }
 
@@ -725,11 +716,9 @@ int shell_read_command(const char *prompt, char *buf, int max_len)
          * which is the core of the throughput recovery for large
          * `xput chunk` lines. The session-level buffer means
          * unconsumed bytes after a newline (multi-line paste,
-         * pipelined commands) survive the return from this call.
-         *
-         * Not on the console: it has no batched read, and its prefetch is
-         * shared (prefetch_lock), so its bytes are taken one at a time. */
-        if (io->read_buf && s->read_prefetch_pos >= s->read_prefetch_len) {
+         * pipelined commands) survive the return from this call. */
+        if (prefetch_is_mine(s) &&
+            s->read_prefetch_pos >= s->read_prefetch_len) {
             int got = session_wait_buf(s, s->read_prefetch,
                                        (int)sizeof(s->read_prefetch));
             if (got <= 0) {
@@ -894,8 +883,12 @@ bool shell_session_poll_interrupt(void)
     }
 
     /* Type-ahead the prompt can't use goes in the line reader's prefetch
-     * buffer, so a command typed during a long decode runs afterwards. */
-    irq_flags_t flags = prefetch_lock(s);
+     * buffer, so a command typed during a long decode runs afterwards. A
+     * background task leaves the console's keys, Ctrl-C included, to the
+     * shell: taking them out of its hands would reorder what is typed. */
+    if (!prefetch_is_mine(s)) {
+        return false;
+    }
     if (s->read_prefetch_pos >= s->read_prefetch_len) {
         s->read_prefetch_pos = 0;
         s->read_prefetch_len = 0;
@@ -912,33 +905,23 @@ bool shell_session_poll_interrupt(void)
             interrupted = true;
         }
     }
-    bool room = s->read_prefetch_len < sizeof(s->read_prefetch);
-    prefetch_unlock(s, flags);
-
-    while (!interrupted && io->try_read_char && room) {
+    while (!interrupted && io->try_read_char &&
+           s->read_prefetch_len < sizeof(s->read_prefetch)) {
         int c = io->try_read_char(io);
         if (c < 0) {
             break;
         }
         if (c == 0x03) {
             interrupted = true;
-            break;
-        }
-        flags = prefetch_lock(s);
-        /* Another task polling the console can have taken the last place. */
-        if (s->read_prefetch_len < sizeof(s->read_prefetch)) {
+        } else {
             s->read_prefetch[s->read_prefetch_len++] = (char)c;
         }
-        room = s->read_prefetch_len < sizeof(s->read_prefetch);
-        prefetch_unlock(s, flags);
     }
     if (interrupted) {
         /* Ctrl-C abandons whatever was typed before it. */
-        flags = prefetch_lock(s);
         s->read_prefetch_pos = 0;
         s->read_prefetch_len = 0;
         s->read_after_cr = false;
-        prefetch_unlock(s, flags);
     }
     return interrupted;
 }

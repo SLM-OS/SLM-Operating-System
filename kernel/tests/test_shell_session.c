@@ -18,14 +18,12 @@
 #include "../include/shell_io.h"
 #include "../include/task.h"
 #include "../include/sched.h"
-#include "../include/smp.h"
 #include "../include/timer.h"
 #include "../include/spinlock.h"
 #include "../include/string.h"
 #include "../include/vfs.h"
 #include "../include/littlefs_slm.h"
 #include "../include/telnet.h"
-#include "test_wait.h"
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -694,92 +692,49 @@ static void test_pasted_blank_lf_ends_stream_over_telnet(void)
 }
 #endif
 
-/* ----------------------------------------------------------------------------
- * The console's prefetch is read by every task without a session of its own:
- * each byte must go to exactly one of them.
- * -------------------------------------------------------------------------- */
-
-#define SHARE_READERS 2u
-#define SHARE_ROUNDS  50u
-
-static uint32_t share_seen[SHARE_READERS][256];
-static volatile uint32_t share_round;
-static volatile uint32_t share_done[SHARE_READERS];
-
-static void share_reader(void *arg)
+/* A task that is not the session's owner (a Lua task that falls back to the
+ * console) reads the backend and leaves the owner's prefetch alone; its
+ * interrupt poll takes no key. A pool session stands in for the console, so
+ * the running shell task never sees the mock. */
+static void test_non_owner_leaves_the_prefetch_alone(void)
 {
-    const uint32_t me = (uint32_t)(uintptr_t)arg;
-    for (uint32_t round = 1; round <= SHARE_ROUNDS; round++) {
-        while (__atomic_load_n(&share_round, __ATOMIC_ACQUIRE) < round) {
-            yield();
-        }
-        int c;
-        while ((c = shell_try_getc()) >= 0) {
-            share_seen[me][c]++;
-        }
-        __atomic_store_n(&share_done[me], round, __ATOMIC_RELEASE);
-    }
-    task_exit();
-}
+    struct shell_session *s = shell_session_alloc();
+    TEST_ASSERT_NOT_NULL(s);
+    capture_init(&paste.io, &paste.cap);
+    s->io = &paste.io;
+    shell_session_bind(task_current(), s);
+    s->read_prefetch[0] = 'P';
+    s->read_prefetch_pos = 0;
+    s->read_prefetch_len = 1;
 
-static bool share_all_done(void *ctx)
-{
-    const uint32_t round = *(const uint32_t *)ctx;
-    for (uint32_t i = 0; i < SHARE_READERS; i++) {
-        if (__atomic_load_n(&share_done[i], __ATOMIC_ACQUIRE) < round) {
-            return false;
-        }
-    }
-    return true;
-}
+    s->owner_task = NULL;
+    paste.cap.next_rx = 0x03;
+    const bool interrupted = shell_session_poll_interrupt();
+    const int left = paste.cap.next_rx;
+    paste.cap.next_rx = 'B';
+    const int other = shell_try_getc();
+    const int other_empty = shell_try_getc();
+    char raw = 0;
+    paste.cap.next_rx = 'R';
+    const int raw_n = shell_session_read_raw(&raw, 1);
 
-static void test_console_prefetch_bytes_go_to_one_reader(void)
-{
-    struct shell_session *con = shell_session_console();
-    struct shell_io *const uart = con->io;
-    struct shell_io io;
-    struct capture_ctx cap;
-    capture_init(&io, &cap);        /* empty: the readers stop there */
-    if (cpu_count <= SHARE_READERS) {
-        TEST_IGNORE_MESSAGE("needs 3 CPUs");
-    }
+    s->owner_task = task_current();
+    const int own = shell_try_getc();
+    paste.cap.next_rx = 0x03;
+    const bool own_interrupted = shell_session_poll_interrupt();
 
-    memset(share_seen, 0, sizeof(share_seen));
-    share_round = 0;
-    uint32_t started = 0;
-    for (uint32_t i = 0; i < SHARE_READERS; i++) {
-        share_done[i] = 0;
-        struct task *t = task_create("share-reader", share_reader,
-                                     (void *)(uintptr_t)i);
-        if (t != NULL && scheduler_add_task_to_cpu(t, i + 1u) == 0) {
-            started++;
-        }
-    }
-    /* A reader that did not start is not waited for; the other one ends. */
-    bool finished = started == SHARE_READERS;
-    con->io = &io;
-    for (uint32_t round = 1; round <= SHARE_ROUNDS; round++) {
-        for (size_t i = 0; i < sizeof(con->read_prefetch); i++) {
-            con->read_prefetch[i] = (char)i;
-        }
-        con->read_prefetch_pos = 0;
-        con->read_prefetch_len = (uint16_t)sizeof(con->read_prefetch);
-        __atomic_store_n(&share_round, round, __ATOMIC_RELEASE);
-        uint32_t want = round;
-        if (finished) {
-            finished = test_wait_until("console readers", share_all_done, &want,
-                                       TEST_WAIT_S(10)) >= 0;
-        }
-    }
-    con->io = uart;
-    con->read_prefetch_pos = 0;
-    con->read_prefetch_len = 0;
+    shell_session_unbind(task_current());
+    s->io = NULL;
+    shell_session_free(s);
 
-    TEST_ASSERT_TRUE(finished);
-    const uint32_t each = SHARE_ROUNDS * (uint32_t)sizeof(con->read_prefetch) / 256u;
-    for (uint32_t v = 0; v < 256u; v++) {
-        TEST_ASSERT_EQUAL_UINT32(each, share_seen[0][v] + share_seen[1][v]);
-    }
+    TEST_ASSERT_FALSE(interrupted);
+    TEST_ASSERT_EQUAL_INT(0x03, left);
+    TEST_ASSERT_EQUAL_INT('B', other);
+    TEST_ASSERT_EQUAL_INT(-1, other_empty);
+    TEST_ASSERT_EQUAL_INT(1, raw_n);
+    TEST_ASSERT_EQUAL_INT('R', raw);
+    TEST_ASSERT_EQUAL_INT('P', own);
+    TEST_ASSERT_TRUE(own_interrupted);
 }
 
 /* ============================================================================
@@ -1272,7 +1227,7 @@ int test_suite_shell_session(void)
 #if defined(ENABLE_NETWORKING)
     RUN_TEST(test_pasted_blank_lf_ends_stream_over_telnet);
 #endif
-    RUN_TEST(test_console_prefetch_bytes_go_to_one_reader);
+    RUN_TEST(test_non_owner_leaves_the_prefetch_alone);
 
     RUN_TEST(test_help_show_routes_to_bound_session);
     RUN_TEST(test_help_show_unknown_command_routes_to_bound_session);

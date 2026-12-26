@@ -147,15 +147,15 @@ struct shell_session {
      *
      * Unread input that comes before anything still in the backend. Every
      * reader drains it first (#1872): use the shell_* input functions of
-     * shell.h, never io->read_char.
+     * shell.h, never io->read_char. Only owner_task reads or writes it, so
+     * there is no lock.
      *
      * `shell_read_command` reads from `read_prefetch[read_prefetch_pos
-     * .. read_prefetch_len)` first and only refills via the backend's
-     * `read_buf` (or `read_char` fallback) when the local range is
-     * empty. On the TCP backend this collapses ~32K per-char vtable+
-     * lock cycles per `xput chunk` into ~32 batched-drain cycles,
-     * recovering the ~32 ms/chunk per-char overhead identified in
-     * #597's cost breakdown.
+     * .. read_prefetch_len)` first and only refills it from the backend
+     * (shell_io_read_buf) when the local range is empty. On the TCP
+     * backend this collapses ~32K per-char vtable+lock cycles per
+     * `xput chunk` into ~32 batched-drain cycles, recovering the
+     * ~32 ms/chunk per-char overhead identified in #597's cost breakdown.
      *
      * Lives on the session (not as a stack-local in
      * `shell_read_command`) so unconsumed bytes from a multi-line
@@ -167,9 +167,9 @@ struct shell_session {
      * Sized to amortise the lock cycle without a stack-busting
      * allocation: 1 KB drains 8× a typical SHELL_MAX_LINE-bound
      * `xput chunk` line in 8 lock cycles, vs. 32K with the per-char
-     * path. UART sessions never fill it (the read_buf fallback
-     * yields one byte at a time), so the byte cost on console is
-     * just the buffer's BSS footprint per session. */
+     * path. On the console the read_buf fallback yields one byte at a
+     * time, so only type-ahead that shell_session_poll_interrupt saved
+     * during a long command stays in it. */
     char     read_prefetch[1024];
     uint16_t read_prefetch_pos;     /* Next byte to consume in [pos, len) */
     uint16_t read_prefetch_len;     /* Bytes currently in prefetch */
