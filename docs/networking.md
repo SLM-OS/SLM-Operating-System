@@ -250,9 +250,10 @@ and the session.
    behind a USB 2.0 hub (on jetson-nano-2 hub `0bda:5489` port 3, root
    port 6, `evidence/usb0-1318/README.md`), and the driver binds the first
    CDC-ECM device on a one-tier hub. Other CDC-ECM adapters are untested.
-   `net_poll` retries USB enumeration and the CDC-ECM probe, so an adapter
-   plugged in after boot should attach; that has not been tested on
-   hardware, so plug it in before power-on. Either interface
+   Plug the adapter in before power-on. One plugged into the onboard hub after
+   boot is probably not picked up: with the hub empty, the driver's second
+   enumeration fails and blocks later retries (#1852; not tested with an
+   adapter). Either interface
    alone is enough; without a DHCP server, set an address with `ifconfig`
    ([next section](#addresses-dhcp-and-the-static-fallback)).
 2. **Build.** `make kernel PLATFORM=JETSON_ORIN_NANO` gives networking and

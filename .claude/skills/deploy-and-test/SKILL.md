@@ -233,11 +233,11 @@ A boot that reaches `slmos>` may print these and still pass. Compare the message
 
 ### Known `[WARN]` lines
 
-These don't need a report. A `[WARN]` line never fails a boot by itself, but report any that isn't listed here.
+A `[WARN]` line never fails a boot by itself. The lines here look like a failure but are known, so they don't need a report. The list is not complete: normal boots print other `[WARN]` lines too, such as the notice that `/mnt/files` is a RAM disk on a Jetson.
 
 | `[WARN]` line | Known only when | Issue |
 |---|---|---|
-| `xhci: ADDRESS_DEVICE(BSR=0) cc=4`, `usb_core: device_open failed`, `usb_core: hotplug enumerate failed rc=-1` | jetson-nano-1 and jetson-nano-2, once per boot, after `usb_core: hub has no connected downstream device` and `xhci: reusing already-enabled U0 PORTSC[5]`. The driver enumerates the onboard USB hub (`0bda:5489`, root port 6), finds nothing plugged into it, and then enumerates the same hub a second time, which fails. Seen since the USB network dongles were removed. On another root port, or with a device plugged into the hub, it is a new warning | #1852 |
+| `xhci: ADDRESS_DEVICE(BSR=0) cc=4`, `usb_core: device_open failed`, `usb_core: hotplug enumerate failed rc=-1` | jetson-nano-1 and jetson-nano-2, once per boot to the shell, after `usb_core: hub has no connected downstream device` and `xhci: reusing already-enabled U0 PORTSC[5]`. The driver enumerates the onboard USB hub (`0bda:5489`, root port 6), finds nothing plugged into it, and then enumerates the same hub a second time, which fails. Seen since the USB network dongles were removed. On another root port, or with a device plugged into the hub, it is a new warning | #1852 |
 
 ## Step 4: Run shell commands
 
