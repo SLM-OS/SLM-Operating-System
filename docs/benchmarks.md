@@ -198,8 +198,12 @@ Only in ARM64 images built with `USER_BENCH=ON`
 (`make kernel PLATFORM=RASPI5 USER_BENCH=ON`); default images have neither the
 command nor its system calls. It measures what the user-mode services of
 [ADR 0019](adr/0019-user-mode-isolation.md) will pay for a call
-([#1673](https://github.com/SLM-OS/SLM-Operating-System/issues/1673)), so its
-hardened calls already contain the steps stage 1 adds.
+([#1673](https://github.com/SLM-OS/SLM-Operating-System/issues/1673)). Since
+stage 1 part (a) its calls go through the kernel's own entry and copy code: the
+EL0 vectors clear the branch history for every call, and the bench handlers
+copy with `copy_from_user()` and `copy_to_user()`
+([security.md](security.md#user-memory-and-speculation)). Before that the bench
+carried a model of those steps; the figures of that model are kept below.
 
 ```
 ubench                                        all of it
@@ -228,9 +232,8 @@ counter in one call before and one call after each batch.
 
 | Line | What one call does |
 |---|---|
-| `null` | Enters the kernel, is dispatched and returns: today's path |
-| `+ branch history cleared` | The same, plus the loop Linux runs on kernel entry (24 rounds on Cortex-A76, 32 on Cortex-A78AE, `dsb nsh`, `isb`) and a masked call number |
-| `+ handle, 16 bytes in` | The same, plus a check of the calling task, a handle lookup (bounds, index mask, generation, type, right), a range check and a 16-byte copy with `LDTR` |
+| `null` | Enters the kernel through the EL0 vector, which runs the loop Linux runs on kernel entry (24 rounds on Cortex-A76, 32 on Cortex-A78AE, `dsb nsh`, `isb`), is dispatched with a masked call number and returns |
+| `+ handle, 16 bytes in` | The same, plus a check of the calling task, a handle lookup (bounds, index mask, generation, type, right) and a 16-byte `copy_from_user()` (range check, `LDTR`) |
 | `+ handle, 256 bytes in` | The same with 256 bytes |
 | `SYS_YIELD, none ready` | Today's yield when no other task is ready |
 
@@ -247,10 +250,12 @@ user page table, and the system calls:
 |---|---|---|
 | `receive + reply` | `receive` and `reply`, as ADR 0019 (3.3) plans them | 3 |
 | `reply_wait` | both in one call: what combining them would save | 2 |
-| `reply_wait, plain` | the same with no call hardened, the client's included: what the hardening costs | 2 |
 
-A hardened call clears the branch history on entry, looks up a handle and copies
-with `LDTR`/`STTR`. With `receive + reply` the client can run between the
+Every call clears the branch history on entry, looks up a handle and copies
+with `copy_from_user()` / `copy_to_user()`. The lines without those steps
+(`+ branch history cleared` as a separate line, and `reply_wait, plain`) went
+when the steps moved into the kernel's entry path: no call can skip them now.
+With `receive + reply` the client can run between the
 server's two calls; its next request then waits in the queue. Each sample
 is the time from one `call` entry to the next, so it includes the two programs
 filling and checking the payload, and one counter read. The error of a single
@@ -262,19 +267,20 @@ count differs from the number of calls made, if either program saw a wrong
 payload, if a task made a call on another CPU than the stated one, or if two
 tasks on one CPU were not both switched in once per round trip.
 
-The build of a `USER_BENCH=ON` image fails in two cases. The first is a missing
-instruction sequence in the linked image (`scripts/check-ubench-code.py`): the
-history loop in the bench calls' common entry, the index mask in a hardened
-handler, or `LDTR`/`STTR` in one that copies. The second is a call number on the
-wrong side of the boundary from which that entry clears the history (static
-asserts in `bench_user.c`). Both look at the code only.
+The build of every ARM64 image fails if an instruction sequence is missing in
+the linked image (`scripts/check-ubench-code.py`,
+[testing.md](testing.md#user-copies-pan-and-speculation-set-up-1673)): the
+history loop in an EL0 vector, the index mask in the system-call dispatcher, or
+`LDTR`/`STTR` in the copy routines. In a `USER_BENCH=ON` image the same check
+covers the bench dispatcher's mask and each bench handler's handle mask and
+call to the copy routines. It looks at the code only.
 
 The boot tests run `ubench` and compare every line with a figure with the run made for
 it, using numbers written out in the test:
 
 - the system calls each program made, by number, and the CPUs it made them on;
-- the rounds the history loop ran, the handle lookups, and the bytes copied with
-  `LDTR`, with `STTR` and by the plain calls;
+- the rounds of the vectors' history loop, the handle lookups, and the bytes copied
+  in and out;
 - the calls between the two time stamps of each batch: all of them in a timed batch,
   none in an empty one; and between the first and the last stamp of the round trips;
 - the mean, minimum, median, p99, maximum and stamping error, worked out again from
@@ -286,7 +292,28 @@ it, using numbers written out in the test:
 The counters exist in test kernels only. The clock speed in the `runs at` line is not
 compared.
 
-**Results**, 2026-12-25: means of 5 cold boots, commit `ed0d32524`, jetson-nano-1
+**Results with the real copy routines**, 2026-12-26: three cold boots per board,
+range of the three boot means; jetson-nano-1 with `clocks fixed` (1728 MHz),
+commit `9d6c6c9fb`, and pi-5-2 at 1500 MHz, commit `3d8770440` (the same code)
+([every line and the captures](evidence/user-copies-1673/README.md#ubench-system-call-and-round-trip)):
+
+| Figure | Jetson | Pi 5 | Limit |
+|---|---|---|---|
+| System call, 16 bytes | 0.162 to 0.168 µs | 0.414 to 0.421 µs | 0.6 µs |
+| System call, 256 bytes | 0.166 to 0.173 µs | 0.425 to 0.437 µs | 0.6 µs |
+| Round trip, one CPU, 8 bytes | 1.420 to 1.424 µs | 2.478 to 2.479 µs | 4 µs |
+| Round trip, one CPU, 64 bytes | 1.577 to 1.580 µs | 2.771 µs | 4 µs |
+| Round trip, one CPU, 256 bytes | 2.150 to 2.153 µs | 3.739 to 3.755 µs | 4 µs |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.84 / 3.11 / 3.76 µs | 4.18 / 4.49 / 5.63 µs | none |
+
+Every deciding figure is within its limit and more than 5 % below it. The
+nearest is the Pi 5's round trip with 256 bytes, 6.1 to 6.5 % under 4 µs. It is
+0.21 to 0.23 µs above the model's 3.53 µs below, and the Pi 5's system call is
+0.05 to 0.06 µs above the model's; the Jetson's figures are within 0.02 µs of
+the model's. No cause is claimed for the Pi 5 difference: the two series are
+builds of different code, with three boots here and five there.
+
+**Results of the model**, 2026-12-25: means of 5 cold boots, commit `ed0d32524`, jetson-nano-1
 with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
 ([all lines, spread and captures](evidence/user-bench-1673/README.md)):
 
@@ -296,14 +323,16 @@ with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
 | Round trip, one CPU, 8 / 64 / 256 bytes | 1.40 / 1.58 / 2.14 µs | 2.25 / 2.56 / 3.53 µs | 4 µs |
 | Round trip, two CPUs, 8 / 64 / 256 bytes | 2.83 / 3.10 / 3.75 µs | 4.03 / 4.35 / 5.50 µs | none |
 
-**Verdict: stage 1's stop rule is not hit, with the Jetson at `clocks fixed`.** Every
+**Verdict of the model (2026-12-25), kept as written then: stage 1's stop rule is not hit, with the Jetson at `clocks fixed`.** Every
 deciding figure is then within its limit on both boards. At the Jetson's idle clocks
 one is not (below). The tightest of the figures that count is the Pi 5's round trip
 with 256 bytes. It has 0.47 µs left, about 0.16 µs for each of its three system calls,
 and the steps listed next still have to fit into that.
 
-The verdict is decided on a model of stage 1's calls, which do not exist yet. The real
-calls are measured against the same limits before stage 2.
+That verdict was decided on a model of stage 1's calls. The copy routines and the entry
+path are real since part (a) and are measured above; with them the Pi 5's round trip
+with 256 bytes has 0.24 to 0.26 µs left. Handles, the `call` / `receive` / `reply`
+calls and their limits come with part (c) and are measured again then.
 
 **The earlier measurement**, 2026-12-23, commit `417febf3a`, also 5 cold boots per
 board. The verdict was the same:

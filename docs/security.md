@@ -154,7 +154,14 @@ parts stand on and no boundary by itself: see
   `spectre_bhb_k32_list` in Linux's `arch/arm64/kernel/proton-pack.c`). The
   build fails if a vector lacks it.
 - **Speculative store bypass.** `SCTLR.DSSBS` is 0, so `PSTATE.SSBS` is 0 in
-  every exception handler: the kernel runs with speculative store bypass off.
+  every exception handler: system calls and interrupt handlers run with
+  speculative store bypass off. A core whose `SSBS` field is 2 also has the
+  `MSR SSBS` instruction, and there the boot code clears the bit for the code
+  that is running. Both boards and QEMU's `cortex-a76` report 1 (the bit, no
+  instruction): kernel code
+  that was not entered through an exception (the boot path, a kernel task
+  between two interrupts) keeps the value the firmware entered SLM-OS with,
+  which cannot be read or written on such a core and is not known.
   EL0 code runs with the `SSBS` value its saved state carries, which is 0 for
   every task SLM-OS starts.
 - **Indexes from a task.** `array_index_nospec()` (`kernel/include/nospec.h`:
@@ -171,8 +178,8 @@ Read from the `cpu-security:` boot lines (captures in
 
 | Board | Core | `MIDR_EL1` | Revision | `CSV3` | `CSV2` | `PAN` | `SSBS` field |
 |---|---|---|---|---|---|---|---|
-| Pi 5 (pi-5-2) | Cortex-A76, 4 cores | `0x414fd0b1` | r4p1 | 1 | 1 | 1 | 2 |
-| Jetson Orin Nano (jetson-nano-2) | Cortex-A78AE, 6 cores | `0x410fd421` | r0p1 | 1 | 1 | 1 | 2 |
+| Pi 5 (pi-5-2) | Cortex-A76, 4 cores | `0x414fd0b1` | r4p1 | 1 | 1 | 2 | 1 |
+| Jetson Orin Nano (jetson-nano-1) | Cortex-A78AE, 6 cores | `0x410fd421` | r0p1 | 1 | 1 | 2 | 1 |
 
 **Source of the comparison.** Arm's own security bulletin pages could not be
 read when this was written (2026-12-26: they are served by script, and the
@@ -186,9 +193,9 @@ newer than those two releases is not covered.
 |---|---|---|
 | Spectre v2 (CVE-2017-5715) | neither: both report `CSV2` = 1 | nothing needed |
 | Meltdown (CVE-2017-5754) | neither: both report `CSV3` = 1 | checked at boot on every CPU |
-| Speculative store bypass (CVE-2018-3639) | both | off in the kernel (`DSSBS` = 0) |
+| Speculative store bypass (CVE-2018-3639) | both | off in every exception handler (`DSSBS` = 0); see the limit above for kernel code outside a handler |
 | Spectre-BHB (CVE-2022-23960) | both | loop on entry from EL0, 24 and 32 rounds |
-| Cortex-A76 erratum 3324349 (`MSR SSBS` does not synchronise itself) | Pi 5 | the one `MSR SSBS` the kernel runs is followed by `isb`; exception entry, where handlers get `SSBS` = 0, synchronises by itself |
+| Cortex-A76 erratum 3324349 (`MSR SSBS` does not synchronise itself) | Pi 5 | pi-5-2 reports `SSBS` = 1, so the kernel runs no `MSR SSBS` there; on a core that reports 2 it runs one, followed by an `isb` (QEMU's `cortex-a76` also reports 1, so that path has not run in any test). Exception entry, where handlers get `SSBS` = 0, synchronises by itself |
 | Cortex-A76 errata 1188873, 1165522, 1286807, 1463225, 1490853 | r3p0 or earlier | not r4p1 |
 | Cortex-A76 errata 1946160 (r3p0 to r4p1), 2743102 (to r4p1) | Pi 5 | errata that TF-A works around at EL3 (register writes at reset, and a `dsb` in its power-down sequence); SLM-OS cannot make or check those, and whether the board's BL31 has them is not known |
 | Cortex-A78AE errata 1941500, 1951502, 2395408 (to r0p1), 2376748 (to r0p2) | Jetson | errata that TF-A works around with EL3 register writes at reset; whether NVIDIA's BL31 applies them is not known |
