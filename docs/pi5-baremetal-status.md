@@ -124,7 +124,7 @@ an error, `slm stop`, Ctrl-C or a closed connection, and after the shell's
 (#1636). After a raw `task_kill()` from kernel code it takes about half a
 second. A prompt that faults on a secondary CPU takes that CPU down, and the
 clock comes back once the CPU supervisor has found the CPU off and ended the
-task, about 6 s later.
+task, within about two seconds of the end of the fault dump.
 
 `reboot`, `shutdown` and `kernel activate` in mid-prompt neither wait for the
 prompt nor make a clock call: the reset itself puts the clock back.

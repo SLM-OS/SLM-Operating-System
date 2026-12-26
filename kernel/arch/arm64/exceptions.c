@@ -265,7 +265,7 @@ static void handle_page_fault(struct trap_frame *tf, uint64_t esr, uint64_t far,
          * to %lu reads extra bytes from the arg register on
          * strict implementations. */
         uart_printf("\nCPU %lu offlining via PSCI — remaining CPUs "
-                    "continue, and cpu_supervisor restarts it.\n",
+                    "continue. cpu_supervisor decides on a restart.\n",
                     (unsigned long)current_cpu);
     }
     /* The dump is complete: let another CPU's dump start. */

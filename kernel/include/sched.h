@@ -32,10 +32,10 @@ struct cpu_runqueue {
     struct task *zombie;
     uint32_t zombie_gen;        /* zombie->generation when it was recorded (#1213) */
     uint32_t ready_count;
-    /* Nonzero: nobody may use this queue any more. Its CPU stopped and either
-     * took its lock with it or stays off for the rest of the boot. Every path
-     * that takes another CPU's rq_lock then fails instead of spinning
-     * (rq_lock_remote in sched.c). */
+    /* enum rq_closed (sched.c). Nonzero: nobody may use this queue any more.
+     * Its CPU stopped and either took its lock with it or stays off for the
+     * rest of the boot. Every path that takes another CPU's rq_lock then fails
+     * instead of spinning (rq_lock_remote in sched.c). */
     uint32_t closed;
 #ifdef CONFIG_AI_SCHEDULER
     uint64_t running_ticks;     /* Ticks where current task is not idle */
@@ -65,16 +65,16 @@ struct cpu_runqueue *sched_cpu_rq(uint32_t cpu);
  * caller at a time, no lock held.
  *
  * sched_dead_cpu_ok(): whether the CPU may be started again. It may not if it
- * stopped while it held its own run-queue lock or steal-deque lock, or if one
- * of the tasks it was in cannot be settled. The locks are tried for
- * RQ_DEAD_LOCK_MS, never broken: what they protect may be half changed.
- * Changes nothing else.
+ * stopped while it held its own run-queue lock or steal-deque lock, or the
+ * wait_lock of a task it was in. The locks are tried for RQ_DEAD_LOCK_MS,
+ * never broken: what they protect may be half changed. Changes nothing else.
+ * Must come before sched_settle_dead_cpu(), which uses what it found.
  *
  * sched_settle_dead_cpu(): the one place that decides (#1733).
  *  - The task the CPU was running can never continue: its registers are gone.
- *    It is TERMINATED and off its CPU (task_is_over), as is one that the CPU
- *    was just switching out. If `restart`, the restarted CPU frees its slot,
- *    unless it holds a pi_mutex (#1500).
+ *    It is TERMINATED and off its CPU (task_is_over), as are one that the CPU
+ *    was just switching out and one it was just switching in. task->on_cpu
+ *    names them.
  *  - Tasks waiting on the CPU's queue were not running, so they are intact.
  *    An unpinned one moves to a CPU that runs. A pinned one stays queued if
  *    `restart`, for the CPU to run it; otherwise it can never run again and is
@@ -82,6 +82,11 @@ struct cpu_runqueue *sched_cpu_rq(uint32_t cpu);
  *  - Without `restart` the queue is closed: later wakes of tasks pinned to the
  *    CPU end them (scheduler_wake_task), and nobody takes its lock again.
  * Every task it touched is listed in `out` for the caller to print.
+ *
+ * sched_reap_dead_tasks(): frees the slots of the tasks that were ended, and
+ * of one that had exited on the CPU and waited there for its reaper. Not that
+ * of a task that holds a pi_mutex, which points to it (#1500). Interrupts as
+ * for task_destroy(): not masked, no lock held.
  */
 enum sched_dead_fate {
     SCHED_DEAD_RUNNING,         /* was running there: TERMINATED */
@@ -96,10 +101,16 @@ struct sched_dead_list {
         uint32_t id;
         enum sched_dead_fate fate;
         char name[TASK_NAME_LEN];
+        struct task *slot;
+        uint32_t generation;
+        uint8_t mutexes;        /* pi_mutexes it held */
     } task[MAX_TASKS];
+    struct task *exited;        /* the queue's zombie, or NULL */
+    uint32_t exited_gen;
 };
 bool sched_dead_cpu_ok(uint32_t cpu);
 void sched_settle_dead_cpu(uint32_t cpu, bool restart, struct sched_dead_list *out);
+void sched_reap_dead_tasks(const struct sched_dead_list *dead);
 
 /*
  * Zero every field of a run queue, the AI tick counters included
@@ -292,6 +303,16 @@ int scheduler_add_task_to_cpu(struct task *task, uint32_t cpu);
  */
 void scheduler_wake_task(struct task *task);
 void scheduler_wake_task_on(struct task *task, uint32_t cpu);
+
+/*
+ * scheduler_wake_task_on() in two steps, for a waker that has to undo
+ * something first (pi_mutex_unlock). sched_try_wake_task_on: false if no queue
+ * takes the task. It is then still READY and in the caller's hands, so nobody
+ * kills it or frees its slot, until the caller ends it with
+ * sched_end_refused_task(), which prints and lets its slot be freed.
+ */
+bool sched_try_wake_task_on(struct task *task, uint32_t cpu);
+void sched_end_refused_task(struct task *task);
 
 /*
  * Print scheduler state to UART (for debugging).

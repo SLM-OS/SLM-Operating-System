@@ -20,6 +20,7 @@
 #include "../include/cpu_par.h"
 #include "../include/cpu_supervisor.h"
 #include "../include/fault_dump.h"
+#include "../include/pi_mutex.h"
 #include "../include/smp.h"
 #include "../include/sched.h"
 #include "../include/spinlock.h"
@@ -437,6 +438,7 @@ enum sv_how {
     SV_OFF,             /* psci_cpu_off() and nothing else */
     SV_FAULT,           /* a page fault, see the top of the file */
     SV_OFF_LOCKED,      /* holding its own run-queue lock */
+    SV_OFF_WAIT_LOCKED, /* holding its task's wait_lock */
 };
 
 static void sv_stop_cpu(enum sv_how how)
@@ -451,6 +453,8 @@ static void sv_stop_cpu(enum sv_how how)
 #endif
     } else if (how == SV_OFF_LOCKED) {
         sched_test_take_own_rq_lock();
+    } else if (how == SV_OFF_WAIT_LOCKED) {
+        (void)task_wait_lock_inspect(task_current());
     }
     psci_cpu_off();
 }
@@ -565,7 +569,9 @@ static void test_supervisor_restarts_cpu_that_is_off(void)
                 state0, state1, state2, ticks, alive, SV_TASKS,
                 cpu_is_online(cpu) ? 1u : 0u, online0, cpus_online, slots0, slots1);
     TEST_ASSERT_TRUE_MESSAGE(spawned, "task_create failed");
-    TEST_ASSERT_EQUAL_INT(SUPERVISOR_TEST_THRESHOLD, ticks);
+    /* psci_cpu_off() marks the CPU, so one look is enough. The threshold is for
+     * one that stands still without a word (the PSCI test above). */
+    TEST_ASSERT_EQUAL_INT(1, ticks);
     TEST_ASSERT_EQUAL_INT(PSCI_AFF_ON, state2);
     TEST_ASSERT_EQUAL_INT(s0.resurrect_attempts[cpu] + 1, s1.resurrect_attempts[cpu]);
     TEST_ASSERT_EQUAL_INT(s0.resurrect_successes[cpu] + 1, s1.resurrect_successes[cpu]);
@@ -678,8 +684,44 @@ static bool sv_ran(uint32_t slot)
     return sv_ran_on[slot] != SV_NOWHERE;
 }
 
+/* Blocks until it is woken, then records where it runs. */
+static void sv_sleeper_task(void *arg)
+{
+    task_sleep_ms(600000u);
+    sv_ran_on[(uintptr_t)arg] = cpu_id();
+}
+
+static struct task *sv_wait_blocked(struct task *t)
+{
+    for (uint32_t ms = 0; t && ms < SV_WAIT_MS && t->state != TASK_BLOCKED; ms++) {
+        sleep_ms(1);
+    }
+    return t && t->state == TASK_BLOCKED ? t : NULL;
+}
+
+static struct task *sv_spawn_sleeper(uint32_t cpu, uint32_t slot)
+{
+    sv_ran_on[slot] = SV_NOWHERE;
+    return sv_wait_blocked(sv_spawn(sv_sleeper_task, slot, cpu));
+}
+
+/* A task as schedule() leaves it when `cpu` stops halfway through switching to
+ * it: off the queue, not yet current. */
+static struct task *sv_half_switched(uint32_t cpu)
+{
+    struct task *t = task_create("sv_half", sv_where_task, NULL);
+    if (t != NULL) {
+        t->assigned_cpu = cpu;
+        t->on_cpu = cpu + 1u;
+        t->state = TASK_RUNNING;
+    }
+    return t;
+}
+
 /* The running task is over, for everybody who asks; an unpinned queued task
- * runs elsewhere, a pinned one on its CPU once that is back. */
+ * runs elsewhere, a pinned one on its CPU once that is back. So does one that
+ * is woken while the CPU is off. Every task the CPU was in is over, one of
+ * another CPU is not. */
 static void test_death_settles_the_tasks(void)
 {
     if (cpu_count < 3) {
@@ -689,8 +731,9 @@ static void test_death_settles_the_tasks(void)
     cpu_supervisor_forget_faults_for_test(cpu);
     const uint32_t slots0 = sv_slots();
 
+    struct task *sleeper = sv_spawn_sleeper(cpu, 2);
     struct task *dying = sv_spawn_dying_task(cpu, SV_FAULT);
-    TEST_ASSERT_NOT_NULL(dying);
+    TEST_ASSERT_TRUE(sleeper != NULL && dying != NULL);
     const uint32_t dying_gen = dying->generation, dying_id = dying->id;
     struct task *pinned = sv_queue_behind(cpu, 0, true);
     struct task *unpinned = sv_queue_behind(cpu, 1, false);
@@ -698,11 +741,20 @@ static void test_death_settles_the_tasks(void)
     const uint32_t pinned_id = pinned->id, unpinned_id = unpinned->id;
     int state = sv_turn_off(cpu);
     const bool over_early = task_is_over(dying, dying_gen);
+    task_sleep_wake(sleeper);
+    struct task *half = sv_half_switched(cpu), *other = sv_half_switched(1u);
+    TEST_ASSERT_TRUE(half != NULL && other != NULL);
+    const uint32_t half_id = half->id;
 
     int rc = cpu_supervisor_resurrect(cpu);
     const bool over = task_is_over(dying, dying_gen);
     const int kill = task_kill(dying, dying_gen);
-    const bool pinned_ran = sv_ran(0), unpinned_ran = sv_ran(1);
+    const bool pinned_ran = sv_ran(0), unpinned_ran = sv_ran(1), woken_ran = sv_ran(2);
+    const int half_fate = sv_fate(half_id), other_fate = sv_fate(other->id);
+    const bool other_kept = other->state == TASK_RUNNING && other->on_cpu == 2u;
+    other->on_cpu = 0;
+    other->state = TASK_TERMINATED;
+    task_destroy(other);
     const uint32_t slots1 = sv_slots();
 
     uart_printf("[SV] death: rc=%d over %u->%u kill=%d fates %d %d %d, pinned on "
@@ -724,24 +776,12 @@ static void test_death_settles_the_tasks(void)
     /* With stealing another CPU may have taken it before the death. */
     TEST_ASSERT_EQUAL_INT(SCHED_DEAD_MOVED, sv_fate(unpinned_id));
 #endif
+    TEST_ASSERT_TRUE_MESSAGE(woken_ran, "a wake while the CPU was off was lost");
+    TEST_ASSERT_EQUAL_INT(cpu, sv_ran_on[2]);
+    TEST_ASSERT_EQUAL_INT(SCHED_DEAD_RUNNING, half_fate);
+    TEST_ASSERT_EQUAL_INT(-1, other_fate);
+    TEST_ASSERT_TRUE_MESSAGE(other_kept, "a task of a live CPU was ended");
     TEST_ASSERT_EQUAL_INT(slots0, slots1);
-}
-
-/* Blocks until it is woken, then records where it runs. */
-static void sv_sleeper_task(void *arg)
-{
-    task_sleep_ms(600000u);
-    sv_ran_on[(uintptr_t)arg] = cpu_id();
-}
-
-static struct task *sv_spawn_sleeper(uint32_t cpu, uint32_t slot)
-{
-    sv_ran_on[slot] = SV_NOWHERE;
-    struct task *t = sv_spawn(sv_sleeper_task, slot, cpu);
-    for (uint32_t ms = 0; t && ms < SV_WAIT_MS && t->state != TASK_BLOCKED; ms++) {
-        sleep_ms(1);
-    }
-    return t && t->state == TASK_BLOCKED ? t : NULL;
 }
 
 /*
@@ -756,6 +796,7 @@ static void test_death_with_the_queue_locked(void)
     }
     const uint32_t cpu = SV_CPU, online0 = cpus_online;
     cpu_supervisor_forget_faults_for_test(cpu);
+    const uint32_t slots0 = sv_slots();
 
     struct task *early = sv_spawn_sleeper(cpu, 0);
     struct task *late = sv_spawn_sleeper(cpu, 1);
@@ -801,11 +842,9 @@ static void test_death_with_the_queue_locked(void)
     const bool pinned_over = task_is_over(pinned, pinned_gen);
     const int pinned_fate = sv_fate(pinned_id);
 
-    /* Give the CPU back to the other tests, and the slots of the ended. */
-    task_destroy(early);
-    task_destroy(late);
-    task_destroy(dying);
-    task_destroy(pinned);
+    const uint32_t slots1 = sv_slots();     /* all freed by the scheduler */
+
+    /* Give the CPU back to the other tests. */
     cpu_supervisor_forget_faults_for_test(cpu);
     const int back = cpu_supervisor_resurrect(cpu);
     const bool spawned = sv_spawn_busy(cpu);
@@ -830,7 +869,8 @@ static void test_death_with_the_queue_locked(void)
     TEST_ASSERT_TRUE(late_over);
     TEST_ASSERT_TRUE(dying_over);
     TEST_ASSERT_TRUE(pinned_over);
-    TEST_ASSERT_EQUAL_INT(TASK_KILL_ALREADY, kill);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_GONE, kill);
+    TEST_ASSERT_EQUAL_INT(slots0, slots1);
     TEST_ASSERT_EQUAL_INT(SCHED_DEAD_ENDED, pinned_fate);
     TEST_ASSERT_EQUAL_INT(-1, refused);
     TEST_ASSERT_TRUE(unpinned_ran && unpinned_on != cpu);
@@ -838,6 +878,145 @@ static void test_death_with_the_queue_locked(void)
     TEST_ASSERT_EQUAL_INT(0, back);
     TEST_ASSERT_TRUE(spawned);
     TEST_ASSERT_EQUAL_INT(SV_TASKS, alive);
+}
+
+/* The supervisor's look at the CPUs, later than task_destroy() waits. */
+static void sv_late_supervisor_task(void *arg)
+{
+    (void)arg;
+    sleep_ms(3000);
+    cpu_supervisor_seed_for_test();
+    cpu_supervisor_tick_for_test();
+    sv_done[0] = 1;
+}
+
+/* A kill of the task right after the fault waits for the supervisor, which
+ * needs one look at a CPU that reported its fault. */
+static void test_kill_of_a_task_whose_cpu_just_died(void)
+{
+    if (cpu_count < 3) {
+        TEST_IGNORE_MESSAGE("needs two secondary CPUs");
+    }
+    const uint32_t cpu = SV_CPU;
+    cpu_supervisor_forget_faults_for_test(cpu);
+    const uint32_t slots0 = sv_slots();
+    struct task *dying = sv_spawn_dying_task(cpu, SV_FAULT);
+    TEST_ASSERT_NOT_NULL(dying);
+    const uint32_t gen = dying->generation;
+    const int state = sv_turn_off(cpu);
+
+    sv_done[0] = 0;
+    cpu_supervisor_set_running_for_test(true);
+    struct task *sup = sv_spawn(sv_late_supervisor_task, 0, 1u);
+    const int kill = task_kill(dying, gen);
+    cpu_supervisor_set_running_for_test(false);
+    const bool looked = sup != NULL && sv_wait_set(&sv_done[0]);
+    const bool online = cpu_is_online(cpu);
+    const uint32_t slots1 = sv_slots();
+
+    uart_printf("[SV] kill after the fault: %d, online=%u, slots %u->%u\n", kill,
+                online ? 1u : 0u, slots0, slots1);
+    TEST_ASSERT_EQUAL_INT(PSCI_AFF_OFF, state);
+    TEST_ASSERT_TRUE(looked);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill);
+    TEST_ASSERT_TRUE_MESSAGE(online, "one look was not enough");
+    TEST_ASSERT_EQUAL_INT(slots0, slots1);
+}
+
+/* The CPU dies in an inspection of its own task, whose wait lock is lost. A
+ * kill gives up, and so does the supervisor. */
+static void test_death_with_the_wait_lock_held(void)
+{
+    if (cpu_count < 3) {
+        TEST_IGNORE_MESSAGE("needs two secondary CPUs");
+    }
+    const uint32_t cpu = SV_CPU;
+    cpu_supervisor_forget_faults_for_test(cpu);
+    struct task *dying = sv_spawn_dying_task(cpu, SV_OFF_WAIT_LOCKED);
+    TEST_ASSERT_NOT_NULL(dying);
+    const uint32_t gen = dying->generation, id = dying->id;
+    const int state = sv_turn_off(cpu);
+
+    const uint64_t t0 = timer_get_count();
+    const int kill = task_kill(dying, gen);
+    const uint32_t kill_ms = sv_ms_since(t0);
+    const int rc = cpu_supervisor_resurrect(cpu);
+    const uint32_t all_ms = sv_ms_since(t0);
+    const int fate = sv_fate(id);
+
+    /* Nobody else ever releases it. */
+#if defined(CONFIG_LOCKDEP)
+    dying->wait_lock.lock.ld_owner = 0;
+#endif
+    __atomic_store_n(&dying->wait_lock.lock.lock, 0u, __ATOMIC_RELEASE);
+    dying->state = TASK_TERMINATED;
+    __atomic_store_n(&dying->on_cpu, 0u, __ATOMIC_RELEASE);
+    task_destroy(dying);
+    cpu_supervisor_forget_faults_for_test(cpu);
+    const int back = cpu_supervisor_resurrect(cpu);
+
+    uart_printf("[SV] wait lock lost: kill=%d in %u ms, rc=%d after %u ms, fate %d, "
+                "back=%d\n", kill, kill_ms, rc, all_ms, fate, back);
+    TEST_ASSERT_EQUAL_INT(PSCI_AFF_OFF, state);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_BUSY, kill);
+    TEST_ASSERT_TRUE(kill_ms < 3000u);
+    TEST_ASSERT_EQUAL_INT(-5, rc);
+    TEST_ASSERT_TRUE(all_ms < 8000u);
+    TEST_ASSERT_EQUAL_INT(SCHED_DEAD_STUCK, fate);
+    TEST_ASSERT_EQUAL_INT(0, back);
+}
+
+static pi_mutex_t sv_mutex = PI_MUTEX_INIT;
+
+static void sv_mutex_task(void *arg)
+{
+    pi_mutex_lock(&sv_mutex);
+    sv_ran_on[(uintptr_t)arg] = cpu_id();
+    pi_mutex_unlock(&sv_mutex);
+}
+
+/* A mutex is not handed to a waiter that can never run: the next one gets it. */
+static void test_mutex_passes_over_a_waiter_of_a_retired_cpu(void)
+{
+    if (cpu_count < 3) {
+        TEST_IGNORE_MESSAGE("needs two secondary CPUs");
+    }
+    const uint32_t cpu = SV_CPU;
+    cpu_supervisor_forget_faults_for_test(cpu);
+    const uint32_t slots0 = sv_slots();
+    sv_ran_on[0] = SV_NOWHERE;
+    sv_ran_on[1] = SV_NOWHERE;
+
+    pi_mutex_lock(&sv_mutex);
+    struct task *first = sv_wait_blocked(sv_spawn(sv_mutex_task, 0, cpu));
+    struct task *second = sv_wait_blocked(sv_spawn(sv_mutex_task, 1, 1u));
+    const uint32_t gen = first ? first->generation : 0;
+    const bool dies = sv_spawn_dying_task(cpu, SV_OFF_LOCKED) != NULL;
+    const int state = sv_turn_off(cpu);
+    const int rc = cpu_supervisor_resurrect(cpu);
+    pi_mutex_unlock(&sv_mutex);
+
+    const bool second_ran = sv_ran(1);
+    const bool first_over = first && task_is_over(first, gen);
+    const bool is_free = pi_mutex_trylock(&sv_mutex) != 0;
+    if (is_free) {
+        pi_mutex_unlock(&sv_mutex);
+    }
+    const uint32_t slots1 = sv_slots();
+    cpu_supervisor_forget_faults_for_test(cpu);
+    const int back = cpu_supervisor_resurrect(cpu);
+
+    uart_printf("[SV] mutex: rc=%d first over=%u, second ran=%u, free=%u, "
+                "slots %u->%u, back=%d\n", rc, first_over ? 1u : 0u,
+                second_ran ? 1u : 0u, is_free ? 1u : 0u, slots0, slots1, back);
+    TEST_ASSERT_TRUE(first != NULL && second != NULL && dies);
+    TEST_ASSERT_EQUAL_INT(PSCI_AFF_OFF, state);
+    TEST_ASSERT_EQUAL_INT(-5, rc);
+    TEST_ASSERT_TRUE(first_over);
+    TEST_ASSERT_TRUE_MESSAGE(second_ran, "the mutex stayed with a dead waiter");
+    TEST_ASSERT_TRUE(is_free);
+    TEST_ASSERT_EQUAL_INT(slots0, slots1);
+    TEST_ASSERT_EQUAL_INT(0, back);
 }
 
 /* One death of `cpu` with a pinned task queued; the restart's return code. */
@@ -881,7 +1060,10 @@ static void test_too_many_faults_retire_the_cpu(void)
     rc[4] = sv_die_once(cpu, 4, &pinned);
     const enum cpu_state after = cpu_state(cpu);
     const int state = psci_affinity_info(cpu_logical_map[cpu]);
-    const bool ended = pinned != NULL && pinned->state == TASK_TERMINATED;
+    const struct sched_dead_list *dead = cpu_supervisor_last_dead_for_test();
+    const bool ended = pinned != NULL && dead->count == 2u &&
+                       dead->task[1].fate == SCHED_DEAD_ENDED &&
+                       pinned->generation != dead->task[1].generation;
 
     /* The supervisor leaves it alone from now on. */
     struct cpu_supervisor_stats s0, s1;
@@ -893,12 +1075,6 @@ static void test_too_many_faults_retire_the_cpu(void)
     cpu_supervisor_get_stats(&s1);
     const enum cpu_state later = cpu_state(cpu);
 
-    for (uint32_t i = 0; i < MAX_TASKS; i++) {      /* the ended ones */
-        struct task *t = task_slot(i);
-        if (t->id != 0 && t->state == TASK_TERMINATED && t->on_cpu == 0) {
-            task_destroy(t);
-        }
-    }
     cpu_supervisor_forget_faults_for_test(cpu);
     const int back = cpu_supervisor_resurrect(cpu);
 
@@ -1077,6 +1253,9 @@ int test_suite_cpu_supervisor(void)
     RUN_TEST(test_cpu_that_is_off_gets_no_tasks);
     RUN_TEST(test_death_settles_the_tasks);
     RUN_TEST(test_death_with_the_queue_locked);
+    RUN_TEST(test_kill_of_a_task_whose_cpu_just_died);
+    RUN_TEST(test_death_with_the_wait_lock_held);
+    RUN_TEST(test_mutex_passes_over_a_waiter_of_a_retired_cpu);
     RUN_TEST(test_too_many_faults_retire_the_cpu);
     RUN_TEST(test_restart_counts_when_the_cpu_reports);
     RUN_TEST(test_restarted_cpu_joins_parallel_loops);

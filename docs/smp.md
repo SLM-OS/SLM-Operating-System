@@ -101,7 +101,8 @@ hypervisor, and SMC on Pi 5 and Jetson, where TF-A at EL3 answers.
 **A secondary that stops (Pi 5).** `kernel/sched/cpu_supervisor.c` runs a task on
 CPU 0 that looks at every secondary once a second. A CPU whose tick,
 `schedule()` or idle-pass count moves is alive, however busy it is. After 6
-samples without any of them the supervisor asks PSCI (`AFFINITY_INFO`). Only if
+samples without any of them, or at the first sample if the CPU reported its fault
+itself, the supervisor asks PSCI (`AFFINITY_INFO`). Only if
 the answer is OFF does it start the CPU again. A CPU that is on, for example
 one running a long task with IRQs masked, keeps its queue, and one `[WARN]` line
 names it (#1686). `cpu resurrect <N>` asks PSCI and restarts in the same way, at
@@ -116,7 +117,7 @@ until that is done. The console names every task it touches.
 
 | Task | Result |
 |---|---|
-| The one the CPU was running | Ended (`TASK_TERMINATED`, on no CPU). `task_is_over()` is the one test for it: `kill`, the clock boost and the parallel loops use it. The restarted CPU frees its slot, unless the task holds a `pi_mutex`, which stays locked (#1500) |
+| The one the CPU was running, and one it was just switching out of or into (`task->on_cpu` names the CPU) | Ended (`TASK_TERMINATED`, on no CPU). `task_is_over()` is the one test for it: `kill`, the clock boost and the parallel loops use it. Its slot is freed, unless the task holds a `pi_mutex`, which stays locked (#1500) |
 | Queued there, unpinned | Moved to a CPU that runs |
 | Queued there, pinned to it | Stays queued, and the restarted CPU runs it |
 
@@ -159,7 +160,8 @@ CPUs in that state, not the highest running CPU.
 - A wake-up is not refused, because nobody would see the error. An unpinned task
   wakes on a running CPU. A pinned one is queued on its own CPU and waits there, also
   while that CPU is off and being restarted. If the CPU is retired or its queue is
-  closed, nothing can ever run the task: it is ended, and a WARN names it.
+  closed, nothing can ever run the task: it is ended, and a WARN names it. A
+  `pi_mutex` that was just handed to it goes on to the next waiter.
 
 ## Bringing up the secondary CPUs on x86-64
 

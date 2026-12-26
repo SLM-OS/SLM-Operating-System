@@ -374,8 +374,9 @@ waited for `TASK_TERMINATED` and calls `task_destroy`) and the run queue's
 zombie reaper (the next `schedule()` on the CPU it exited on). Three rules
 keep a slot from being freed or reused under a CPU that still uses it:
 
-- **`task->on_cpu`.** The CPU that switches a task in sets it to 1 (under
-  its `rq_lock`). The same CPU clears it with a store-release right after
+- **`task->on_cpu`.** The CPU that switches a task in sets it to its own id + 1
+  (under its `rq_lock`, before it takes the task off the queue, so that the
+  tasks of a CPU that dies are known, #1883). The same CPU clears it with a store-release right after
   `switch_to` returns on the next task's stack (`sched_finish_switch`, also
   called first thing in `task_entry_trampoline` for a new task), that is,
   after the outgoing task's context has been saved and its stack left.

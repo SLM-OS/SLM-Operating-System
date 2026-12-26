@@ -18,6 +18,8 @@
  *      samples may still be alive (a task that runs with IRQs masked), so
  *      PSCI AFFINITY_INFO decides. Unless it says OFF, the CPU and its run
  *      queue are left alone and one warning is printed.
+ *      A CPU that reported its fault itself (CPU_FAULTED) is asked about at
+ *      the first sample.
  *   3. A CPU that is OFF is started again with PSCI CPU_ON, unless it has to
  *      stay off (below). It waits in secondary_init() while cpu_died()
  *      settles what its last life left behind: the task it was running is
@@ -79,6 +81,7 @@ static volatile uint32_t frozen_samples[MAX_CPUS];
 static volatile uint64_t resurrect_attempts[MAX_CPUS];
 static volatile uint64_t resurrect_successes[MAX_CPUS];
 static volatile uint64_t dormancy_warnings;
+static volatile bool supervisor_running;
 
 /* One restart at a time. Held with interrupts masked from the second question
  * to PSCI until the dead CPU's tasks are settled, so a kill of the caller
@@ -100,6 +103,11 @@ static struct sched_dead_list last_dead;
 #define affinity_info psci_affinity_info
 #define cpu_on        psci_cpu_on
 #endif
+
+bool cpu_supervisor_is_running(void)
+{
+    return supervisor_running;
+}
 
 /* Moves whenever the CPU takes a tick, schedules or idles. */
 static uint32_t cpu_activity(uint32_t cpu)
@@ -255,6 +263,10 @@ static void print_death(uint32_t cpu, const struct restart_result *res)
         WARN("cpu_supervisor: CPU %u: task '%s' (id %u) %s", cpu,
              res->dead.task[i].name, res->dead.task[i].id,
              fate[res->dead.task[i].fate]);
+        if (res->dead.task[i].mutexes != 0) {
+            WARN("cpu_supervisor: it held %u mutex(es), which stay locked (#1500)",
+                 (unsigned)res->dead.task[i].mutexes);
+        }
     }
     if (res->retired) {
         WARN("cpu_supervisor: CPU %u stays off until a reboot: %s", cpu,
@@ -300,6 +312,7 @@ int cpu_supervisor_resurrect(uint32_t cpu)
     }
     if (res.died) {
         print_death(cpu, &res);
+        sched_reap_dead_tasks(&res.dead);
     }
     if (res.retired) {
         return -5;
@@ -367,7 +380,8 @@ static void supervisor_tick(void)
 
         uint32_t frozen = frozen_samples[c] + 1u;
         frozen_samples[c] = frozen;
-        if (frozen < SUPERVISOR_FROZEN_THRESHOLD) {
+        /* One that reported its fault needs no proof by standing still. */
+        if (frozen < SUPERVISOR_FROZEN_THRESHOLD && cpu_state(c) != CPU_FAULTED) {
             continue;
         }
 
@@ -425,7 +439,7 @@ void cpu_supervisor_start(void)
      * it ensures it always has a live CPU to schedule on, even if a
      * secondary is the one being resurrected. */
     sup->cpu_affinity = 0;
-    scheduler_add_task(sup);
+    supervisor_running = scheduler_add_task(sup) == 0;
     INFO("cpu_supervisor: started (sample %u ms, threshold %u samples)",
          SUPERVISOR_TICK_MS, SUPERVISOR_FROZEN_THRESHOLD);
 }
@@ -437,6 +451,11 @@ void cpu_supervisor_start(void) {}
 #if defined(CPU_SUPERVISOR_TEST_HOOKS)
 _Static_assert(SUPERVISOR_TEST_THRESHOLD == SUPERVISOR_FROZEN_THRESHOLD,
                "tests and supervisor disagree on the threshold");
+
+void cpu_supervisor_set_running_for_test(bool on)
+{
+    supervisor_running = on;
+}
 
 void cpu_supervisor_seed_for_test(void)
 {
@@ -489,6 +508,7 @@ void cpu_supervisor_forget_faults_for_test(uint32_t cpu)
 /* Stubs, so that the API is callable unconditionally from kernel init and
  * the shell. */
 void cpu_supervisor_start(void) {}
+bool cpu_supervisor_is_running(void) { return false; }
 int  cpu_supervisor_resurrect(uint32_t cpu) { (void)cpu; return -1; }
 void cpu_supervisor_cpu_reports(uint32_t cpu) { (void)cpu; }
 void cpu_supervisor_get_stats(struct cpu_supervisor_stats *out)

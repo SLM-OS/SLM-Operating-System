@@ -8,6 +8,7 @@
 #include "uart.h"
 #include "debug.h"
 #include "smp.h"
+#include "cpu_supervisor.h"
 #include "spinlock.h"
 #include "lockdep.h"
 #include "arch.h"
@@ -951,6 +952,12 @@ struct task *task_slot(uint32_t idx)
     return &task_table[idx];
 }
 
+bool task_is_slot(const struct task *t)
+{
+    const uintptr_t offset = (uintptr_t)t - (uintptr_t)task_table;
+    return offset < MAX_TASKS * sizeof(*t) && offset % sizeof(*t) == 0;
+}
+
 /*
  * Free a terminated task's resources.
  *
@@ -1173,6 +1180,18 @@ irq_flags_t task_wait_lock_inspect(struct task *t)
     return flags;
 }
 
+bool task_wait_lock_try_inspect(struct task *t, irq_flags_t *flags)
+{
+    const irq_flags_t f = irq_save();
+    if (!spin_trylock(&t->wait_lock.lock)) {
+        irq_restore(f);
+        return false;
+    }
+    smp_mb();           /* as in task_wait_lock_inspect */
+    *flags = f;
+    return true;
+}
+
 void task_wait_unlock(struct task *t, irq_flags_t flags)
 {
     spin_unlock_irqrestore(&t->wait_lock.lock, flags);
@@ -1286,6 +1305,27 @@ int task_detach_wait_locked(struct task *t)
     }
 }
 
+/*
+ * A killed task whose CPU has died leaves it when the CPU supervisor settles
+ * that CPU (#1883). The supervisor is a task on CPU 0, perhaps this one, so
+ * sleep until then instead of spinning in task_destroy.
+ */
+#define KILL_DEAD_CPU_WAIT_MS   5000u
+
+static void wait_for_dead_cpu(const struct task *t, uint32_t generation)
+{
+    const uint64_t t0 = timer_get_count();
+    const uint64_t limit = timer_get_frequency() / 1000u * KILL_DEAD_CPU_WAIT_MS;
+    while (cpu_supervisor_is_running() && !task_is_over(t, generation) &&
+           timer_get_count() - t0 < limit) {
+        const uint32_t on = __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE);
+        if (on == 0 || cpu_is_online(on - 1u)) {
+            return;
+        }
+        sleep_ms(10);
+    }
+}
+
 int task_kill(struct task *t, uint32_t generation)
 {
     if (!t || t == task_current() || is_idle_task(t)) {
@@ -1300,7 +1340,17 @@ int task_kill(struct task *t, uint32_t generation)
     uint64_t limit = timer_get_frequency();
     uint32_t backoff = TASK_INSPECT_BACKOFF_MIN;
     for (uint32_t attempt = 0;; attempt++) {
-        irq_flags_t flags = task_wait_lock_inspect(t);
+        irq_flags_t flags;
+        if (!task_wait_lock_try_inspect(t, &flags)) {
+            /* Another inspector, or one that died with its CPU. */
+            if (timer_get_count() - t0 > limit) {
+                WARN("task_kill: task '%s' (id=%u): its wait lock was held for "
+                     "1 s", t->name, t->id);
+                return TASK_KILL_BUSY;
+            }
+            task_inspect_backoff(&backoff);
+            continue;
+        }
         if (t->generation != generation || t->id == 0) {
             task_wait_unlock(t, flags);
             return TASK_KILL_GONE;
@@ -1356,7 +1406,14 @@ int task_kill(struct task *t, uint32_t generation)
     /* TERMINATED and on no queue or wait. task_destroy_gen waits for it to
      * leave its CPU; if the run-queue zombie reaper got there first the
      * generation moved on, which also means the slot was reclaimed. */
-    (void)task_destroy_gen(t, generation);
+    wait_for_dead_cpu(t, generation);
+    if (!task_destroy_gen(t, generation) && t->generation == generation) {
+        /* Its CPU may have been printing the fault dump until just now. */
+        wait_for_dead_cpu(t, generation);
+        if (task_is_over(t, generation)) {
+            (void)task_destroy_gen(t, generation);
+        }
+    }
     return t->generation != generation ? TASK_KILL_OK : TASK_KILL_LEAKED;
 }
 

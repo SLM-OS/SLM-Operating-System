@@ -16,6 +16,7 @@
 #define CPU_SUPERVISOR_H
 
 #include "config.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Diagnostic snapshot. Per-CPU counters are indexed by logical CPU
@@ -35,10 +36,15 @@ struct cpu_supervisor_stats {
 /*
  * Start the supervisor. Spawns a task pinned to CPU 0 that looks at each
  * secondary's scheduler activity once per second. A CPU without any for
- * SUPERVISOR_FROZEN_THRESHOLD samples is restarted if PSCI says it is off,
- * and left alone otherwise (#1686). No-op on single-CPU systems.
+ * SUPERVISOR_FROZEN_THRESHOLD samples, or one that reported a fault itself
+ * (CPU_FAULTED), is restarted if PSCI says it is off, and left alone
+ * otherwise (#1686). No-op on single-CPU systems.
  */
 void cpu_supervisor_start(void);
+
+/* Whether the supervisor task runs: only then does a CPU that died get its
+ * tasks settled without `cpu resurrect`. */
+bool cpu_supervisor_is_running(void);
 
 /*
  * Restart a secondary CPU that is off (psci_cpu_off after a fault, #216).
@@ -88,6 +94,8 @@ void cpu_supervisor_get_stats(struct cpu_supervisor_stats *out);
 #define SUPERVISOR_TEST_THRESHOLD 6u    /* asserted equal in the .c file */
 void cpu_supervisor_seed_for_test(void);
 void cpu_supervisor_tick_for_test(void);
+/* What cpu_supervisor_is_running() says, for a test that ticks by hand. */
+void cpu_supervisor_set_running_for_test(bool on);
 /* Replace psci_affinity_info() for the supervisor; NULL puts it back. */
 void cpu_supervisor_set_affinity_info_for_test(int (*fn)(uint64_t mpidr));
 /* The same for psci_cpu_on(). */

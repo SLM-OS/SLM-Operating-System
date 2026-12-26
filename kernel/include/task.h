@@ -341,8 +341,10 @@ struct task {
     uint32_t generation;
 
     /* Nonzero while a CPU is running this task or has not yet finished
-     * switching out of it (#1213). Set to 1 by the CPU that switches the
-     * task in (schedule()/scheduler_start(), under that CPU's rq_lock);
+     * switching out of it (#1213): that CPU's id + 1, so that the tasks of a
+     * CPU that died are known exactly (#1883). Set by the CPU that switches
+     * the task in (schedule()/scheduler_start(), under that CPU's rq_lock,
+     * before it takes the task off its queue);
      * cleared with a store-release by the same CPU right after switch_to()
      * returns on the next task's stack (sched_finish_switch), i.e. after
      * the last write to this task's context and the last use of its
@@ -447,7 +449,7 @@ struct task {
      * task on no queue with it clear was removed by scheduler_remove_task
      * or never queued: its holder may terminate it. If no queue takes the
      * task (it is pinned to a CPU that is off for good), whoever holds it
-     * marks it TERMINATED itself (sched.c, end_unqueueable). */
+     * marks it TERMINATED itself (sched_end_refused_task, sched.h). */
     uint8_t in_transit;
     uint8_t _wait_pad[6];
 };
@@ -682,6 +684,10 @@ static inline bool task_counts_as_running(const struct task *t)
  * Returns NULL if the CPU index is out of range or no task is current.
  */
 struct task *task_current_on_cpu(uint32_t cpu);
+
+/* Whether `t` points to a slot of the task table, for a pointer that may be
+ * damaged. */
+bool task_is_slot(const struct task *t);
 
 /*
  * Whether the task that had this slot at `generation` can never execute
@@ -1046,6 +1052,10 @@ int task_detach_wait_locked(struct task *t);
  * with task_wait_unlock().
  */
 irq_flags_t task_wait_lock_inspect(struct task *t);
+/* The same, but false (nothing held, *flags untouched) if the lock is taken.
+ * For inspectors that retry with a limit: a CPU that died in an inspection
+ * keeps the lock for ever (#1883). */
+bool task_wait_lock_try_inspect(struct task *t, irq_flags_t *flags);
 void task_wait_unlock(struct task *t, irq_flags_t flags);
 
 /*
