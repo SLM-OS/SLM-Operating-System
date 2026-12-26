@@ -174,6 +174,10 @@ int test_suite_net(void);
 /* HTTP URL parsing + shell dispatch tests */
 int test_suite_net_http(void);
 int test_suite_net_link(void);
+
+/* test_session_end.c: a killed or stopped telnet or SSH session gives
+ * everything back (#1802, #1578, #1427) */
+int test_suite_session_end(void);
 int test_suite_net_require(void);
 int test_suite_netif_multi(void);
 int test_suite_iperf3(void);

@@ -176,6 +176,17 @@ void *wolf_heap_alloc(size_t size)
     return p;
 }
 
+size_t wolf_heap_used_for_test(void)
+{
+    size_t used = 0;
+    irq_flags_t flags = spin_lock_irqsave(&g_lock);
+    for (const struct wolf_block *b = g_head; b != NULL; b = b->next) {
+        used += b->is_free ? 0u : b->size;
+    }
+    spin_unlock_irqrestore(&g_lock, flags);
+    return used;
+}
+
 void wolf_heap_free(void *p)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_lock);

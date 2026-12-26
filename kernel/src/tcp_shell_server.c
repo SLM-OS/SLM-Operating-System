@@ -12,6 +12,7 @@
 #include "shell_io.h"
 #include "shell_io_tcp.h"
 #include "shell_session.h"
+#include "spinlock.h"
 #include "task.h"
 #include "sched.h"
 #include "uart.h"
@@ -135,6 +136,47 @@ void tcp_shell_server_note_session_close(uint32_t session_id,
 /* Session task body                                                          */
 /* -------------------------------------------------------------------------- */
 
+/* Give back everything `sess` holds, and the session. On CPU 0, in task
+ * context: by the session's own task at its end (`own_task`), or by the
+ * release task after a kill, which may have stopped the first one anywhere
+ * in here. So the part that must not be done twice is one IRQs-off step
+ * with the disarming of the cleanup callback. */
+static void session_release(struct shell_session *sess, bool own_task)
+{
+    shell_session_close_resources(sess);
+
+    irq_flags_t flags = irq_save();
+    struct shell_io *io = sess->io;
+    if (io) {
+        io->close(io);   /* signals the TCP backend that we are done */
+    }
+    /* Note: the leak-detector close hook is *not* called here — it
+     * fires from `shell_io_tcp_poll` immediately after `tcp_close(pcb)`
+     * + `ctx_free`, which is the only point where lwIP has actually
+     * released the unacked-TX state and the measurement reflects a
+     * true leak (not TIME_WAIT residue). */
+    shell_session_free(sess);
+    if (own_task) {
+        task_set_cleanup(task_current(), NULL, NULL);
+    }
+    irq_restore(flags);
+}
+
+static void session_reap_release(struct session_reap *node)
+{
+    session_release((struct shell_session *)
+                    ((char *)node - offsetof(struct shell_session, reap)), false);
+}
+
+/* Task cleanup callback: the session's task was killed (#1802). */
+static void session_task_killed(void *arg)
+{
+    struct shell_session *sess = (struct shell_session *)arg;
+    shell_session_task_killed(sess);
+    sess->reap.release = session_reap_release;
+    session_reap_post(&sess->reap);
+}
+
 static void session_task_entry(void *arg)
 {
     struct shell_session *sess = (struct shell_session *)arg;
@@ -159,19 +201,8 @@ static void session_task_entry(void *arg)
      * is safe to mark everything closed and release the pool slots. */
     shell_puts("\r\nbye\r\n");
 
-    struct shell_io *io = sess->io;
     shell_session_unbind(task_current());
-    if (io) {
-        io->close(io);   /* signals the TCP backend that we are done */
-    }
-
-    /* Note: the leak-detector close hook is *not* called here — it
-     * fires from `shell_io_tcp_poll` immediately after `tcp_close(pcb)`
-     * + `ctx_free`, which is the only point where lwIP has actually
-     * released the unacked-TX state and the measurement reflects a
-     * true leak (not TIME_WAIT residue). */
-
-    shell_session_free(sess);
+    session_release(sess, true);
 
     task_exit();
 }
@@ -234,6 +265,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
         return ERR_MEM;
     }
     task_set_affinity(t, 0);
+    task_set_cleanup(t, session_task_killed, sess);
 
     /* Bump the open counter. The heap-at-open snapshot is owned by
      * shell_io_tcp_create (it lives on tcp_shell_ctx so it can be

@@ -21,4 +21,7 @@ void *wolf_heap_alloc(size_t size);
 void  wolf_heap_free(void *p);
 void *wolf_heap_realloc(void *p, size_t size);
 
+/* Bytes in live blocks, headers not counted. For tests: walks the list. */
+size_t wolf_heap_used_for_test(void);
+
 #endif /* SLMOS_WOLF_HEAP_H */

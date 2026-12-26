@@ -20,6 +20,17 @@
  *     when empty (wolfSSH yield-loops on this); `wolf_io_send`
  *     `tcp_write` + `tcp_output` on the pcb.
  *
+ * Who ends a session (#1427, #1802):
+ *
+ *   - The WOLFSSH object and the slot belong to the session's task from the
+ *     moment it can run, and only it frees them, at its end. `sshd_stop`
+ *     asks for that end: it marks the slot CONN_ENDING and aborts the
+ *     connection, so the task's next read or write finds it closed.
+ *   - A killed task cannot do it. Its cleanup callback marks the slot
+ *     CONN_ORPHAN and hands it to the release task (session_reap.h).
+ *   - The WOLFSSH_CTX a session was made from is freed after the session,
+ *     also when the host key was replaced meanwhile.
+ *
  * Host key:
  *
  *   - Ed25519 keypair persisted under
@@ -36,8 +47,10 @@
 
 #include "config.h"
 #include "host_key.h"
+#include "kill_defer.h"
 #include "rng.h"
 #include "sched.h"
+#include "session_reap.h"
 #include "shell.h"
 #include "shell_io.h"
 #include "shell_io_ssh.h"
@@ -89,10 +102,39 @@
 /* Per-connection state                                              */
 /* ---------------------------------------------------------------- */
 
+/*
+ * A slot's state; changes under g_mod_lock.
+ *
+ *   FREE   -> OPEN     on_accept
+ *   OPEN   -> ENDING   sshd_stop: the end is requested, the task still runs
+ *   OPEN, ENDING -> ORPHAN   the task was killed (its cleanup callback)
+ *   OPEN, ENDING -> FREE     the task, at its end; on_accept, if it could
+ *                            not start one
+ *   ORPHAN -> FREE     the release task
+ *
+ * Only FREE slots are given out, so nothing in a slot changes hands while a
+ * task may still use it.
+ */
+enum conn_state {
+    CONN_FREE = 0,
+    CONN_OPEN,
+    CONN_ENDING,
+    CONN_ORPHAN,
+};
+
 struct sshd_conn {
-    bool             in_use;
+    enum conn_state  state;
+    bool             has_task;      /* a session task owns the slot */
     struct tcp_pcb  *pcb;
     WOLFSSH         *ssh;
+    WOLFSSH_CTX     *ctx;           /* what `ssh` was made from */
+    volatile bool    wolf_busy;     /* the task is inside a wolfSSH call */
+
+    /* The shell session and its I/O, once the client has logged in. */
+    struct shell_session *sess;
+    struct shell_io *io;
+
+    struct session_reap reap;       /* queued while ORPHAN */
 
     /* RX ring buffer — filled by net_pump tcp_recv callback under
      * `lock`, drained by the session task's wolf_io_recv. */
@@ -232,18 +274,29 @@ const uint8_t *sshd_internal_public_key(void)
     return g_hostkey_raw + HOST_KEY_PRIV_LEN;
 }
 
+/* Free a CTX that new sessions no longer get, unless a session still uses it:
+ * its close calls this again. */
+static void ctx_free_if_unused_locked(WOLFSSH_CTX *ctx)
+{
+    if (ctx == NULL || ctx == g_ctx) return;
+    for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+        if (g_conns[i].state != CONN_FREE && g_conns[i].ctx == ctx) return;
+    }
+    wolfSSH_CTX_free(ctx);
+}
+
 void sshd_invalidate_hostkey(void)
 {
     /* Wipe the cached private+public buffer so the next sshd_start
-     * re-runs the load path. Also tears down the cached CTX so its
-     * cached PrivateKey is dropped. */
+     * re-runs the load path. Also drops the cached CTX, and with it its
+     * cached PrivateKey: at once, or, while sessions made from it are
+     * open, when the last of them closes (#1427). */
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     secure_zero(g_hostkey_raw, sizeof(g_hostkey_raw));
     g_hostkey_raw_len = 0u;
-    if (g_ctx) {
-        wolfSSH_CTX_free(g_ctx);
-        g_ctx = NULL;
-    }
+    WOLFSSH_CTX *old = g_ctx;
+    g_ctx = NULL;
+    ctx_free_if_unused_locked(old);
     spin_unlock_irqrestore(&g_mod_lock, flags);
 }
 
@@ -384,20 +437,16 @@ static int wolf_io_send(WOLFSSH *ssh, void *buf, uint32_t sz, void *ctx)
 
 static void conn_close_locked(struct sshd_conn *c)
 {
-    /* Idempotent: tolerate a double-call. Reachable when sshd_stop's
-     * pool walk and the session task's own task_exit close race on
-     * g_mod_lock — both end up calling this on the same slot. Without
-     * the early-return, g_active would decrement twice for a single
-     * connection (the > 0 guard keeps the counter from underflowing
-     * but the count still drifts low).
+    /* For the slot's owner only: its session task, the release task once
+     * that one was killed, or on_accept before there is one. Idempotent.
      *
      * lwIP core lock: every caller holds g_mod_lock via
      * spin_lock_irqsave, which masks IRQs on this (CPU-0-pinned)
      * task and therefore subsumes lwip_core_lock — the tcp_* calls
      * below are already serialised against net_pump. */
-    if (!c->in_use) return;
+    if (c->state == CONN_FREE) return;
     if (c->ssh) {
-        wolfSSH_free(c->ssh);
+        wolfSSH_free(c->ssh);       /* reads the CTX: before that is freed */
         c->ssh = NULL;
     }
     if (c->pcb) {
@@ -411,8 +460,38 @@ static void conn_close_locked(struct sshd_conn *c)
         pbuf_free(c->rx_pending);
         c->rx_pending = NULL;
     }
-    c->in_use = false;
+    WOLFSSH_CTX *ctx = c->ctx;
+    c->ctx = NULL;
+    c->has_task = false;
+    c->state = CONN_FREE;
     if (g_active > 0) g_active--;
+    ctx_free_if_unused_locked(ctx);
+}
+
+/* Take a slot for a connection on `pcb`, or return NULL if all are taken. */
+static struct sshd_conn *conn_open_locked(struct tcp_pcb *pcb)
+{
+    for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+        struct sshd_conn *c = &g_conns[i];
+        if (c->state != CONN_FREE) continue;
+        c->state       = CONN_OPEN;
+        c->has_task    = false;
+        c->pcb         = pcb;
+        c->ssh         = NULL;
+        c->ctx         = NULL;
+        c->wolf_busy   = false;
+        c->sess        = NULL;
+        c->io          = NULL;
+        c->rx_head     = 0;
+        c->rx_tail     = 0;
+        c->peer_closed = false;
+        c->rx_pending  = NULL;
+        c->session_id  = 0;
+        c->lock        = (spinlock_t)SPINLOCK_INIT;
+        g_active++;
+        return c;
+    }
+    return NULL;
 }
 
 static err_t on_tcp_recv(void *arg, struct tcp_pcb *pcb,
@@ -494,16 +573,63 @@ static bool sshd_preauth_expired(uint64_t start, uint64_t now,
 /* The shell's I/O on this connection; closed once the peer is (#1695). */
 static struct shell_io *conn_io_create(struct sshd_conn *c)
 {
-    return shell_io_ssh_create(c->ssh, &c->peer_closed);
+    return shell_io_ssh_create(c->ssh, &c->peer_closed, &c->wolf_busy);
 }
+
+/* The end of a session: give back everything it holds, and the slot. On CPU 0
+ * in task context: by the session's own task (`own_task`), or by the release
+ * task after a kill, which may have stopped the first one anywhere in here.
+ * So the part that must not be done twice is one IRQs-off step with the
+ * disarming of the cleanup callback. */
+static void conn_release(struct sshd_conn *c, bool own_task)
+{
+    if (c->sess) shell_session_close_resources(c->sess);
+
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    shell_io_ssh_destroy(c->io);
+    c->io = NULL;
+    shell_session_free(c->sess);
+    c->sess = NULL;
+    conn_close_locked(c);
+    if (own_task) task_set_cleanup(task_current(), NULL, NULL);
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+}
+
+static void conn_reap_release(struct session_reap *node)
+{
+    struct sshd_conn *c =
+        (struct sshd_conn *)((char *)node - offsetof(struct sshd_conn, reap));
+    if (c->wolf_busy) {
+        /* Stopped by force inside a wolfSSH call: the object may be half
+         * changed, so nothing may walk it, wolfSSH_free() included. */
+        uart_printf("[WARN] sshd: conn %u was killed inside wolfSSH; its "
+                    "session memory is lost until a reboot\r\n",
+                    (unsigned)c->session_id);
+        c->ssh = NULL;
+    }
+    conn_release(c, false);
+}
+
+/* Task cleanup callback: the session's task was killed (#1802). Runs on any
+ * CPU, perhaps inside schedule(). */
+static void conn_task_killed(void *arg)
+{
+    struct sshd_conn *c = (struct sshd_conn *)arg;
+    if (c->sess) shell_session_task_killed(c->sess);
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    c->state = CONN_ORPHAN;
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    c->reap.release = conn_reap_release;
+    session_reap_post(&c->reap);
+}
+
+/* How long a kill waits for one wolfSSH_accept() call: it can run the
+ * password hash (scrypt) and the key exchange. */
+#define SSHD_ACCEPT_KILL_WAIT_MS  30000u
 
 static void sshd_session_task(void *arg)
 {
     struct sshd_conn *c = (struct sshd_conn *)arg;
-    if (!c || !c->ssh) {
-        task_exit();
-        return;
-    }
 
     /* Yield-loop on wolfSSH_accept until KEX + auth complete, a fatal
      * error, or the pre-auth deadline. timer_get_count() reads
@@ -512,7 +638,10 @@ static void sshd_session_task(void *arg)
     uint64_t preauth_start = timer_get_count();
     uint64_t counter_freq  = timer_get_frequency();
     for (;;) {
+        shell_io_ssh_wolf_begin(&c->wolf_busy);
+        kill_defer_set_bound_ms(SSHD_ACCEPT_KILL_WAIT_MS);
         int ret = wolfSSH_accept(c->ssh);
+        shell_io_ssh_wolf_end(&c->wolf_busy);
         if (ret == WS_SUCCESS) {
             irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
             g_kex_completed++;
@@ -565,9 +694,7 @@ static void sshd_session_task(void *arg)
     }
 
     if (!kex_ok) {
-        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-        conn_close_locked(c);
-        spin_unlock_irqrestore(&g_mod_lock, flags);
+        conn_release(c, true);
         task_exit();
         return;
     }
@@ -582,29 +709,31 @@ static void sshd_session_task(void *arg)
      *
      * #199e flips the default-on flip behind the bootstrap gate after
      * #199d. */
-    struct shell_session *sess = shell_session_alloc();
-    if (!sess) {
+    /* Allocated and recorded in one IRQs-off step: a kill finds both. */
+    irq_flags_t flags = irq_save();
+    c->sess = shell_session_alloc();
+    irq_restore(flags);
+    if (!c->sess) {
         const char *msg = "sshd: session pool exhausted\r\n";
+        shell_io_ssh_wolf_begin(&c->wolf_busy);
         (void)wolfSSH_stream_send(c->ssh, (uint8_t *)msg,
                                   (uint32_t)strlen(msg));
-        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-        conn_close_locked(c);
-        spin_unlock_irqrestore(&g_mod_lock, flags);
+        shell_io_ssh_wolf_end(&c->wolf_busy);
+        conn_release(c, true);
         task_exit();
         return;
     }
 
-    struct shell_io *io = conn_io_create(c);
-    if (!io) {
-        shell_session_free(sess);
-        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-        conn_close_locked(c);
-        spin_unlock_irqrestore(&g_mod_lock, flags);
+    flags = irq_save();
+    c->io = conn_io_create(c);
+    irq_restore(flags);
+    if (!c->io) {
+        conn_release(c, true);
         task_exit();
         return;
     }
-    sess->io = io;
-    shell_session_bind(task_current(), sess);
+    c->sess->io = c->io;
+    shell_session_bind(task_current(), c->sess);
 
     /* Banner — straight to the SSH stream. */
     shell_puts("\r\n");
@@ -620,12 +749,7 @@ static void sshd_session_task(void *arg)
 
     /* Teardown. */
     shell_session_unbind(task_current());
-    shell_io_ssh_destroy(io);
-    shell_session_free(sess);
-
-    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-    conn_close_locked(c);
-    spin_unlock_irqrestore(&g_mod_lock, flags);
+    conn_release(c, true);
 
     task_exit();
 }
@@ -634,14 +758,21 @@ static void sshd_session_task(void *arg)
 /* Accept callback — runs on net_pump                                */
 /* ---------------------------------------------------------------- */
 
-static struct sshd_conn *alloc_conn_locked(void)
+/* Start the task that drives the session on `c`, which owns the slot from
+ * then on. Returns false, changing nothing, if there is no room for it. */
+static bool conn_start_task(struct sshd_conn *c)
 {
-    for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
-        if (!g_conns[i].in_use) {
-            return &g_conns[i];
-        }
-    }
-    return NULL;
+    char name[TASK_NAME_LEN];
+    uart_snprintf(name, sizeof(name), "sshd-%u", (unsigned)c->session_id);
+
+    struct task *t = task_create_with_priority(name, sshd_session_task,
+                                               c, TASK_PRIORITY_IDLE);
+    if (!t) return false;
+    task_set_affinity(t, 0);
+    task_set_cleanup(t, conn_task_killed, c);
+    c->has_task = true;
+    scheduler_add_task(t);
+    return true;
 }
 
 static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
@@ -669,7 +800,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     }
 
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-    struct sshd_conn *c = alloc_conn_locked();
+    struct sshd_conn *c = conn_open_locked(newpcb);
     if (!c) {
         spin_unlock_irqrestore(&g_mod_lock, flags);
         const char *msg = "sshd: pool exhausted\r\n";
@@ -680,23 +811,14 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
         return ERR_MEM;
     }
 
-    /* Initialize the slot. lock is the per-conn spin; mod-lock was
-     * already taken above for the slot allocation; release it before
+    /* mod-lock was taken above for the slot allocation; release it before
      * we touch the wolfSSH side (no wolfSSH state escapes this slot). */
-    c->in_use      = true;
-    c->pcb         = newpcb;
-    c->ssh         = NULL;
-    c->rx_head     = 0;
-    c->rx_tail     = 0;
-    c->peer_closed = false;
-    c->rx_pending  = NULL;
-    c->session_id  = ++g_accepted;
-    c->lock        = (spinlock_t)SPINLOCK_INIT;
-    g_active++;
+    c->session_id = ++g_accepted;
+    c->ctx        = g_ctx;
     spin_unlock_irqrestore(&g_mod_lock, flags);
 
     /* Create the wolfSSH connection on top of the shared CTX. */
-    c->ssh = wolfSSH_new(g_ctx);
+    c->ssh = wolfSSH_new(c->ctx);
     if (!c->ssh) {
         irq_flags_t f2 = spin_lock_irqsave(&g_mod_lock);
         conn_close_locked(c);
@@ -710,19 +832,12 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     conn_wire_pcb(c, newpcb);
 
     /* Spawn the per-conn task to drive wolfSSH_accept. */
-    char name[TASK_NAME_LEN];
-    uart_snprintf(name, sizeof(name), "sshd-%u", (unsigned)c->session_id);
-
-    struct task *t = task_create_with_priority(name, sshd_session_task,
-                                               c, TASK_PRIORITY_IDLE);
-    if (!t) {
+    if (!conn_start_task(c)) {
         irq_flags_t f2 = spin_lock_irqsave(&g_mod_lock);
         conn_close_locked(c);
         spin_unlock_irqrestore(&g_mod_lock, f2);
         return ERR_MEM;
     }
-    task_set_affinity(t, 0);
-    scheduler_add_task(t);
 
     return ERR_OK;
 }
@@ -873,22 +988,51 @@ int sshd_start(uint16_t port)
     return SSHD_OK;
 }
 
+/* Cut a session's connection: the peer sees an RST, and the session's task
+ * an end of file, with nothing left to read. Everything the task may be using
+ * stays. Call with the lwIP core lock held. */
+static void conn_abort(struct sshd_conn *c)
+{
+    if (c->rx_pending) {
+        pbuf_free(c->rx_pending);
+        c->rx_pending = NULL;
+    }
+    irq_flags_t flags = spin_lock_irqsave(&c->lock);
+    c->rx_tail = c->rx_head;
+    c->peer_closed = true;
+    spin_unlock_irqrestore(&c->lock, flags);
+    if (c->pcb) {
+        tcp_abort(c->pcb);      /* on_tcp_err() clears c->pcb */
+    }
+}
+
 int sshd_stop(void)
 {
-    if (!g_listen_pcb) return SSHD_OK;
-
+    const bool was_listening = sshd_listening();
     sshd_release_listener();
 
-    /* Tear down any open sessions (peer will see RST). */
-    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    /* Ask every open session to end (#1427). Also without a listener: a
+     * session can outlive it. */
+    unsigned ending = 0;
+    sys_prot_t lev = lwip_core_lock();
     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
-        if (g_conns[i].in_use) {
-            conn_close_locked(&g_conns[i]);
-        }
+        struct sshd_conn *c = &g_conns[i];
+        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+        const bool open = (c->state == CONN_OPEN);
+        if (open) c->state = CONN_ENDING;
+        const bool counts = (c->state != CONN_FREE);
+        spin_unlock_irqrestore(&g_mod_lock, flags);
+        if (open) conn_abort(c);
+        if (counts) ending++;
     }
-    spin_unlock_irqrestore(&g_mod_lock, flags);
+    lwip_core_unlock(lev);
 
-    uart_printf("[SSHD] stopped\r\n");
+    if (ending > 0u) {
+        uart_printf("[SSHD] stopped; %u session(s) disconnected, each ends "
+                    "when its current command does\r\n", ending);
+    } else if (was_listening) {
+        uart_printf("[SSHD] stopped\r\n");
+    }
     return SSHD_OK;
 }
 
@@ -942,24 +1086,22 @@ void sshd_get_stats(struct sshd_stats *out)
  * real listener uses), so tests must `sshd_test_release_slot` before
  * the real listener starts, or vice versa.
  */
+#include "sshd_test.h"
 
 void *sshd_test_take_slot(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-    struct sshd_conn *c = alloc_conn_locked();
-    if (c) {
-        c->in_use      = true;
-        c->pcb         = NULL;
-        c->ssh         = NULL;
-        c->rx_head     = 0;
-        c->rx_tail     = 0;
-        c->peer_closed = false;
-        c->rx_pending  = NULL;
-        c->session_id  = 0;
-        c->lock        = (spinlock_t)SPINLOCK_INIT;
-    }
+    struct sshd_conn *c = conn_open_locked(NULL);
     spin_unlock_irqrestore(&g_mod_lock, flags);
     return c;
+}
+
+/* What a test put into the slot stays the test's. */
+static void test_slot_free_locked(struct sshd_conn *c)
+{
+    if (c->state == CONN_FREE) return;
+    c->state = CONN_FREE;
+    if (g_active > 0) g_active--;
 }
 
 void sshd_test_release_slot(void *handle)
@@ -967,7 +1109,7 @@ void sshd_test_release_slot(void *handle)
     struct sshd_conn *c = (struct sshd_conn *)handle;
     if (!c) return;
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-    c->in_use = false;
+    test_slot_free_locked(c);
     spin_unlock_irqrestore(&g_mod_lock, flags);
 }
 
@@ -1005,6 +1147,27 @@ void sshd_test_session_close(void *handle, struct shell_io *io)
     c->pcb = NULL;
 }
 
+/* A wolfSSH object for `c` that has logged in: one open channel, on which the
+ * client takes `window` bytes, and no keys. */
+static WOLFSSH *test_ssh_new(struct sshd_conn *c, WOLFSSH_CTX *ctx, uint32_t window)
+{
+    WOLFSSH *ssh = wolfSSH_new(ctx);
+    WOLFSSH_CHANNEL *ch = (ssh == NULL) ? NULL :
+        ChannelNew(ssh, ID_CHANTYPE_SESSION, 1024u, 1024u);
+    if (ch == NULL) {
+        wolfSSH_free(ssh);
+        return NULL;
+    }
+    (void)ChannelUpdatePeer(ch, 0u, window, 32768u);
+    (void)ChannelAppend(ssh, ch);
+    wolfSSH_SetIOReadCtx(ssh,  c);
+    wolfSSH_SetIOWriteCtx(ssh, c);
+    ssh->acceptState = ACCEPT_CLIENT_SESSION_ESTABLISHED;
+    ssh->isKeying    = 0;
+    ssh->error       = WS_WANT_READ;
+    return ssh;
+}
+
 struct shell_io *sshd_test_session_open(void *handle, uint32_t window,
                                         bool connected)
 {
@@ -1015,22 +1178,11 @@ struct shell_io *sshd_test_session_open(void *handle, uint32_t window,
     if (ctx == NULL) return NULL;
     wolfSSH_SetIORecv(ctx, wolf_io_recv);
     wolfSSH_SetIOSend(ctx, wolf_io_send);
-
-    WOLFSSH *ssh = wolfSSH_new(ctx);
-    WOLFSSH_CHANNEL *ch = (ssh == NULL) ? NULL :
-        ChannelNew(ssh, ID_CHANTYPE_SESSION, 1024u, 1024u);
-    if (ch == NULL) {
-        wolfSSH_free(ssh);
+    WOLFSSH *ssh = test_ssh_new(c, ctx, window);
+    if (ssh == NULL) {
         wolfSSH_CTX_free(ctx);
         return NULL;
     }
-    (void)ChannelUpdatePeer(ch, 0u, window, 32768u);
-    (void)ChannelAppend(ssh, ch);
-    wolfSSH_SetIOReadCtx(ssh,  c);
-    wolfSSH_SetIOWriteCtx(ssh, c);
-    ssh->acceptState = ACCEPT_CLIENT_SESSION_ESTABLISHED;
-    ssh->isKeying    = 0;
-    ssh->error       = WS_WANT_READ;
 
     c->ssh = ssh;
     c->pcb = connected ? &full_pcb : NULL;
@@ -1051,6 +1203,38 @@ static int test_io_send_taken(WOLFSSH *ssh, void *buf, uint32_t sz, void *ctx)
     (void)buf;
     (void)ctx;
     return (int)sz;
+}
+
+void *sshd_test_session_start(void)
+{
+    if (g_ctx == NULL) {
+        WOLFSSH_CTX *ctx = wolfSSH_CTX_new(WOLFSSH_ENDPOINT_SERVER, NULL);
+        if (ctx == NULL) return NULL;
+        wolfSSH_SetIORecv(ctx, wolf_io_recv);
+        wolfSSH_SetIOSend(ctx, test_io_send_taken);
+        g_ctx = ctx;
+    }
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    struct sshd_conn *c = conn_open_locked(NULL);
+    if (c) c->ctx = g_ctx;
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    if (!c) return NULL;
+
+    c->ssh = test_ssh_new(c, c->ctx, 1u << 30);
+    if (c->ssh && conn_start_task(c)) return c;
+    sshd_test_close(c);
+    return NULL;
+}
+
+int sshd_test_slot_state(void *handle)
+{
+    return (int)__atomic_load_n(&((struct sshd_conn *)handle)->state,
+                                __ATOMIC_ACQUIRE);
+}
+
+bool sshd_test_slot_has_ssh(void *handle)
+{
+    return ((struct sshd_conn *)handle)->ssh != NULL;
 }
 
 void sshd_test_session_reads(void *handle)
@@ -1078,16 +1262,17 @@ uint32_t sshd_test_session_window(void *handle)
     return ((struct sshd_conn *)handle)->ssh->channelList->peerWindowSz;
 }
 
-/* Defensive reset: drop the `in_use` flag on every slot. Tests call
+/* Defensive reset: free every slot a test took. Tests call
  * this at their start so a prior test that longjmp'd out of Unity's
  * assertion path (leaking slots) doesn't cascade into "no slots
- * available" failures on the next test. The real listener must NOT
+ * available" failures on the next test. A slot with a session task is left
+ * to that task. The real listener must NOT
  * be running when this is called — caller responsibility. */
 void sshd_test_release_all_slots(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
-        g_conns[i].in_use = false;
+        if (!g_conns[i].has_task) test_slot_free_locked(&g_conns[i]);
     }
     spin_unlock_irqrestore(&g_mod_lock, flags);
 }

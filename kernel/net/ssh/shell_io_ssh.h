@@ -19,9 +19,20 @@
 
 /* `peer_closed`: set by sshd.c's lwIP callbacks on the peer's FIN or RST;
  * borrowed like `ssh`. is_open() is false from then on, while reads still
- * return what arrived before it. */
+ * return what arrived before it. `busy`: see shell_io_ssh_wolf_begin();
+ * borrowed too. */
 struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
-                                     const volatile bool *peer_closed);
+                                     const volatile bool *peer_closed,
+                                     volatile bool *busy);
 void             shell_io_ssh_destroy(struct shell_io *io);
+
+/* Around every wolfSSH call that a session's task makes on its object. A kill
+ * waits for the end of the call (kill_defer.h), because a task stopped in the
+ * middle leaves the object half changed, and freeing that is a wild free.
+ * `*busy` is true in between: a task that was stopped there by force leaves
+ * it set, and then the object must not be touched again (#1802). A pending
+ * kill ends the task in one of the two. */
+void shell_io_ssh_wolf_begin(volatile bool *busy);
+void shell_io_ssh_wolf_end(volatile bool *busy);
 
 #endif /* SHELL_IO_SSH_H */

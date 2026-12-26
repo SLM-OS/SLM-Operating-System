@@ -111,7 +111,7 @@ the Pi 5 it is on the SD card (#1551).
 | `passwd <name> <new-password>` | Set a user's password; the old one is not asked for. Open sessions are not ended |
 | `deluser <name>` | Remove a user; refuses to remove the last one. Open sessions of that user are not ended (`sshd stop` ends all) |
 | `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
-| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also closes every open SSH session. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
+| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also disconnects every open SSH session. It does not wait for them: each session's task ends as soon as the command it runs returns, and `active=` counts it until then. `status` counts sessions (`active=`) but does not list them. To end one session, `kill` its task (`sshd-<N>` in `tasks`); `telnetd kick` covers telnet sessions only. `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
 | `sshd fingerprint` | The host key's SHA-256 fingerprint |
 | `sshd regenerate-host-key` | Make and save a new host key. Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console. If the key cannot be saved the command fails and sshd keeps the old key; if only the last sync of the rename failed, the card may already hold the new key, so the fingerprint can change at the next boot. The command also returns an error when the new key was saved but its `.pub` file was not |
 
@@ -312,7 +312,7 @@ TCP SYN on 2222  | net_pump (lwIP)   |
    --------->   |  on_accept         |   tcp_accept callback
                 +---------+---------+
                           |
-                          | alloc_conn_locked (g_conns[4])
+                          | conn_open_locked (g_conns[4])
                           | wolfSSH_new(g_ctx)
                           | task_create("sshd-N") → CPU 0, TASK_PRIORITY_IDLE
                           v
@@ -342,9 +342,24 @@ tcp_recv cb     |                   |  (single writer = net_pump)
                             |
                             v
                 +---------+---------+
-                | unbind + destroy + conn_close_locked + task_exit |
-                +---------------------+
+                | unbind + conn_release (io, session, WOLFSSH, slot) |
+                | + task_exit                                        |
+                +----------------------------------------------------+
 ```
+
+Only the session's own task frees its WOLFSSH object and slot (`conn_release`).
+The slot's state says who acts next:
+
+| State | Meaning |
+|---|---|
+| `CONN_FREE` | May be given to a new connection |
+| `CONN_OPEN` | A session runs |
+| `CONN_ENDING` | `sshd stop` asked for the end and aborted the connection. The session's task finds it closed at its next read or write, and releases the slot (#1427) |
+| `CONN_ORPHAN` | The task was killed. Its cleanup callback handed the slot to the release task (`kernel/src/session_reap.c`), which runs the same `conn_release` (#1802) |
+
+A session keeps the wolfSSH context it was made from. `sshd
+regenerate-host-key` detaches the current context, and the last session made
+from it frees it.
 
 A connection must finish KEX and password auth within 60 s
 (`SSHD_PREAUTH_TIMEOUT_S` in `sshd.c`; both run inside
@@ -460,6 +475,10 @@ check sshd's listener across `net restart` (#1415).
 The four `test_sshd_rx_*` tests and `test_sshd_close_frees_pending_chain`,
 also in `test_net.c`, lose a segment on a 127.0.0.1 connection to an sshd slot
 and check that the stream arrives whole (#1687).
+The three `test_ssh_*` tests in `test_session_end.c` kill sessions, stop the
+daemon and change the host key while a session is open, and check that the
+session's task still has what it uses and that all of it is given back (#1802,
+#1427).
 The atomic-replace behaviour the passwd and host-key saves rely
 on (`littlefs_rename` over an existing file, no remove first) is
 pinned by `test_rename_replaces_existing_destination` in the default

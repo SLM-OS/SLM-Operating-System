@@ -21,10 +21,25 @@
 void    *sshd_test_take_slot(void);
 void     sshd_test_release_slot(void *handle);
 
-/* Drop the `in_use` flag on every slot. Defensive reset called at the
+/* Free every slot that has no session task. Defensive reset called at the
  * start of each test that takes slots; tolerates earlier tests that
  * longjmp'd out of an assertion without releasing what they held. */
 void     sshd_test_release_all_slots(void);
+
+/* A session as after a login: a slot, a real wolfSSH object from the
+ * daemon's own CTX (made here, without a host key, if there is none) and the
+ * daemon's own session task ("sshd-0"), which waits at the prompt. The client
+ * takes all output and sends nothing. NULL if there is no slot or memory. The
+ * sshd listener must not be running (#1427, #1802). */
+void    *sshd_test_session_start(void);
+
+/* enum conn_state of a slot, and whether its wolfSSH object exists. */
+#define SSHD_TEST_FREE    0
+#define SSHD_TEST_OPEN    1
+#define SSHD_TEST_ENDING  2
+#define SSHD_TEST_ORPHAN  3
+int      sshd_test_slot_state(void *handle);
+bool     sshd_test_slot_has_ssh(void *handle);
 
 /* Direct access to the per-conn RX ring. */
 size_t   sshd_test_ring_push(void *handle, const void *src, size_t n);

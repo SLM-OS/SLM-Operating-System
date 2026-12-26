@@ -1,0 +1,570 @@
+/*
+ * test_session_end.c - how a remote shell session ends (#1802, #1578, #1427)
+ *
+ * A session belongs to its task. The task gives back the session slot, the
+ * connection, open transfer files and the Lua state at its end; if it is
+ * killed, its cleanup callback and the release task (session_reap.h) do. And
+ * `sshd stop` only asks a session to end.
+ *
+ *   - test_telnet_kill_*: a client connects to telnetd over loopback, brings
+ *     the session into a state (at the prompt, a framed upload, xput-bin,
+ *     xget-bin, a Lua REPL, a running script) and the shell's `kill` ends the
+ *     task. Each runs for more rounds than there are LittleFS handles (4) or
+ *     sessions, so a round that leaks makes a later one fail, and compares
+ *     the counts at the end;
+ *   - test_ssh_kill: the same for the daemon's own session task;
+ *   - test_ssh_stop_leaves_session_to_its_task: right after sshd_stop() the
+ *     session's wolfSSH object and slot are still there, and the slot is not
+ *     given to a new connection;
+ *   - test_ssh_hostkey_change_keeps_live_ctx: the wolfSSH context that a live
+ *     session was made from outlives sshd_invalidate_hostkey().
+ */
+
+#include "unity.h"
+#include "test_harness.h"
+#include "test_net_skip.h"
+#include "test_wait.h"
+
+#if defined(ENABLE_NETWORKING) && defined(ENABLE_BOOT_TESTS)
+
+#include "../include/lua_slm.h"
+#include "../include/net.h"
+#include "../include/sched.h"
+#include "../include/shell.h"
+#include "../include/shell_io_tcp.h"
+#include "../include/shell_session.h"
+#include "../include/spinlock.h"
+#include "../include/string.h"
+#include "../include/task.h"
+#include "../include/tcp_shell_server.h"
+#include "../include/uart.h"
+#include "arch/sys_arch.h"
+#include "lwip/tcp.h"
+#include "shell_internal.h"
+#if defined(NET_SSHD)
+#include "../net/ssh/sshd.h"
+#include "../net/ssh/sshd_test.h"
+#include "../net/ssh/wolf_heap.h"
+#endif
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define SE_PORT     2331u
+#define SE_ROUNDS   6u      /* > LFS_SLM_MAX_FILES and > SSHD_MAX_SESSIONS */
+#define SE_FILE     "/mnt/files/se_file"
+/* More than both TCP windows hold, so that xget-bin waits for the client. */
+#define SE_GET_SIZE ((uint32_t)TCP_WND + (uint32_t)TCP_SND_BUF + 32768u)
+
+#define SE_ASSERT_SAME(want, got, msg)  TEST_ASSERT_TRUE_MESSAGE((want) == (got), msg)
+
+/* ---------- Counts ---------- */
+
+struct se_usage {
+    struct lua_slm_usage lua;
+    int      watches;
+    uint32_t sessions;
+    uint32_t tcp_ctxs;
+};
+
+static lua_State *se_guard;     /* keeps the Lua heap from being reset */
+
+static void se_measure(struct se_usage *u)
+{
+    lua_slm_usage_for_test(&u->lua);
+    u->watches = lua_slm_session_watches_for_test();
+    u->sessions = shell_session_pool_in_use();
+    u->tcp_ctxs = shell_io_tcp_active_count();
+}
+
+/* The conditions sleep: a session's task has idle priority and shares CPU 0
+ * with the test task. */
+static void se_step(void)
+{
+    net_poll();
+    task_sleep_ms(2);
+}
+
+static bool se_is_back(void *ctx)
+{
+    const struct se_usage *b = ctx;
+    struct se_usage n;
+    se_step();
+    se_measure(&n);
+    return n.sessions == b->sessions && n.tcp_ctxs == b->tcp_ctxs &&
+           n.watches == b->watches &&
+           n.lua.state_slots == b->lua.state_slots &&
+           n.lua.states == b->lua.states &&
+           n.lua.msg_subs == b->lua.msg_subs &&
+           n.lua.router_subs == b->lua.router_subs &&
+           n.lua.heap_bytes == b->lua.heap_bytes;
+}
+
+static struct task *se_find_task(const char *prefix)
+{
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        struct task *t = task_slot(i);
+        if (t && t->id != 0 && t->state != TASK_TERMINATED &&
+            strncmp(t->name, prefix, strlen(prefix)) == 0) {
+            return t;
+        }
+    }
+    return NULL;
+}
+
+/* The shell's `kill` on the one task whose name starts with `prefix`. A task
+ * that holds a pi_mutex just then is refused, so try for a while. */
+static bool se_kill(const char *prefix)
+{
+    for (int i = 0; i < 100; i++) {
+        const struct task *t = se_find_task(prefix);
+        if (!t) {
+            return false;
+        }
+        char num[12];
+        (void)uart_snprintf(num, sizeof(num), "%u", t->id);
+        char verb[] = "kill";
+        char *argv[] = { verb, num, NULL };
+        if (cmd_kill(2, argv) == 0) {
+            return true;
+        }
+        se_step();
+    }
+    return false;
+}
+
+/* ---------- A telnet client on the loopback interface ---------- */
+
+static struct se_client {
+    struct tcp_pcb *pcb;        /* NULL once lwIP freed it */
+    volatile bool connected;
+    volatile bool hold;         /* takes no more: the window closes */
+    volatile size_t len;
+    char out[1536];             /* start of what arrived, NUL as '.' */
+} cl;
+
+static err_t se_connected(void *arg, struct tcp_pcb *pcb, err_t err)
+{
+    (void)arg;
+    (void)pcb;
+    cl.connected = err == ERR_OK;
+    return ERR_OK;
+}
+
+static void se_err(void *arg, err_t err)
+{
+    (void)arg;
+    (void)err;
+    cl.pcb = NULL;
+}
+
+static err_t se_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err)
+{
+    (void)arg;
+    (void)err;
+    if (p == NULL) {
+        return ERR_OK;          /* closed by the server; se_close() ends it */
+    }
+    for (const struct pbuf *q = p; q != NULL; q = q->next) {
+        const char *data = q->payload;
+        for (uint16_t i = 0; i < q->len && cl.len + 1 < sizeof(cl.out); i++) {
+            cl.out[cl.len] = data[i] ? data[i] : '.';
+            cl.len = cl.len + 1;
+        }
+    }
+    if (!cl.hold) {
+        tcp_recved(pcb, p->tot_len);
+    }
+    pbuf_free(p);
+    return ERR_OK;
+}
+
+static void se_close(void)
+{
+    sys_prot_t lev = lwip_core_lock();
+    if (cl.pcb != NULL) {
+        struct tcp_pcb *pcb = cl.pcb;
+        cl.pcb = NULL;
+        tcp_arg(pcb, NULL);
+        tcp_err(pcb, NULL);
+        tcp_abort(pcb);
+    }
+    lwip_core_unlock(lev);
+}
+
+static bool se_saw(void *want)
+{
+    se_step();
+    return strstr(cl.out, want) != NULL;
+}
+
+/* Send `line` and wait for `want`, which must not be part of the echo. */
+static bool se_say(const char *line, const char *want)
+{
+    memset(cl.out, 0, sizeof(cl.out));
+    cl.len = 0;
+    err_t e = ERR_CONN;
+    sys_prot_t lev = lwip_core_lock();
+    if (cl.pcb != NULL) {
+        e = tcp_write(cl.pcb, line, (uint16_t)strlen(line), TCP_WRITE_FLAG_COPY);
+        (void)tcp_output(cl.pcb);
+    }
+    lwip_core_unlock(lev);
+    const bool ok = e == ERR_OK &&
+        test_wait_until(want, se_saw, (void *)(uintptr_t)want, TEST_WAIT_S(10)) >= 0;
+    if (!ok) {
+        uart_printf("  session-end: sent %s got: %s\n", line, cl.out);
+    }
+    return ok;
+}
+
+/* Connect and wait for the prompt. */
+static bool se_open(void)
+{
+    se_close();
+    memset(&cl, 0, sizeof(cl));
+    ip_addr_t lo;
+    IP_ADDR4(&lo, 127, 0, 0, 1);
+    err_t e = ERR_MEM;
+    sys_prot_t lev = lwip_core_lock();
+    cl.pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
+    if (cl.pcb != NULL) {
+        tcp_err(cl.pcb, se_err);
+        tcp_recv(cl.pcb, se_recv);
+        e = tcp_connect(cl.pcb, &lo, SE_PORT, se_connected);
+    }
+    lwip_core_unlock(lev);
+    char prompt[] = "slmos>";
+    return e == ERR_OK &&
+           test_wait_until("telnet prompt", se_saw, prompt, TEST_WAIT_S(10)) >= 0;
+}
+
+/* ---------- Telnet ---------- */
+
+static void se_telnet_end(void)
+{
+    se_close();
+    tcp_shell_server_stop();
+    if (se_guard) {
+        lua_slm_close(se_guard);
+        se_guard = NULL;
+    }
+}
+
+/* SE_ROUNDS sessions that send `lines` in turn, each waited for, and are then
+ * killed. */
+static void se_telnet_kills(const char *name, const char *const lines[][2],
+                            size_t n, bool hold_last)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    se_telnet_end();            /* left by a test that failed */
+    TEST_ASSERT_TRUE_MESSAGE(se_find_task("shell-tcp") == NULL,
+                             "a telnet session is open");
+    TEST_ASSERT_EQUAL_INT(0, tcp_shell_server_start(SE_PORT));
+    se_guard = lua_slm_newstate();
+    TEST_ASSERT_NOT_NULL(se_guard);
+
+    struct se_usage base;
+    se_measure(&base);
+    uint32_t ready = 0, killed = 0;
+    for (uint32_t i = 0; i < SE_ROUNDS; i++) {
+        bool ok = se_open();
+        for (size_t k = 0; ok && k < n; k++) {
+            cl.hold = hold_last && k + 1 == n;
+            ok = se_say(lines[k][0], lines[k][1]);
+        }
+        ready += ok ? 1u : 0u;
+        killed += se_kill("shell-tcp") ? 1u : 0u;
+        if (hold_last) {
+            se_close();         /* or the server waits for its data to go out */
+        }
+    }
+    se_close();
+    const bool back = test_wait_until(name, se_is_back, &base, TEST_WAIT_S(10)) >= 0;
+    struct se_usage now;
+    se_measure(&now);
+    uart_printf("  session-end %s: ready=%u killed=%u of %u, left: sessions=%d "
+                "tcp=%d lua_states=%d subs=%d router=%d heap=%d watches=%d\n",
+                name, ready, killed, SE_ROUNDS,
+                (int)(now.sessions - base.sessions),
+                (int)(now.tcp_ctxs - base.tcp_ctxs),
+                (int)(now.lua.state_slots - base.lua.state_slots),
+                (int)(now.lua.msg_subs - base.lua.msg_subs),
+                (int)(now.lua.router_subs - base.lua.router_subs),
+                (int)(now.lua.heap_bytes - base.lua.heap_bytes),
+                now.watches - base.watches);
+    se_telnet_end();
+    SE_ASSERT_SAME(SE_ROUNDS, ready,
+        "a session could not do what the killed ones did (#1802)");
+    TEST_ASSERT_EQUAL_UINT32(SE_ROUNDS, killed);
+    SE_ASSERT_SAME(base.sessions, now.sessions,
+        "a killed session kept its slot (#1802)");
+    SE_ASSERT_SAME(base.tcp_ctxs, now.tcp_ctxs,
+        "a killed session kept its connection (#1802)");
+    SE_ASSERT_SAME(base.lua.state_slots, now.lua.state_slots,
+        "a killed session kept its Lua state (#1578)");
+    TEST_ASSERT_TRUE_MESSAGE(back, "a killed session left something (#1578)");
+}
+
+static void test_telnet_kill_at_prompt(void)
+{
+    se_telnet_kills("prompt", NULL, 0, false);
+}
+
+static void test_telnet_kill_in_framed_upload(void)
+{
+    static const char *const lines[][2] = {
+        { "xput begin " SE_FILE " 100\r", "XPUT ok begin" },
+    };
+    se_telnet_kills("xput", lines, 1, false);
+    (void)shell_execute("rm " SE_FILE);
+}
+
+static void test_telnet_kill_in_xput_bin(void)
+{
+    static const char *const lines[][2] = {
+        { "xput-bin " SE_FILE " 100\r", "XPUT-BIN ready" },
+    };
+    se_telnet_kills("xput-bin", lines, 1, false);
+    (void)shell_execute("rm " SE_FILE ".xput-tmp");
+}
+
+static void test_telnet_kill_in_xget_bin(void)
+{
+    static const char *const lines[][2] = {
+        { "xget-bin " SE_FILE "\r", "XGET-BIN ready" },
+    };
+    char cmd[64];
+    (void)uart_snprintf(cmd, sizeof(cmd), "truncate " SE_FILE " %u",
+                        (unsigned)SE_GET_SIZE);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("touch " SE_FILE));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute(cmd));
+    se_telnet_kills("xget-bin", lines, 1, true);
+    (void)shell_execute("rm " SE_FILE);
+}
+
+#if !defined(PLATFORM_X86_64)
+static void test_telnet_kill_in_lua_repl(void)
+{
+    static const char *const lines[][2] = {
+        { "lua\r", ">>>" },
+        { "M = string.rep('m', 20000) h = slm.msg_subscribe('/se/a', print) "
+          "print('k' .. 'q')\r", "kq" },
+    };
+    se_telnet_kills("lua-repl", lines, 2, false);
+}
+
+static void test_telnet_kill_in_lua_script(void)
+{
+    static const char *const lines[][2] = {
+        { "lua\r", ">>>" },
+        { "print('k' .. 'q') while true do slm.sleep(5) end\r", "kq" },
+    };
+    se_telnet_kills("lua-script", lines, 2, false);
+}
+#endif
+
+/* ---------- SSH ---------- */
+
+#if defined(NET_SSHD)
+
+struct se_ssh_base {
+    uint32_t sessions;
+    uint32_t active;
+    size_t   heap;
+};
+
+static uint32_t se_ssh_active(void)
+{
+    struct sshd_stats st;
+    sshd_get_stats(&st);
+    return st.active;
+}
+
+static void se_ssh_measure(struct se_ssh_base *b)
+{
+    b->sessions = shell_session_pool_in_use();
+    b->active = se_ssh_active();
+    b->heap = wolf_heap_used_for_test();
+}
+
+static bool se_ssh_is_back(void *ctx)
+{
+    const struct se_ssh_base *b = ctx;
+    struct se_ssh_base n;
+    se_step();
+    se_ssh_measure(&n);
+    return n.sessions == b->sessions && n.active == b->active && n.heap == b->heap;
+}
+
+static bool se_ssh_at_prompt(void *ctx)
+{
+    const struct se_ssh_base *b = ctx;
+    se_step();
+    return shell_session_pool_in_use() > b->sessions;
+}
+
+/* A session of the daemon's own task, waiting at its prompt. */
+static void *se_ssh_open(const struct se_ssh_base *b)
+{
+    void *c = sshd_test_session_start();
+    if (c != NULL &&
+        test_wait_until("ssh prompt", se_ssh_at_prompt, (void *)(uintptr_t)b,
+                        TEST_WAIT_S(10)) < 0) {
+        uart_printf("  session-end ssh: no prompt\n");
+    }
+    task_sleep_ms(20);
+    return c;
+}
+
+static bool se_ssh_is_free(void *c)
+{
+    se_step();
+    return sshd_test_slot_state(c) == SSHD_TEST_FREE;
+}
+
+static void se_ssh_reset(void)
+{
+    (void)sshd_stop();
+    sshd_test_release_all_slots();
+    sshd_invalidate_hostkey();      /* no context left from another test */
+}
+
+static void test_ssh_kill(void)
+{
+    se_ssh_reset();
+    struct se_ssh_base base;
+    se_ssh_measure(&base);
+    uint32_t opened = 0, killed = 0;
+    for (uint32_t i = 0; i < SE_ROUNDS; i++) {
+        void *c = se_ssh_open(&base);
+        opened += c != NULL ? 1u : 0u;
+        if (c != NULL && se_kill("sshd-")) {
+            killed++;
+            (void)test_wait_until("killed ssh slot", se_ssh_is_free, c, TEST_WAIT_S(5));
+        }
+    }
+    se_ssh_reset();                 /* the context of these sessions */
+    const bool back = test_wait_until("ssh kills", se_ssh_is_back, &base,
+                                      TEST_WAIT_S(5)) >= 0;
+    struct se_ssh_base now;
+    se_ssh_measure(&now);
+    uart_printf("  session-end ssh-kill: opened=%u killed=%u of %u, left: "
+                "sessions=%d active=%d heap=%d\n", opened, killed, SE_ROUNDS,
+                (int)(now.sessions - base.sessions),
+                (int)(now.active - base.active),
+                (int)((long)now.heap - (long)base.heap));
+    SE_ASSERT_SAME(SE_ROUNDS, opened,
+        "killed sessions kept the slots (#1802)");
+    TEST_ASSERT_EQUAL_UINT32(SE_ROUNDS, killed);
+    SE_ASSERT_SAME(base.sessions, now.sessions,
+        "a killed SSH session kept its shell session (#1802)");
+    TEST_ASSERT_TRUE_MESSAGE(back, "a killed SSH session left something (#1802)");
+}
+
+static void test_ssh_stop_leaves_session_to_its_task(void)
+{
+    se_ssh_reset();
+    struct se_ssh_base base;
+    se_ssh_measure(&base);
+    void *c = se_ssh_open(&base);
+    TEST_ASSERT_NOT_NULL(c);
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_OPEN, sshd_test_slot_state(c));
+
+    /* IRQs masked on the session's CPU: its task cannot run in between. */
+    void *taken[SSHD_MAX_SESSIONS] = { NULL };
+    bool reused = false;
+    irq_flags_t flags = irq_save();
+    (void)sshd_stop();
+    const int state = sshd_test_slot_state(c);
+    const bool has_ssh = sshd_test_slot_has_ssh(c);
+    for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+        taken[i] = sshd_test_take_slot();
+        reused = reused || taken[i] == c;
+    }
+    for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+        if (taken[i] != NULL && taken[i] != c) {
+            sshd_test_release_slot(taken[i]);
+        }
+    }
+    irq_restore(flags);
+
+    const bool freed = test_wait_until("stopped ssh session", se_ssh_is_free, c,
+                                       TEST_WAIT_S(10)) >= 0;
+    se_ssh_reset();
+    const bool back = test_wait_until("ssh stop", se_ssh_is_back, &base,
+                                      TEST_WAIT_S(5)) >= 0;
+    uart_printf("  session-end ssh-stop: state=%d ssh=%d reused=%d freed=%d "
+                "back=%d\n", state, has_ssh, reused, freed, back);
+    TEST_ASSERT_TRUE_MESSAGE(has_ssh,
+        "sshd stop freed a session its task still uses (#1427)");
+    TEST_ASSERT_FALSE_MESSAGE(reused,
+        "sshd stop gave away the slot of a running session (#1427)");
+    TEST_ASSERT_EQUAL_INT(SSHD_TEST_ENDING, state);
+    TEST_ASSERT_TRUE_MESSAGE(freed, "the session did not end after sshd stop");
+    TEST_ASSERT_TRUE(back);
+}
+
+static void test_ssh_hostkey_change_keeps_live_ctx(void)
+{
+    se_ssh_reset();
+    struct se_ssh_base base;
+    se_ssh_measure(&base);
+    void *a = se_ssh_open(&base);
+    TEST_ASSERT_NOT_NULL(a);
+
+    /* What `sshd regenerate-host-key` does with a session open. */
+    irq_flags_t flags = irq_save();
+    const size_t before = wolf_heap_used_for_test();
+    (void)sshd_stop();
+    sshd_invalidate_hostkey();
+    const size_t after = wolf_heap_used_for_test();
+    irq_restore(flags);
+
+    /* A new session gets a context of its own. The end of the old session
+     * frees the old context and leaves the new one alone. */
+    void *b = sshd_test_session_start();
+    const bool a_freed = test_wait_until("old ssh session", se_ssh_is_free, a,
+                                         TEST_WAIT_S(10)) >= 0;
+    task_sleep_ms(50);
+    const bool b_open = b != NULL && b != a &&
+                        sshd_test_slot_state(b) == SSHD_TEST_OPEN;
+    se_ssh_reset();
+    const bool back = test_wait_until("ssh host key", se_ssh_is_back, &base,
+                                      TEST_WAIT_S(10)) >= 0;
+    uart_printf("  session-end ssh-hostkey: freed_early=%d a_freed=%d b_open=%d "
+                "back=%d\n", (int)((long)before - (long)after), a_freed, b_open,
+                back);
+    TEST_ASSERT_TRUE_MESSAGE(before == after,
+        "the context of a live session was freed (#1427)");
+    TEST_ASSERT_TRUE(a_freed);
+    TEST_ASSERT_TRUE_MESSAGE(b_open, "the new session did not outlive the old one");
+    TEST_ASSERT_TRUE_MESSAGE(back, "a context or session leaked (#1427)");
+}
+#endif /* NET_SSHD */
+
+int test_suite_session_end(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_telnet_kill_at_prompt);
+    RUN_TEST(test_telnet_kill_in_framed_upload);
+    RUN_TEST(test_telnet_kill_in_xput_bin);
+    RUN_TEST(test_telnet_kill_in_xget_bin);
+#if !defined(PLATFORM_X86_64)
+    RUN_TEST(test_telnet_kill_in_lua_repl);
+    RUN_TEST(test_telnet_kill_in_lua_script);
+#endif
+    se_telnet_end();
+#if defined(NET_SSHD)
+    RUN_TEST(test_ssh_kill);
+    RUN_TEST(test_ssh_stop_leaves_session_to_its_task);
+    RUN_TEST(test_ssh_hostkey_change_keeps_live_ctx);
+#endif
+    return UNITY_END();
+}
+
+#endif /* ENABLE_NETWORKING && ENABLE_BOOT_TESTS */

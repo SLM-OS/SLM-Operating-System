@@ -329,6 +329,14 @@ PCIe block is not powered. The codes are in
 | Inside a prompt that does not stop in that time | Killed by force, reported by the command and by a `[WARN]` line on the console. The prompt gate and the registry lock are given back; the session is lost and answers `needs a reload` until `slm close <session>`, then `slm launch`. Its memory stays taken until a reboot (#1641) |
 | Inside a prompt that does not stop and that took a `pi_mutex` there | `Kill pending`: it cannot be forced, and ends when its prompt does |
 
+A `kill` of a telnet or SSH session's task (`shell-tcp<N>`, `sshd-<N>`) ends
+the session: the client is disconnected, and the session's place, the file of
+an upload or download that was running, and its Lua state are given back within
+about two seconds (#1802, #1578). A file that another command had open is not
+closed (#1500). An SSH session that has to be killed by force
+inside the SSH library also gives its place back, but the library's memory for
+it is lost until a reboot, with a `[WARN]` line on the console.
+
 `kill <id> <wait-ms>` sets the wait (1 to 600000 ms, default 5000). The 20 s of
 a session not on `--gpu cpu` are a minimum, because a GPU step that times out
 and recovers by itself can take that long.

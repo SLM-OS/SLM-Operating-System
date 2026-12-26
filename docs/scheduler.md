@@ -1099,7 +1099,11 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
 
 The kill entry points are `cmd_kill` and `slm.task_kill`; references a
 killed task holds outside the waits above (a subsystem's saved pointer, a
-lock other than a pi_mutex) are tracked in #1500.
+lock other than a pi_mutex) are tracked in #1500. A shell session's task has
+a cleanup callback (`task_set_cleanup`) that covers what the session owns: it
+drops the Lua state at once and hands the rest (session slot, connection,
+transfer file), whose release sleeps or calls lwIP, to a short-lived task on
+CPU 0 (`kernel/src/session_reap.c`, #1802, #1578).
 
 Lock order: wait lock → `task->wait_lock` → `rq_lock`. `sched_migrate_task`
 also takes `task->wait_lock` (through `task_wait_lock_inspect`, before its
