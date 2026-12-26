@@ -113,7 +113,8 @@ int component_system_init(void);
  * @param version Version string (null-terminated)
  * @param type Component type (0=service, 1=driver, 2=application)
  * @param priority Priority level (0-7)
- * @return Component index on success, -1 on error
+ * @return Component index on success, -1 on error. A name that is registered
+ *         already is an error: starts, stops and swaps go by name.
  */
 int component_register(const char *name, const char *version,
                        uint8_t type, uint8_t priority);
@@ -258,6 +259,9 @@ extern void (*component_test_swap_hook)(void);
 /** Tests: called in a hot swap once the new component is RUNNING, before it
  * is subscribed to the saved topics. */
 extern void (*component_test_replay_hook)(int new_idx);
+/** Tests: called in a start once the registry entry names the new task,
+ * before that task is queued. */
+extern void (*component_test_link_hook)(void);
 #endif
 
 /**
@@ -414,6 +418,7 @@ void component_direct_ack(int channel);
  *   Running      -> Updating, Terminating
  *   Updating     -> Terminating
  *   any of them  -> Unloaded (frees the slot, ends the task link)
+ * Running needs a task: refused for task_id 0.
  *
  * @param index Component index
  * @param task_id Task that runs the component, as in component_info_t

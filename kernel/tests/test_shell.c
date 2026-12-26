@@ -1578,6 +1578,10 @@ static void test_shell_cmd_component_register_valid(void)
     int idx = component_find("test-svc");
     TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
 
+    /* Once only (#1876) */
+    TEST_ASSERT_EQUAL_INT(-1, shell_execute("component register test-svc 1.0.0 service"));
+    TEST_ASSERT_EQUAL_UINT32(1, component_count());
+
     cleanup_components();
 }
 

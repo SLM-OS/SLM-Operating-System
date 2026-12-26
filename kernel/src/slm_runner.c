@@ -130,6 +130,16 @@ static bool slm_runner_alive(void)
     return idx >= 0 && component_is_running((uint32_t)idx, g_runner.task_id) != 0;
 }
 
+/* Alive, or a runner's task is still on its way up or down: it reads g_cfg and
+ * writes g_runner, so neither may be set for the next one. */
+static bool slm_runner_present(void)
+{
+    component_info_t info;
+    int idx = component_find("slm-runner");
+    return slm_runner_alive() ||
+           (idx >= 0 && component_get_info((uint32_t)idx, &info) == 0 && info.task_id != 0u);
+}
+
 /* ============================================================================
  * Token stream
  * ============================================================================ */
@@ -756,7 +766,7 @@ int slm_runner_configure(const slm_runner_config_t *cfg)
         return SLM_RUNNER_ERR_BUSY;
     }
     int rc = -1;
-    if (!slm_runner_alive()) {
+    if (!slm_runner_present()) {
         g_cfg = *cfg;
         rc = 0;
     }
@@ -804,7 +814,7 @@ int slm_runner_start_with(const slm_runner_config_t *cfg)
         return SLM_RUNNER_ERR_BUSY;
     }
     int rc = -1;
-    if (!slm_runner_alive()) {
+    if (!slm_runner_present()) {
         g_cfg = *cfg;
         rc = slm_runner_start_locked();
     }
@@ -814,7 +824,7 @@ int slm_runner_start_with(const slm_runner_config_t *cfg)
 
 static int slm_runner_start_locked(void)
 {
-    if (slm_runner_alive()) {
+    if (slm_runner_present()) {
         return -1;
     }
     /* Left set only by a task killed from outside. */

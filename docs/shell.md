@@ -430,7 +430,8 @@ msg subscribe <topic> <component-idx>
 `component builtins` lists the six built-in components: `counter`, `echo`,
 `listener`, `sensor_monitor`, `digit_classifier` and `slm-runner`. `component
 swap` stops a running component, starts another in its place and carries its
-topic subscriptions over. `component unregister` refuses a component that a
+topic subscriptions over. `component register` refuses a name that is
+registered already. `component unregister` refuses a component that a
 task runs; `kill <pid>` ends that one.
 Details: [`components.md`](components.md).
 

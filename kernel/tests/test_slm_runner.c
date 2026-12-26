@@ -906,10 +906,16 @@ static void test_component_run_refused_while_runner_stops(void)
     TEST_ASSERT_EQUAL_INT(0, component_set_task(idx, stopping));
     TEST_ASSERT_EQUAL_INT(0, component_transition(idx, stopping, COMPONENT_TERMINATING));
     int spawned = component_spawn("slm-runner");
+    slm_runner_config_t cfg;
+    slm_runner_default_config(&cfg);
+    int configured = slm_runner_configure(&cfg);
+    int started = slm_runner_start_with(&cfg);
     component_info_t info;
     int found = component_get_info(idx, &info);
     TEST_ASSERT_EQUAL_INT(0, component_unregister(idx));
     TEST_ASSERT_EQUAL_INT(-1, spawned);
+    TEST_ASSERT_EQUAL_INT(-1, configured);  /* the task still reads its own */
+    TEST_ASSERT_EQUAL_INT(-1, started);
     TEST_ASSERT_EQUAL_INT(0, found);
     TEST_ASSERT_EQUAL_INT(COMPONENT_TERMINATING, info.state);
 

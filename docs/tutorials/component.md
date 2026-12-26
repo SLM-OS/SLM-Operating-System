@@ -89,6 +89,9 @@ state (#1876). It checks two things and changes nothing if either fails:
 | `UPDATING` | `TERMINATING` |
 | any of these | `UNLOADED` |
 
+`RUNNING` also needs a task id in the entry. Each registered name is unique:
+`component_register()` refuses one that is in use.
+
 An entry function uses two wrappers that name the calling task:
 `component_set_own_state(index, state)` and `component_keep_running(index)`,
 which is false once the component was asked to stop or was unregistered.

@@ -168,7 +168,7 @@ int cmd_component(int argc, char *argv[])
         int idx = component_register(name, version, type, priority);
         component_op_release();
         if (idx < 0) {
-            shell_puts("Failed to register component\r\n");
+            shell_puts("Failed to register component: name in use, or no free slot\r\n");
             return -1;
         }
 

@@ -12,6 +12,7 @@
 #include "task.h"
 #include "sched.h"
 #include "test_wait.h"
+#include "timer.h"
 #include "../include/shell.h"
 #include <stdint.h>
 #include <stddef.h>
@@ -375,18 +376,22 @@ static void test_component_state_transitions(void)
     TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
     TEST_ASSERT_EQUAL_UINT8(COMPONENT_INITIALIZING, info.state);
 
-    /* Transition to RUNNING */
-    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, COMPONENT_RUNNING));
+    /* Transition to RUNNING: not without a task */
+    const uint32_t id = 0xFFFF0004u;    /* no real task */
+    TEST_ASSERT_EQUAL(COMPONENT_ERR_TRANSITION,
+                      component_transition((uint32_t)idx, 0, COMPONENT_RUNNING));
+    TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, id));
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, id, COMPONENT_RUNNING));
     TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
     TEST_ASSERT_EQUAL_UINT8(COMPONENT_RUNNING, info.state);
 
     /* Transition to UPDATING */
-    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, COMPONENT_UPDATING));
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, id, COMPONENT_UPDATING));
     TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
     TEST_ASSERT_EQUAL_UINT8(COMPONENT_UPDATING, info.state);
 
     /* Transition to TERMINATING */
-    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, 0, COMPONENT_TERMINATING));
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, id, COMPONENT_TERMINATING));
     TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
     TEST_ASSERT_EQUAL_UINT8(COMPONENT_TERMINATING, info.state);
 }
@@ -481,6 +486,8 @@ static void test_component_state_invalid_index(void)
 extern void msg_router_init(void);
 extern void msg_router_unsubscribe_all(int component_idx);
 extern int msg_router_subscribe(const char *topic_name, int component_idx);
+extern int msg_router_subscribe_running(const char *topic_name, int component_idx,
+                                        uint32_t task_id);
 extern void msg_router_get_subscriptions(int component_idx, char topic_names[][16],
                                          int *count_out, int max_topics);
 extern int sensor_monitor_get_alert_count(void);
@@ -895,6 +902,90 @@ static void test_component_ops_survive_a_killed_swap(void)
     TEST_ASSERT_EQUAL(0, component_stop("sensor_monitor"));
 }
 
+/* Tests: a task killed in the middle of a start, once the entry names the new
+ * task, still queues that task. Else the entry could never be stopped. */
+static volatile uint32_t link_reached;
+static volatile uint32_t link_saw_kill;
+
+static void link_until_killed(void)
+{
+    __atomic_store_n(&link_reached, 1u, __ATOMIC_RELEASE);
+    for (int ms = 0; ms < 2000 && !link_saw_kill; ms++) {
+        link_saw_kill = task_current()->state == TASK_TERMINATED;
+        timer_busy_wait_us(1000);
+    }
+    timer_busy_wait_us(30000);      /* some ticks, which could switch it out */
+}
+
+static void starter_entry(void *arg)
+{
+    (void)arg;
+    (void)component_run("counter");
+}
+
+static void test_component_start_killed_before_queueing(void)
+{
+    cleanup_all_components();
+    link_reached = 0;
+    link_saw_kill = 0;
+    struct task *t = task_create("comp_starter", starter_entry, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    const uint32_t gen = t->generation;
+    t->cpu_affinity = 1;
+    component_test_link_hook = link_until_killed;
+    scheduler_add_task(t);
+    bool reached = test_wait_u32_nonzero("start linked", &link_reached, TEST_WAIT_S(5)) >= 0;
+    component_test_link_hook = NULL;
+    int killed = task_kill(t, gen);
+
+    TEST_ASSERT_TRUE(reached);
+    TEST_ASSERT_EQUAL(TASK_KILL_OK, killed);
+    wait_running(component_find("counter"));
+    TEST_ASSERT_TRUE(link_saw_kill != 0u);
+    TEST_ASSERT_EQUAL(0, component_stop("counter"));
+    TEST_ASSERT_EQUAL_UINT32(0, component_count());
+}
+
+/* Tests: a second entry of a live component's name, in a lower slot, would be
+ * the one that stops and swaps find. */
+static void test_component_name_in_use_is_refused(void)
+{
+    cleanup_all_components();
+    int low = component_register("low", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
+    int idx = component_run("counter");
+    wait_running(idx);
+    TEST_ASSERT_LESS_THAN(idx, low);
+    TEST_ASSERT_EQUAL(0, component_unregister((uint32_t)low));
+
+    TEST_ASSERT_EQUAL(-1, component_register("counter", "1.0", COMPONENT_TYPE_SERVICE,
+                                             COMPONENT_PRIORITY_NORMAL));
+    TEST_ASSERT_EQUAL(idx, component_find("counter"));
+    TEST_ASSERT_EQUAL(0, component_stop("counter"));
+    TEST_ASSERT_EQUAL_UINT32(0, component_count());
+}
+
+/* Tests: a hot swap can't subscribe a component that is on its way out, or an
+ * index that another task's component has now (#1876). */
+static void test_subscribe_running_needs_the_running_task(void)
+{
+    cleanup_all_components();
+    msg_router_init();
+    const uint32_t id = 0xFFFF0005u;    /* no real task */
+    int idx = register_in_state("leaving", id, COMPONENT_RUNNING);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
+    TEST_ASSERT_EQUAL(0, msg_router_subscribe_running("swapX", idx, id));
+    TEST_ASSERT_EQUAL(0, msg_router_subscribe_running("swap/*", idx, id));
+    TEST_ASSERT_EQUAL(-1, msg_router_subscribe_running("swapY", idx, id + 1u));
+    msg_router_unsubscribe_all(idx);
+
+    TEST_ASSERT_EQUAL(0, component_transition((uint32_t)idx, id, COMPONENT_TERMINATING));
+    TEST_ASSERT_EQUAL(-1, msg_router_subscribe_running("swapX", idx, id));
+    TEST_ASSERT_EQUAL(-1, msg_router_subscribe_running("swap/*", idx, id));
+    TEST_ASSERT_EQUAL(-1, msg_router_subscribe_running("swapX", -1, id));
+    TEST_ASSERT_EQUAL(0, subscription_count(idx));
+    cleanup_all_components();
+}
+
 #endif /* ENABLE_BOOT_TESTS */
 
 /* ============================================================================
@@ -1161,6 +1252,9 @@ int test_suite_component(void)
     RUN_TEST(test_hot_swap_new_one_ends_during_replay);
     RUN_TEST(test_component_unregister_waits_for_its_turn);
     RUN_TEST(test_component_ops_survive_a_killed_swap);
+    RUN_TEST(test_component_start_killed_before_queueing);
+    RUN_TEST(test_component_name_in_use_is_refused);
+    RUN_TEST(test_subscribe_running_needs_the_running_task);
     RUN_TEST(test_hot_swap_ends_the_old_task);
     RUN_TEST(test_hot_swap_checks_the_new_one_first);
     RUN_TEST(test_hot_swap_new_one_does_not_start);

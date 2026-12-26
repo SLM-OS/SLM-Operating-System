@@ -640,6 +640,33 @@ pub extern "C" fn msg_router_init() {
 /// Returns 0 on success, -1 on error.
 #[no_mangle]
 pub extern "C" fn msg_router_subscribe(topic_name: *const u8, component_idx: i32) -> i32 {
+    subscribe(topic_name, component_idx, None)
+}
+
+/// `msg_router_subscribe` for a caller other than the component itself (a hot
+/// swap): refused, with -1, unless task `task_id` runs the component and it is
+/// RUNNING. The check is made under the router lock, and a component leaves
+/// RUNNING before its cleanup unsubscribes it, so no subscription is added
+/// after that and left for the next component at the index (#1876).
+#[no_mangle]
+pub extern "C" fn msg_router_subscribe_running(
+    topic_name: *const u8,
+    component_idx: i32,
+    task_id: u32,
+) -> i32 {
+    subscribe(topic_name, component_idx, Some(task_id))
+}
+
+/// Call with MSG_ROUTER_LOCK held. The registry lock nests inside it.
+fn may_subscribe(component_idx: i32, runner: Option<u32>) -> bool {
+    match (runner, usize::try_from(component_idx)) {
+        (None, _) => true,
+        (Some(task_id), Ok(idx)) => crate::component::registry::is_running(idx, task_id),
+        (Some(_), Err(_)) => false,
+    }
+}
+
+fn subscribe(topic_name: *const u8, component_idx: i32, runner: Option<u32>) -> i32 {
     if topic_name.is_null() {
         return -1;
     }
@@ -674,6 +701,9 @@ pub extern "C" fn msg_router_subscribe(topic_name: *const u8, component_idx: i32
     // Wildcard subscription
     if is_wildcard_pattern(topic_name, TOPIC_NAME_LEN) {
         let _g = MSG_ROUTER_LOCK.lock_irqsave();
+        if !may_subscribe(component_idx, runner) {
+            return -1;
+        }
         // SAFETY: MSG_ROUTER_LOCK held — exclusive access to WILDCARD_SUBS.
         unsafe {
             // Idempotent: if this component is already wildcard-subscribed
@@ -702,6 +732,9 @@ pub extern "C" fn msg_router_subscribe(topic_name: *const u8, component_idx: i32
     }
 
     let _g = MSG_ROUTER_LOCK.lock_irqsave();
+    if !may_subscribe(component_idx, runner) {
+        return -1;
+    }
     // SAFETY: MSG_ROUTER_LOCK held — exclusive access to TOPICS / TOPIC_COUNT.
     unsafe {
         // Find existing topic

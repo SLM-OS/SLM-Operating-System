@@ -74,9 +74,9 @@ extern void msg_router_unsubscribe_all(int component_idx);
  * W3). The unload frees the slot whatever state the task died in (#1563,
  * #1876), and in one step with the owner check, so nothing can take the slot
  * in between. The subscriptions go first: once the slot is free they could be
- * the next component's. TERMINATING goes before both, for a killed task: a
- * hot swap that subscribes this component and then still finds it RUNNING
- * knows that the unsubscribe is yet to come.
+ * the next component's. TERMINATING goes before both, for a killed task:
+ * from then on msg_router_subscribe_running() refuses it, so a hot swap can't
+ * add a subscription after the unsubscribe.
  */
 static void component_task_cleanup(void *arg)
 {
@@ -718,6 +718,9 @@ void component_test_fail_next_spawn(void)
 {
     test_fail_next_spawn = true;
 }
+
+/* Runs once the entry names the new task, before that task is queued. */
+void (*component_test_link_hook)(void);
 #endif
 
 static int spawn_claimed(const struct builtin_component *bc, const char *name);
@@ -843,12 +846,23 @@ static int spawn_claimed(const struct builtin_component *bc, const char *name)
     ctx->component_idx = comp_idx;
     ctx->task_id = task_id;
     task_set_cleanup(task, component_task_cleanup, ctx);
+
+    /* IRQs off from the link to the queue. A task that is killed runs on to
+     * its next switch, so this one gets there: an entry that names a task
+     * which was never queued could be neither started, stopped nor killed. */
+    irq_flags_t irq = irq_save();
     if (component_set_task((uint32_t)comp_idx, task_id) != 0) {
+        irq_restore(irq);
         uart_printf("Component '%s' was unregistered while it started\n", name);
         scheduler_terminate_task(task);
         task_destroy(task);     /* frees ctx */
         return -1;
     }
+#if defined(ENABLE_BOOT_TESTS)
+    if (component_test_link_hook) {
+        component_test_link_hook();
+    }
+#endif
     swap_state_bind(bc, task_id);
 
     /* Pre-initialize echo service state (before task starts). Use atomics
@@ -870,6 +884,7 @@ static int spawn_claimed(const struct builtin_component *bc, const char *name)
 
     /* Add to scheduler — don't yield here, timer preemption will start the task */
     scheduler_add_task(task);
+    irq_restore(irq);
 
     uart_printf("Component '%s' v%s started (idx=%d, task=%u)\n",
                 bc->name, bc->version, comp_idx, task_id);
@@ -1206,7 +1221,8 @@ uint32_t component_get_swap_state(uint8_t *buf, uint32_t max_size)
 
 extern void msg_router_get_subscriptions(
     int component_idx, char topic_names[][16], int *count_out, int max_topics);
-extern int msg_router_subscribe(const char *topic_name, int component_idx);
+extern int msg_router_subscribe_running(const char *topic_name, int component_idx,
+                                        uint32_t task_id);
 
 /* All the topics the router has (MAX_TOPICS, msg_router.rs), so the count it
  * returns never exceeds the array. */
@@ -1315,15 +1331,14 @@ static int hot_swap_claimed(const char *old_name, const char *new_name,
 #endif
     int moved = 0;
     for (int i = 0; new_task != 0u && i < saved_count; i++) {
-        if (msg_router_subscribe(saved_topics[i], new_idx) == 0) {
+        if (msg_router_subscribe_running(saved_topics[i], new_idx, new_task) == 0) {
             moved++;
-        } else {
+        } else if (component_is_running((uint32_t)new_idx, new_task)) {
             uart_printf("[WARN] Hot-swap: '%s' could not be subscribed to '%s'\n",
                         new_name, saved_topics[i]);
         }
     }
-    /* RUNNING still: its cleanup has not removed any subscription yet, so it
-     * will remove these too. Otherwise it may have come too early for them. */
+    /* If it ended meanwhile, its cleanup removes what was added. */
     if (new_task != 0u && !component_is_running((uint32_t)new_idx, new_task)) {
         new_task = 0u;
     }
@@ -1339,9 +1354,6 @@ static int hot_swap_claimed(const char *old_name, const char *new_name,
         if (left >= 0 && component_get_info((uint32_t)left, &info) == 0 &&
             component_stop_at(new_name, left, &info) != 0) {
             uart_printf("Hot-swap: '%s' is still registered (idx %d)\n", new_name, left);
-        } else if (new_idx >= 0) {
-            /* Its cleanup is over. The claim keeps the index free. */
-            msg_router_unsubscribe_all(new_idx);
         }
         return -1;
     }

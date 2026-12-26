@@ -84,12 +84,17 @@ pub fn count() -> usize {
 
 /// Register a new component.
 ///
-/// Returns the slot index on success.
+/// Returns the slot index on success. A name that is in use is refused: starts,
+/// stops and swaps look a component up by name, and a second entry could hide
+/// the live one (#1876).
 pub fn register(info: ComponentInfo) -> Result<usize, &'static str> {
     let _g = REGISTRY_LOCK.lock_irqsave();
     // SAFETY: We hold the lock, SyncUnsafeCell guarantees no other access
     let result = unsafe {
         let reg = &mut *REGISTRY.get();
+        if reg.components.iter().any(|slot| slot.is_active() && slot.name == info.name) {
+            return Err("Component name already registered");
+        }
         // Find an empty slot
         let mut slot_idx = None;
         for (i, slot) in reg.components.iter().enumerate() {
@@ -214,9 +219,10 @@ pub fn is_running(index: usize, task_id: u32) -> bool {
     let _g = REGISTRY_LOCK.lock_irqsave();
     // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
     let reg = unsafe { &*REGISTRY.get() };
-    reg.components.get(index).is_some_and(|slot| {
-        slot.is_active() && slot.task_id == task_id && slot.state == ComponentState::Running
-    })
+    task_id != 0
+        && reg.components.get(index).is_some_and(|slot| {
+            slot.is_active() && slot.task_id == task_id && slot.state == ComponentState::Running
+        })
 }
 
 /// Why `transition` changed nothing.
@@ -249,7 +255,8 @@ pub fn transition(index: usize, task_id: u32, to: ComponentState) -> Result<(), 
     if slot.task_id != task_id {
         return Err(TransitionError::NotOwner);
     }
-    if !slot.state.can_become(to) {
+    // Nothing runs without a task.
+    if !slot.state.can_become(to) || (to == ComponentState::Running && task_id == 0) {
         return Err(TransitionError::Illegal);
     }
     if to == ComponentState::Unloaded {
@@ -357,6 +364,29 @@ mod tests {
                 unregister(idx).unwrap();
             }
         }
+    }
+
+    /// #1876: a second entry of the same name could hide the live one from the
+    /// lookups that starts, stops and swaps make.
+    #[test]
+    fn register_refuses_a_name_in_use() {
+        let idx = registered(b"fsm-name", ComponentState::Loaded, 0);
+        let mut twin = ComponentInfo::new();
+        twin.set_name(b"fsm-name");
+        assert!(register(twin.clone()).is_err());
+        unregister(idx).unwrap();
+        let again = register(twin).expect("the name is free again");
+        unregister(again).unwrap();
+    }
+
+    /// #1876: RUNNING without a task would refuse every start of the component.
+    #[test]
+    fn running_needs_a_task() {
+        let idx = registered(b"fsm-taskless", ComponentState::Initializing, 0);
+        assert_eq!(transition(idx, 0, ComponentState::Running), Err(TransitionError::Illegal));
+        set_task(idx, 0x1876_0004).unwrap();
+        assert_eq!(transition(idx, 0x1876_0004, ComponentState::Running), Ok(()));
+        unregister(idx).unwrap();
     }
 
     /// #1876: a task that no longer runs the component at its index, or a
