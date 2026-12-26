@@ -42,7 +42,8 @@ enum model_preload_state {
 #define MODEL_PRELOAD_WAIT_NONE    -1   /* by name: not loading and not loaded */
 #define MODEL_PRELOAD_WAIT_TIMEOUT -2   /* still loading */
 #define MODEL_PRELOAD_WAIT_FAILED  -3   /* the load failed or was killed */
-#define MODEL_PRELOAD_WAIT_REUSED  -4   /* by ticket: over, and its slot has another load */
+#define MODEL_PRELOAD_WAIT_REUSED  -4   /* by ticket: over, and its slot has another load
+                                         * or its model was unloaded */
 
 /* Start loading `name`: "mnist" is the built-in model, anything else a path,
  * relative to the session's directory; the registry gets the model under its

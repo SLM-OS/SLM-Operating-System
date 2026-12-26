@@ -619,6 +619,55 @@ static void test_preload_kill_not_finished(void)
     TEST_ASSERT_TRUE_MESSAGE(idx >= 0, "the reclaim of a killed preload ended the next one");
 }
 
+/* The model of a finished preload was unloaded and its index has another one:
+ * the ticket must not give out that index. */
+static void test_preload_ticket_after_unload(void)
+{
+    uint64_t ticket = 0;
+    unload_mnist();
+    TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_STARTED, model_preload_start("mnist", &ticket));
+    const int idx = model_preload_wait_ticket(ticket, 5000u);
+    TEST_ASSERT_TRUE(idx >= 0);
+    unload_mnist();
+    const int other = rust_model_load("classifier", mnist_onnx_start,
+                                      (size_t)(mnist_onnx_end - mnist_onnx_start));
+    const int waited = model_preload_wait_ticket(ticket, 0u);
+    if (other >= 0) {
+        (void)rust_model_unload((uint32_t)other);
+    }
+    EXPECT_EQUAL(idx, other, "the test needs the same index again");
+    EXPECT_EQUAL(MODEL_PRELOAD_WAIT_REUSED, waited, "a waiter got another model's index (#1869)");
+}
+
+/* 49 characters, as many as slm.model_preload() once passed on, and a longer
+ * path that begins with them. */
+#define LUA_SHORT "/mnt/files/kill-latch-a-path-of-49-characters-abc"
+_Static_assert(sizeof(LUA_SHORT) == 50, "49 characters and the NUL");
+#define LUA_LONG  LUA_SHORT "-and-more"
+
+static bool write_mnist(const char *path);
+
+static void test_lua_preload_takes_the_whole_path(void)
+{
+    if (!write_mnist(LUA_SHORT) || !write_mnist(LUA_LONG)) {
+        TEST_IGNORE_MESSAGE("no /mnt/files here");
+    }
+    const int rc = shell_execute("lua-admin -e \"assert(slm.model_preload('" LUA_LONG "') == 0)\"");
+    const int idx_long = model_preload_wait(LUA_LONG, 5000u);
+    const int idx_short = model_preload_wait(LUA_SHORT, 5000u);
+    if (idx_long >= 0) {
+        (void)rust_model_unload((uint32_t)idx_long);
+    }
+    if (idx_short >= 0) {
+        (void)rust_model_unload((uint32_t)idx_short);
+    }
+    (void)shell_execute("rm " LUA_LONG);
+    (void)shell_execute("rm " LUA_SHORT);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE_MESSAGE(idx_long >= 0, "slm.model_preload cut the path (#1869)");
+    EXPECT_EQUAL(MODEL_PRELOAD_WAIT_NONE, idx_short, "slm.model_preload loaded another file");
+}
+
 /* A model loaded under a name of its own is found by it. */
 static void test_preload_finds_a_named_model(void)
 {
@@ -1017,14 +1066,12 @@ static void test_echo_after_kill(void)
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_named("echo"));
 }
 
-static bool es_sending;
 static bool es_sent;
 static int es_rc;               /* before es_sent */
 
 static void es_sender(void *arg)
 {
     (void)arg;
-    __atomic_store_n(&es_sending, true, __ATOMIC_RELEASE);
     es_rc = shell_execute("component send hello");
     __atomic_store_n(&es_sent, true, __ATOMIC_RELEASE);
 }
@@ -1038,15 +1085,15 @@ static void test_echo_killed_during_send(void)
         TEST_IGNORE_MESSAGE("needs two CPUs");
     }
     uint32_t gen;
-    __atomic_store_n(&es_sending, false, __ATOMIC_RELEASE);
     __atomic_store_n(&es_sent, false, __ATOMIC_RELEASE);
     TEST_ASSERT_TRUE(component_run("echo") >= 0);
     TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_sender", es_sender, &gen));
-    for (uint32_t ms = 0; ms < 3000u && !__atomic_load_n(&es_sending, __ATOMIC_ACQUIRE); ms++) {
+    for (uint32_t ms = 0; ms < 3000u && !component_echo_unread_for_test(); ms++) {
         timer_busy_wait_us(1000u);
     }
-    timer_busy_wait_us(100000u);
+    const bool on_its_way = component_echo_unread_for_test();
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_named("echo"));
+    TEST_ASSERT_TRUE_MESSAGE(on_its_way, "the message was not sent before the kill");
     TEST_ASSERT_TRUE_MESSAGE(test_wait_flag("send ended", &es_sent, 2000000u) >= 0,
                              "a sender waited for a killed echo task (#1871)");
     TEST_ASSERT_EQUAL_INT(-1, es_rc);
@@ -1113,6 +1160,8 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_preload_kills_free_the_slots);
     RUN_LATCH_TEST(test_preload_kill_starter);
     RUN_LATCH_TEST(test_preload_kill_not_finished);
+    RUN_LATCH_TEST(test_preload_ticket_after_unload);
+    RUN_LATCH_TEST(test_lua_preload_takes_the_whole_path);
     RUN_LATCH_TEST(test_preload_finds_a_named_model);
     RUN_LATCH_TEST(test_model_name_too_long);
     RUN_LATCH_TEST(test_preload_ticket_names_one_load);

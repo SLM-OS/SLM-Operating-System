@@ -197,6 +197,11 @@ int component_find_by_task(uint32_t task_id);
  */
 int component_run(const char *name);
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Tests: whether a message waits in the echo mailbox. */
+bool component_echo_unread_for_test(void);
+#endif
+
 /**
  * component_run without the component's own start: for that start itself
  * (slm_runner_start), which serializes its starts and stops.

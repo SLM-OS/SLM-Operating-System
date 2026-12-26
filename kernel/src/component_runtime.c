@@ -190,6 +190,13 @@ static struct {
     char data[64];
 } echo_mailbox;
 
+#if defined(ENABLE_BOOT_TESTS)
+bool component_echo_unread_for_test(void)
+{
+    return __atomic_load_n(&echo_mailbox.ready, __ATOMIC_ACQUIRE) != 0u;
+}
+#endif
+
 static void echo_service_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;

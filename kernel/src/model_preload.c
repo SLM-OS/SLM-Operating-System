@@ -341,18 +341,29 @@ int model_preload_start(const char *name, uint64_t *ticket)
     return rc;
 }
 
+/* The index of the model that a finished load brought: looked up again, since
+ * the model can have been unloaded and its index given to another one. */
+static int preload_result(const char *key)
+{
+    const int idx = preload_registry_find(key);
+    return idx >= 0 ? idx : MODEL_PRELOAD_WAIT_REUSED;
+}
+
 static int preload_wait_until(uint64_t ticket, uint64_t deadline)
 {
+    char key[VFS_MAX_PATH];
     for (;;) {
         irq_flags_t flags = spin_lock_irqsave(&preload_lock);
         const struct preload_slot *s = preload_find_locked(ticket);
         const enum model_preload_state state = s ? s->state : MODEL_PRELOAD_FREE;
-        const int result = s ? s->result : -1;
+        if (state == MODEL_PRELOAD_DONE) {
+            memcpy(key, s->key, sizeof(key));
+        }
         spin_unlock_irqrestore(&preload_lock, flags);
 
         switch (state) {
         case MODEL_PRELOAD_DONE:
-            return result;
+            return preload_result(key);
         case MODEL_PRELOAD_FAILED:
             return MODEL_PRELOAD_WAIT_FAILED;
         case MODEL_PRELOAD_FREE:

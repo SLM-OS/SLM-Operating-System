@@ -4034,7 +4034,7 @@ static void model_show_pools(void)
 
 /* `model preload <name>` (#64): start loading in a background task
  * (model_preload.h) and return at once. */
-static int model_preload_cmd(const char *name)
+int model_preload_cmd(const char *name)
 {
     uint64_t ticket;
     switch (model_preload_start(name, &ticket)) {
@@ -12560,11 +12560,17 @@ static void thermal_log_task(void *arg)
     /* A `thermal log <ms>` after a `thermal log 0` takes the stop back if it
      * comes before this ends, and starts a new task if it comes after. */
     while (!bg_task_end_if_stopping(&g_thermal_log_task)) {
+        /* A kill waits for the line's end: the readings hold what only this
+         * task gives back, such as a firmware mailbox buffer (Pi 5). */
+        if (!kill_defer_enter_unforced()) {
+            return;             /* being killed; its state goes idle with it */
+        }
         char prefix[40];
         uart_snprintf(prefix, sizeof(prefix), "[thermal t=%llus]",
                       (unsigned long long)(timer_get_count() / timer_get_frequency()));
         thermal_print_line(thermal_uart_out, prefix);
         thermal_print_cpus();
+        kill_defer_exit_unforced();
         task_sleep_ms(atomic_load(&g_thermal_log_ms));
     }
 }

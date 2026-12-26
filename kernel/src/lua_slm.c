@@ -808,21 +808,13 @@ static int l_model_unpin(lua_State *L) {
 
 /**
  * slm.model_preload(name) - Preload a model in a background task (#64)
- * Currently only "mnist" is supported for async preload.
- * Returns 0 on success (preload started), -1 on error.
+ * As the shell's `model preload`: "mnist" is the built-in model, anything else
+ * a path.
+ * Returns 0 on success (loading or loaded), -1 on error.
  */
 static int l_model_preload(lua_State *L) {
     if (!L) return 0;
-    const char *name = luaL_checkstring(L, 1);
-
-    /* Delegate to shell_execute which drives the preload_task_entry
-     * background task. This reuses the shell's preload infrastructure
-     * without duplicating the task-spawn logic. */
-    char cmd[64];
-    extern int uart_snprintf(char *buf, size_t size, const char *fmt, ...);
-    uart_snprintf(cmd, sizeof(cmd), "model preload %s", name);
-    int rc = shell_execute(cmd);
-    lua_pushinteger(L, rc);
+    lua_pushinteger(L, model_preload_cmd(luaL_checkstring(L, 1)));
     return 1;
 }
 
