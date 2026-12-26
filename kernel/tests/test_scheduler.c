@@ -272,8 +272,8 @@ static void test_daif_saved_in_context(void)
 /*
  * Test: New task's DAIF starts with IRQ masked (0x080).
  * This prevents timer interrupts from firing during the fragile first
- * context switch into the task. IRQs are unmasked when the task calls
- * spin_unlock_irqrestore or explicitly clears the I bit.
+ * context switch into the task. task_entry_trampoline() unmasks them once
+ * the switch is complete (#1047), on the CPUs task_entry_unmasks_irq() names.
  */
 static void test_new_task_daif_irq_masked(void)
 {

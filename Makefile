@@ -2611,6 +2611,7 @@ info:
 	@echo "Kernel binary:  $(KERNEL_BIN)"
 	@echo "QEMU machine:   $(QEMU_MACHINE)"
 	@echo "QEMU CPU:       $(QEMU_CPU)"
+	@echo "QEMU accel:     $(if $(QEMU_ACCEL),$(X86_ACCEL),tcg)"
 	@echo "QEMU memory:    $(QEMU_MEMORY)"
 	@echo "QEMU cores:     $(QEMU_CORES)"
 
@@ -2728,5 +2729,6 @@ help:
 	@echo "  make BUILD_TYPE=Debug   Build everything (Debug)"
 	@echo "  make shell              Build and run interactive shell"
 	@echo "  make test               Run all tests"
+	@echo "  make test PLATFORM=X86_64 X86_ACCEL=kvm  Run the x86-64 tests with KVM (default: tcg)"
 	@echo "  make debug              Start QEMU with GDB server"
 	@echo "  make gdb                Connect to QEMU (run in 2nd terminal)"

@@ -105,10 +105,12 @@ switch_to:
      * Until then the window runs with the OUTGOING task's DAIF, which is
      * not always masked: schedule() ends its rq_lock section, restoring
      * its caller's DAIF, before it calls switch_to. A caller that had IRQs
-     * open (idle's own yield(), the resched trampoline) has them open here
-     * too. An IRQ taken then does not switch tasks, because schedule()
-     * has set preempt_disabled for this CPU, and its trap frame saves and
-     * restores the general and FP/SIMD registers this code uses.
+     * open has them open here too: for example an ordinary task that calls
+     * yield() (tasks are unmasked at entry, #1047), idle's own yield(), or
+     * the resched trampoline. An IRQ taken then does not switch tasks,
+     * because schedule() has set preempt_disabled for this CPU, and its
+     * trap frame saves and restores the general and FP/SIMD registers this
+     * code uses.
      */
     add     x2, x1, #TASK_CONTEXT_OFFSET    /* x2 = &new->context */
 

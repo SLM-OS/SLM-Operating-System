@@ -1,7 +1,7 @@
 /*
  * uart_pl011.c - PL011 UART driver for SLM-OS
  *
- * Supports: QEMU virt machine, Raspberry Pi 5
+ * Supports: QEMU virt machine (the Raspberry Pi 5 uses uart_rp1.c)
  *
  * The PL011 is ARM's PrimeCell UART with 16-entry FIFOs.
  * On QEMU, baud rate configuration is ignored (virtual serial).

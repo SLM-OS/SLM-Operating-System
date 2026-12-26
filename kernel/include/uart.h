@@ -3,8 +3,10 @@
  *
  * Platform-independent UART interface. The actual implementation
  * is selected at compile time based on the target platform:
- *   - PL011 for QEMU virt and Raspberry Pi 5
- *   - Tegra186-UART for Jetson Orin Nano
+ *   - PL011 for QEMU virt (uart_pl011.c)
+ *   - PL011 on RP1 for Raspberry Pi 5 (uart_rp1.c)
+ *   - Tegra186-UART for Jetson Orin Nano (uart_tegra.c)
+ *   - 16550 for x86-64 (uart_x86.c)
  *
  * Thread Safety:
  *   uart_puts() and uart_printf() are synchronized with a spinlock to prevent
