@@ -278,7 +278,7 @@ GPU power domain, XUSB, camera, RCE, I2C). They are SoC-wide, not board-specific
 | ESP | 4 GiB `SLMOS-ESP` on NVMe | 4 GiB `SLMOS-ESP` on NVMe |
 | Power-on default | SD Linux (UEFI-direct runs need BootNext) | UEFI-direct SLM-OS (BootOrder `0009` first) |
 | Camera | IMX219 on connector A; the only lab board with one | none |
-| Onboard RJ45 | not working reliably: every jetson-nano-1 UEFI-direct boot after a warm reset from SD Linux stopped at the MSI self-test with rc=-35 and left the RJ45 unregistered (3 of 3 in #1340 and one more on 2026-12-08; on 2026-12-08 498 of the 500 self-test interrupts arrived). Cold power-on boots (2026-12-17/18, #1539, `docs/evidence/1539-no-reboot/`): 4 of 6 passed the self-test (500/500) with the RTL8168 registered, the first passing nano-1 boots on record; the other 2 stopped at the same self-test with no interrupt delivered. #1340 is open, cause not established | works (#25: 10/10 cold and 10/10 warm boots) |
+| Onboard RJ45 | the board's network port. With a cable, 3 of 3 cold power-on boots passed on 2026-12-18 (link, DHCP and ping), 7 of 9 cold boots in all by then. No later capture in `docs/evidence/` shows the failure below, and a warm reset on 2026-12-23 passed too (`docs/evidence/gpu-speed-1488/warm-reset/nano-1/`). Until 2026-12-08: every jetson-nano-1 UEFI-direct boot after a warm reset from SD Linux stopped at the MSI self-test with rc=-35 and left the RJ45 unregistered (3 of 3 in #1340 and one more on 2026-12-08; on 2026-12-08 498 of the 500 self-test interrupts arrived). Cold power-on boots (2026-12-17/18, #1539, `docs/evidence/1539-no-reboot/`): 4 of 6 passed the self-test (500/500) with the RTL8168 registered, the first passing nano-1 boots on record; the other 2 stopped at the same self-test with no interrupt delivered. #1340 is open, cause not established | works (#25: 10/10 cold and 10/10 warm boots) |
 
 Deploy details per board: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md).
 
@@ -320,12 +320,12 @@ the source, not read from the device tree (DT) or the UEFI memory map.
 | Preemption | Hardware timer ticks on every CPU (patched BL31) |
 | Memory | The PMM regions skip the OP-TEE carveout (about 6.9 GiB in the three PMM ranges above the kernel image (heap start `0x83260000`); a booted kernel reported 6,125,504 KB free after boot-time allocations (`docs/evidence/nic-25/final/slmos/final_image_45909305/raw/boot_console_slmos.txt`)); UEFI's only firmware-owned RAM below `0x240000000` is 128 KB of RuntimeServicesData at `0xFFFE0000`, which the PMM range already stops at |
 | BPMP | IVC handshake and MRQ calls work; every cold bring-up depends on it (see the table above) |
-| USB / network | Works (#1084). `xhci_init` brings XUSB up from cold (see [XUSB cold bring-up](#xusb-cold-bring-up)); the hub on usb2-1 and the RTL8153 behind it enumerate, CDC-ECM binds; DHCP, ping and the telnet shell work. USB2 only: the SuperSpeed lanes are not used |
+| USB / network | Works (#1084). `xhci_init` brings XUSB up from cold (see [XUSB cold bring-up](#xusb-cold-bring-up)); the hub on usb2-1 and the RTL8153 behind it enumerate, CDC-ECM binds; DHCP, ping and the telnet shell work. USB2 only: the SuperSpeed lanes are not used. The lab boards' RTL8153 adapters were removed in December 2026, so they have no `usb0`; their network is the RJ45 |
 | Camera RCE | Works: `rcediag` completes HELLO, PING and `CH_SETUP`. MB2 loads the RCE firmware before UEFI, and `camrtc_init` powers RCE through BPMP |
 | Camera I2C / IMX219 | Works on jetson-nano-1, the board with the camera (#1235; see [IMX219 camera](#imx219-camera-1235) and [`jetson-camera.md`](jetson-camera.md)): `imx219` reads CHIP_ID 0x0219, `csidiag` captures (status=1), and Lua capture, `camera_sweep.lua`, `camera_flatfield.lua` and `demo_imx219_mnist.lua` run (CHIP_ID, `csidiag`, Lua capture, the demo and `camera_metrics.lua` rechecked 2026-12-08) |
 | GPU | Works (#1088). Brought up from cold during boot (see [GA10B cold bring-up](#ga10b-cold-bring-up)); the MNIST GPU pipeline (`slm.gpu_run_mnist`, `slm.model_infer_file` with `gpu use inference on`) runs on an SLM-OS-created channel. The sched and eviction GPU consumers and the operator library run on the same channel (#1092, PR #1095; see [Scheduler and eviction GPU consumers](#scheduler-and-eviction-gpu-consumers-1092)) |
 | PCIe | The generic PCIe layer has no Jetson backend (`pcie: no backend available`). PCIe C8, the only root complex SLM-OS uses on Jetson, is brought up by its own cold run (#25) |
-| Onboard RJ45 | Works on jetson-nano-2; on jetson-nano-1 every recorded boot stopped at the MSI self-test (#1340) (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case |
+| Onboard RJ45 | The network port of both lab boards. Works on jetson-nano-2; on jetson-nano-1 the bring-up failed on 2 of the first 9 cold power-on boots and on the first 4 warm resets, all by 2026-12-18; no later capture in `docs/evidence/` shows the failure, but its cause is not known (#1340, open) (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case |
 | Models from disk | Works ([ADR 0002](adr/0002-uefi-model-delivery.md), [Models on the ESP](deploy/jetson-uefi-direct.md#models-on-the-esp)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it and `slm load` took 346 ms (c69438a2, 2026-11-07; that run's 55.6 s from power-on to `slmos>` predates the caches-on stub copy of 2026-12-01, 90bb8063, which removed about 21 s) |
 | Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. After boot it is 204 MHz again until something runs ([clock governor](#clock-governor-39)). `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
 
@@ -558,8 +558,8 @@ connection dropped during the same prompt.
 
 ### Onboard RJ45 (RTL8168 on PCIe C8, #25)
 
-Works after a UEFI-direct boot on jetson-nano-2; not so far on jetson-nano-1
-(#1340, below). The Super Developer Kit's RJ45 is a
+Works after a UEFI-direct boot on both lab boards; on jetson-nano-1 the bring-up
+failed on some boots until 2026-12-18 (#1340, below). The Super Developer Kit's RJ45 is a
 Realtek RTL8168H (`10EC:8168`, rev `0x15`) behind Tegra234 PCIe root
 complex C8 (`pcie@140a0000`), Gen1 x1, not the Tegra EQOS MAC. UEFI
 drives the NIC itself (the PXE and HTTP boot entries on jetson-nano-2
@@ -569,7 +569,7 @@ set), core and APB resets asserted, core clock gated, controller
 disabled through BPMP, power domain off. SLM-OS brings C8 up from cold
 during boot (`tegra_pcie_c8_boot_hook()`, right after `bpmp_init`,
 UEFI-direct only), as it does for XUSB and GA10B; the RTL8168 driver
-then registers as `eth0`, beside the USB CDC-ECM `usb0`. Order
+then registers as `eth0`. Order
 constraints, checked on the source by `make check-pcie-c8-cold-order`:
 
 1. Power the block through BPMP before any C8 register access (an
@@ -600,8 +600,12 @@ The full comparison is in
 [`networking.md`](networking.md) ("Onboard RJ45"); the bring-up, its
 error codes and the root cause of the old stall in
 [`jetson-pcie-investigation.md`](jetson-pcie-investigation.md). On
-jetson-nano-1 the same image has stopped at the MSI self-test on every
-recorded boot (4 of 4, all warm resets; #1340).
+jetson-nano-1 the bring-up stopped at the MSI self-test after the first 4 recorded
+warm resets (until 2026-12-08) and on 2 of the first 9 cold power-on boots. The last 3
+of those 9, on 2026-12-18 with a cable in the port, had link at 1000 Mb/s, DHCP and ping.
+No later capture in `docs/evidence/` shows the failure, and a warm reset on 2026-12-23
+passed (`docs/evidence/gpu-speed-1488/warm-reset/nano-1/`). The cause is not known
+(#1340, open).
 Commands: `c8`, `rtl`, `net linklog`, `net dhcpbench`, `iperf3`,
 `bulk` (see `help <cmd>`).
 
@@ -1081,4 +1085,4 @@ stuck in SLM-OS, SD Linux not coming up) are in
 ---
 
 *Created: 8 December 2026 (split from `docs/deploy/jetson-uefi-direct.md`, docs refresh D2 batch 5)*
-*Last updated: 8 December 2026: terms, the cold bring-up table and boot order, BPMP, the two boards, porting notes, RCE clock state from a live check, camera links moved to `jetson-camera.md` (docs refresh D2 batch 8)*
+*Last updated: 25 December 2026: RJ45 on jetson-nano-1, no USB network adapters; 8 December 2026: terms, the cold bring-up table and boot order, BPMP, the two boards, porting notes, RCE clock state from a live check, camera links moved to `jetson-camera.md` (docs refresh D2 batch 8)*

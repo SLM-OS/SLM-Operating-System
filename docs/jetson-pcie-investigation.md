@@ -9,7 +9,7 @@ network stack above it are in [`networking.md`](networking.md) ("Onboard
 RJ45"); the other blocks' cold bring-ups are tabulated in
 [`jetson-bringup.md`](jetson-bringup.md#cold-bring-up-at-a-glance).
 
-**Status (December 2026): resolved on jetson-nano-2, not working on jetson-nano-1 (below); UEFI-direct is the only Jetson boot (ADR 0018, #1252).** SLM-OS
+**Status (December 2026): resolved on jetson-nano-2; on jetson-nano-1 some boots failed until 2026-12-18, cause not known (below); UEFI-direct is the only Jetson boot (ADR 0018, #1252).** SLM-OS
 brings C8 up from cold after a UEFI-direct boot, reaches L0 (LTSSM
 0x11, Gen1 x1), enumerates the RTL8168 (10EC:8168), places its BARs
 where Linux does and gets MSI-X interrupts delivered: 10 of 10 cold
@@ -17,11 +17,11 @@ boots in the C1 run, 10 of 10 cold and 10 of 10 warm boots in the C4
 run on jetson-nano-2 (C1 and C4 are the #25 work items "PCIe C8 cold
 bring-up" and "robustness and boot paths"; records in
 `docs/evidence/nic-25/PROGRESS.md` and `docs/evidence/nic-25/slmos/c1/`,
-`.../c4/`). **jetson-nano-1 does not bring the RJ45 up reliably (#1340, open):** there the
-cold run usually reaches L0 and enumerates the NIC, then stops at the MSI self-test
-with -35 (`TEGRA_PCIE_ERR_IRQ`), and the RJ45 driver is not registered. Every
-nano-1 boot after a warm reset from SD Linux did this: 3 of 3 in the issue and
-one more on 2026-12-08. The first cold power-on boots (2026-12-17, #1539,
+`.../c4/`). **On jetson-nano-1 the bring-up has failed on some boots (#1340, open):** the
+cold run reached L0 and enumerated the NIC, then stopped at the MSI self-test
+with -35 (`TEGRA_PCIE_ERR_IRQ`), and the RJ45 driver was not registered. The
+first 4 recorded boots after a warm reset from SD Linux did this: 3 of 3 in the
+issue and one more on 2026-12-08. The first cold power-on boots (2026-12-17, #1539,
 `--session --no-reboot`, build `9f8d184f`, evidence
 `docs/evidence/1539-no-reboot/`) differed: boot 1 passed the self-test
 (`MSI-X vector 0 -> iMSI-RX -> SPI: 500/500 delivered`) and the RTL8168
@@ -29,8 +29,11 @@ driver came up (`rtl8168: up`), the first passing nano-1 boot on record;
 boots 2 and 3 stopped at the self-test with -35, `no interrupt delivered`
 (not one of the 500, unlike the 498 of 2026-12-08). A second cold series
 the same night (build `69a8255a`) passed the self-test on 3 of 3 (500/500,
-`rtl8168: up`, `eth0` registered; the RJ45 link was down, no carrier). So
-far 4 of 6 cold boots passed and 0 of 4 warm ones. On 2026-12-08 the first interrupt was delivered
+`rtl8168: up`, `eth0` registered; the RJ45 link was down, no carrier). With a
+cable in the port, 3 of 3 cold boots passed on 2026-12-18, each with link at
+1000 Mb/s, DHCP and ping (#1340). By then 7 of 9 cold boots had passed and 0 of 4
+warm ones. No later capture in `docs/evidence/` shows the failure, and a warm reset on
+2026-12-23 passed (`docs/evidence/gpu-speed-1488/warm-reset/nano-1/`). On 2026-12-08 the first interrupt was delivered
 and 498 of the 500 burst interrupts counted, while the self-test requires all
 500 (`pcie_tegra234_c8_cold.c`, `irq_burst_ok == irq_burst_n`; evidence
 `docs/evidence/camera-d2-batch8/nano1-2026-12-08.txt`). Cause not
@@ -340,6 +343,6 @@ Its experiments are still valid observations; the conclusions are not.
 
 ---
 
-*Created: April 2026. Last updated: 8 December 2026: the April kexec history moved to the
+*Created: April 2026. Last updated: 25 December 2026: jetson-nano-1's cold boots with a cable; 8 December 2026: the April kexec history moved to the
 archive, the C8 error codes and jetson-nano-1's MSI-stage stop (#1340) added (docs refresh
 D2 batch 8).*

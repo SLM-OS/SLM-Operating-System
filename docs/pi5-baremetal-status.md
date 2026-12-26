@@ -27,7 +27,11 @@ the test and benchmark results of April 2026, is
   under-voltage and throttling with three threads, the default for language
   models; with such a charger, use `--threads 2`
   ([threads and power supply](#threads-and-power-supply)).
-- **Lab boards:** pi-5-1 and pi-5-2, described in
+- **Cooling:** SLM-OS has no fan control on the Pi 5
+  ([#1859](https://github.com/SLM-OS/SLM-Operating-System/issues/1859)), so an active
+  cooler's fan runs at full speed all the time.
+- **Lab boards:** pi-5-1 and pi-5-2, both on official 27 W supplies; pi-5-2 has an
+  active cooler, pi-5-1 has none. Described in
   [`lab-operations.md`](lab-operations.md#raspberry-pi-5-boards).
 
 ## What works
