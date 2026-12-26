@@ -43,7 +43,8 @@ enum model_preload_state {
 #define MODEL_PRELOAD_WAIT_TIMEOUT -2   /* still loading */
 #define MODEL_PRELOAD_WAIT_FAILED  -3   /* the load failed or was killed */
 #define MODEL_PRELOAD_WAIT_REUSED  -4   /* by ticket: over, and its slot has another load
-                                         * or its model was unloaded */
+                                         * or its model was unloaded or swapped */
+#define MODEL_PRELOAD_WAIT_BUSY    -5   /* model_load_now(): every slot is loading */
 
 /* Start loading `name`: "mnist" is the built-in model, anything else a path,
  * relative to the session's directory; the registry gets the model under its
@@ -57,6 +58,12 @@ int model_preload_wait_ticket(uint64_t ticket, uint32_t timeout_ms);
 /* Wait for the load of `name` in progress, if there is one, else look for a
  * loaded model of that name or path. Never MODEL_PRELOAD_WAIT_REUSED. */
 int model_preload_wait(const char *name, uint32_t timeout_ms);
+
+/* The index of the model `name`, loaded by the calling task if it is neither
+ * loaded nor loading. If it is loading, wait for that load instead of making a
+ * second copy. Only a model index, or MODEL_PRELOAD_WAIT_TIMEOUT, _FAILED or
+ * _BUSY. Task context. */
+int model_load_now(const char *name, uint32_t timeout_ms);
 
 struct model_preload_info {
     enum model_preload_state state;
@@ -75,7 +82,8 @@ enum model_preload_hold {
     MODEL_PRELOAD_HOLD_NONE = 0,
     MODEL_PRELOAD_HOLD_CLAIMED,     /* the starter: slot taken, no task yet */
     MODEL_PRELOAD_HOLD_START,       /* before its kill-deferred section */
-    MODEL_PRELOAD_HOLD_BUFFER,      /* file read, buffer held; until a kill is asked */
+    MODEL_PRELOAD_HOLD_LOAD,        /* whoever loads: before its look at the registry */
+    MODEL_PRELOAD_HOLD_BUFFER,     /* file read, buffer held; until a kill is asked */
     MODEL_PRELOAD_HOLD_STUCK,       /* the same, but deaf to a kill */
 };
 void model_preload_hold_for_test(enum model_preload_hold at);

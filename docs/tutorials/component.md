@@ -81,9 +81,10 @@ A component's state is one of `COMPONENT_LOADED`, `_INITIALIZING`,
 3. registers the component and sets it to `INITIALIZING`;
 4. if the entry sets `.model_name`, makes sure that model is loaded first:
    it waits up to 2 s for an in-flight `model preload`, otherwise loads it
-   (only the built-in MNIST model can be loaded this way). A preload still
-   loading after the 2 s is left to finish: no second load is started, the
-   start fails with a `[WARN]` line, and it can be tried again later;
+   itself (`mnist`, or a model file by its path). A preload still loading
+   after the 2 s is left to finish: no second load is started, the start
+   fails with a `[WARN]` line, and it can be tried again later. It fails the
+   same way while four preloads of other models are loading;
 5. creates the task at the component's priority, pinned to CPU 0 (where the
    shell runs), and links the task to the registry slot.
 
@@ -172,7 +173,7 @@ from the same boot:
 slmos> uptime
 Uptime: 0:00:04
 slmos> component run digit_classifier
-[component] Model 'mnist' already loaded (idx 0) for digit_classifier
+[component] Model 'mnist' ready (idx 0) for digit_classifier
 Component 'digit_classifier' v1.0 started (idx=1, task=10)
 slmos> [digit_classifier] Started with model at slot 0
 uptime

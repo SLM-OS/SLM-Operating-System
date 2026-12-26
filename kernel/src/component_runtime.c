@@ -663,55 +663,27 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
 
     /* Preload model if component manifest declares one.
      *
-     * #64: check if the model is already loaded first. If not, load it
-     * synchronously — the async preload path (`model preload <name>`)
-     * can be used by Lua scripts or shell commands to pre-warm the
-     * registry before component_run so this load is a no-op. For the
-     * built-in MNIST (26 KB, <1 ms), synchronous loading is fast enough
-     * that deferring to a background task adds complexity without
-     * measurable benefit. True async is available via the shell/Lua
-     * `model preload` command for future large models. */
+     * #64: loaded here, in this task, unless it is loaded already or a `model
+     * preload` of it is under way (then this waits for it). For the built-in
+     * MNIST (26 KB, <1 ms) a background task has no measurable benefit; a
+     * script can preload a larger model before component_run. */
     if (bc->model_name) {
-        int model_idx = rust_model_find(bc->model_name);
-        if (model_idx < 0) {
-            /* #64: check if an async preload is in-flight for this
-             * model before falling back to synchronous loading. If a
-             * Lua script or shell command already kicked off `model
-             * preload <name>`, waiting is cheaper than re-loading. */
-            int wait_idx = model_preload_wait(bc->model_name, 2000);
-            if (wait_idx >= 0) {
-                model_idx = wait_idx;
-                uart_printf("[component] Model '%s' ready via async preload "
-                            "(idx %d) for %s\n",
-                            bc->model_name, model_idx, bc->name);
-            } else if (wait_idx == MODEL_PRELOAD_WAIT_TIMEOUT) {
-                /* A load here would make a second copy (#1869), and without
-                 * the model the component would end at once. */
-                uart_printf("[WARN] Model '%s' is still loading: %s not started, "
-                            "try again once it is loaded\n", bc->model_name, bc->name);
-                component_unregister((uint32_t)comp_idx);
-                return -1;
-            } else {
-                /* Not in-flight, or its preload failed: load it here. */
-                const char *mn = bc->model_name;
-                bool is_mnist = (mn[0]=='m' && mn[1]=='n' && mn[2]=='i' &&
-                                 mn[3]=='s' && mn[4]=='t' && mn[5]=='\0');
-                if (is_mnist) {
-                    model_idx = rust_model_load_builtin_mnist();
-                }
-                if (model_idx >= 0) {
-                    uart_printf("[component] Preloaded model '%s' (idx %d) "
-                                "for %s\n",
-                                bc->model_name, model_idx, bc->name);
-                } else {
-                    uart_printf("[WARN] Failed to preload model '%s' for %s\n",
-                                bc->model_name, bc->name);
-                }
-            }
-        } else {
-            uart_printf("[component] Model '%s' already loaded (idx %d) "
-                        "for %s\n",
+        const int model_idx = model_load_now(bc->model_name, 2000);
+        if (model_idx == MODEL_PRELOAD_WAIT_TIMEOUT || model_idx == MODEL_PRELOAD_WAIT_BUSY) {
+            /* A load of its own would make a second copy (#1869), and without
+             * the model the component would end at once. */
+            uart_printf("[WARN] Model '%s' is not loaded yet: %s not started, "
+                        "try again once `model preload-status` shows no load\n",
+                        bc->model_name, bc->name);
+            component_unregister((uint32_t)comp_idx);
+            return -1;
+        }
+        if (model_idx >= 0) {
+            uart_printf("[component] Model '%s' ready (idx %d) for %s\n",
                         bc->model_name, model_idx, bc->name);
+        } else {
+            uart_printf("[WARN] Failed to preload model '%s' for %s\n",
+                        bc->model_name, bc->name);
         }
     }
 

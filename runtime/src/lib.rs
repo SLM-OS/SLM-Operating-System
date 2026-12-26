@@ -5470,8 +5470,8 @@ pub extern "C" fn rust_model_load_builtin_mnist() -> i32 {
     }
 }
 
-/// The model name C passes, or `None` if it is longer than `MODEL_KEY_LEN`:
-/// cut, it could be another model's (#1882).
+/// The model name C passes, or `None` if it does not fit `MODEL_NAME_LEN` with
+/// its NUL: cut, it could be another model's (#1882).
 ///
 /// # Safety
 /// - `name` must be a valid null-terminated string pointer that outlives `'a`
@@ -5479,7 +5479,7 @@ unsafe fn model_name_arg<'a>(name: *const u8) -> Option<&'a [u8]> {
     // Bound-check before the dereference: runtime/CLAUDE.md §"C-string
     // bounds-before-deref".
     let mut len = 0;
-    while len <= loader::registry::MODEL_KEY_LEN {
+    while len < loader::registry::MODEL_NAME_LEN {
         // SAFETY: every byte before this one is not the NUL.
         if unsafe { *name.add(len) } == 0 {
             // SAFETY: `len` bytes were just read.
@@ -5605,25 +5605,6 @@ pub unsafe extern "C" fn rust_model_get_info(
 #[no_mangle]
 pub extern "C" fn rust_model_count() -> u32 {
     loader::registry::count() as u32
-}
-
-/// Find a model by its whole name only (`rust_model_find` also takes a name
-/// as a list shows it, cut to 31 bytes).
-///
-/// Returns registry index (>= 0) if found, -1 if not found.
-///
-/// # Safety
-/// - `name` must be a valid null-terminated string pointer
-#[no_mangle]
-pub unsafe extern "C" fn rust_model_find_whole(name: *const u8) -> i32 {
-    if name.is_null() {
-        return -1;
-    }
-
-    match model_name_arg(name).and_then(loader::registry::find_by_whole_name) {
-        Some(idx) => idx as i32,
-        None => -1,
-    }
 }
 
 /// Find a model by name.

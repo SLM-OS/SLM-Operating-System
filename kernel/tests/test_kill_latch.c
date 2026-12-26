@@ -635,8 +635,13 @@ static void test_preload_ticket_after_unload(void)
     if (other >= 0) {
         (void)rust_model_unload((uint32_t)other);
     }
+    /* The same name again is another load too: a file can have changed. */
+    const int again = rust_model_load_builtin_mnist();
+    const int waited_again = model_preload_wait_ticket(ticket, 0u);
     EXPECT_EQUAL(idx, other, "the test needs the same index again");
     EXPECT_EQUAL(MODEL_PRELOAD_WAIT_REUSED, waited, "a waiter got another model's index (#1869)");
+    EXPECT_EQUAL(idx, again, "the test needs the same index again");
+    EXPECT_EQUAL(MODEL_PRELOAD_WAIT_REUSED, waited_again, "a waiter got a later load (#1869)");
 }
 
 /* 49 characters, as many as slm.model_preload() once passed on, and a longer
@@ -695,13 +700,13 @@ static void test_model_name_too_long(void)
     const int refused = rust_model_load(name, mnist_onnx_start, len);
     name[VFS_MAX_PATH - 1] = '\0';
     const int longest = rust_model_load(name, mnist_onnx_start, len);
-    const int found = rust_model_find_whole(name);
+    const int found = rust_model_find(name);
     /* No path: with the directory before it, it would be too long. */
     uint64_t ticket = 0;
     const int waited = model_preload_wait(name, 0u);
     const int started = model_preload_start(name, &ticket);
     name[VFS_MAX_PATH - 1] = 'n';
-    const int cut = rust_model_find_whole(name);
+    const int cut = rust_model_find(name);
     const int swapped = longest < 0 ? 0
                                     : rust_model_swap((uint32_t)longest, name, mnist_onnx_start,
                                                       len);
@@ -730,6 +735,9 @@ static void test_model_name_too_long(void)
 static void test_preload_ticket_names_one_load(void)
 {
     uint64_t first = 0, last = 0;
+    if (shell_execute("write " LONG_A " not-a-model") != 0) {
+        TEST_IGNORE_MESSAGE("no /mnt/files here");
+    }
     unload_mnist();
     TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_STARTED, model_preload_start("mnist", &first));
     const int idx = model_preload_wait_ticket(first, 5000u);
@@ -737,10 +745,9 @@ static void test_preload_ticket_names_one_load(void)
     for (uint32_t i = 0; i < MODEL_PRELOAD_MAX; i++) {
         EXPECT_EQUAL(idx, model_preload_wait_ticket(first, 0u),
                                       "a newer preload took the slot of the latest result");
-        unload_mnist();
-        TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_STARTED, model_preload_start("mnist", &last));
+        TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_STARTED, model_preload_start(LONG_A, &last));
         TEST_ASSERT_TRUE(last != first);
-        TEST_ASSERT_TRUE(model_preload_wait_ticket(last, 5000u) >= 0);
+        TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_WAIT_FAILED, model_preload_wait_ticket(last, 5000u));
     }
     EXPECT_EQUAL(MODEL_PRELOAD_WAIT_REUSED, model_preload_wait_ticket(first, 0u),
                                   "a waiter got the result of another load (#1869)");
@@ -858,7 +865,7 @@ static bool pages_are_back(void *ctx)
 }
 
 /* A model known by one long path is not found under another that is alike in
- * the 31 characters the registry shows. */
+ * the first 31 characters. */
 static void test_preload_long_name_is_not_the_other_model(void)
 {
     if (shell_execute("write " LONG_B " not-a-model") != 0) {
@@ -883,12 +890,12 @@ static void test_preload_long_name_is_not_the_other_model(void)
     TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_WAIT_FAILED, end_b);
 }
 
-/* A path as long as the 31 characters that lists show, and equal to those of
- * a loaded model: still another model. */
+/* A path of 31 characters, equal to the first 31 of a loaded model's: still
+ * another model. */
 #define SHOWN_A "/mnt/files/kill-latch-a-rather-"
-_Static_assert(sizeof(SHOWN_A) == 32, "as RustModelInfo.name holds it");
+_Static_assert(sizeof(SHOWN_A) == 32, "31 characters and the NUL");
 
-static void test_preload_shown_name_is_not_the_other_model(void)
+static void test_preload_first_31_are_not_the_other_model(void)
 {
     if (shell_execute("write " SHOWN_A " not-a-model") != 0) {
         TEST_IGNORE_MESSAGE("no /mnt/files here");
@@ -905,7 +912,7 @@ static void test_preload_shown_name_is_not_the_other_model(void)
     }
     (void)shell_execute("rm " SHOWN_A);
     TEST_ASSERT_TRUE(a >= 0);
-    TEST_ASSERT_EQUAL_INT(a, shown);        /* the shell takes it as short for it */
+    EXPECT_EQUAL(-1, shown, "a name found a longer one (#1882)");
     EXPECT_EQUAL(MODEL_PRELOAD_WAIT_NONE, found, "a wait returned another model's index (#1869)");
     EXPECT_EQUAL(MODEL_PRELOAD_STARTED, rc, "another model counted as this one (#1869)");
     TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_WAIT_FAILED, end);
@@ -913,7 +920,7 @@ static void test_preload_shown_name_is_not_the_other_model(void)
 
 #define BASE_A  "kill-latch-a-rather-long-basename-1"
 #define BASE_B  "kill-latch-a-rather-long-basename-2"
-_Static_assert(sizeof(BASE_A) > 32, "longer than RustModelInfo.name");
+_Static_assert(sizeof(BASE_A) > 32, "longer than the registry once kept");
 
 static bool write_mnist(const char *path)
 {
@@ -936,22 +943,26 @@ static bool write_mnist(const char *path)
 static void test_model_commands_keep_long_names(void)
 {
     int swapped = -1, a = -1, b = -1, lua_b = -1, idx[3] = { -1, -1, -1 };
+    bool shown_whole = false;
     if (!write_mnist("/mnt/files/" BASE_A ".onnx") || !write_mnist("/mnt/files/" BASE_B ".onnx")) {
         TEST_IGNORE_MESSAGE("no /mnt/files here");
     }
     if (shell_execute("model load /mnt/files/" BASE_A ".onnx") == 0) {
-        a = idx[0] = rust_model_find_whole(BASE_A);
-        b = rust_model_find_whole(BASE_B);          /* not loaded */
+        a = idx[0] = rust_model_find(BASE_A);
+        b = rust_model_find(BASE_B);                /* not loaded */
+        static RustModelInfo info;
+        shown_whole = a >= 0 && rust_model_get_info((uint32_t)a, &info) == 0 &&
+                      strcmp((const char *)info.name, BASE_A) == 0;
     }
     if (a >= 0) {
         char cmd[96];
         uart_snprintf(cmd, sizeof(cmd), "model swap %d /mnt/files/" BASE_B ".onnx", a);
         if (shell_execute(cmd) == 0) {
-            swapped = rust_model_find_whole(BASE_B);
+            swapped = rust_model_find(BASE_B);
         }
     }
     if (shell_execute("lua-admin -e \"slm.model_load('/mnt/files/" BASE_A ".onnx')\"") == 0) {
-        lua_b = idx[1] = rust_model_find_whole(BASE_A);
+        lua_b = idx[1] = rust_model_find(BASE_A);
     }
     for (uint32_t i = 0; i < 2u; i++) {
         if (idx[i] >= 0) {
@@ -961,6 +972,7 @@ static void test_model_commands_keep_long_names(void)
     (void)shell_execute("rm /mnt/files/" BASE_A ".onnx");
     (void)shell_execute("rm /mnt/files/" BASE_B ".onnx");
     TEST_ASSERT_TRUE_MESSAGE(a >= 0, "`model load` cut the model's name (#1882)");
+    TEST_ASSERT_TRUE_MESSAGE(shown_whole, "lists show a cut name (#1882)");
     TEST_ASSERT_EQUAL_INT(-1, b);
     EXPECT_EQUAL(a, swapped, "`model swap` cut the model's name (#1882)");
     TEST_ASSERT_TRUE_MESSAGE(lua_b >= 0 && lua_b != a, "slm.model_load cut the name (#1882)");
@@ -1035,6 +1047,35 @@ static void test_component_does_not_load_twice(void)
     TEST_ASSERT_TRUE_MESSAGE(runs, "the component did not start once its model was there");
 }
 
+static void component_starter(void *arg)
+{
+    (void)arg;
+    (void)component_run("digit_classifier");
+}
+
+/* The other way round: a preload that is asked for while a component loads
+ * its model joins that load. */
+static void test_preload_joins_a_component_load(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    uint64_t ticket = 0;
+    unload_mnist();
+    const uint32_t before = rust_model_count();
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_LOAD);
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("comp_starter", component_starter, &gen));
+    wait_held(1u);
+    const int rc = model_preload_start("mnist", &ticket);
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
+    const int idx = model_preload_wait("mnist", 5000u);
+    task_sleep_ms(50);
+    EXPECT_EQUAL(MODEL_PRELOAD_JOINED, rc, "a component's load did not count as one (#1869)");
+    TEST_ASSERT_TRUE(idx >= 0);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, rust_model_count());
+}
+
 /* `component send` as the shell runs it: the sender yields until the answer
  * comes, so it must not run above the echo task's IDLE priority. */
 static int send_echo(void)
@@ -1107,7 +1148,7 @@ static void clean_up_after_test(void)
 {
     static const char *const names[] = {
         "bg_test", "bg_old", "bg_new", "gpu_race", "preload_st", "echo", "thermal_log",
-        "bg_launcher", "echo_sender", "digit_classifie",
+        "bg_launcher", "echo_sender", "comp_starter", "digit_classifie",
     };
     model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
     kill_defer_set_wait_ms_for_test(0u);
@@ -1169,11 +1210,12 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_preload_two_starters);
     RUN_LATCH_TEST(test_preload_long_names);
     RUN_LATCH_TEST(test_preload_long_name_is_not_the_other_model);
-    RUN_LATCH_TEST(test_preload_shown_name_is_not_the_other_model);
+    RUN_LATCH_TEST(test_preload_first_31_are_not_the_other_model);
     RUN_LATCH_TEST(test_model_commands_keep_long_names);
     RUN_LATCH_TEST(test_preload_kill_frees_the_buffer);
 #if !defined(PLATFORM_X86_64)
     RUN_LATCH_TEST(test_component_does_not_load_twice);
+    RUN_LATCH_TEST(test_preload_joins_a_component_load);
     RUN_LATCH_TEST(test_echo_after_kill);
     RUN_LATCH_TEST(test_echo_killed_during_send);
 #endif

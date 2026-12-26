@@ -28,6 +28,7 @@
 struct preload_slot {
     enum model_preload_state state;
     int result;
+    uint64_t load_id;                   /* DONE: RustModelInfo.load_id of the model */
     uint64_t ticket;                    /* 0: none */
     uint64_t owner;                     /* LOADING: its task's token; the starter's at first */
     char key[VFS_MAX_PATH];             /* preload_key() */
@@ -116,12 +117,13 @@ static uint64_t preload_find_loading_locked(const char *key)
 }
 
 /* End the load `ticket` names. For its owner: it is LOADING until then. */
-static void preload_end(uint64_t ticket, int result, const char *why)
+static void preload_end(uint64_t ticket, int result, uint64_t load_id, const char *why)
 {
     irq_flags_t flags = spin_lock_irqsave(&preload_lock);
     struct preload_slot *s = preload_find_locked(ticket);
     if (s && s->state == MODEL_PRELOAD_LOADING) {
         preload_end_locked(s, result, why);
+        s->load_id = load_id;
     }
     spin_unlock_irqrestore(&preload_lock, flags);
 }
@@ -134,9 +136,23 @@ static int preload_registry_find(const char *name)
     if (!kill_defer_enter_unforced()) {
         return -1;
     }
-    const int idx = rust_model_find_whole(name);
+    const int idx = rust_model_find(name);
     kill_defer_exit_unforced();
     return idx;
+}
+
+/* The registry's id of the load at `idx`, 0 if there is none (or the caller
+ * is being killed). With `key`, only of a model of that name. */
+static uint64_t preload_registry_id(int idx, const char *key)
+{
+    RustModelInfo info;
+    if (!kill_defer_enter_unforced()) {
+        return 0;
+    }
+    const bool found = rust_model_get_info((uint32_t)idx, &info) == 0 &&
+                       (!key || strcmp((const char *)info.name, key) == 0);
+    kill_defer_exit_unforced();
+    return found ? info.load_id : 0u;
 }
 
 /* A loaded model: by the name it was given (slm.model_load), or by path.
@@ -216,9 +232,13 @@ static void preload_run(uint64_t ticket)
     memcpy(key, s->key, sizeof(key));
     spin_unlock_irqrestore(&preload_lock, flags);
 
+#if defined(ENABLE_BOOT_TESTS)
+    preload_test_hold(MODEL_PRELOAD_HOLD_LOAD);
+#endif
     char why[MODEL_LOAD_FAILURE_LEN] = "";
     const int idx = preload_load(key, why);
-    preload_end(ticket, idx, why);      /* after it the slot may have a new task */
+    const uint64_t load_id = idx >= 0 ? preload_registry_id(idx, key) : 0u;
+    preload_end(ticket, idx, load_id, why);     /* after it the slot may have a new task */
 }
 
 static void preload_task_entry(void *arg)
@@ -307,7 +327,7 @@ static int preload_start_section(const char *key, uint64_t *ticket)
             return MODEL_PRELOAD_STARTED;
         }
     }
-    preload_end(*ticket, -1, "its task could not be started");
+    preload_end(*ticket, -1, 0u, "its task could not be started");
     if (t) {
         scheduler_terminate_task(t);
         task_destroy(t);
@@ -341,29 +361,27 @@ int model_preload_start(const char *name, uint64_t *ticket)
     return rc;
 }
 
-/* The index of the model that a finished load brought: looked up again, since
+/* The index of the model that a finished load brought, if it is still there:
  * the model can have been unloaded and its index given to another one. */
-static int preload_result(const char *key)
+static int preload_result(int idx, uint64_t load_id)
 {
-    const int idx = preload_registry_find(key);
-    return idx >= 0 ? idx : MODEL_PRELOAD_WAIT_REUSED;
+    return load_id != 0u && preload_registry_id(idx, NULL) == load_id ? idx
+                                                                      : MODEL_PRELOAD_WAIT_REUSED;
 }
 
 static int preload_wait_until(uint64_t ticket, uint64_t deadline)
 {
-    char key[VFS_MAX_PATH];
     for (;;) {
         irq_flags_t flags = spin_lock_irqsave(&preload_lock);
         const struct preload_slot *s = preload_find_locked(ticket);
         const enum model_preload_state state = s ? s->state : MODEL_PRELOAD_FREE;
-        if (state == MODEL_PRELOAD_DONE) {
-            memcpy(key, s->key, sizeof(key));
-        }
+        const int result = s ? s->result : -1;
+        const uint64_t load_id = s ? s->load_id : 0u;
         spin_unlock_irqrestore(&preload_lock, flags);
 
         switch (state) {
         case MODEL_PRELOAD_DONE:
-            return preload_result(key);
+            return preload_result(result, load_id);
         case MODEL_PRELOAD_FAILED:
             return MODEL_PRELOAD_WAIT_FAILED;
         case MODEL_PRELOAD_FREE:
@@ -410,6 +428,38 @@ int model_preload_wait(const char *name, uint32_t timeout_ms)
         }
         /* Over, and its result is gone: look again. */
     }
+}
+
+int model_load_now(const char *name, uint32_t timeout_ms)
+{
+    const uint64_t deadline = preload_deadline(timeout_ms);
+    char key[VFS_MAX_PATH];
+    const bool is_path = preload_key(name, key) == 0;
+    int idx = preload_loaded(name, is_path ? key : NULL);
+    if (idx >= 0) {
+        return idx;
+    }
+    if (!is_path || !kill_defer_enter_unforced()) {
+        return MODEL_PRELOAD_WAIT_FAILED;
+    }
+    kill_defer_set_bound_ms(PRELOAD_KILL_BOUND_MS);
+    /* The slot is what keeps a preload from loading it at the same time. */
+    uint64_t ticket;
+    int slot;
+    const int rc = preload_claim(key, &ticket, &slot);
+    if (rc == MODEL_PRELOAD_STARTED) {
+        preload_run(ticket);
+    }
+    kill_defer_exit_unforced();
+    if (rc == MODEL_PRELOAD_ERR_BUSY) {
+        return MODEL_PRELOAD_WAIT_BUSY;
+    }
+    idx = preload_wait_until(ticket, deadline);
+    if (idx == MODEL_PRELOAD_WAIT_REUSED) {     /* its result was dropped already */
+        idx = preload_loaded(name, key);
+        return idx >= 0 ? idx : MODEL_PRELOAD_WAIT_FAILED;
+    }
+    return idx;
 }
 
 bool model_preload_get(int slot, struct model_preload_info *out)

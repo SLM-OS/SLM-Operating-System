@@ -746,16 +746,19 @@ extern int32_t rust_eviction_e2e_trace(
  * ==========================================================================
  */
 
+#define RUST_MODEL_NAME_LEN 128     /* MODEL_NAME_LEN in registry.rs; any path fits */
+
 /*
  * Model info structure returned by Rust model loader.
  */
 typedef struct {
-    uint8_t  name[32];
+    uint8_t  name[RUST_MODEL_NAME_LEN];
     uint8_t  format;        /* 0=GGUF, 1=ONNX, 2=Raw */
     uint8_t  _pad[3];
     uint64_t param_count;
     uint64_t weight_size;
     uint64_t workspace_size;
+    uint64_t load_id;      /* this load or swap and no other; never 0 */
     uint32_t node_count;
     uint32_t input_count;
     uint32_t output_count;
@@ -764,6 +767,7 @@ typedef struct {
     uint32_t use_count;    /* Number of inference calls (#37) */
     uint32_t last_used_ms; /* ms since boot of last access (#37) */
 } RustModelInfo;
+_Static_assert(sizeof(RustModelInfo) == 192, "as ModelInfoC in registry.rs");
 
 /*
  * Initialize the model loader registry.
@@ -856,16 +860,12 @@ extern int rust_model_get_info(uint32_t index, RustModelInfo *info);
 extern uint32_t rust_model_count(void);
 
 /*
- * Find a model by the whole name it was loaded under (null-terminated, at most
- * 127 characters; rust_model_load() and rust_model_swap() refuse a longer
- * one). RustModelInfo.name holds 31 of them; a name of exactly that length
- * also finds the model it is short for, if there is only one.
+ * Find a model by the name it was loaded under (null-terminated, at most
+ * RUST_MODEL_NAME_LEN - 1 characters; rust_model_load() and rust_model_swap()
+ * refuse a longer one).
  * Returns: Registry index (>= 0) if found, -1 if not found.
  */
 extern int rust_model_find(const char *name);
-
-/* The same, by the whole name only. */
-extern int rust_model_find_whole(const char *name);
 
 /*
  * Pin a model to prevent LRU eviction.
