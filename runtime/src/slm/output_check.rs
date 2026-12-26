@@ -118,7 +118,9 @@ pub(crate) fn greedy_session(
     let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, vocab, s.rope_factors.as_deref())
         .ok_or("out of memory for the CPU scratch")?;
     let step = |s: &mut Session, t: u32, scratch: &mut ForwardScratch| -> Result<(), &'static str> {
-        registry::with_loaded_slm(model as usize, |slm| forward_one(s, slm, t, scratch))
+        let model = s.model;
+        model
+            .with(|slm| forward_one(s, slm, t, scratch))
             .flatten()
             .ok_or("CPU forward_one")
     };
