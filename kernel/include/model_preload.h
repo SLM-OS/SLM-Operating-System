@@ -52,7 +52,7 @@ enum model_preload_state {
  * 0) for STARTED and JOINED, else 0. Task context. */
 int model_preload_start(const char *name, uint64_t *ticket);
 
-/* Wait for the load `ticket` names. Yields. Task context. */
+/* Wait for the load `ticket` names. Sleeps between looks. Task context. */
 int model_preload_wait_ticket(uint64_t ticket, uint32_t timeout_ms);
 
 /* Wait for the load of `name` in progress, if there is one, else look for a
@@ -83,7 +83,8 @@ enum model_preload_hold {
     MODEL_PRELOAD_HOLD_CLAIMED,     /* the starter: slot taken, no task yet */
     MODEL_PRELOAD_HOLD_START,       /* before its kill-deferred section */
     MODEL_PRELOAD_HOLD_LOAD,        /* whoever loads: before its look at the registry */
-    MODEL_PRELOAD_HOLD_BUFFER,     /* file read, buffer held; until a kill is asked */
+    MODEL_PRELOAD_HOLD_LOADED,      /* the same: loaded, its ticket not ended yet */
+    MODEL_PRELOAD_HOLD_BUFFER,    /* file read, buffer held; until a kill is asked */
     MODEL_PRELOAD_HOLD_STUCK,       /* the same, but deaf to a kill */
 };
 void model_preload_hold_for_test(enum model_preload_hold at);

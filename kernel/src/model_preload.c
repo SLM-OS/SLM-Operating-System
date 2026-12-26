@@ -131,26 +131,25 @@ static void preload_end(uint64_t ticket, int result, uint64_t load_id, const cha
 /* The registry's lock keeps no record of a holder that is killed, so every
  * look at the registry is in a section that no kill stops by force. Returns
  * -1 also when the caller is being killed. */
-static int preload_registry_find(const char *name)
+static int preload_registry_find(const char *name, uint64_t *load_id)
 {
     if (!kill_defer_enter_unforced()) {
         return -1;
     }
-    const int idx = rust_model_find(name);
+    const int idx = rust_model_find_id(name, load_id);
     kill_defer_exit_unforced();
     return idx;
 }
 
 /* The registry's id of the load at `idx`, 0 if there is none (or the caller
- * is being killed). With `key`, only of a model of that name. */
-static uint64_t preload_registry_id(int idx, const char *key)
+ * is being killed). */
+static uint64_t preload_registry_id(int idx)
 {
     RustModelInfo info;
     if (!kill_defer_enter_unforced()) {
         return 0;
     }
-    const bool found = rust_model_get_info((uint32_t)idx, &info) == 0 &&
-                       (!key || strcmp((const char *)info.name, key) == 0);
+    const bool found = rust_model_get_info((uint32_t)idx, &info) == 0;
     kill_defer_exit_unforced();
     return found ? info.load_id : 0u;
 }
@@ -160,13 +159,13 @@ static uint64_t preload_registry_id(int idx, const char *key)
  * model's. */
 static int preload_loaded(const char *name, const char *key)
 {
-    const int idx = preload_registry_find(name);
-    return idx >= 0 || !key ? idx : preload_registry_find(key);
+    const int idx = preload_registry_find(name, NULL);
+    return idx >= 0 || !key ? idx : preload_registry_find(key, NULL);
 }
 
-/* Load the file into `buf`. Returns the model's index or an error, with the
- * reason in `why`. */
-static int preload_load_buf(const char *path, uint8_t *buf, size_t size,
+/* Load the file into `buf`. Returns the model's index, and its load id in
+ * `load_id`, or an error, with the reason in `why`. */
+static int preload_load_buf(const char *path, uint8_t *buf, size_t size, uint64_t *load_id,
                             char why[MODEL_LOAD_FAILURE_LEN])
 {
     int bytes = vfs_read_path(path, (char *)buf, size, 0);
@@ -182,22 +181,22 @@ static int preload_load_buf(const char *path, uint8_t *buf, size_t size,
         strcpy(why, "the file could not be read");
         return -1;
     }
-    int idx = rust_model_load(path, buf, (size_t)bytes);
+    int idx = rust_model_load_id(path, buf, (size_t)bytes, load_id);
     if (idx < 0) {
         rust_model_load_failure(buf, (size_t)bytes, why, MODEL_LOAD_FAILURE_LEN);
     }
     return idx;
 }
 
-static int preload_load(const char *key, char why[MODEL_LOAD_FAILURE_LEN])
+static int preload_load(const char *key, uint64_t *load_id, char why[MODEL_LOAD_FAILURE_LEN])
 {
     /* It may have been loaded since model_preload_start() looked. */
-    int idx = preload_registry_find(key);
+    int idx = preload_registry_find(key, load_id);
     if (idx >= 0) {
         return idx;
     }
     if (strcmp(key, BUILTIN_KEY) == 0) {
-        idx = rust_model_load_builtin_mnist();
+        idx = rust_model_load_builtin_mnist_id(load_id);
         if (idx < 0) {
             strcpy(why, "the built-in model did not load");
         }
@@ -215,7 +214,7 @@ static int preload_load(const char *key, char why[MODEL_LOAD_FAILURE_LEN])
         strcpy(why, "out of memory for the file");
         return -1;
     }
-    idx = preload_load_buf(key, buf, finfo.size, why);
+    idx = preload_load_buf(key, buf, finfo.size, load_id, why);
     pmm_free_pages(buf, pages);
     return idx;
 }
@@ -236,8 +235,11 @@ static void preload_run(uint64_t ticket)
     preload_test_hold(MODEL_PRELOAD_HOLD_LOAD);
 #endif
     char why[MODEL_LOAD_FAILURE_LEN] = "";
-    const int idx = preload_load(key, why);
-    const uint64_t load_id = idx >= 0 ? preload_registry_id(idx, key) : 0u;
+    uint64_t load_id = 0;
+    const int idx = preload_load(key, &load_id, why);
+#if defined(ENABLE_BOOT_TESTS)
+    preload_test_hold(MODEL_PRELOAD_HOLD_LOADED);
+#endif
     preload_end(ticket, idx, load_id, why);     /* after it the slot may have a new task */
 }
 
@@ -365,8 +367,7 @@ int model_preload_start(const char *name, uint64_t *ticket)
  * the model can have been unloaded and its index given to another one. */
 static int preload_result(int idx, uint64_t load_id)
 {
-    return load_id != 0u && preload_registry_id(idx, NULL) == load_id ? idx
-                                                                      : MODEL_PRELOAD_WAIT_REUSED;
+    return load_id != 0u && preload_registry_id(idx) == load_id ? idx : MODEL_PRELOAD_WAIT_REUSED;
 }
 
 static int preload_wait_until(uint64_t ticket, uint64_t deadline)
@@ -392,7 +393,8 @@ static int preload_wait_until(uint64_t ticket, uint64_t deadline)
         if (slm_get_time_ns() >= deadline) {
             return MODEL_PRELOAD_WAIT_TIMEOUT;
         }
-        yield();
+        /* Not yield(): that would keep a load of lower priority off this CPU. */
+        task_sleep_ms(1);
     }
 }
 

@@ -175,25 +175,93 @@ static void counter_service_entry(void *arg)
  * Demonstrates inter-component communication.
  * ============================================================================ */
 
-/* Simple shared mailbox for echo service (avoids IPC queue complexity).
- *
- * Cross-CPU synchronisation is provided by the __atomic_*(ready, ack)
- * accesses below — the data[] field is written before the
- * __ATOMIC_RELEASE store on `ready`, and the receiver sees a
- * consistent buffer via the __ATOMIC_ACQUIRE load. The `volatile`
- * qualifiers below are NOT load-bearing for ordering (the atomics
- * are); they are kept solely as visual cues that this struct is
- * touched from multiple contexts. */
+/* Simple shared mailbox for echo service (avoids IPC queue complexity): one
+ * message, for one echo task. A sender puts it in only when the last one was
+ * taken or its echo task is gone, so no sender overwrites another's message.
+ * All of it under echo_lock. */
+static DEFINE_SPINLOCK(echo_lock);
 static struct {
-    volatile uint64_t ready;       /* atomic: message for the echo task of this token */
-    volatile uint64_t ack;         /* atomic: message consumed by the echo task of this token */
+    uint64_t receiver;      /* the message is for the echo task of this token; 0: taken */
+    uint64_t number;        /* of the last message put in */
+    uint64_t taker;         /* the echo task that took the last one taken */
+    uint64_t taken;         /* its number */
+    uint32_t count;         /* messages taken since boot */
     char data[64];
 } echo_mailbox;
+
+/* Take the message for the echo task `self`, if there is one. */
+static bool echo_take(uint64_t self, char data[sizeof(echo_mailbox.data)])
+{
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    const bool mine = echo_mailbox.receiver == self;
+    if (mine) {
+        for (size_t i = 0; i < sizeof(echo_mailbox.data); i++) {
+            data[i] = echo_mailbox.data[i];
+        }
+        echo_mailbox.receiver = 0;
+        echo_mailbox.taker = self;
+        echo_mailbox.taken = echo_mailbox.number;
+        echo_mailbox.count++;
+    }
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return mine;
+}
+
+/* Put `message` in for the echo task that runs now: 1, with the task's token
+ * and the message's number. 0 if a message still waits, -1 if none runs. */
+static int echo_put(const char *message, uint64_t *receiver, uint64_t *number)
+{
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    const uint64_t to = __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE);
+    int rc = -1;
+    if (echo_serves(to)) {
+        rc = echo_mailbox.receiver == to ? 0 : 1;
+    }
+    if (rc == 1) {
+        size_t len = 0;
+        while (message[len] && len < sizeof(echo_mailbox.data) - 1u) {
+            echo_mailbox.data[len] = message[len];
+            len++;
+        }
+        echo_mailbox.data[len] = '\0';
+        echo_mailbox.receiver = to;
+        *receiver = to;
+        *number = ++echo_mailbox.number;
+    }
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return rc;
+}
+
+static bool echo_was_taken(uint64_t receiver, uint64_t number)
+{
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    const bool taken = echo_mailbox.taker == receiver && echo_mailbox.taken >= number;
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return taken;
+}
 
 #if defined(ENABLE_BOOT_TESTS)
 bool component_echo_unread_for_test(void)
 {
-    return __atomic_load_n(&echo_mailbox.ready, __ATOMIC_ACQUIRE) != 0u;
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    const bool unread = echo_serves(echo_mailbox.receiver);
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return unread;
+}
+
+uint32_t component_echo_count_for_test(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    const uint32_t count = echo_mailbox.count;
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return count;
+}
+
+static void (*echo_send_hook)(void);        /* __atomic access only */
+
+void component_echo_send_hook_for_test(void (*hook)(void))
+{
+    __atomic_store_n(&echo_send_hook, hook, __ATOMIC_RELEASE);
 }
 #endif
 
@@ -212,15 +280,12 @@ static void echo_service_entry(void *arg)
     /* Poll shared mailbox for messages using yield() instead of sleep_ms().
      * Use hardware counter for time-based timeout (60 seconds). */
     uint64_t _hw_start = hw_timeout_start();
+    char data[sizeof(echo_mailbox.data)];
     while (!hw_timeout_expired(_hw_start, 60)) {
-        if (__atomic_load_n(&echo_mailbox.ready, __ATOMIC_ACQUIRE) == self) {
-            echo_mailbox.data[63] = '\0';
+        if (echo_take(self, data)) {
             msgs_received++;
             idle_polls = 0;
-            uart_printf("[echo] Received: \"%s\" (msg #%d)\n",
-                        (const char *)echo_mailbox.data, msgs_received);
-            __atomic_store_n(&echo_mailbox.ready, 0, __ATOMIC_RELEASE);
-            __atomic_store_n(&echo_mailbox.ack, self, __ATOMIC_RELEASE);
+            uart_printf("[echo] Received: \"%s\" (msg #%d)\n", data, msgs_received);
         } else {
             idle_polls++;
             yield();
@@ -724,11 +789,9 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
         __atomic_store_n(&g_component_task[comp_idx], task->id, __ATOMIC_RELEASE);
     }
 
-    /* Echo state before the task starts. A sender that reads the token with
-     * acquire sees the empty mailbox. */
+    /* Before the task starts. A message for an earlier echo task stays in the
+     * mailbox, where it counts for nothing. */
     if (bc->entry == echo_service_entry) {
-        __atomic_store_n(&echo_mailbox.ready, 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&echo_mailbox.ack, 0, __ATOMIC_RELAXED);
         __atomic_store_n(&echo_task, kill_defer_token_of(task), __ATOMIC_RELEASE);
     }
 
@@ -748,48 +811,38 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
  */
 int component_send_echo(const char *message)
 {
-    const uint64_t receiver = __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE);
-    if (!echo_serves(receiver)) {
-        uart_printf("Echo service not running\n");
-        return -1;
+    uint64_t receiver = 0, number = 0;
+    int put = 0;
+#if defined(ENABLE_BOOT_TESTS)
+    void (*hook)(void) = __atomic_load_n(&echo_send_hook, __ATOMIC_ACQUIRE);
+    if (hook) {
+        hook();
     }
-
-    /* Copy message to shared mailbox with plain stores. Ordering against
-     * the consumer is established by the explicit release fence below,
-     * which makes every preceding store (data bytes + ack=0) globally
-     * visible before the relaxed ready=1 store. `volatile` alone does
-     * not provide this guarantee under the C memory model. */
-    size_t len = 0;
-    while (message[len] && len < 63) {
-        echo_mailbox.data[len] = message[len];
-        len++;
-    }
-    echo_mailbox.data[len] = '\0';
-
-    /* Clear the stale ack before arming ready. Relaxed is fine — the fence
-     * below covers ordering. */
-    __atomic_store_n(&echo_mailbox.ack, 0, __ATOMIC_RELAXED);
-
-    /* Publish: release fence + relaxed store on ready. Paired with the
-     * consumer's `__atomic_load_n(&ready, __ATOMIC_ACQUIRE)` in
-     * echo_service_entry. */
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    __atomic_store_n(&echo_mailbox.ready, receiver, __ATOMIC_RELAXED);
-
-    /* Both shell and echo are IDLE priority — yield() round-robins between them */
+#endif
     uint64_t send_start = hw_timeout_start();
     while (!hw_timeout_expired(send_start, 5)) {
-        /* Before the ack: a receiver that is gone answered by now or never. */
-        const bool gone = !echo_serves(receiver);
-        if (__atomic_load_n(&echo_mailbox.ack, __ATOMIC_ACQUIRE) == receiver) {
-            uart_printf("Message delivered to echo service\n");
-            return 0;
+        if (put == 0) {
+            put = echo_put(message, &receiver, &number);
         }
-        if (gone) {
-            uart_printf("Echo service ended before it took the message\n");
+        if (put < 0) {
+            uart_printf("Echo service not running\n");
             return -1;
         }
-        yield();
+        if (put > 0) {
+            /* Before the look: a receiver that is gone took it by now or never. */
+            const bool gone = !echo_serves(receiver);
+            if (echo_was_taken(receiver, number)) {
+                uart_printf("Message delivered to echo service\n");
+                return 0;
+            }
+            if (gone) {
+                uart_printf("Echo service ended before it took the message\n");
+                return -1;
+            }
+        }
+        /* Not yield(): that would keep the echo task (IDLE) off this CPU if
+         * the sender's priority is higher. */
+        task_sleep_ms(1);
     }
 
     uart_printf("Echo service did not acknowledge (5s timeout)\n");

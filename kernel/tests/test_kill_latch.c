@@ -644,6 +644,63 @@ static void test_preload_ticket_after_unload(void)
     EXPECT_EQUAL(MODEL_PRELOAD_WAIT_REUSED, waited_again, "a waiter got a later load (#1869)");
 }
 
+/* The model is replaced before its preload has said that it is done: what the
+ * ticket names is gone, though the index has a model of the same name. */
+static void test_preload_ticket_not_of_a_swap(void)
+{
+    uint64_t ticket = 0;
+    unload_mnist();
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_LOADED);
+    TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_STARTED, model_preload_start("mnist", &ticket));
+    wait_held(1u);
+    const int idx = rust_model_find("mnist");
+    const int swapped = idx < 0 ? -1 : rust_model_swap((uint32_t)idx, "mnist", mnist_onnx_start,
+                                                       (size_t)(mnist_onnx_end - mnist_onnx_start));
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
+    const int waited = model_preload_wait_ticket(ticket, 5000u);
+    TEST_ASSERT_EQUAL_INT(0, swapped);
+    EXPECT_EQUAL(MODEL_PRELOAD_WAIT_REUSED, waited, "a waiter got a later load (#1869)");
+}
+
+static uint64_t pw_ticket;
+static int pw_rc;               /* before pw_done */
+static bool pw_done;
+
+static void pw_waiter(void *arg)
+{
+    (void)arg;
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
+    pw_rc = model_preload_wait_ticket(pw_ticket, 2000u);
+    __atomic_store_n(&pw_done, true, __ATOMIC_RELEASE);
+}
+
+static bool is_on_cpu0(void *ctx)
+{
+    return ((const struct task *)ctx)->assigned_cpu == 0u;
+}
+
+/* A waiter of higher priority on the CPU of the load it waits for. */
+static void test_preload_wait_lets_the_load_run(void)
+{
+    unload_mnist();
+    __atomic_store_n(&pw_done, false, __ATOMIC_RELEASE);
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_START);
+    TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_STARTED, model_preload_start("mnist", &pw_ticket));
+    wait_held(1u);
+    struct task *load = find_preload(pw_ticket);
+    TEST_ASSERT_NOT_NULL(load);
+    TEST_ASSERT_EQUAL_INT(0, sched_set_task_affinity(load, 0u));
+    TEST_ASSERT_TRUE(test_wait_until("load on CPU 0", is_on_cpu0, load, TEST_WAIT_S(3)) >= 0);
+
+    struct task *t = task_create_with_priority("preload_wait", pw_waiter, NULL,
+                                               TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(t);
+    t->cpu_affinity = 0u;
+    TEST_ASSERT_EQUAL_INT(0, scheduler_add_task_to_cpu(t, 0u));
+    TEST_ASSERT_TRUE(test_wait_flag("preload waiter", &pw_done, TEST_WAIT_S(5)) >= 0);
+    TEST_ASSERT_TRUE_MESSAGE(pw_rc >= 0, "a waiter kept the load off its CPU (#1869)");
+}
+
 /* 49 characters, as many as slm.model_preload() once passed on, and a longer
  * path that begins with them. */
 #define LUA_SHORT "/mnt/files/kill-latch-a-path-of-49-characters-abc"
@@ -1076,16 +1133,11 @@ static void test_preload_joins_a_component_load(void)
     TEST_ASSERT_EQUAL_UINT32(before + 1u, rust_model_count());
 }
 
-/* `component send` as the shell runs it: the sender yields until the answer
- * comes, so it must not run above the echo task's IDLE priority. */
+/* `component send`, from a task of higher priority than the echo task's IDLE
+ * on the same CPU: the sender must not keep the echo task from running. */
 static int send_echo(void)
 {
-    struct task *self = task_current();
-    const uint8_t prio = self->priority;
-    task_set_priority(self, TASK_PRIORITY_IDLE);
-    const int rc = shell_execute("component send hello");
-    task_set_priority(self, prio);
-    return rc;
+    return shell_execute("component send hello");
 }
 
 /* Against a killed echo task a message must be refused at once, not after the
@@ -1139,6 +1191,67 @@ static void test_echo_killed_during_send(void)
                              "a sender waited for a killed echo task (#1871)");
     TEST_ASSERT_EQUAL_INT(-1, es_rc);
 }
+
+static bool eh_in;              /* the first sender is in the hook */
+static bool eh_go;              /* it may go on */
+static bool eb_sent;
+static int eb_rc;               /* before eb_sent */
+
+static void eh_hook(void)
+{
+    if (!__atomic_exchange_n(&eh_in, true, __ATOMIC_ACQ_REL)) {
+        while (!__atomic_load_n(&eh_go, __ATOMIC_ACQUIRE)) {
+            task_sleep_ms(1);
+        }
+    }
+}
+
+static void eb_sender(void *arg)
+{
+    (void)arg;
+    eb_rc = shell_execute("component send second");
+    __atomic_store_n(&eb_sent, true, __ATOMIC_RELEASE);
+}
+
+/* A sender held up while the echo task is killed and started again, and
+ * another one whose message waits meanwhile: the first one must not overwrite
+ * it, and the new echo task gets both. This task keeps CPU 0 from the echo
+ * task while the second message waits. */
+static void test_echo_restart_during_send(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    __atomic_store_n(&es_sent, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&eb_sent, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&eh_in, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&eh_go, false, __ATOMIC_RELEASE);
+    TEST_ASSERT_TRUE(component_run("echo") >= 0);
+    component_echo_send_hook_for_test(eh_hook);
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_sender", es_sender, &gen));
+    TEST_ASSERT_TRUE(test_wait_flag("first sender", &eh_in, TEST_WAIT_S(3)) >= 0);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_named("echo"));
+    task_sleep_ms(20);
+    TEST_ASSERT_TRUE(component_run("echo") >= 0);
+    const uint32_t before = component_echo_count_for_test();
+
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_send_b", eb_sender, &gen));
+    for (uint32_t ms = 0; ms < 3000u && !component_echo_unread_for_test(); ms++) {
+        timer_busy_wait_us(1000u);
+    }
+    const bool waits = component_echo_unread_for_test();
+    __atomic_store_n(&eh_go, true, __ATOMIC_RELEASE);
+    timer_busy_wait_us(50000u);     /* the first sender comes to the mailbox */
+    const bool a = test_wait_flag("first send", &es_sent, TEST_WAIT_S(6)) >= 0;
+    const bool b = test_wait_flag("second send", &eb_sent, TEST_WAIT_S(6)) >= 0;
+    TEST_ASSERT_TRUE_MESSAGE(waits, "the second message was not sent");
+    TEST_ASSERT_TRUE(a && b);
+    EXPECT_EQUAL(0, eb_rc, "a sender for a killed echo task took another's message away (#1871)");
+    TEST_ASSERT_EQUAL_INT(0, es_rc);
+    EXPECT_EQUAL(before + 2u, component_echo_count_for_test(),
+                 "one message overwrote another (#1871)");
+}
 #endif
 
 /* ---- Suite ---- */
@@ -1148,8 +1261,13 @@ static void clean_up_after_test(void)
 {
     static const char *const names[] = {
         "bg_test", "bg_old", "bg_new", "gpu_race", "preload_st", "echo", "thermal_log",
-        "bg_launcher", "echo_sender", "comp_starter", "digit_classifie",
+        "bg_launcher", "echo_sender", "echo_send_b", "comp_starter", "digit_classifie",
+        "preload_wait",
     };
+#if !defined(PLATFORM_X86_64)
+    component_echo_send_hook_for_test(NULL);
+    __atomic_store_n(&eh_go, true, __ATOMIC_RELEASE);
+#endif
     model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
     kill_defer_set_wait_ms_for_test(0u);
     bt_let_go();
@@ -1202,6 +1320,8 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_preload_kill_starter);
     RUN_LATCH_TEST(test_preload_kill_not_finished);
     RUN_LATCH_TEST(test_preload_ticket_after_unload);
+    RUN_LATCH_TEST(test_preload_ticket_not_of_a_swap);
+    RUN_LATCH_TEST(test_preload_wait_lets_the_load_run);
     RUN_LATCH_TEST(test_lua_preload_takes_the_whole_path);
     RUN_LATCH_TEST(test_preload_finds_a_named_model);
     RUN_LATCH_TEST(test_model_name_too_long);
@@ -1218,6 +1338,7 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_preload_joins_a_component_load);
     RUN_LATCH_TEST(test_echo_after_kill);
     RUN_LATCH_TEST(test_echo_killed_during_send);
+    RUN_LATCH_TEST(test_echo_restart_during_send);
 #endif
     return (int)UnityEnd();
 }

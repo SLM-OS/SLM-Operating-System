@@ -781,6 +781,14 @@ extern int rust_model_loader_init(void);
  */
 extern int rust_model_load_builtin_mnist(void);
 
+/* rust_model_load_builtin_mnist(), rust_model_load() and rust_model_find(),
+ * and on success `load_id` gets the model's RustModelInfo.load_id. Asked for
+ * later, it could be that of another load: the index can be reused at once. */
+extern int rust_model_load_builtin_mnist_id(uint64_t *load_id);
+extern int rust_model_load_id(const char *name, const uint8_t *data, size_t data_len,
+                              uint64_t *load_id);
+extern int rust_model_find_id(const char *name, uint64_t *load_id);
+
 /*
  * Topic-name buffer length used by the Rust message router. The router
  * copies up to this many bytes (including NUL) into a `topic_out` buffer

@@ -365,7 +365,7 @@ model. `list`, `info`, `unload` and `swap` manage loaded models.
 | `model profile <on\|off\|reset\|show>` | Time per operator |
 | `model use-gpu <name\|idx> <on\|off>` | Allow the GPU for this model. `gpu use inference on` is needed too |
 | `model pin`, `model unpin` | Protect a model from eviction, or stop protecting it |
-| `model preload`, `preload-wait`, `preload-status` | Background load, up to four at once. A preloaded file is known by its absolute path. `kill` of a `preload_<slot>` task waits until its load stops, then the slot shows `failed` (`its task was killed`) and the model can be loaded again. A finished slot is taken for a later load when no slot is free, the oldest first |
+| `model preload`, `preload-wait`, `preload-status` | Background load, up to four at once. A preloaded file is known by its absolute path. `preload-status` lists each slot's model. `kill` of a `preload_<slot>` task waits until its load stops, then the slot shows `failed` (`its task was killed`) and the model can be loaded again. A finished slot is taken for a later load when no slot is free, the oldest first |
 | `model stats`, `pools`, `gpu`, `engines`, `meta <name>` | State |
 | `model launch <name>` | Start a component that serves the model |
 

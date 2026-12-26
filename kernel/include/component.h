@@ -198,8 +198,12 @@ int component_find_by_task(uint32_t task_id);
 int component_run(const char *name);
 
 #if defined(ENABLE_BOOT_TESTS)
-/* Tests: whether a message waits in the echo mailbox. */
+/* Tests: whether a message waits in the echo mailbox, how many were taken
+ * since boot, and a function that each sender calls before it looks at the
+ * mailbox (NULL: none). */
 bool component_echo_unread_for_test(void);
+uint32_t component_echo_count_for_test(void);
+void component_echo_send_hook_for_test(void (*hook)(void));
 #endif
 
 /**

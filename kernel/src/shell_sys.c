@@ -5014,8 +5014,8 @@ int cmd_model(int argc, char *argv[])
 
     if (strcmp(subcmd, "preload") == 0) {
         if (argc < 3) {
-            shell_puts("Usage: model preload <name>\r\n");
-            shell_puts("  Loads a model in a background task. Currently only 'mnist' supported.\r\n");
+            shell_puts("Usage: model preload <mnist|path>\r\n");
+            shell_puts("  Loads a model in a background task, preload_<slot>.\r\n");
             shell_puts("  Check progress with 'model preload-status'.\r\n");
             return -1;
         }
@@ -5048,8 +5048,8 @@ int cmd_model(int argc, char *argv[])
     }
     if (strcmp(subcmd, "preload-status") == 0) {
         shell_puts("Preload slots:\r\n");
-        shell_puts("  Slot  Status    Result\r\n");
-        shell_puts("  ----  --------  ------\r\n");
+        shell_puts("  Slot  Status    Result  Model\r\n");
+        shell_puts("  ----  --------  ------  -----\r\n");
         static const char *const label[] = {
             [MODEL_PRELOAD_FREE] = "free",
             [MODEL_PRELOAD_LOADING] = "loading",
@@ -5058,7 +5058,8 @@ int cmd_model(int argc, char *argv[])
         };
         struct model_preload_info info;
         for (int i = 0; model_preload_get(i, &info); i++) {
-            shell_printf("  %4d  %-8s  %d\r\n", i, label[info.state], info.result);
+            shell_printf("  %4d  %-8s  %-6d  %s\r\n", i, label[info.state], info.result,
+                         info.state == MODEL_PRELOAD_FREE ? "-" : info.name);
             if (info.state == MODEL_PRELOAD_FAILED && info.why[0] != '\0') {
                 shell_printf("        %s: %s\r\n", info.name, info.why);
             }
