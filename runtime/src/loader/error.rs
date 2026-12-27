@@ -88,6 +88,7 @@ impl From<AllocError> for LoadError {
             AllocError::InvalidHandle => LoadError::AllocInvalidHandle,
             AllocError::AlignmentError
             | AllocError::NotInitialized
+            | AllocError::InUse
             | AllocError::Oversized => LoadError::AllocInternal,
         }
     }
