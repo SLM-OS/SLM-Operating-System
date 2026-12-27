@@ -1,0 +1,5 @@
+start: 2026-12-27T09:22:05Z  head: 6a0650fd6
+$ bash -lc make check-braces
+check-braces: 0 violation(s), 0 file(s) unparsed; parses: JETSON_ORIN_NANO 350, JETSON_ORIN_NANO-test 362, JETSON_ORIN_NANO-wide 362, QEMU_VIRT 321, QEMU_VIRT-test 333, QEMU_VIRT-wide 344, RASPI5 325, RASPI5-test 337, RASPI5-wide 337, X86_64 263, X86_64-test 272, X86_64-wide 276
+exit status 0
+end: 2026-12-27T09:23:35Z

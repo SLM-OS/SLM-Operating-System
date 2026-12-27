@@ -1,0 +1,434 @@
+The test_boot_ssh.c suite section of build/test-output.log (the QEMU console of the run recorded in make-test-net-sshd.log, head 6a0650fd6),
+cut with: awk '/\[TEST\] test_boot_ssh\.c/{p=1;print;next} p&&/\[TEST\] /{p=0} p' build/test-output.log
+followed by the last lines of that console (the summary of all suites).
+
+[TEST] test_boot_ssh.c
+  [PASS] test_live_record_is_the_boots_and_in_data
+  [PASS] test_envelope_accepts_good_files
+  [PASS] test_envelope_matches_the_host_tool
+  [PASS] test_envelope_refuses_every_truncation
+  [PASS] test_envelope_refuses_a_longer_file
+  [PASS] test_envelope_refuses_every_bit_flip
+  [PASS] test_envelope_refuses_the_other_kind
+  [PASS] test_envelope_bounds_the_payload
+  [PASS] test_envelope_wipes_its_hash_context
+  [PASS] test_active_is_latched_not_read_from_the_record
+  [PASS] test_take_hands_over_once_and_wipes
+  [PASS] test_take_refuses_what_the_stub_could_not_read
+  [PASS] test_take_refuses_bad_files_and_bad_lengths
+  [PASS] test_take_without_the_stub
+  [PASS] test_wipe_leaves_nothing_to_take
+  [PASS] test_loaded_copy_check_counts_what_is_left
+  [PASS] test_stub_delivers_both_files
+  [PASS] test_stub_reads_in_short_pieces
+  [PASS] test_stub_no_volume_or_no_directory_is_absent
+  [PASS] test_stub_one_file_missing
+  [PASS] test_stub_prefers_nvme
+  [PASS] test_stub_read_error_is_recorded_and_wiped
+  [PASS] test_stub_no_fallback_to_another_volume
+  [PASS] test_stub_locate_failure_is_not_absent
+  [PASS] test_stub_volume_that_will_not_open_is_not_skipped
+  [PASS] test_stub_visits_every_volume
+  [PASS] test_stub_ranks_each_volume_once
+  [PASS] test_stub_device_path_failure_is_not_absent
+  [PASS] test_stub_bounds_the_sizes
+[SSHD] host key: from the boot partition (\slmos\ssh\host_ed25519_key), SHA256:bbXpuKG6zhzdmnxq256TlqzFBzRl2f6OOg722cYNbU8
+
+  [PASS] test_host_key_comes_from_the_record
+[SSHD] host key: none on the boot partition (\slmos\ssh\host_ed25519_key). A key made on this board lasts until the next reboot, so the fingerprint changes at every boot; scripts/jetson-uefi-deploy.sh --ssh-state installs a lasting one
+
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:6H2gErGo+kjSCc7trB9xYgyG9ZGHMwAoB/QiVwGGYCI
+
+[SSHD] host key: none on the boot partition (\slmos\ssh\host_ed25519_key). A key made on this board lasts until the next reboot, so the fingerprint changes at every boot; scripts/jetson-uefi-deploy.sh --ssh-state installs a lasting one
+
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:mn2esbG/2HJIxBWnDOKzDIbezL//3p3Y4iKhhdcv90M
+
+  [PASS] test_host_key_missing_is_one_key_per_boot
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: SHA-256 mismatch (damaged). Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: its header length and its size disagree (truncated or extended). Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: the firmware could not read it (EFI status 0x0). Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: larger than the bound for this file. Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: the firmware could not say whether it is there (EFI status 0x8000000000000007). Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: its public half does not belong to its private half. Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+  [PASS] test_host_key_damaged_is_refused_not_replaced
+[SSHD] host key: from the boot partition (\slmos\ssh\host_ed25519_key), SHA256:bbXpuKG6zhzdmnxq256TlqzFBzRl2f6OOg722cYNbU8
+
+[SSHD] host key: regenerated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:o2wdVop1M9uFRpom29l5QCXiLMlVN0G5M8GYhxqV650
+
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: the firmware could not read it (EFI status 0x0). Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: regenerated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:7YojwumrWpaEhdeS0Ts/r3tRG6Eo3Y1CdbjUddLRc6s
+
+  [PASS] test_host_key_regenerate_lasts_this_boot
+[SSHD] host key: from the boot partition (\slmos\ssh\host_ed25519_key), SHA256:bbXpuKG6zhzdmnxq256TlqzFBzRl2f6OOg722cYNbU8
+
+[SSHD] host key: regenerated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:1kh4YUpLe+HltAgF4hHSeIPDS10RlD0cmVrHwbSSifE
+
+[SSHD] host key: none on the boot partition (\slmos\ssh\host_ed25519_key). A key made on this board lasts until the next reboot, so the fingerprint changes at every boot; scripts/jetson-uefi-deploy.sh --ssh-state installs a lasting one
+
+[SSHD] host key: generated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:XWauK9bEuJYc3Rzz16Qs3VsyLZ+ZfYJaZfslvHu/v+c
+
+[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: the firmware could not read it (EFI status 0x0). Not replaced and not used: sshd does not start until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[SSHD] host key: the boot partition's \slmos\ssh\host_ed25519_key was refused at boot; not replacing it (`sshd regenerate-host-key` makes a key for this boot)
+
+[SSHD] host key: regenerated, for THIS BOOT ONLY (not on the boot partition; the next reboot brings back what is there), SHA256:UZa6ZmFUMQv3qp8aX5rkGlDNkHjqwh4Vj3WO1W+ZJD4
+
+  [PASS] test_host_key_store_runs_under_its_lock
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+  [PASS] test_users_come_from_the_record
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+  [PASS] test_users_run_time_changes_stay_in_memory
+[SSHD] users: none on the boot partition (\slmos\ssh\passwd): every SSH login is refused until `adduser` on the console (lasts until the next reboot) or scripts/jetson-uefi-deploy.sh --ssh-state
+
+  [PASS] test_users_missing_file
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: SHA-256 mismatch (damaged). Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: its header length and its size disagree (truncated or extended). Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: the firmware could not read it (EFI status 0x0). Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: larger than the bound for this file. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: the firmware could not say whether it is there (EFI status 0x8000000000000007). Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+  [PASS] test_users_damaged_is_refused_not_half_used
+[SSHD] users: 2 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 2 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+  [PASS] test_users_check_and_shrink_leave_no_copy
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 2 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 2 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 2 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: 0 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+  [PASS] test_users_bad_content_is_refused
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+  [PASS] test_users_cost_grammar_is_strict
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 1 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+  [PASS] test_users_name_grammar_matches_the_host_tool
+[SSHD] users: 1 from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: line 2 is not a usable entry. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+[passwd] the boot partition's \slmos\ssh\passwd was refused at boot: nothing changed
+
+  [PASS] test_users_stack_copies_are_wiped_on_every_path
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+
+  [PASS] test_files_store_is_untouched_without_the_stub
+
+----------------------------------------
+Tests: 44  Passed: 44  Failed: 0
+[PASS] All tests passed
+[...]
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Exiting via semihosting...

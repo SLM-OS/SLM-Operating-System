@@ -1,0 +1,5 @@
+start: 2026-12-27T09:22:04Z  head: 6a0650fd6
+$ bash -lc make check-jetson-entry-order
+check-jetson-entry-order: self-test skipped, inputs unchanged since its last pass
+exit status 0
+end: 2026-12-27T09:22:05Z

@@ -388,10 +388,34 @@ second, filtered test-kernel build and its own UEFI boot.
 Raw outputs in `round3/gates/`, each with its command, the head it ran on
 and start and end times; all through a login shell.
 
-The gates run on the commit that adds the round-3 record (code and tests
-as in `13ecd21dc`, plus `docs/evidence/` files and this README). The commit
-after it adds the gate logs and the table of results here, and nothing
-else.
+The gates ran on `6a0650fd6`, the commit that adds the round-3 record: its
+code and tests are those of `13ecd21dc`, and it adds `docs/evidence/` files
+and this README. The commit after it adds the gate logs and this table,
+and nothing else, so no gate has run on that last commit itself.
+`origin/main` `0a4f80a0e` (#1909) is not merged in: these runs are without
+it. CI, which tests the pull request merged with `origin/main`, passed on
+`6a0650fd6` with #1909 (all checks, the ten required ones included).
+
+| Gate | Result (2026-12-27 UTC) | File |
+|---|---|---|
+| `make test` | passed, 08:34 to 08:51 | `make-test.log`; the per-test lines of `test_boot_ssh.c` (29 tests without `NET_SSHD`) in `make-test-boot-ssh-tests.txt` |
+| `make test NET_SSHD=ON` | passed, 08:51 to 09:09 | `make-test-net-sshd.log`; the per-test lines of `test_boot_ssh.c` (44 tests, 44 passed) in `make-test-net-sshd-boot-ssh-tests.txt` |
+| `make test-qemu-uefi` (with `test-qemu-uefi-ssh`) | failed once for a reason outside the code, then passed, 09:25 to 09:29 | `make-test-qemu-uefi-run1-wrong-image.log`, `make-kernel.log`, `make-test-qemu-uefi.log` |
+| `make test-jetson-uefi-layout` | passed | `make-test-jetson-uefi-layout.log` |
+| `make check-jetson-entry-order` | passed | `make-check-jetson-entry-order.log` |
+| `make check-braces` | passed, 0 violations | `make-check-braces.log` |
+
+`make test` prints the QEMU console to `build/test-output.log`, not to its
+own output, so the two `-boot-ssh-tests.txt` files are cut from that file
+after each run; each starts with the command that cut it.
+
+The first `make test-qemu-uefi` run was started without the `make kernel`
+the target asks for, so it booted whatever `build/kernel/slmos.bin` was
+left from earlier work. That boot printed `[slmos] reloc: ABORT link range
+not all RAM` and the firmware's `Load Error`, which is what an image linked
+for another board does under QEMU; which earlier build left the file was
+not established. After `make kernel-clean && make kernel` on the same
+commit the gate passed.
 
 ## Round 2: images
 
