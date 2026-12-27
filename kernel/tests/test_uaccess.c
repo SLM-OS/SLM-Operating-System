@@ -800,7 +800,10 @@ static int ua_load_identity_model(void)
  * last one reported at the first byte of the missing page, as a write). All
  * five calls ran the model and were counted, the three failed ones
  * included: the error comes from the copy out, after the inference, which
- * is what docs/api/syscalls.md says. The call after them works. */
+ * is what docs/api/syscalls.md says. The call after them works. A last call,
+ * with good buffers and a model index the registry does not have, returns
+ * -2, the engine's error (counted as the one error, and as no inference);
+ * it is made from EL0 because the engine's lock sleeps (#1104). */
 static void test_sys_infer_copies_its_output(void)
 {
     char r[USER_ABI_REPORT_LEN];
@@ -830,7 +833,8 @@ static void test_sys_infer_copies_its_output(void)
     UA_EQUAL_MSG(0, d.far & (PAGE_SIZE - 1), "the last fault was not at a page's first byte");
     UA_EQUAL_MSG(USER_ABI_INFER_CALLS, after.total_inferences - before.total_inferences,
                  "a call whose copy out faulted did not run the model first");
-    TEST_ASSERT_EQUAL_UINT64(0, after.errors - before.errors);
+    /* The one error is the last call's: the index no model has. */
+    TEST_ASSERT_EQUAL_UINT64(1, after.errors - before.errors);
     TEST_ASSERT_EQUAL_INT(0, unloaded);
 }
 
@@ -1387,7 +1391,7 @@ static void test_el0_vectors_clear_the_branch_history(void)
         const uint32_t *code = (const uint32_t *)((uintptr_t)slot + ((int64_t)imm26 << 2));
         bool found = false;
         bool counted = false;
-        for (uint32_t i = 2; i + 4 < 200 && !found; i++) {
+        for (uint32_t i = 0; i + 4 < 200 && !found; i++) {
             if ((code[i] & 0xFC000000u) == 0x94000000u) {
                 break;                                                  /* bl: too late */
             }
@@ -1397,7 +1401,7 @@ static void test_el0_vectors_clear_the_branch_history(void)
                     code[i + 2] == 0x54FFFFC1u &&                       /* b.ne to the b */
                     code[i + 3] == 0xD503379Fu &&                       /* dsb nsh */
                     code[i + 4] == 0xD5033FDFu;                         /* isb */
-            if (found) {
+            if (found && i >= 2) {
                 /* The loop counts the register the two instructions before it
                  * load from spectre_bhb_rounds: adrp xN, <page>; ldr wN, [xN,
                  * #<offset>], with the address worked out as the CPU does. A

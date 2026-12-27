@@ -1599,7 +1599,8 @@ endif()
 # assert it). At -O0 the programs of a test kernel are 6,228 bytes, so a Debug
 # test kernel did not link. They are optimised in every build type, like the
 # bench programs above; Release builds get no extra flag. The Debug test-kernel
-# cells of CI's build matrix (scripts/ci/build_matrix.py) link such a kernel.
+# cell of CI's build matrix (scripts/ci/build_matrix.py, QEMU only) links such
+# a kernel.
 if(NOT PLATFORM STREQUAL "X86_64")
     set_source_files_properties(kernel/src/user_smoke.c
         PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Release>>:-O2>")

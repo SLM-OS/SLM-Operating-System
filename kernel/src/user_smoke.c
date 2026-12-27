@@ -314,7 +314,9 @@ void user_abi_tls_fault_main(void *arg)
  *   - three calls whose output is in the user window and cannot be written
  *     (not mapped, read-only, running off the end of its page into a page
  *     that is not mapped): the result as the bad-pointer program reports it;
- *   - the good call again.
+ *   - the good call again;
+ *   - a call with good buffers for a model index that is never loaded: 'm'
+ *     if it returned -2, the engine's error.
  * The page for the third comes from sys_mmap(): the page after a fresh
  * one-page mapping is not mapped.
  */
@@ -348,6 +350,10 @@ void user_abi_infer_main(void *arg)
             r = sys_infer(model, (const void *)in, 1u, (void *)straddle, 4u);
             out[n++] = ((intptr_t)page != -1 && r < 0) ? '-' : '!';
         }
+    }
+    {
+        const int r = sys_infer(USER_ABI_INFER_NO_MODEL, (const void *)in, 1u, (void *)res, 4u);
+        out[n++] = (r == -2) ? 'm' : '!';
     }
     out[n] = '\0';
     (void)sys_send(user_abi_topic, (const char *)out, USER_ABI_INFER_REPORT);

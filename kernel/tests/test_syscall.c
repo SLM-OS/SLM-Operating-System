@@ -431,28 +431,11 @@ static void test_syscall_sleep_zero(void)
     TEST_ASSERT_EQUAL_INT64(0, (int64_t)frame.x0);
 }
 
-/* Test: SYS_INFER with a model index the registry does not have returns the
- * engine's error, -2. The buffers and lengths are good, so the call gets past
- * its argument checks (-1) and reaches the model lookup. */
-static void test_syscall_infer_invalid_model(void)
-{
-    struct sc_user u;
-    struct trap_frame frame;
-    TEST_ASSERT_TRUE(sc_user_begin(&u));
-
-    memset(&frame, 0, sizeof(frame));
-    frame.x8 = SYS_INFER;
-    frame.x0 = 99;                     /* no such model */
-    frame.x1 = SC_UVA(0);              /* input: 4 floats, zero */
-    frame.x2 = 4;
-    frame.x3 = SC_UVA(64);             /* output */
-    frame.x4 = 4;
-
-    int64_t rc = sc_user_call(&u, &frame);
-    sc_user_end(&u);
-
-    TEST_ASSERT_EQUAL_INT64(-2, rc);
-}
+/* SYS_INFER with a model index the registry does not have (-2, the engine's
+ * error) is checked from EL0, in test_sys_infer_copies_its_output
+ * (test_uaccess.c): the call takes the engine's sleeping lock, which a
+ * direct syscall_dispatch() with interrupts masked, as sc_user_call() makes
+ * it, must not reach (#1104). */
 
 /* Test: SYS_INFER rejects in_len that would overflow `in_len * sizeof(float)`
  * (and is above SYS_INFER_MAX_FLOATS). Regression for IPC-C1. The pointers
@@ -1833,7 +1816,6 @@ int test_suite_syscall(void)
     RUN_TEST(test_syscall_boundary);
     RUN_TEST(test_syscall_log);
     RUN_TEST(test_syscall_sleep_zero);
-    RUN_TEST(test_syscall_infer_invalid_model);
     RUN_TEST(test_syscall_infer_overflow_in_len);
     RUN_TEST(test_syscall_infer_overflow_out_len);
     RUN_TEST(test_syscall_recv_null_topic_out);

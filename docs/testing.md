@@ -535,7 +535,7 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 
 | Job | Runs | Gates the PR |
 |---|---|---|
-| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel, test kernel and production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701), the x86-64 kexec variants, the "wide" configurations, each build option flipped one at a time | **Yes**, except the cells on the workflow's `ALLOWED_TO_FAIL` list, whose checks are named `<cell> (allowed to fail)` |
+| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel, test kernel and production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701), the QEMU ARM64 test kernel as a Debug build (`test-kernel-Debug`), the x86-64 kexec variants, the "wide" configurations, each build option flipped one at a time | **Yes**, except the cells on the workflow's `ALLOWED_TO_FAIL` list, whose checks are named `<cell> (allowed to fail)` |
 | `summary` | lists every cell's result and new warnings; fails if a cell that is not on the list failed or left no result | **Yes** |
 | `qemu-test-default` | `make test` on QEMU ARM64 with `TEST_TIMEOUT=600`, runtime host tests included | **Yes** |
 | `qemu-test-NET_SSHD=ON` | the same with `NET_SSHD=ON` and `RUNTIME_TEST=OFF` (the SSH suites) | **Yes** |
@@ -1336,12 +1336,12 @@ shell reruns it).
 | `test_copy_user_refuses_ranges_outside_the_window` | NULL, kernel addresses and a range that leaves the window return -1 and copy nothing |
 | `test_copy_user_fault_returns_an_error` | an unmapped page, a read-only page (for a write) and a range that straddles into an unmapped page return -1, and the kernel continues |
 | `test_strncpy_from_user` | the string copy: length, a missing NUL (-2), a fault (-1) |
-| `test_syscalls_refuse_bad_pointers` | every call that takes a pointer, called from kernel context under a user task's address space with NULL, kernel, unmapped, read-only and page-straddling pointers, returns an error |
+| `test_syscalls_refuse_bad_pointers` | every call that takes a pointer, called from kernel context under a user task's address space with NULL, kernel, unmapped, read-only and page-straddling pointers, returns an error; the task is a component with a message waiting, so `SYS_RECV`'s cases reach its argument checks, and the message is still there afterwards |
 | `test_sys_recv_keeps_the_message_when_the_copy_faults` | `SYS_RECV` into a bad buffer fails and the message is still in the queue |
 | `test_direct_user_read_faults_under_pan` | a test-only handler that reads its pointer argument without the copy routines takes a permission fault, which the test catches |
 | `test_el0_bad_pointers_return_errors` | an EL0 program makes the same bad calls through `SVC` and reports each result; its last call still works |
 | `test_el0_copy_fault_keeps_the_thread_pointer` | an EL0 program sets `TPIDR_EL0`, makes three calls whose copy faults and is fixed up (`SYS_LOG`, `SYS_SEND`, the test-only direct read) and finds its value after each. The default test kernel never writes that register on the way in; the `SLOT_TRACE=ON` kernel does, and the first of the two extra runs below runs the test there |
-| `test_sys_infer_copies_its_output` | `SYS_INFER` from EL0 on a model whose output is known: the exact output arrives and the bytes after it are untouched; an unmapped, a read-only and a page-straddling output buffer each return -1 with one fixed-up fault and after the inference has run (counted); the next good call works |
+| `test_sys_infer_copies_its_output` | `SYS_INFER` from EL0 on a model whose output is known: the exact output arrives and the bytes after it are untouched; an unmapped, a read-only and a page-straddling output buffer each return -1 with one fixed-up fault and after the inference has run (counted); the next good call works; a call with good buffers for a model index that is not loaded returns -2 (made from EL0, because the engine's lock sleeps) |
 | `test_sys_infer_killed_caller_leaks_nothing` | an EL0 caller blocked in `SYS_INFER` on the engine lock holds its two kernel buffers on its task; killing it there returns the free-page count to what it was before the task existed |
 | `test_kernel_l1_is_closed_after_the_first_process` | every user table has all kernel level-1 entries; an attempt to fill an empty one afterwards reaches the panic site (the test replaces the panic with a hook; the second extra run below takes the panic itself) |
 | `test_cpu_security_on_every_cpu` | the record each CPU wrote during its own bring-up, copied before the test runs anything: its `CSV3` field, `SCTLR.SPAN` = 0, `DSSBS` = 0, `PSTATE.PAN` = 1 and the loop's round count. A task on each CPU then reads the live registers and `PSTATE.SSBS` = 0 (from the state a fault saves). Nothing in the test runs the set-up again, so a CPU whose bring-up skipped it fails |
@@ -1349,7 +1349,7 @@ shell reruns it).
 | `test_no_user_process_when_csv3_is_zero` | first both constructors make a process from valid input (the built-in entry and an embedded ELF). Then, under the board rule, each CPU in turn is made to report `CSV3` = 0 inside the per-CPU decision and both constructors refuse, with the same input; with the switch off they work again. On QEMU's own rule (`CSV3` not required) the same report does not refuse |
 | `test_late_unfit_cpu_stays_offline` | a CPU that reports in after a user process was allowed is admitted only if it is fit; an unfit one is refused, and one that reports in before any process was allowed goes online and makes the next request refuse |
 | `test_no_user_table_after_a_failed_l1_prepare` | after `vmm_kernel_l1_prepare()` has failed (test switch), `vmm_create_user_l1()` and both task constructors refuse; a later complete run allows them again |
-| `test_el0_vectors_clear_the_branch_history` | the code of each of the four EL0 vectors contains the history loop before its first call |
+| `test_el0_vectors_clear_the_branch_history` | the code of each of the four EL0 vectors contains the history loop before its first call, and the loop counts the register loaded from `spectre_bhb_rounds` just before it |
 
 `[ERROR]` lines these tests print on purpose: `... refused, a CPU is not fit
 for user processes` (`test_no_user_process_when_csv3_is_zero`,
