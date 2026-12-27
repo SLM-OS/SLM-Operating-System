@@ -8,6 +8,7 @@
 #include "uart.h"
 #include "debug.h"
 #include "smp.h"
+#include "cpu_supervisor.h"
 #include "spinlock.h"
 #include "lockdep.h"
 #include "arch.h"
@@ -265,94 +266,15 @@ __asm__(
 );
 #endif /* !PLATFORM_X86_64 — x86-64 wrapper is in context.S */
 
-/*
- * Create a new task with specified priority.
- */
-struct task *task_create_with_priority(const char *name, task_entry_t entry,
-                                       void *arg, uint8_t priority)
+/* The context of a task that starts at `entry`, on an empty stack, when it is
+ * switched in for the first time. */
+static void init_first_context(struct task *task, task_entry_t entry, void *arg)
 {
-    struct task *task;
-    uint32_t task_id;
-
-    /* Clamp priority to valid range */
-    if (priority > TASK_PRIORITY_MAX) {
-        priority = TASK_PRIORITY_MAX;
-    }
-
-    /* Allocate stack first (outside lock - pmm has its own locking) */
-    size_t stack_pages = STACK_SIZE / 4096;
-    void *stack = pmm_alloc_pages(stack_pages);
-    if (!stack) {
-        ERROR("task_create: failed to allocate stack");
-        return NULL;
-    }
-
-    /* Acquire lock to access task_table and next_task_id */
-    TASK_LOCK_IRQSAVE();
-
-    /* Find free task slot */
-    task = alloc_task_slot();
-    if (!task) {
-        TASK_UNLOCK_IRQRESTORE();
-        pmm_free_pages(stack, stack_pages);
-        ERROR("task_create: no free task slots");
-        return NULL;
-    }
-
-    /* Reserve task ID atomically */
-    task_id = next_task_id++;
-
-    /* Mark slot as used immediately (id != 0 means in use) */
-    task->id = task_id;
-    /* Replace the previous occupant's TASK_TERMINATED in the same
-     * task_lock section (#1213), so a stale destroyer that takes
-     * task_lock after this cannot pass task_destroy's TERMINATED check
-     * on the new task. on_cpu is already 0 (task_destroy waited). */
-    task->state = TASK_READY;
-    task->on_cpu = 0;
-
-    TASK_UNLOCK_IRQRESTORE();
-
-    SLOT_TRACE(ST_CREATE_ALLOC, task, stack, __builtin_return_address(0), 0);
-
-    /* Initialize rest of task structure (slot is ours now) */
-    str_copy(task->name, name ? name : "unnamed", TASK_NAME_LEN);
-    task->state = TASK_READY;
-    task->next = NULL;
-    task->cpu_affinity = CPU_AFFINITY_ANY;  /* Can run on any CPU */
-    task->assigned_cpu = 0;                  /* Default to CPU 0 */
-    task->priority = priority;
-    task->effective_priority = priority;
-    task->pi_priority = 0;              /* slot may be reused */
-    task->pi_mutexes_held = 0;
-    task->wait_kind = TASK_WAIT_NONE;   /* slot may be reused (#1147) */
-    task->wait_obj = NULL;
-    task->in_transit = 0;
-#ifdef CONFIG_AI_SCHEDULER
-    task->ai_priority = TASK_AI_PRIORITY_NONE;  /* slot may be reused */
-#endif
-    task->deadline_ns = 0;                   /* No deadline by default */
-#if defined(CONFIG_SWO_DIAG)
-    task_slot_diag_check(TASK_SLOT_DIAG_CREATE, task);   /* #1512 */
-#endif
-    task->wake_time_ns = 0;                  /* Not sleeping */
-    task->sleep_next = NULL;
-    task->switches = 0;
-
-    /* Set up stack (grows downward on ARM64) */
-    task->stack_base = stack;
-    task->stack_top = (void *)((uintptr_t)stack + STACK_SIZE);
-
-    /* Plant canary at stack bottom — diagnostic for #601 Bug B. */
-    task_canary_init(task);
-
-    /* Initialize CPU context */
     /* Zero out the context first */
     for (size_t i = 0; i < sizeof(task->context); i++) {
         ((uint8_t *)&task->context)[i] = 0;
     }
 
-    /* Set up initial context for first switch */
 #if defined(PLATFORM_X86_64)
     /* SysV x86-64 requires RSP % 16 == 8 at function entry (the CALL
      * that got there pushed an 8-byte return address onto a 16-aligned
@@ -398,6 +320,105 @@ struct task *task_create_with_priority(const char *name, task_entry_t entry,
     SLOT_TRACE(ST_CREATE_CTX_DONE, task, task->context.sp, task->context.x19,
                task->context.x30);
 #endif /* PLATFORM_X86_64 */
+}
+
+void task_restart(struct task *task, task_entry_t entry)
+{
+    lockdep_task_free(task);
+    task_canary_init(task);
+    init_first_context(task, entry, NULL);
+    task->next = NULL;
+    task->entry_masked = 0;
+    task->state = TASK_READY;
+    __atomic_store_n(&task->on_cpu, 0, __ATOMIC_RELEASE);
+}
+
+/*
+ * Create a new task with specified priority.
+ */
+struct task *task_create_with_priority(const char *name, task_entry_t entry,
+                                       void *arg, uint8_t priority)
+{
+    struct task *task;
+    uint32_t task_id;
+
+    /* Clamp priority to valid range */
+    if (priority > TASK_PRIORITY_MAX) {
+        priority = TASK_PRIORITY_MAX;
+    }
+
+    /* Allocate stack first (outside lock - pmm has its own locking) */
+    size_t stack_pages = STACK_SIZE / 4096;
+    void *stack = pmm_alloc_pages(stack_pages);
+    if (!stack) {
+        ERROR("task_create: failed to allocate stack");
+        return NULL;
+    }
+
+    /* Acquire lock to access task_table and next_task_id */
+    TASK_LOCK_IRQSAVE();
+
+    /* Find free task slot */
+    task = alloc_task_slot();
+    if (!task) {
+        TASK_UNLOCK_IRQRESTORE();
+        pmm_free_pages(stack, stack_pages);
+        if (task_reclaim_orphan()) {
+            return task_create_with_priority(name, entry, arg, priority);
+        }
+        ERROR("task_create: no free task slots");
+        return NULL;
+    }
+
+    /* Reserve task ID atomically */
+    task_id = next_task_id++;
+
+    /* Mark slot as used immediately (id != 0 means in use) */
+    task->id = task_id;
+    /* Replace the previous occupant's TASK_TERMINATED in the same
+     * task_lock section (#1213), so a stale destroyer that takes
+     * task_lock after this cannot pass task_destroy's TERMINATED check
+     * on the new task. on_cpu is already 0 (task_destroy waited). */
+    task->state = TASK_READY;
+    task->on_cpu = 0;
+
+    TASK_UNLOCK_IRQRESTORE();
+
+    SLOT_TRACE(ST_CREATE_ALLOC, task, stack, __builtin_return_address(0), 0);
+
+    /* Initialize rest of task structure (slot is ours now) */
+    str_copy(task->name, name ? name : "unnamed", TASK_NAME_LEN);
+    task->state = TASK_READY;
+    task->next = NULL;
+    task->cpu_affinity = CPU_AFFINITY_ANY;  /* Can run on any CPU */
+    task->assigned_cpu = 0;                  /* Default to CPU 0 */
+    task->priority = priority;
+    task->effective_priority = priority;
+    task->pi_priority = 0;              /* slot may be reused */
+    task->pi_mutexes_held = 0;
+    task->wait_kind = TASK_WAIT_NONE;   /* slot may be reused (#1147) */
+    task->wait_obj = NULL;
+    task->in_transit = 0;
+    task->slot_fate = TASK_SLOT_NORMAL;
+#ifdef CONFIG_AI_SCHEDULER
+    task->ai_priority = TASK_AI_PRIORITY_NONE;  /* slot may be reused */
+#endif
+    task->deadline_ns = 0;                   /* No deadline by default */
+#if defined(CONFIG_SWO_DIAG)
+    task_slot_diag_check(TASK_SLOT_DIAG_CREATE, task);   /* #1512 */
+#endif
+    task->wake_time_ns = 0;                  /* Not sleeping */
+    task->sleep_next = NULL;
+    task->switches = 0;
+
+    /* Set up stack (grows downward on ARM64) */
+    task->stack_base = stack;
+    task->stack_top = (void *)((uintptr_t)stack + STACK_SIZE);
+
+    /* Plant canary at stack bottom — diagnostic for #601 Bug B. */
+    task_canary_init(task);
+
+    init_first_context(task, entry, arg);
 
     /* No cleanup callback by default */
     task->cleanup = NULL;
@@ -924,6 +945,13 @@ void task_set_current(struct task *task)
     current_task[cpu].v = task;
 }
 
+void task_clear_current_on(uint32_t cpu)
+{
+    if (cpu < MAX_CPUS) {
+        current_task[cpu].v = NULL;
+    }
+}
+
 /*
  * Get task by ID.
  */
@@ -946,6 +974,12 @@ struct task *task_slot(uint32_t idx)
         return NULL;
     }
     return &task_table[idx];
+}
+
+bool task_is_slot(const struct task *t)
+{
+    const uintptr_t offset = (uintptr_t)t - (uintptr_t)task_table;
+    return offset < MAX_TASKS * sizeof(*t) && offset % sizeof(*t) == 0;
 }
 
 /*
@@ -1043,6 +1077,11 @@ static int task_destroy_impl(struct task *task, bool check_gen,
         }
         TASK_UNLOCK_IRQRESTORE();
         return 0;
+    }
+
+    if (task->slot_fate == TASK_SLOT_LOST) {
+        TASK_UNLOCK_IRQRESTORE();
+        return 0;       /* said when the task ended */
     }
 
     /* #1512: scheduler_terminate_task() and task_kill() take a sleeper off
@@ -1168,6 +1207,20 @@ int task_destroy_gen(struct task *task, uint32_t generation)
     return task_destroy_impl(task, true, generation);
 }
 
+bool task_reclaim_orphan(void)
+{
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        struct task *t = &task_table[i];
+        /* First, so that a slot reused meanwhile is left alone. */
+        const uint32_t generation = __atomic_load_n(&t->generation, __ATOMIC_ACQUIRE);
+        if (t->id != 0 && task_is_over(t, generation) &&
+            t->slot_fate == TASK_SLOT_ORPHAN && task_destroy_gen(t, generation)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* ==========================================================================
  * Blocking waits and kill (#1147). The protocol is described at
  * struct task's wait_lock in task.h.
@@ -1182,6 +1235,18 @@ irq_flags_t task_wait_lock_inspect(struct task *t)
      * the store-buffering pair described at struct task's wait_lock. */
     smp_mb();
     return flags;
+}
+
+bool task_wait_lock_try_inspect(struct task *t, irq_flags_t *flags)
+{
+    const irq_flags_t f = irq_save();
+    if (!spin_trylock(&t->wait_lock.lock)) {
+        irq_restore(f);
+        return false;
+    }
+    smp_mb();           /* as in task_wait_lock_inspect */
+    *flags = f;
+    return true;
 }
 
 void task_wait_unlock(struct task *t, irq_flags_t flags)
@@ -1297,6 +1362,27 @@ int task_detach_wait_locked(struct task *t)
     }
 }
 
+/*
+ * A killed task whose CPU has died leaves it when the CPU supervisor settles
+ * that CPU (#1883). The supervisor is a task on CPU 0, perhaps this one, so
+ * sleep until then instead of spinning in task_destroy.
+ */
+#define KILL_DEAD_CPU_WAIT_MS   5000u
+
+static void wait_for_dead_cpu(const struct task *t, uint32_t generation)
+{
+    const uint64_t t0 = timer_get_count();
+    const uint64_t limit = timer_get_frequency() / 1000u * KILL_DEAD_CPU_WAIT_MS;
+    while (cpu_supervisor_is_running() && !task_is_over(t, generation) &&
+           timer_get_count() - t0 < limit) {
+        const uint32_t on = __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE);
+        if (on == 0 || cpu_is_online(on - 1u)) {
+            return;
+        }
+        sleep_ms(10);
+    }
+}
+
 int task_kill(struct task *t, uint32_t generation)
 {
     if (!t || t == task_current() || is_idle_task(t)) {
@@ -1311,7 +1397,20 @@ int task_kill(struct task *t, uint32_t generation)
     uint64_t limit = timer_get_frequency();
     uint32_t backoff = TASK_INSPECT_BACKOFF_MIN;
     for (uint32_t attempt = 0;; attempt++) {
-        irq_flags_t flags = task_wait_lock_inspect(t);
+        irq_flags_t flags;
+        if (!task_wait_lock_try_inspect(t, &flags)) {
+            /* Another inspector, or one that died with its CPU. */
+            if (task_is_over(t, generation)) {
+                return t->generation == generation ? TASK_KILL_ALREADY : TASK_KILL_GONE;
+            }
+            if (timer_get_count() - t0 > limit) {
+                WARN("task_kill: task '%s' (id=%u): its wait lock was held for "
+                     "1 s", t->name, t->id);
+                return TASK_KILL_BUSY;
+            }
+            task_inspect_backoff(&backoff);
+            continue;
+        }
         if (t->generation != generation || t->id == 0) {
             task_wait_unlock(t, flags);
             return TASK_KILL_GONE;
@@ -1319,6 +1418,9 @@ int task_kill(struct task *t, uint32_t generation)
         task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
         if (st == TASK_TERMINATED || st == TASK_DESTROYED) {
             task_wait_unlock(t, flags);
+            if (t->slot_fate == TASK_SLOT_ORPHAN && task_is_over(t, generation)) {
+                (void)task_destroy_gen(t, generation);
+            }
             return TASK_KILL_ALREADY;
         }
         /* Exact for the whole decision: a task adds to its count and then
@@ -1367,7 +1469,14 @@ int task_kill(struct task *t, uint32_t generation)
     /* TERMINATED and on no queue or wait. task_destroy_gen waits for it to
      * leave its CPU; if the run-queue zombie reaper got there first the
      * generation moved on, which also means the slot was reclaimed. */
-    (void)task_destroy_gen(t, generation);
+    wait_for_dead_cpu(t, generation);
+    if (!task_destroy_gen(t, generation) && t->generation == generation) {
+        /* Its CPU may have been printing the fault dump until just now. */
+        wait_for_dead_cpu(t, generation);
+        if (task_is_over(t, generation)) {
+            (void)task_destroy_gen(t, generation);
+        }
+    }
     return t->generation != generation ? TASK_KILL_OK : TASK_KILL_LEAKED;
 }
 

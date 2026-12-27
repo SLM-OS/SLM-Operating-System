@@ -118,13 +118,13 @@ overclocks.
 raising it and restores that value, not a constant. A prompt that returns
 removes its entry. One whose task was killed can't, so the `cpu_boost` task
 checks every 500 ms that each registered task still exists (same slot
-generation, not terminated, not lost with a CPU that was powered off), and
-drops the entry if not. The clock therefore returns at once after a normal end,
+generation, not terminated), and drops the entry if not. The clock therefore returns at once after a normal end,
 an error, `slm stop`, Ctrl-C or a closed connection, and after the shell's
 `kill` or Lua's `slm.task_kill`, which stop the prompt before they end its task
 (#1636). After a raw `task_kill()` from kernel code it takes about half a
 second. A prompt that faults on a secondary CPU takes that CPU down, and the
-clock comes back only after the CPU supervisor has started the CPU again.
+clock comes back once the CPU supervisor has found the CPU off and ended the
+task, within about two seconds of the end of the fault dump.
 
 `reboot`, `shutdown` and `kernel activate` in mid-prompt neither wait for the
 prompt nor make a clock call: the reset itself puts the clock back.
@@ -153,8 +153,8 @@ read 2400 MHz measured in the same output as `Throttling: 0x50005`
 as long as at 1500 MHz. Only the throttle word tells: a speed figure needs it
 read during the run, beside the clock.
 
-The `cpu_boost` task is pinned to CPU 0, which is never powered off, so it
-cannot be lost with a secondary. If it is killed, the CPU supervisor starts it
+The `cpu_boost` task is pinned to CPU 0, which is never powered off, so no
+fault on a secondary stops it. If it is killed, the CPU supervisor starts it
 again and it continues from the stored state. The supervisor checks once a
 second, but runs at low priority on CPU 0: while a normal-priority task keeps
 that CPU busy, the check waits, and the clock with it.

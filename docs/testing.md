@@ -940,7 +940,7 @@ CPU halts: `panic()`, the ARM64 EL1 synchronous handler (page-fault dump,
 SLOT_TRACE fault lines), the SLOT_TRACE bad-SP dump, and the x86-64
 exception dump. `fault_dump_end()` also tells the CPU pool that this CPU has
 stopped (`cpu_par_cpu_lost()`, #1170), so a caller must not return to the task
-after it.
+after it. Only a restart of the CPU takes that back (`cpu_par_cpu_back()`, Pi 5).
 
 - **One dump at a time.** A CPU that faults while another dumps waits for
   the dump lock until the holder finishes, or until the holder has printed

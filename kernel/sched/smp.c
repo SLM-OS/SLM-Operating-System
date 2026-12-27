@@ -11,6 +11,7 @@
 #include "gic.h"
 #include "timer.h"
 #include "sched.h"
+#include "cpu_supervisor.h"
 #include "task.h"
 #include "preempt.h"
 #include "pmu.h"
@@ -470,7 +471,7 @@ static void init_cpu_data(uint32_t cpu)
 
     p->cpu_id = cpu;
     p->mpidr = cpu_logical_map[cpu];
-    p->online = false;
+    p->state = CPU_OFF;
     p->stack_top = cpu_stack_top(cpu);
     p->boot_time_ns = 0;
 }
@@ -542,8 +543,17 @@ void secondary_init(uint32_t logical_cpu_id)
     (void)pmu_enable_self();
 #endif
 
+    /* A restarted CPU waits here until the supervisor has settled the tasks
+     * of its last life (enum cpu_state). The supervisor does that with
+     * interrupts masked, so it cannot be killed half way. */
+    while (__atomic_load_n(&cpu_data[logical_cpu_id].state, __ATOMIC_ACQUIRE) ==
+           CPU_RESTARTING) {
+        __asm__ volatile("yield" ::: "memory");
+    }
+    cpu_supervisor_cpu_reports(logical_cpu_id);
+
     /* Signal the primary CPU that we're online. The store-release
-     * (STLR) orders cpu_data[].online and everything before it ahead of
+     * (STLR) orders the CPU's state and everything before it ahead of
      * the flag that boot_secondary polls with a load-acquire. From here on
      * tasks may be queued to this CPU; scheduler_start() below finds them. */
 #if !defined(PLATFORM_X86_64)
@@ -613,6 +623,7 @@ static int boot_secondary(uint32_t cpu)
      * maintenance is needed (#1193); the DSB completes this store and
      * the cpu_data writes before CPU_ON. */
     cpu_boot_flag[cpu] = 0;
+    smp_set_cpu_state(cpu, CPU_STARTING);
     __asm__ volatile("dsb sy" ::: "memory");
 
     DEBUG_PRINT("CPU %u: booting (MPIDR=0x%lx, entry=0x%lx)",
@@ -627,6 +638,7 @@ static int boot_secondary(uint32_t cpu)
     ret = psci_cpu_on(mpidr, entry, cpu);
 
     if (ret != PSCI_SUCCESS) {
+        smp_set_cpu_state(cpu, CPU_OFF);
         WARN("CPU %u: PSCI CPU_ON failed: %s (%d)",
              cpu, psci_error_str(ret), ret);
         return ret;
@@ -771,7 +783,7 @@ static int smp_run_tests(void)
 
     /* Test 2: Each CPU's online flag set */
     for (uint32_t i = 0; i < cpu_count; i++) {
-        if (cpu_data[i].online) {
+        if (cpu_is_online(i)) {
             uart_printf("  [PASS] CPU %u online flag set\n", i);
         } else {
             uart_printf("  [FAIL] CPU %u not online\n", i);
@@ -842,7 +854,7 @@ void smp_init(void)
     }
 
     /* Mark CPU 0 (boot CPU) as online */
-    cpu_data[0].online = true;
+    cpu_data[0].state = CPU_ONLINE;
     cpus_online = 1;
 
     /* CPU 0's half of the #1396 wake SGI; gic_init() ran before us. */

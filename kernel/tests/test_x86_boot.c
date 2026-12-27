@@ -1304,8 +1304,8 @@ static void ap_start_wait(void)
     for (int i = 0; i < 200; i++) {
         bool all = true;
         for (uint32_t c = 1; c < MAX_CPUS; c++) {
-            if (cpu_data[c].online && (sched_start_seen[c].switched == 0 ||
-                                       sched_start_seen[c].first_tick_pd1 == 0)) {
+            if (cpu_is_online(c) && (sched_start_seen[c].switched == 0 ||
+                                     sched_start_seen[c].first_tick_pd1 == 0)) {
                 all = false;
             }
         }
@@ -1330,7 +1330,7 @@ static void test_ap_scheduler_start_own_cpu(void)
 
     ap_start_wait();
     for (uint32_t c = 1; c < MAX_CPUS; c++) {
-        if (!cpu_data[c].online) {
+        if (!cpu_is_online(c)) {
             continue;
         }
         aps++;
@@ -1366,7 +1366,7 @@ static void test_ap_pending_boot_tick_does_not_switch(void)
 
     ap_start_wait();
     for (uint32_t c = 1; c < MAX_CPUS; c++) {
-        if (!cpu_data[c].online) {
+        if (!cpu_is_online(c)) {
             continue;
         }
         aps++;
@@ -2872,7 +2872,7 @@ static void test_smp_all_cpus_online(void)
 {
     TEST_ASSERT_EQUAL_UINT32(cpu_count, cpus_online);
     for (uint32_t i = 0; i < cpu_count; i++) {
-        TEST_ASSERT_TRUE(cpu_data[i].online);
+        TEST_ASSERT_TRUE(cpu_is_online(i));
     }
 }
 
