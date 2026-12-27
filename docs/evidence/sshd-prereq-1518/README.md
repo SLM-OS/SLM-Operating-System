@@ -72,15 +72,76 @@ mutation runs were not repeated on it.
 | `mutation-H` | `sshd_autostart()` calls `sshd_start()` once, without the retry | `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting` |
 | `mutation-I` | the retry fixture regenerates a key instead of putting the saved key and `.pub` back | `test_retry_fixture_puts_key_and_pub_back` |
 
-## Board runs on the final image code (`round-2/merged-74e6b073e/`), 2026-12-27
+## Board runs after the merge of #1896 (`round-2/merged-f56e3e1c9/`), 2026-12-27
 
+After the `74e6b073e` series below had passed, `origin/main` moved again
+(#1896, which changes the shell, the shell sessions and the SSH shell I/O,
+all in the image). It was merged into the branch as `f56e3e1c9`; two
+add/add conflicts in `shell_session.h` and `shell_session.c` were resolved
+by keeping both sides. Both series were run again on clean `NET_SSHD=ON`
+production builds of that commit (banner and `kernel status` read
+`f56e3e1c9`). The pass rule and the file layout are those of the
+`8528c10ed` section. The symbol check and the `ktest` run were not repeated.
+
+### pi-5-2 (`round-2/merged-f56e3e1c9/pi-5-2/`)
+
+Image sha256 `01c4c735015aa16a...`; the `sdwire_hash` after the
+`sdwire_update` equals it. The card was checked against the last release
+fingerprint before the first write.
+
+- **Series: 10 of 10 boots passed.** Each capture is 221 lines and has one
+  `[ERROR]` line, the known `pcie1: link training timeout` (#1622). Every
+  boot printed `[SSHD] autostart: listening on port 2222` and `[TELNETD]
+  autostart: listening on port 2323`.
+- **Off time.** As in the `74e6b073e` series: each `power_on` result says it
+  waited 4.3 to 4.6 s for labctl's 5.0 s cycle delay, so the outlet was off
+  5 s. No longer off time is claimed.
+- **Host key (#1719 item 1).** Boot 1 printed `host key: generated +
+  persisted`, boots 2 to 10 `host key: loaded from
+  /mnt/files/etc/ssh/host_ed25519_key`, and `ssh-keyscan` returned the same
+  key on all ten boots (`SHA256:gMwc0PXK...`). No boot needed a second read
+  attempt.
+- **Refusals, on boot 10.** `adduser t1518` on the serial console: `ok`.
+  Over telnet and over SSH all three commands were refused with -13.
+- **What was left on the card.** `kernel_2712.img` is again the kernel found
+  at claim time (sha256 `26495c0bdb1f38ff...`), `config.txt` is unchanged,
+  no extra kernel file remains. `/mnt/files/etc/passwd` and both host key
+  files were removed with `rm`; `/mnt/files/etc/ssh/` remains, empty.
+
+### jetson-nano-2 (`round-2/merged-f56e3e1c9/jetson-nano-2/`)
+
+Image sha256 `8e5cbdaf5871dd0c...`, booted as a session image
+(`jetson-nano-2-deploy.txt`).
+
+- **Series: 10 of 10 boots passed.** Each capture is 1406 or 1407 lines,
+  starts with `Boot-mode : Coldboot`, has no `[ERROR]` line, prints `[SSHD]
+  autostart: listening on port 2222` and `[TELNETD] autostart: listening on
+  port 2323`, and `kernel status` reads `sha f56e3e1c9`.
+- **Off time.** Each `power_off` was followed by a 47 s wait on the host
+  and then `power_on`; by the times of the labctl calls the outlet was off
+  48 to 50 s on every boot. A `power_read` follows each `power_off` (0 W,
+  outlet off). For boots 2 to 10 no second `power_read` precedes the
+  `power_on` (on boot 2 it was sent in the same batch and ran at once, so
+  it does not bracket the wait).
+- **Host key.** A new key on every boot (RAM disk until #1400). The first
+  `ssh-keyscan` of boot 2 ran before the network was up and returned
+  nothing; the second, seconds later, returned the key.
+- **Refusals, on boot 1.** `adduser t1518` on the serial console: `ok`. Over
+  telnet and over SSH all three commands were refused with -13. The test
+  user was gone at the next power cycle.
+- **Board state.** `jetson-nano-2-check-before.txt` and the `--check` in
+  `jetson-nano-2-check-after.txt` are equal: `SLMOS.efi`, `SLMOS.efi.prev`
+  and BootOrder unchanged, no session image, no `Boot000A`, no BootNext,
+  `nvpmodel` 25W.
+
+## Board runs after the merge of #1863 (`round-2/merged-74e6b073e/`), 2026-12-27, replaced
+
+Replaced by the `f56e3e1c9` series above.
 After the `8528c10ed` series below had passed, `origin/main` moved (#1863,
 which changes the scheduler, the idle loop, the PL011 driver and the shell,
 all in the image). It was merged into the branch as `74e6b073e`, and both
 series were run again on clean `NET_SSHD=ON` production builds of that
-commit (banner and `kernel status` read `74e6b073e`). These are the series
-that count for the final head; the commits after `74e6b073e` add only files
-under `docs/evidence/`. The pass rule and the file layout are those of the
+commit (banner and `kernel status` read `74e6b073e`). The pass rule and the file layout are those of the
 next section. The symbol check and the `ktest` run were not repeated on the
 merged commit: the merge changed none of the files of this change.
 
