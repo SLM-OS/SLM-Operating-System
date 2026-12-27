@@ -959,6 +959,32 @@ static void test_shell_cmd_model_pin_lifecycle(void)
 }
 
 /*
+ * #1868: `bench eviction-e2e` resizes the model memory pools, so with a model
+ * loaded it says that it refuses, and the model still runs.
+ */
+static void test_shell_cmd_eviction_e2e_refused_with_model(void)
+{
+    if (rust_eviction_e2e_scenario_count() <= 0) {
+        TEST_IGNORE_MESSAGE("e2e harness unavailable (ai_eviction off)");
+        return;
+    }
+    int mnist = rust_model_load_builtin_mnist();
+    RustPoolStats before = rust_weight_pool_stats();
+    int rc = capture_shell_output("bench eviction-e2e --policy lru");
+    bool says = strstr(shell_out_buf, "eviction-e2e: refused, ") != NULL;
+    RustPoolStats after = rust_weight_pool_stats();
+    int infer = shell_execute("model infer mnist");
+    int unload = mnist >= 0 ? rust_model_unload((uint32_t)mnist) : -1;
+
+    TEST_ASSERT_TRUE(mnist >= 0);
+    TEST_ASSERT_EQUAL_INT(1, rc);
+    TEST_ASSERT_TRUE(says);
+    TEST_ASSERT_EQUAL_UINT64(before.total_blocks, after.total_blocks);
+    TEST_ASSERT_EQUAL_INT(0, infer);
+    TEST_ASSERT_EQUAL_INT(0, unload);
+}
+
+/*
  * #1726, #1395: `model load`, `model swap` and `model preload-status` say why a
  * model was refused: weights in another file, integer weights, or more than
  * 2 MB of them. Another bad file is a parse error. A refused swap leaves the
@@ -4543,6 +4569,7 @@ int test_suite_shell(void)
     RUN_TEST(test_shell_cmd_sched_thresholds_lifecycle);
     RUN_TEST(test_shell_cmd_sched_rebalance_lifecycle);
     RUN_TEST(test_shell_cmd_model_pin_lifecycle);
+    RUN_TEST(test_shell_cmd_eviction_e2e_refused_with_model);
     RUN_TEST(test_shell_cmd_model_preload);
     RUN_TEST(test_shell_cmd_model_refusals);
     RUN_TEST(test_shell_cmd_model_preload_wait);
