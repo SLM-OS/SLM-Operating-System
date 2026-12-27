@@ -1,0 +1,133 @@
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index f875f4275..f3839f7aa 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -2505,11 +2505,12 @@ void sched_test_enqueue(struct task *task, uint32_t cpu)
+     rq_unlock_irqrestore(cpu, flags);
+ }
+ 
+-#if defined(ENABLE_BOOT_TESTS)
++void sched_test_take_own_rq_lock(void);
+ void sched_test_take_own_rq_lock(void)
+ {
+     rq_lock_masked(cpu_id());
+ }
++#if defined(ENABLE_BOOT_TESTS)
+ 
+ void sched_test_reopen_dead_cpu(uint32_t cpu)
+ {
+diff --git a/kernel/src/shell_sys.c b/kernel/src/shell_sys.c
+index cf1ce30d6..8574a20a0 100644
+--- a/kernel/src/shell_sys.c
++++ b/kernel/src/shell_sys.c
+@@ -315,6 +315,97 @@ static const char *cpu_status_text(uint32_t cpu)
+     }
+ }
+ 
++/* Scratch diagnostics for the hardware run of #1883. Never merged. */
++#include "cpu_par.h"
++void sched_test_take_own_rq_lock(void);
++static volatile uint32_t diag_hold, diag_go, diag_pinned_on, diag_loose_on, diag_loop_cpus;
++
++static void diag_fault_task(void *arg)
++{
++    (void)irq_save();
++    diag_hold = 1;
++    while (!diag_go) {
++        timer_busy_wait_us(10);
++    }
++    if (arg) {
++        sched_test_take_own_rq_lock();
++    }
++    (void)*(volatile uint64_t *)(uintptr_t)0x00007F0000000000ULL;
++}
++
++static void diag_mark_task(void *arg)
++{
++    *(volatile uint32_t *)arg = 0x100u + cpu_id();
++}
++
++static struct task *diag_queue(const char *name, volatile uint32_t *mark, uint32_t cpu, bool pin)
++{
++    struct task *t = task_create(name, diag_mark_task, (void *)(uintptr_t)mark);
++    if (t) {
++        if (pin) {
++            task_set_affinity(t, cpu);
++        }
++        scheduler_add_task_to_cpu(t, cpu);
++    }
++    return t;
++}
++
++static int diag_cpu_fault(uint32_t cpu, bool locked)
++{
++    struct cpu_supervisor_stats s;
++    if (cpu == 0 || cpu >= cpu_count) {
++        return -1;
++    }
++    diag_hold = diag_go = diag_pinned_on = diag_loose_on = 0;
++    struct task *t = task_create("diagfault", diag_fault_task, (void *)(uintptr_t)locked);
++    if (!t) {
++        return -1;
++    }
++    task_set_affinity(t, cpu);
++    scheduler_add_task_to_cpu(t, cpu);
++    for (uint32_t i = 0; i < 1000 && !diag_hold; i++) {
++        task_sleep_ms(1);
++    }
++    if (!locked) {
++        (void)diag_queue("diagpinned", &diag_pinned_on, cpu, true);
++        (void)diag_queue("diagloose", &diag_loose_on, cpu, false);
++    }
++    diag_go = 1;
++    task_sleep_ms(6000);
++    cpu_supervisor_get_stats(&s);
++    uint32_t used = 0;
++    for (uint32_t i = 0; i < MAX_TASKS; i++) {
++        used += task_slot(i)->id != 0 ? 1u : 0u;
++    }
++    shell_printf("diag fault: cpu %u held=%u state=%u pinned ran on 0x%x, unpinned on 0x%x, "
++                 "restarts %lu, slots used %u\r\n", cpu, diag_hold, (uint32_t)cpu_state(cpu),
++                 diag_pinned_on, diag_loose_on, (unsigned long)s.resurrect_successes[cpu],
++                 used);
++    return 0;
++}
++
++static bool diag_loop_fn(const void *ctx, uint32_t begin, uint32_t end, uint32_t lane)
++{
++    (void)ctx;
++    (void)begin;
++    (void)end;
++    (void)lane;
++    __atomic_fetch_or(&diag_loop_cpus, 1u << cpu_id(), __ATOMIC_ACQ_REL);
++    timer_busy_wait_us(500);
++    return true;
++}
++
++static int diag_cpu_loop(void)
++{
++    static const uint32_t ctx = 0;
++    diag_loop_cpus = 0;
++    const uint32_t lanes = cpu_par_begin(MAX_CPUS);
++    const bool ok = cpu_par_for(diag_loop_fn, &ctx, sizeof(ctx), 64u, 1u);
++    cpu_par_end();
++    shell_printf("diag loop: ok=%u lanes=%u cpus=0x%x\r\n", ok ? 1u : 0u, lanes, diag_loop_cpus);
++    return 0;
++}
++
+ /*
+  * cpu - Show CPU status (default) or run a CPU subcommand.
+  *
+@@ -331,6 +422,12 @@ int cmd_cpu(int argc, char *argv[])
+         return clocks_cpu_ndiv(argc, argv);
+     }
+ #endif /* PLATFORM_JETSON_ORIN_NANO */
++    if (argc >= 2 && argv[1] && strcmp(argv[1], "loop") == 0) {
++        return diag_cpu_loop();
++    }
++    if (argc >= 3 && argv[1] && strcmp(argv[1], "fault") == 0) {
++        return diag_cpu_fault((uint32_t)atoi(argv[2]), argc >= 4);
++    }
+     if (argc >= 2 && argv[1] && strcmp(argv[1], "resurrect") == 0) {
+         if (argc < 3 || !argv[2]) {
+             shell_puts("usage: cpu resurrect <N>\r\n");

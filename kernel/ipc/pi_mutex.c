@@ -260,10 +260,16 @@ bool pi_mutex_held_by_self(pi_mutex_t *mutex)
  * If there are blocked waiters, the highest-priority one is woken
  * and directly given ownership of the mutex (hand-off) so it doesn't
  * need to re-acquire. This avoids a thundering-herd wake.
+ *
+ * A waiter pinned to a CPU that is off for good can never run (#1883). It is
+ * passed over: the mutex goes on to the next one, and the waiter is ended.
  */
 void pi_mutex_unlock(pi_mutex_t *mutex)
 {
-    irq_flags_t flags = spin_lock_irqsave(&mutex->guard);
+    struct task *refused = NULL;    /* handed the mutex in the last round */
+    const irq_flags_t flags = irq_save();
+again:
+    spin_lock(&mutex->guard);
 
     struct task *owner = mutex->owner;
 
@@ -345,15 +351,28 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
 
         /* Re-add the woken task to the run queue it ran from, or to another
          * CPU's if that CPU stopped and the task is not pinned to it. */
-        scheduler_wake_task_on(best, best->assigned_cpu);
-        irq_restore(flags);
+        const bool queued = sched_try_wake_task_on(best, best->assigned_cpu);
+        if (refused != NULL) {
+            sched_end_refused_task(refused);
+            refused = NULL;
+        }
+        if (!queued) {
+            /* It owns the mutex and nobody can free its slot yet. Release the
+             * mutex for it. */
+            refused = best;
+            goto again;
+        }
     } else {
         /* No waiters — just release. */
         mutex->owner = NULL;
         mutex->locked = 0;
 
-        spin_unlock_irqrestore(&mutex->guard, flags);
+        spin_unlock(&mutex->guard);
+        if (refused != NULL) {
+            sched_end_refused_task(refused);
+        }
     }
+    irq_restore(flags);
 }
 
 int pi_mutex_kill_detach(struct task *t)

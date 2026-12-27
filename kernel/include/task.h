@@ -342,14 +342,17 @@ struct task {
     uint32_t generation;
 
     /* Nonzero while a CPU is running this task or has not yet finished
-     * switching out of it (#1213). Set to 1 by the CPU that switches the
-     * task in (schedule()/scheduler_start(), under that CPU's rq_lock);
+     * switching out of it (#1213): that CPU's id + 1, so that the tasks of a
+     * CPU that died are known exactly (#1883). Set by the CPU that switches
+     * the task in (schedule()/scheduler_start(), under that CPU's rq_lock,
+     * before it takes the task off its queue);
      * cleared with a store-release by the same CPU right after switch_to()
      * returns on the next task's stack (sched_finish_switch), i.e. after
      * the last write to this task's context and the last use of its
      * stack. task_destroy() waits for 0 with a load-acquire before it
-     * frees the stack or lets the slot be reused. Uses the former
-     * padding word, so the layout is unchanged. */
+     * frees the stack or lets the slot be reused. If the CPU died in the
+     * task, sched_settle_dead_cpu() clears it, once PSCI says the CPU is
+     * off. Uses the former padding word, so the layout is unchanged. */
     uint32_t on_cpu;
 
 #ifdef CONFIG_AI_SCHEDULER
@@ -442,12 +445,33 @@ struct task {
      * enqueue (#1241, critic r2 defect 1). Set under the source rq_lock or
      * the wait's lock, before READY is visible; cleared by
      * add_to_cpu_queue_locked under the destination rq_lock (release,
-     * after assigned_cpu). scheduler_terminate_task and task_kill never
+     * once it is linked). scheduler_terminate_task and task_kill never
      * mark such a task TERMINATED: they retry until it is queued. A READY
      * task on no queue with it clear was removed by scheduler_remove_task
-     * or never queued: its holder may terminate it. */
+     * or never queued: its holder may terminate it. If no queue takes the
+     * task (it is pinned to a CPU that is off for good), whoever holds it
+     * marks it TERMINATED itself (sched_end_refused_task, sched.h).
+     * A mover with interrupts masked stores its CPU's id + 1, by which
+     * sched_settle_dead_cpu() finds a task that died in its hands. A waker may
+     * itself move, so it stores 1: CPU 0, which nothing outlives. */
     uint8_t in_transit;
-    uint8_t _wait_pad[6];
+    uint8_t slot_fate;          /* enum task_slot_fate, set before the task is
+                                 * over (task_is_over) */
+    uint8_t _wait_pad[5];
+};
+
+/*
+ * Who frees the slot of a task that has ended. One that the scheduler ended
+ * (its CPU died, or no queue takes it) may still have an owner that waits for
+ * it and will use the pointer, so its slot is not freed behind the owner's
+ * back: task_destroy() by the owner frees it, or a kill of the task, or
+ * task_create() when no other slot is left.
+ */
+enum task_slot_fate {
+    TASK_SLOT_NORMAL = 0,       /* the run queue's zombie reaper, or the owner */
+    TASK_SLOT_ORPHAN,           /* as above */
+    TASK_SLOT_LOST,             /* nobody: a pi_mutex it holds points to it
+                                 * (#1500), or its wait_lock died with the CPU */
 };
 
 /* switch_to (kernel/arch/{arm64,x86_64}/context.S) finds the saved
@@ -680,6 +704,37 @@ static inline bool task_counts_as_running(const struct task *t)
  * Returns NULL if the CPU index is out of range or no task is current.
  */
 struct task *task_current_on_cpu(uint32_t cpu);
+
+/* Whether `t` points to a slot of the task table, for a pointer that may be
+ * damaged. */
+bool task_is_slot(const struct task *t);
+
+/*
+ * Whether the task that had this slot at `generation` can never execute
+ * another instruction: the slot was reclaimed, or the task has ended and no
+ * CPU is in it any more (TERMINATED alone is not enough: such a task may still
+ * be on its CPU until its next schedule()). A task that was running on a CPU
+ * that died is ended by sched_settle_dead_cpu() (sched.h), so this is the one
+ * test for it too. False says nothing.
+ */
+static inline bool task_is_over(const struct task *t, uint32_t generation)
+{
+    if (__atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) != generation) {
+        return true;
+    }
+    const task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+    return (st == TASK_TERMINATED || st == TASK_DESTROYED) &&
+           __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0;
+}
+
+/*
+ * For the restart of a CPU that died (sched.c). task_clear_current_on: no task
+ * is current on `cpu`, which is off or waits in secondary_init().
+ * task_restart: let `task`, which no CPU runs, begin again at `entry` with an
+ * empty stack; the caller queues it.
+ */
+void task_clear_current_on(uint32_t cpu);
+void task_restart(struct task *task, task_entry_t entry);
 
 /*
  * Create a user-mode (EL0) task.
@@ -987,6 +1042,9 @@ void task_destroy(struct task *task);
  */
 int task_destroy_gen(struct task *task, uint32_t generation);
 
+/* Free one TASK_SLOT_ORPHAN slot. False if there is none. */
+bool task_reclaim_orphan(void);
+
 /* What a BLOCKED task waits on (task->wait_kind, #1147). */
 #define TASK_WAIT_NONE       0u
 #define TASK_WAIT_PI_MUTEX   1u   /* wait_obj: pi_mutex_t * */
@@ -1017,6 +1075,10 @@ int task_detach_wait_locked(struct task *t);
  * with task_wait_unlock().
  */
 irq_flags_t task_wait_lock_inspect(struct task *t);
+/* The same, but false (nothing held, *flags untouched) if the lock is taken.
+ * For inspectors that retry with a limit: a CPU that died in an inspection
+ * keeps the lock for ever (#1883). */
+bool task_wait_lock_try_inspect(struct task *t, irq_flags_t *flags);
 void task_wait_unlock(struct task *t, irq_flags_t flags);
 
 /*
