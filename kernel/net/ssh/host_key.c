@@ -41,6 +41,44 @@ _Static_assert(ED25519_PUB_KEY_SIZE == HOST_KEY_PUB_LEN,
 #define HOSTKEY_PUB_LFS           "/etc/ssh/host_ed25519_key.pub"
 #define HOSTKEY_PUB_TMP_LFS       "/etc/ssh/host_ed25519_key.pub.tmp"
 
+#if defined(ENABLE_BOOT_TESTS)
+#include "sshd_test.h"
+
+/* Test kernels only: a task of the SSH test fixture (sshd_test.h) loads,
+ * makes and saves the fixture's own key pair and never opens the host key.
+ * Every other task gets the real files, as in a production image, where
+ * these four are the constants above. */
+static const char *hk_file(void)
+{
+    return sshd_test_fixture_task() ? HOST_KEY_TEST_FILE_LFS : HOSTKEY_FILE_LFS;
+}
+
+static const char *hk_tmp(void)
+{
+    return sshd_test_fixture_task() ? HOST_KEY_TEST_TMP_LFS : HOSTKEY_TMP_LFS;
+}
+
+static const char *hk_pub(void)
+{
+    return sshd_test_fixture_task() ? HOST_KEY_TEST_PUB_LFS : HOSTKEY_PUB_LFS;
+}
+
+static const char *hk_pub_tmp(void)
+{
+    return sshd_test_fixture_task() ? HOST_KEY_TEST_PUB_TMP_LFS : HOSTKEY_PUB_TMP_LFS;
+}
+
+const char *host_key_test_file(void)
+{
+    return hk_file();
+}
+#else
+#define hk_file()     HOSTKEY_FILE_LFS
+#define hk_tmp()      HOSTKEY_TMP_LFS
+#define hk_pub()      HOSTKEY_PUB_LFS
+#define hk_pub_tmp()  HOSTKEY_PUB_TMP_LFS
+#endif
+
 /* ---------------------------------------------------------------- */
 /* Base64 encoder (no padding, URL-safe variant disabled)            */
 /* ---------------------------------------------------------------- */
@@ -138,19 +176,51 @@ static int ensure_dirs(struct lfs_mount *mnt)
 
 #define READ_WRONG_SIZE  1
 
+#if defined(ENABLE_BOOT_TESTS)
+static int (*g_read_result_hook)(int n);
+
+void host_key_test_set_read_result_hook(int (*fn)(int n))
+{
+    g_read_result_hook = fn;
+}
+#endif
+
 /* 0: `want` bytes read. LFS_ERR_NOENT: no such file, the only result that
  * means "no key yet" (#1609). Any other negative value: the file is there but
- * could not be read. READ_WRONG_SIZE: it does not hold exactly `want` bytes. */
+ * could not be read. READ_WRONG_SIZE: it does not hold exactly `want` bytes.
+ *
+ * "Wrong size" comes from the size query alone, and only when that query
+ * succeeded: such a file reads the same next time, so the caller does not
+ * retry it (#1719), and it is not read at all. Everything that goes wrong
+ * with a file of the right size is a read failure, which a later attempt
+ * may not see: a failed size query, a failed read, and a read that returns
+ * fewer bytes than the size the file has. */
 static int read_full(struct lfs_mount *mnt, const char *path,
                      uint8_t *buf, size_t want)
 {
     int fd = littlefs_file_open(mnt, path, LFS_O_RDONLY);
     if (fd < 0) return fd;
-    int size = littlefs_file_size(mnt, fd);
-    int n = (size < 0) ? size : littlefs_file_read(mnt, fd, buf, want);
+    int rc;
+    const int size = littlefs_file_size(mnt, fd);
+    if (size < 0) {
+        rc = (size == LFS_ERR_NOENT) ? LFS_ERR_IO : size;
+    } else if ((size_t)size != want) {
+        rc = READ_WRONG_SIZE;
+    } else {
+        int n = littlefs_file_read(mnt, fd, buf, want);
+#if defined(ENABLE_BOOT_TESTS)
+        if (g_read_result_hook != NULL) {
+            n = g_read_result_hook(n);
+        }
+#endif
+        if (n < 0) {
+            rc = (n == LFS_ERR_NOENT) ? LFS_ERR_IO : n;
+        } else {
+            rc = ((size_t)n == want) ? 0 : LFS_ERR_IO;     /* short read */
+        }
+    }
     (void)littlefs_file_close(mnt, fd);     /* read only: nothing to write */
-    if (n < 0) return (n == LFS_ERR_NOENT) ? LFS_ERR_IO : n;
-    return ((size_t)size == want && (size_t)n == want) ? 0 : READ_WRONG_SIZE;
+    return rc;
 }
 
 static int write_atomic(struct lfs_mount *mnt,
@@ -314,7 +384,7 @@ static int persist_pair(struct lfs_mount *mnt,
     if (ensure_dirs(mnt) != 0) return HOST_KEY_E_PERSIST;
 
     /* Private key first (the load-time check looks for this). */
-    if (write_atomic(mnt, HOSTKEY_FILE_LFS, HOSTKEY_TMP_LFS,
+    if (write_atomic(mnt, hk_file(), hk_tmp(),
                      priv_pub, HOST_KEY_RAW_BUF_LEN) != 0) {
         return HOST_KEY_E_PERSIST;
     }
@@ -324,10 +394,10 @@ static int persist_pair(struct lfs_mount *mnt,
     size_t pub_len = format_pub_line(priv_pub + HOST_KEY_PRIV_LEN,
                                       pub_line, sizeof(pub_line));
     if (pub_len == 0u ||
-        write_atomic(mnt, HOSTKEY_PUB_LFS, HOSTKEY_PUB_TMP_LFS,
+        write_atomic(mnt, hk_pub(), hk_pub_tmp(),
                      (const uint8_t *)pub_line, pub_len) != 0) {
         /* The key itself is saved. An older .pub belongs to another key. */
-        (void)littlefs_remove(mnt, HOSTKEY_PUB_LFS);
+        (void)littlefs_remove(mnt, hk_pub());
         return HOST_KEY_E_PUB_FILE;
     }
     return HOST_KEY_OK;
@@ -349,10 +419,10 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
         return HOST_KEY_OK;
     }
 
-    int rd = read_full(mnt, HOSTKEY_FILE_LFS, priv_pub_out, HOST_KEY_RAW_BUF_LEN);
+    int rd = read_full(mnt, hk_file(), priv_pub_out, HOST_KEY_RAW_BUF_LEN);
     if (rd == 0) {
         uart_printf("[SSHD] host key: loaded from %s%s\r\n",
-                    HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS);
+                    HOSTKEY_MNT_PREFIX, hk_file());
         return HOST_KEY_OK;
     }
     if (rd != LFS_ERR_NOENT) {
@@ -363,12 +433,16 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
         if (rd == READ_WRONG_SIZE) {
             uart_printf("[SSHD] host key: %s%s is not %u bytes; not replacing it "
                         "(`sshd regenerate-host-key` makes a new key)\r\n",
-                        HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS,
+                        HOSTKEY_MNT_PREFIX, hk_file(),
                         (unsigned)HOST_KEY_RAW_BUF_LEN);
+            /* Its own code: the size query worked and gave another size
+             * (the bytes are not read), so asking again changes nothing
+             * and the caller must not retry (#1719). */
+            return HOST_KEY_E_DAMAGED;
         } else {
             uart_printf("[SSHD] host key: cannot read %s%s (%d); not replacing it "
                         "(`sshd regenerate-host-key` makes a new key)\r\n",
-                        HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS, rd);
+                        HOSTKEY_MNT_PREFIX, hk_file(), rd);
         }
         return HOST_KEY_E_LOAD;
     }
@@ -379,7 +453,7 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
     rc = persist_pair(mnt, priv_pub_out);
     if (rc == HOST_KEY_OK) {
         uart_printf("[SSHD] host key: generated + persisted to %s%s\r\n",
-                    HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS);
+                    HOSTKEY_MNT_PREFIX, hk_file());
     } else if (rc == HOST_KEY_E_PUB_FILE) {
         uart_printf("[SSHD] host key: generated + persisted, but its .pub file "
                     "could not be written\r\n");

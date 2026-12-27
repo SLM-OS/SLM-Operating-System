@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index e97a8c2a3..50c948169 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1263,7 +1263,7 @@ int sshd_stop(void)
+          * the test's own task works on its ring and its wolfSSH object, and
+          * nothing would ever end it. One with a session task ends like a
+          * client's. */
+-        const bool tests_own = c->test_owned && !c->has_task;
++        const bool tests_own = c->test_owned;
+ #else
+         const bool tests_own = false;
+ #endif

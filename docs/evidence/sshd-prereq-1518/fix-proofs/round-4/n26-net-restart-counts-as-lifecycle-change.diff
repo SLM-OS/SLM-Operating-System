@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index f72fefd67..8128e74ea 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1055,6 +1055,7 @@ int sshd_stop(void)
+ 
+ void sshd_release_listener(void)
+ {
++    lifecycle_changed();
+     sys_prot_t lev = lwip_core_lock();
+     if (g_listen_pcb) {
+         tcp_accept(g_listen_pcb, NULL);

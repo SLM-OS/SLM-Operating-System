@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index f72fefd67..826ce25a0 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1039,7 +1039,7 @@ int sshd_stop(void)
+ #if defined(ENABLE_BOOT_TESTS)
+         /* A slot a test hook took is the test's to close: it has no pcb,
+          * and the test's own task still uses its wolfSSH object. */
+-        if (g_conns[i].test_owned) {
++        if (false && g_conns[i].test_owned) {
+             continue;
+         }
+ #endif

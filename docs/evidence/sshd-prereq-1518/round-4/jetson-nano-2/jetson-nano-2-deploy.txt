@@ -1,0 +1,7 @@
+### boot 1  2026-12-27T21:41:05Z git a00b457dd 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson-nano-2/slmos.bin (sha256 eedd34c98a101925)
+esp: EFI/SLMOS/SESSION.efi sha256=eedd34c98a101925 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+efi: created Boot000A 'SLM-OS Session' -> \EFI\SLMOS\SESSION.efi (not in BootOrder)
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T21:41:18Z ping stopped after 8 s

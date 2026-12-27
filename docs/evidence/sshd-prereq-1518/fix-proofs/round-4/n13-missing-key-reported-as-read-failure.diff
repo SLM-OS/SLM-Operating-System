@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/host_key.c b/kernel/net/ssh/host_key.c
+index 773f3b1af..0ef651495 100644
+--- a/kernel/net/ssh/host_key.c
++++ b/kernel/net/ssh/host_key.c
+@@ -425,7 +425,7 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
+                     HOSTKEY_MNT_PREFIX, hk_file());
+         return HOST_KEY_OK;
+     }
+-    if (rd != LFS_ERR_NOENT) {
++    if (rd != LFS_ERR_NOENT || rd == LFS_ERR_NOENT) {
+         /* The key is there but could not be read (or is not 64 bytes). A new
+          * key would replace it and change the server's fingerprint (#1609):
+          * refuse instead, and leave the decision to the operator. */

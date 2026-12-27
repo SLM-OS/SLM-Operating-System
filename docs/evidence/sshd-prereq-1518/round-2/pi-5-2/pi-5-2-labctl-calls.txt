@@ -1,0 +1,2828 @@
+### issued 2026-12-26T11:44:55.316Z returned 2026-12-26T11:44:59.117Z  run_health_check {"sbc_name": "pi-5-2"}
+[
+  {
+    "sbc": "pi-5-2",
+    "ping": false,
+    "serial": true,
+    "power": "off",
+    "status": "offline"
+  }
+]
+
+### issued 2026-12-26T11:44:55.595Z returned 2026-12-26T11:44:59.157Z  bindings_list {"sbc_name": "pi-5-2"}
+[]
+
+### issued 2026-12-26T11:45:01.557Z returned 2026-12-26T11:45:01.684Z  claim_sbc {"sbc_name": "pi-5-2", "duration_minutes": 40, "reason": "PR #1886 round 2: 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks, ktest run", "agent_name": "claude-code-sshd-prereq-1518", "custody_id": "sshd-prereq-1518"}
+{"status": "claimed", "sbc_name": "pi-5-2", "claim": {"agent_name": "claude-code-sshd-prereq-1518", "session_kind": "mcp-stdio", "reason": "PR #1886 round 2: 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks, ktest run", "acquired_at": "2026-12-26T11:45:01.614536Z", "expires_at": "2026-12-26T12:25:01.614536Z", "last_activity": "2026-12-26T11:45:01.614536Z", "duration_seconds": 2400, "renewal_count": 0, "is_active": true, "hold": "fixed", "custody_id": "sshd-prereq-1518", "time_remaining_seconds": 2399, "sbc_name": "pi-5-2"}, "custody": {"activity_since_your_release": true, "baseline": "2026-12-26T08:27:42.818702Z", "history_complete": true, "holders_since": [{"agent_name": "claude-code-adr0019-1a", "custody_id": "adr0019-stage1a", "reason": "deploy-and-test: ADR 0019 stage 1a (#1673) tests, ubench, bench context, 1\u2026", "acquired_at": "2026-12-26T09:42:02.166321Z", "ended_at": "2026-12-26T10:36:37.352248Z", "ended": "released", "statement": {"summary": "ADR 0019 stage 1a (#1673): kernel_2712.img on p1 was replaced in turn by four images (origin/main d2940fd4e: 3 boots; PR head 9d6c6c9fb: 10-boot cold series; PR head USER_BENCH=ON: 3 boots; PR h\u2026", "functional_state": "Powered off (as found). A power-on boots SLM-OS from p1 (autoboot.txt.disabled), the same kernel as before this claim.", "functional": "yes"}, "observed": {"power": "off", "sdwire": "dut", "image_flashed": null, "relays": []}, "changes": 5}], "holders_more": "+1 more: get_custody", "actions_since": [], "last_fingerprint": {"p1 kernel_2712.img sha256": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "p1 kernel_2712.img size": "8309360", "p1 config.txt sha256": "b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4", "p1 autoboot": "autoboot.txt.disabled present, no autoboot.txt", "p1 kernel_2712.img.prev": "4686752 bytes, mtime 2026-04-26, untouched", "p1 kernel_2712.img.a19": "absent", "power": "off"}}}
+
+### issued 2026-12-26T11:45:03.651Z returned 2026-12-26T11:45:10.271Z  sdwire_info {"sbc_name": "pi-5-2"}
+{"sbc_name": "pi-5-2", "claim_advisory": [], "device_total_bytes": 31267487744, "disklabel_type": "msdos", "partitions": [{"num": 1, "start_mib": 1.0, "end_mib": 7630.0, "size_mib": 7629.0, "type": "fat32", "label": "SLMOS", "flags": [], "partuuid": "1d0c498d-01", "filesystem_uuid": "54D4-4272", "mount_status": "clean"}, {"num": 2, "start_mib": 7630.0, "end_mib": 15252.0, "size_mib": 7622.0, "type": "fat32", "label": "PIOS_BOOT", "flags": ["lba"], "partuuid": "1d0c498d-02", "filesystem_uuid": "F991-9516", "mount_status": "clean"}, {"num": 3, "start_mib": 15253.0, "end_mib": 29819.0, "size_mib": 14566.0, "type": "ext4", "label": "PIOS_ROOT", "flags": [], "partuuid": "1d0c498d-03", "filesystem_uuid": "629617fe-5004-42ce-ae60-9f25b2b4a9e3", "mount_status": "clean"}], "free_space_regions": [{"start_mib": 0.02, "end_mib": 1.0, "size_mib": 0.98}, {"start_mib": 15252.0, "end_mib": 15253.0, "size_mib": 1.0}]}
+
+### issued 2026-12-26T11:45:04.485Z returned 2026-12-26T11:45:17.445Z  sdwire_hash {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img"}
+{"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "mode": "0755", "offset": 0, "bytes_hashed": 8309360, "changed": false}
+
+### issued 2026-12-26T11:45:05.208Z returned 2026-12-26T11:45:23.889Z  sdwire_hash {"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt"}
+{"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt", "claim_advisory": [], "algorithm": "sha256", "digest": "b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0755", "offset": 0, "bytes_hashed": 666, "changed": false}
+
+### issued 2026-12-26T11:45:05.652Z returned 2026-12-26T11:45:30.646Z  sdwire_ls {"sbc_name": "pi-5-2", "partition": 1}
+{"sbc_name": "pi-5-2", "partition": 1, "path": "/", "claim_advisory": [], "entries": [{"path": "/bootcode.bin", "name": "bootcode.bin", "relative_path": "bootcode.bin", "type": "file", "size": 52624, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4cd.dat", "name": "fixup4cd.dat", "relative_path": "fixup4cd.dat", "type": "file", "size": 3270, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4.dat", "name": "fixup4.dat", "relative_path": "fixup4.dat", "type": "file", "size": 5496, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4db.dat", "name": "fixup4db.dat", "relative_path": "fixup4db.dat", "type": "file", "size": 8489, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4x.dat", "name": "fixup4x.dat", "relative_path": "fixup4x.dat", "type": "file", "size": 8489, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup_cd.dat", "name": "fixup_cd.dat", "relative_path": "fixup_cd.dat", "type": "file", "size": 3270, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup.dat", "name": "fixup.dat", "relative_path": "fixup.dat", "type": "file", "size": 7365, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup_db.dat", "name": "fixup_db.dat", "relative_path": "fixup_db.dat", "type": "file", "size": 10334, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup_x.dat", "name": "fixup_x.dat", "relative_path": "fixup_x.dat", "type": "file", "size": 10332, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4cd.elf", "name": "start4cd.elf", "relative_path": "start4cd.elf", "type": "file", "size": 846684, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4db.elf", "name": "start4db.elf", "relative_path": "start4db.elf", "type": "file", "size": 3797224, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4.elf", "name": "start4.elf", "relative_path": "start4.elf", "type": "file", "size": 2299008, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4x.elf", "name": "start4x.elf", "relative_path": "start4x.elf", "type": "file", "size": 3046664, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start_cd.elf", "name": "start_cd.elf", "relative_path": "start_cd.elf", "type": "file", "size": 846684, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start_db.elf", "name": "start_db.elf", "relative_path": "start_db.elf", "type": "file", "size": 4869064, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start.elf", "name": "start.elf", "relative_path": "start.elf", "type": "file", "size": 3023264, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start_x.elf", "name": "start_x.elf", "relative_path": "start_x.elf", "type": "file", "size": 3770312, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-2-b.dtb", "name": "bcm2710-rpi-2-b.dtb", "relative_path": "bcm2710-rpi-2-b.dtb", "type": "file", "size": 32503, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-3-b.dtb", "name": "bcm2710-rpi-3-b.dtb", "relative_path": "bcm2710-rpi-3-b.dtb", "type": "file", "size": 34695, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-3-b-plus.dtb", "name": "bcm2710-rpi-3-b-plus.dtb", "relative_path": "bcm2710-rpi-3-b-plus.dtb", "type": "file", "size": 35330, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-cm0.dtb", "name": "bcm2710-rpi-cm0.dtb", "relative_path": "bcm2710-rpi-cm0.dtb", "type": "file", "size": 33684, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-cm3.dtb", "name": "bcm2710-rpi-cm3.dtb", "relative_path": "bcm2710-rpi-cm3.dtb", "type": "file", "size": 32266, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-zero-2.dtb", "name": "bcm2710-rpi-zero-2.dtb", "relative_path": "bcm2710-rpi-zero-2.dtb", "type": "file", "size": 33672, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-zero-2-w.dtb", "name": "bcm2710-rpi-zero-2-w.dtb", "relative_path": "bcm2710-rpi-zero-2-w.dtb", "type": "file", "size": 33672, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-400.dtb", "name": "bcm2711-rpi-400.dtb", "relative_path": "bcm2711-rpi-400.dtb", "type": "file", "size": 56293, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-4-b.dtb", "name": "bcm2711-rpi-4-b.dtb", "relative_path": "bcm2711-rpi-4-b.dtb", "type": "file", "size": 56289, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-cm4.dtb", "name": "bcm2711-rpi-cm4.dtb", "relative_path": "bcm2711-rpi-cm4.dtb", "type": "file", "size": 56810, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-cm4-io.dtb", "name": "bcm2711-rpi-cm4-io.dtb", "relative_path": "bcm2711-rpi-cm4-io.dtb", "type": "file", "size": 39913, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-cm4s.dtb", "name": "bcm2711-rpi-cm4s.dtb", "relative_path": "bcm2711-rpi-cm4s.dtb", "type": "file", "size": 53510, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712d0-rpi-5-b.dtb", "name": "bcm2712d0-rpi-5-b.dtb", "relative_path": "bcm2712d0-rpi-5-b.dtb", "type": "file", "size": 78769, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-d-rpi-5-b.dtb", "name": "bcm2712-d-rpi-5-b.dtb", "relative_path": "bcm2712-d-rpi-5-b.dtb", "type": "file", "size": 78761, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-500.dtb", "name": "bcm2712-rpi-500.dtb", "relative_path": "bcm2712-rpi-500.dtb", "type": "file", "size": 78721, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-5-b.dtb", "name": "bcm2712-rpi-5-b.dtb", "relative_path": "bcm2712-rpi-5-b.dtb", "type": "file", "size": 78765, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5-cm4io.dtb", "name": "bcm2712-rpi-cm5-cm4io.dtb", "relative_path": "bcm2712-rpi-cm5-cm4io.dtb", "type": "file", "size": 79710, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5-cm5io.dtb", "name": "bcm2712-rpi-cm5-cm5io.dtb", "relative_path": "bcm2712-rpi-cm5-cm5io.dtb", "type": "file", "size": 79776, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5l-cm4io.dtb", "name": "bcm2712-rpi-cm5l-cm4io.dtb", "relative_path": "bcm2712-rpi-cm5l-cm4io.dtb", "type": "file", "size": 79751, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5l-cm5io.dtb", "name": "bcm2712-rpi-cm5l-cm5io.dtb", "relative_path": "bcm2712-rpi-cm5l-cm5io.dtb", "type": "file", "size": 79817, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/overlays", "name": "overlays", "relative_path": "overlays", "type": "dir", "size": 32768, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/kernel_2712.img", "name": "kernel_2712.img", "relative_path": "kernel_2712.img", "type": "file", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "mode": "0755"}, {"path": "/config.txt", "name": "config.txt", "relative_path": "config.txt", "type": "file", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0755"}, {"path": "/slmos.bin", "name": "slmos.bin", "relative_path": "slmos.bin", "type": "file", "size": 1158664, "mtime": "2026-04-07T09:01:58Z", "mode": "0755"}, {"path": "/slmstore", "name": "slmstore", "relative_path": "slmstore", "type": "dir", "size": 4096, "mtime": "2026-12-25T13:16:30Z", "mode": "0755"}, {"path": "/armstub8-2712.bin.disabled", "name": "armstub8-2712.bin.disabled", "relative_path": "armstub8-2712.bin.disabled", "type": "file", "size": 192, "mtime": "2026-04-03T04:21:58Z", "mode": "0755"}, {"path": "/scheduler_mlp_pi5.hef", "name": "scheduler_mlp_pi5.hef", "relative_path": "scheduler_mlp_pi5.hef", "type": "file", "size": 633464, "mtime": "2026-04-19T01:42:06Z", "mode": "0755"}, {"path": "/mnist.hef", "name": "mnist.hef", "relative_path": "mnist.hef", "type": "file", "size": 240815, "mtime": "2026-04-22T00:24:26Z", "mode": "0755"}, {"path": "/autoboot.txt.disabled", "name": "autoboot.txt.disabled", "relative_path": "autoboot.txt.disabled", "type": "file", "size": 65, "mtime": "2026-04-24T21:52:38Z", "mode": "0755"}, {"path": "/kernel_2712.img.prev", "name": "kernel_2712.img.prev", "relative_path": "kernel_2712.img.prev", "type": "file", "size": 4686752, "mtime": "2026-04-26T04:15:38Z", "mode": "0755"}, {"path": "/armstub8-2712.bin", "name": "armstub8-2712.bin", "relative_path": "armstub8-2712.bin", "type": "file", "size": 32870, "mtime": "2026-12-08T12:49:24Z", "mode": "0755"}, {"path": "/kernel_2712.img.pre-stab", "name": "kernel_2712.img.pre-stab", "relative_path": "kernel_2712.img.pre-stab", "type": "file", "size": 7398048, "mtime": "2026-11-28T02:39:52Z", "mode": "0755"}, {"path": "/config.txt.before-armstub", "name": "config.txt.before-armstub", "relative_path": "config.txt.before-armstub", "type": "file", "size": 502, "mtime": "2026-04-23T01:34:42Z", "mode": "0755"}], "truncated": false, "_truncated": false}
+
+### issued 2026-12-26T11:45:40.135Z returned 2026-12-26T11:45:46.959Z  sdwire_update {"sbc_name": "pi-5-2", "partition": 1, "copies": ["~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/slmos-sshd-prereq-1518-pi-5-2.bin:kernel_2712.img.new1518"], "renames": ["kernel_2712.img:kernel_2712.img.pre1518", "kernel_2712.img.new1518:kernel_2712.img"]}
+Partition 1: Copied: kernel_2712.img.new1518; Renamed: kernel_2712.img -> kernel_2712.img.pre1518, kernel_2712.img.new1518 -> kernel_2712.img
+
+### issued 2026-12-26T11:45:40.925Z returned 2026-12-26T11:45:53.621Z  sdwire_hash {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img"}
+{"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "7eb71b8fbc8ec49fd07d174ffc332529251e473185639c1d867f43e0326ea269", "size": 9097216, "mtime": "2026-12-26T11:44:50Z", "mode": "0755", "offset": 0, "bytes_hashed": 9097216, "changed": false}
+
+### issued 2026-12-26T11:45:42.869Z returned 2026-12-26T11:45:53.708Z  record_change {"sbc_name": "pi-5-2", "category": "storage", "description": "p1 kernel_2712.img replaced by a NET_SSHD=ON build of PR #1886 head 8528c10ed (sha256 7eb71b8f...); the kernel found (sha256 26495c0b...) kept as kernel_2712.img.pre1518", "revert_hint": "sdwire_update: delete kernel_2712.img, rename kernel_2712.img.pre1518 to kernel_2712.img"}
+{"status": "recorded", "sbc_name": "pi-5-2", "change": {"id": 546, "claim_id": 1212, "category": "storage", "description": "p1 kernel_2712.img replaced by a NET_SSHD=ON build of PR #1886 head 8528c10ed (sha256 7eb71b8f...); the kernel found (sha256 26495c0b...) kept as kernel_2712.img.pre1518", "revert_hint": "sdwire_update: delete kernel_2712.img, rename kernel_2712.img.pre1518 to kernel_2712.img", "actor": "mcp-stdio:427928-1798280251", "recorded_at": "2026-12-26T11:45:53.651702Z"}}
+
+### issued 2026-12-26T11:46:02.349Z returned 2026-12-26T11:46:02.552Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 0.0,
+  "volts": 121.997,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:46:02.545663Z",
+  "server_time": "2026-12-26T11:46:02.546105Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:46:02.789Z returned 2026-12-26T11:46:04.588Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:46:03.466Z returned 2026-12-26T11:46:22.781Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 18.1s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6164 us; 0 changed, 0 restored in the first 4 KB (hash 0x147a2441be567003 -> 0x147a2441be567003)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 32×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:46:38.195Z returned 2026-12-26T11:46:40.306Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:46:38.474Z returned 2026-12-26T11:46:40.539Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 3.793,
+  "volts": 121.939,
+  "amps": 0.054,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:46:40.532317Z",
+  "server_time": "2026-12-26T11:46:40.532780Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:46:45.937Z returned 2026-12-26T11:47:00.341Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:46:46.717Z returned 2026-12-26T11:47:16.746Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> ", "tail": 14}
+[Captured 14 lines in 16.3s, pattern 'slmos> ' matched]
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:47:33.507Z returned 2026-12-26T11:47:35.327Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:47:33.899Z returned 2026-12-26T11:47:35.514Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 2.462,
+  "volts": 122.017,
+  "amps": 0.039,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:47:35.507888Z",
+  "server_time": "2026-12-26T11:47:35.508324Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:47:35.071Z returned 2026-12-26T11:47:49.891Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:47:35.684Z returned 2026-12-26T11:48:05.909Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 15.9s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6158 us; 0 changed, 0 restored in the first 4 KB (hash 0x4c7e2db100be8eb5 -> 0x4c7e2db100be8eb5)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:48:20.121Z returned 2026-12-26T11:48:22.588Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:48:20.510Z returned 2026-12-26T11:48:22.813Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 1.766,
+  "volts": 121.911,
+  "amps": 0.029,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:48:22.806002Z",
+  "server_time": "2026-12-26T11:48:22.806615Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:48:21.677Z returned 2026-12-26T11:48:37.268Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:48:22.346Z returned 2026-12-26T11:48:53.443Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 16.1s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6155 us; 0 changed, 0 restored in the first 4 KB (hash 0x927c893533d2fb59 -> 0x927c893533d2fb59)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 31×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:50:40.957Z returned 2026-12-26T11:50:43.080Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:50:41.346Z returned 2026-12-26T11:50:43.343Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 3.135,
+  "volts": 122.021,
+  "amps": 0.049,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:50:43.328060Z",
+  "server_time": "2026-12-26T11:50:43.328516Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:50:42.568Z returned 2026-12-26T11:50:57.787Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:50:43.290Z returned 2026-12-26T11:51:14.646Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 16.7s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6143 us; 0 changed, 0 restored in the first 4 KB (hash 0x93b83e15bfbd57f1 -> 0x93b83e15bfbd57f1)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 35×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:51:20.191Z returned 2026-12-26T11:51:21.597Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:51:20.581Z returned 2026-12-26T11:51:21.815Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 3.066,
+  "volts": 122.106,
+  "amps": 0.049,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:51:21.805995Z",
+  "server_time": "2026-12-26T11:51:21.806345Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:51:21.754Z returned 2026-12-26T11:51:36.452Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:51:22.531Z returned 2026-12-26T11:51:52.918Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 16.3s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6136 us; 0 changed, 0 restored in the first 4 KB (hash 0x1075f6fab17dd686 -> 0x1075f6fab17dd686)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 34×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:51:57.080Z returned 2026-12-26T11:51:58.570Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:51:57.470Z returned 2026-12-26T11:51:58.811Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 2.84,
+  "volts": 122.075,
+  "amps": 0.046,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:51:58.804656Z",
+  "server_time": "2026-12-26T11:51:58.805127Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:51:58.637Z returned 2026-12-26T11:52:12.176Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:51:59.414Z returned 2026-12-26T11:52:28.605Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 16.3s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6152 us; 0 changed, 0 restored in the first 4 KB (hash 0x297405238bd76bbe -> 0x297405238bd76bbe)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 33×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:52:32.619Z returned 2026-12-26T11:52:34.120Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:52:33.019Z returned 2026-12-26T11:52:34.330Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 3.714,
+  "volts": 122.239,
+  "amps": 0.055,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:52:34.324281Z",
+  "server_time": "2026-12-26T11:52:34.324687Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:52:34.178Z returned 2026-12-26T11:52:48.603Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:52:34.957Z returned 2026-12-26T11:53:04.593Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 15.9s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6155 us; 0 changed, 0 restored in the first 4 KB (hash 0x4de8ce87488e79af -> 0x4de8ce87488e79af)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:53:08.645Z returned 2026-12-26T11:53:10.483Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:53:09.035Z returned 2026-12-26T11:53:10.787Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 2.11,
+  "volts": 121.97,
+  "amps": 0.054,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:53:10.780072Z",
+  "server_time": "2026-12-26T11:53:10.780998Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:53:10.203Z returned 2026-12-26T11:53:25.529Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:53:10.981Z returned 2026-12-26T11:53:41.363Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 15.7s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6146 us; 0 changed, 0 restored in the first 4 KB (hash 0x9b9d73a8e6258d2c -> 0x9b9d73a8e6258d2c)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:53:44.876Z returned 2026-12-26T11:53:46.966Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:53:45.262Z returned 2026-12-26T11:53:47.184Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 3.763,
+  "volts": 121.831,
+  "amps": 0.056,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:53:47.162880Z",
+  "server_time": "2026-12-26T11:53:47.163331Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:53:46.432Z returned 2026-12-26T11:54:01.750Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:53:47.211Z returned 2026-12-26T11:54:18.902Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 17.1s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6136 us; 0 changed, 0 restored in the first 4 KB (hash 0xb657c9353a0bf174 -> 0xb657c9353a0bf174)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 32×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:54:23.905Z returned 2026-12-26T11:54:25.678Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:54:24.295Z returned 2026-12-26T11:54:25.875Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 2.022,
+  "volts": 122.032,
+  "amps": 0.056,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:54:25.868515Z",
+  "server_time": "2026-12-26T11:54:25.868978Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:54:25.465Z returned 2026-12-26T11:54:40.517Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:54:26.076Z returned 2026-12-26T11:54:56.771Z  serial_capture {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos> "}
+[Captured 220 lines in 16.1s, pattern 'slmos> ' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x3822e8
+  .data:   0x906000 - 0x92cfb8
+  .bss:    0x930000 - 0x2d4f480
+  End:     0x2d54000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa53000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa4c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa4b003 (covers VA 0xc0000000)
+  L1[64]: 0xa4f003 (covers VA 0x1000000000)
+  L1[65]: 0xa4e003 (covers VA 0x1040000000)
+  L1[110]: 0xa4a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa4d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d54000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d54000 - 0xffe00000
+  Total pages:     1036460 (4145840 KB)
+  Free pages:      1035416 (4141664 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11604 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6154 us; 0 changed, 0 restored in the first 4 KB (hash 0x26b2fcb7b1bef417 -> 0x26b2fcb7b1bef417)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 33×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+### issued 2026-12-26T11:55:11.356Z returned 2026-12-26T11:55:12.323Z  serial_send {"port_name": "pi-5-2", "data": "ls /mnt/files/etc", "capture_timeout": 8, "capture_until": "slmos> "}
+[Captured 5 lines in 0.0s, pattern 'slmos> ' matched]
+ls /mnt/files/etc
+/mnt/files/etc:
+  ssh/
+slmos>
+slmos>
+
+### issued 2026-12-26T11:55:14.876Z returned 2026-12-26T11:55:15.814Z  serial_send {"port_name": "pi-5-2", "data": "sshd fingerprint", "capture_timeout": 8, "capture_until": "slmos> "}
+[Captured 4 lines in 0.0s, pattern 'slmos> ' matched]
+sshd fingerprint
+SHA256:OyLvzvUHVX9esto81A4zIXvf0kzHQsYTl8+1aIiL5Zk
+slmos>
+slmos>
+
+### issued 2026-12-26T11:55:19.033Z returned 2026-12-26T11:55:20.433Z  serial_send {"port_name": "pi-5-2", "data": "adduser t1518 <masked>", "capture_timeout": 30, "capture_until": "slmos> "}
+[Captured 4 lines in 0.6s, pattern 'slmos> ' matched]
+adduser t1518 <masked>
+adduser t1518: ok
+slmos>
+slmos>
+
+### issued 2026-12-26T11:55:19.479Z returned 2026-12-26T11:55:26.560Z  serial_capture {"port_name": "pi-5-2", "timeout": 6}
+[Captured 0 lines in 6.0s, timeout]
+
+
+### issued 2026-12-26T11:57:01.435Z returned 2026-12-26T11:57:02.286Z  serial_send {"port_name": "pi-5-2", "data": "cat /mnt/files/etc/passwd", "capture_timeout": 8, "capture_until": "slmos> "}
+[Captured 4 lines in 0.0s, pattern 'slmos> ' matched]
+cat /mnt/files/etc/passwd
+t1518:<masked scrypt hash>:0:/
+slmos>
+slmos>
+
+### issued 2026-12-26T11:57:04.991Z returned 2026-12-26T11:57:05.813Z  serial_send {"port_name": "pi-5-2", "data": "deluser t1518", "capture_timeout": 10, "capture_until": "slmos> "}
+[Captured 5 lines in 0.0s, pattern 'slmos> ' matched]
+deluser t1518
+deluser t1518: refusing to remove last user
+Command returned error: -7
+slmos>
+slmos>
+
+### issued 2026-12-26T11:57:12.712Z returned 2026-12-26T11:57:13.568Z  serial_send {"port_name": "pi-5-2", "data": "rm /mnt/files/etc/passwd", "capture_timeout": 8, "capture_until": "slmos> "}
+[Captured 4 lines in 0.0s, pattern 'slmos> ' matched]
+rm /mnt/files/etc/passwd
+Removed /mnt/files/etc/passwd
+slmos>
+slmos>
+
+### issued 2026-12-26T11:57:13.991Z returned 2026-12-26T11:57:14.826Z  serial_send {"port_name": "pi-5-2", "data": "sshd stop", "capture_timeout": 8, "capture_until": "slmos> "}
+[Captured 4 lines in 0.0s, pattern 'slmos> ' matched]
+sshd stop
+[SSHD] stopped
+slmos>
+slmos>
+
+### issued 2026-12-26T11:57:15.380Z returned 2026-12-26T11:57:16.201Z  serial_send {"port_name": "pi-5-2", "data": "rm /mnt/files/etc/ssh/host_ed25519_key", "capture_timeout": 8, "capture_until": "slmos> "}
+[Captured 4 lines in 0.0s, pattern 'slmos> ' matched]
+rm /mnt/files/etc/ssh/host_ed25519_key
+Removed /mnt/files/etc/ssh/host_ed25519_key
+slmos>
+slmos>
+
+### issued 2026-12-26T11:57:16.824Z returned 2026-12-26T11:57:17.656Z  serial_send {"port_name": "pi-5-2", "data": "rm /mnt/files/etc/ssh/host_ed25519_key.pub", "capture_timeout": 8, "capture_until": "slmos> "}
+[Captured 4 lines in 0.0s, pattern 'slmos> ' matched]
+rm /mnt/files/etc/ssh/host_ed25519_key.pub
+Removed /mnt/files/etc/ssh/host_ed25519_key.pub
+slmos>
+slmos>
+
+### issued 2026-12-26T11:57:18.157Z returned 2026-12-26T11:57:18.950Z  serial_send {"port_name": "pi-5-2", "data": "ls /mnt/files/etc/ssh", "capture_timeout": 8, "capture_until": "slmos> "}
+[Captured 4 lines in 0.0s, pattern 'slmos> ' matched]
+ls /mnt/files/etc/ssh
+/mnt/files/etc/ssh:
+slmos>
+slmos>
+
+### issued 2026-12-26T11:57:24.765Z returned 2026-12-26T11:57:25.564Z  serial_send {"port_name": "pi-5-2", "data": "ls /mnt/files/etc", "capture_timeout": 8, "capture_until": "slmos> "}
+[Captured 5 lines in 0.0s, pattern 'slmos> ' matched]
+ls /mnt/files/etc
+/mnt/files/etc:
+  ssh/
+slmos>
+slmos>
+
+### issued 2026-12-26T11:57:28.714Z returned 2026-12-26T11:57:30.093Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:57:29.160Z returned 2026-12-26T11:57:30.418Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 3.587,
+  "volts": 121.639,
+  "amps": 0.054,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:57:30.412891Z",
+  "server_time": "2026-12-26T11:57:30.413414Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:57:31.607Z returned 2026-12-26T11:57:38.142Z  sdwire_update {"sbc_name": "pi-5-2", "partition": 1, "copies": ["~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/slmos-sshd-prereq-1518-pi-5-2-ktest.bin:kernel_2712.img.kt1518"], "renames": ["kernel_2712.img:kernel_2712.img.prod1518", "kernel_2712.img.kt1518:kernel_2712.img"], "deletes": ["kernel_2712.img.prod1518"]}
+Partition 1: Copied: kernel_2712.img.kt1518; Renamed: kernel_2712.img -> kernel_2712.img.prod1518, kernel_2712.img.kt1518 -> kernel_2712.img; Deleted: kernel_2712.img.prod1518
+
+### issued 2026-12-26T11:57:32.326Z returned 2026-12-26T11:57:45.064Z  sdwire_hash {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img"}
+{"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "aade2f2846a96c920d90d62af521f254e782975e48bca10f2085a9aac658a432", "size": 10879184, "mtime": "2026-12-26T11:44:50Z", "mode": "0755", "offset": 0, "bytes_hashed": 10879184, "changed": false}
+
+### issued 2026-12-26T11:57:34.770Z returned 2026-12-26T11:57:45.110Z  record_change {"sbc_name": "pi-5-2", "category": "storage", "description": "p1 kernel_2712.img replaced by a NET_SSHD=ON boot-test (ktest) kernel of 8528c10ed (sha256 aade2f28...); the found kernel is still kernel_2712.img.pre1518 (sha256 26495c0b...). /mnt/files: test user and the host key files this task generated were removed again (etc/ssh/ directory remains, empty).", "revert_hint": "sdwire_update p1: delete kernel_2712.img, rename kernel_2712.img.pre1518 -> kernel_2712.img"}
+{"status": "recorded", "sbc_name": "pi-5-2", "change": {"id": 549, "claim_id": 1212, "category": "storage", "description": "p1 kernel_2712.img replaced by a NET_SSHD=ON boot-test (ktest) kernel of 8528c10ed (sha256 aade2f28...); the found kernel is still kernel_2712.img.pre1518 (sha256 26495c0b...). /mnt/files: test user and the host key files this task generated were removed again (etc/ssh/ directory remains, empty).", "revert_hint": "sdwire_update p1: delete kernel_2712.img, rename kernel_2712.img.pre1518 -> kernel_2712.img", "actor": "mcp-stdio:427928-1798280251", "recorded_at": "2026-12-26T11:57:45.077204Z"}}
+
+### issued 2026-12-26T11:57:47.366Z returned 2026-12-26T11:57:49.182Z  power_on {"sbc_name": "pi-5-2"}
+Power ON: pi-5-2
+
+### issued 2026-12-26T11:57:48.002Z returned 2026-12-26T11:58:02.449Z  serial_capture {"port_name": "pi-5-2", "timeout": 150, "until_pattern": "slmos> ", "tail": 45}
+[Captured 45 lines in 12.9s, pattern 'slmos> ' matched]
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_ktest_keeps_console_binding repeat=1 source=build index=3862
+  [ITER 1/1]  [PASS] test_ktest_keeps_console_binding (51 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_ktest_keeps_console_binding: runs=1 passed=1 failed=0 ignored=0 us min=51 avg=51 max=51
+
+[PDW] end of run: checks resume=0 exit=0 first-run=4 first-exit=4 owner=110 early-ret=99
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/8 early-ret=0/3
+[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/34 early-ret=0/32
+[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/34 early-ret=0/32
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/34 early-ret=0/32
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Task 'main' (id=5) exiting
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
+
+### issued 2026-12-26T11:58:13.855Z returned 2026-12-26T11:58:14.738Z  serial_send {"port_name": "pi-5-2", "data": "ktest test_user_mgmt_refused_in_ssh_session,test_user_mgmt_refused_in_ssh_session_under_shell_lock", "capture_timeout": 120, "capture_until": "Summary|Usage|rror|nknown"}
+[Captured 14 lines in 0.3s, pattern 'Summary|Usage|rror|nknown' matched]
+ktest test_user_mgmt_refused_in_ssh_session,test_user_mgmt_refused_in_ssh_session_under_shell_lock
+[FILTER] tests=test_user_mgmt_refused_in_ssh_session,test_user_mgmt_refused_in_ssh_session_under_shell_lock repeat=1 source=shell index=3862
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[INFO] Task 'ssh_writer' (id=7) exiting
+[INFO] Task 'ssh_writer' (id=8) exiting
+[INFO] Task 'ssh_writer' (id=9) exiting
+  [ITER 1/1]  [PASS] test_user_mgmt_refused_in_ssh_session (132476 us)
+[INFO] Task 'ssh_writer' (id=10) exiting
+[INFO] Task 'ssh_writer' (id=11) exiting
+[INFO] Task 'ssh_writer' (id=12) exiting
+  [ITER 1/1]  [PASS] test_user_mgmt_refused_in_ssh_session_under_shell_lock (131236 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_user_mgmt_refused_in_ssh_session: runs=1 passed=1 failed=0 ignored=0 us min=132476 avg=132476 max=132476
+
+### issued 2026-12-26T11:58:14.300Z returned 2026-12-26T11:58:24.825Z  serial_capture {"port_name": "pi-5-2", "timeout": 10}
+[Captured 0 lines in 10.0s, timeout]
+
+
+### issued 2026-12-26T11:58:31.844Z returned 2026-12-26T11:58:32.618Z  serial_send {"port_name": "pi-5-2", "data": "ktest test_ktest_keeps_network_session_binding,test_ktest_keeps_unbound_task_unbound,test_ktest_keeps_console_binding,test_user_mgmt_runs_on_live_console_binding", "capture_timeout": 60, "capture_until": "live_console_binding: runs|Usage|nknown"}
+[Captured 18 lines in 0.3s, pattern 'live_console_binding: runs|Usage|nknown' matched]
+ktest test_ktest_keeps_network_session_binding,test_ktest_keeps_unbound_task_unbound,test_ktest_keeps_console_binding,test_user_mgmt_runs_on_live_console_binding
+[FILTER] tests=test_ktest_keeps_network_session_binding,test_ktest_keeps_unbound_task_unbound,test_ktest_keeps_console_binding,test_user_mgmt_runs_on_live_console_binding repeat=1 source=shell index=3862
+  [ITER 1/1]  [PASS] test_ktest_keeps_network_session_binding (49 us)
+  [ITER 1/1]  [PASS] test_ktest_keeps_unbound_task_unbound (43 us)
+  [ITER 1/1]  [PASS] test_ktest_keeps_console_binding (43 us)
+adduser mallory: ok
+passwd alice: ok
+deluser bob: ok
+adduser: refused: user management runs on the serial console only (#1518)
+  [ITER 1/1]  [PASS] test_user_mgmt_runs_on_live_console_binding (132806 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_ktest_keeps_network_session_binding: runs=1 passed=1 failed=0 ignored=0 us min=49 avg=49 max=49
+[FILTER] [PASS] test_ktest_keeps_unbound_task_unbound: runs=1 passed=1 failed=0 ignored=0 us min=43 avg=43 max=43
+[FILTER] [PASS] test_ktest_keeps_console_binding: runs=1 passed=1 failed=0 ignored=0 us min=43 avg=43 max=43
+[FILTER] [PASS] test_user_mgmt_runs_on_live_console_binding: runs=1 passed=1 failed=0 ignored=0 us min=132806 avg=132806 max=132806
+
+[PDW] end of ktest: checks resume=11 exit=11 first-run=12 first-exit=12 owner=24538 early-ret=18997250
+
+### issued 2026-12-26T11:58:33.622Z returned 2026-12-26T11:58:37.235Z  serial_send {"port_name": "pi-5-2", "data": "ktest test_autostart_entry_retries_key_read_then_listens,test_autostart_short_key_read_is_retried,test_retry_fixture_puts_key_and_pub_back,test_autostart_attempt_holds_shell_lock_wait_does_not", "capture_timeout": 120, "capture_until": "wait_does_not: runs|Usage|nknown"}
+[Captured 56 lines in 3.4s, pattern 'wait_does_not: runs|Usage|nknown' matched]
+ktest test_autostart_entry_retries_key_read_then_listens,test_autostart_short_key_read_is_retried,test_retry_fixture_puts_key_and_pub_back,test_autostart_attempt_holds_shell_lock_wait_does_not
+[FILTER] tests=test_autostart_entry_retries_key_read_then_listens,test_autostart_short_key_read_is_retried,test_retry_fixture_puts_key_and_pub_back,test_autostart_attempt_holds_shell_lock_wait_does_not repeat=1 source=shell index=3862
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+  [ITER 1/1]  [PASS] test_retry_fixture_puts_key_and_pub_back (3138542 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 1 of 3); trying again in 200 ms
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[SSHD] listening on port 2397
+[SSHD] stopped
+  [ITER 1/1]  [PASS] test_autostart_short_key_read_is_retried (36122 us)
+  [ITER 1/1]  [IGNORE] test_autostart_attempt_holds_shell_lock_wait_does_not - the caller holds the shell lock (run under ktest); the boot run checks this (44 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 1 of 3); trying again in 200 ms
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 2 of 3); trying again in 200 ms
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[SSHD] listening on port 2397
+[SSHD] autostart: host key read on attempt 3
+[SSHD] autostart: listening on port 2397
+[SSHD] stopped
+  [ITER 1/1]  [PASS] test_autostart_entry_retries_key_read_then_listens (62798 us)
+[INFO] Shutting down network subsystem...
+[INFO] Network interface eth0 detached
+[INFO] Network subsystem shut down
+
+[FILTER] Summary
+[FILTER] [PASS] test_autostart_entry_retries_key_read_then_listens: runs=1 passed=1 failed=0 ignored=0 us min=62798 avg=62798 max=62798
+[FILTER] [PASS] test_autostart_short_key_read_is_retried: runs=1 passed=1 failed=0 ignored=0 us min=36122 avg=36122 max=36122
+[FILTER] [PASS] test_retry_fixture_puts_key_and_pub_back: runs=1 passed=1 failed=0 ignored=0 us min=3138542 avg=3138542 max=3138542
+[FILTER] [PASS] test_autostart_attempt_holds_shell_lock_wait_does_not: runs=1 passed=0 failed=0 ignored=1 us min=44 avg=44 max=44
+
+[PDW] end of ktest: checks resume=11 exit=11 first-run=12 first-exit=12 owner=28214 early-ret=19761496
+
+### issued 2026-12-26T11:58:44.040Z returned 2026-12-26T11:58:45.487Z  power_off {"sbc_name": "pi-5-2"}
+Power OFF: pi-5-2
+
+### issued 2026-12-26T11:58:44.485Z returned 2026-12-26T11:58:45.742Z  power_read {"sbc_name": "pi-5-2"}
+{
+  "sbc_name": "pi-5-2",
+  "watts": 2.411,
+  "volts": 122.232,
+  "amps": 0.04,
+  "outlet_on": false,
+  "measured_at": "2026-12-26T11:58:45.735197Z",
+  "server_time": "2026-12-26T11:58:45.735649Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+### issued 2026-12-26T11:58:46.152Z returned 2026-12-26T11:58:53.068Z  sdwire_update {"sbc_name": "pi-5-2", "partition": 1, "renames": ["kernel_2712.img:kernel_2712.img.kt1518", "kernel_2712.img.pre1518:kernel_2712.img"], "deletes": ["kernel_2712.img.kt1518"]}
+Partition 1: Renamed: kernel_2712.img -> kernel_2712.img.kt1518, kernel_2712.img.pre1518 -> kernel_2712.img; Deleted: kernel_2712.img.kt1518
+
+### issued 2026-12-26T11:58:46.595Z returned 2026-12-26T11:58:59.366Z  sdwire_info {"sbc_name": "pi-5-2"}
+{"sbc_name": "pi-5-2", "claim_advisory": [], "device_total_bytes": 31267487744, "disklabel_type": "msdos", "partitions": [{"num": 1, "start_mib": 1.0, "end_mib": 7630.0, "size_mib": 7629.0, "type": "fat32", "label": "SLMOS", "flags": [], "partuuid": "1d0c498d-01", "filesystem_uuid": "54D4-4272", "mount_status": "clean"}, {"num": 2, "start_mib": 7630.0, "end_mib": 15252.0, "size_mib": 7622.0, "type": "fat32", "label": "PIOS_BOOT", "flags": ["lba"], "partuuid": "1d0c498d-02", "filesystem_uuid": "F991-9516", "mount_status": "clean"}, {"num": 3, "start_mib": 15253.0, "end_mib": 29819.0, "size_mib": 14566.0, "type": "ext4", "label": "PIOS_ROOT", "flags": [], "partuuid": "1d0c498d-03", "filesystem_uuid": "629617fe-5004-42ce-ae60-9f25b2b4a9e3", "mount_status": "clean"}], "free_space_regions": [{"start_mib": 0.02, "end_mib": 1.0, "size_mib": 0.98}, {"start_mib": 15252.0, "end_mib": 15253.0, "size_mib": 1.0}]}
+
+### issued 2026-12-26T11:58:47.430Z returned 2026-12-26T11:59:04.284Z  sdwire_hash {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img"}
+{"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "mode": "0755", "offset": 0, "bytes_hashed": 8309360, "changed": false}
+
+### issued 2026-12-26T11:58:48.152Z returned 2026-12-26T11:59:10.520Z  sdwire_hash {"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt"}
+{"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt", "claim_advisory": [], "algorithm": "sha256", "digest": "b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0755", "offset": 0, "bytes_hashed": 666, "changed": false}
+
+### issued 2026-12-26T11:58:48.597Z returned 2026-12-26T11:59:15.243Z  sdwire_ls {"sbc_name": "pi-5-2", "partition": 1}
+{"sbc_name": "pi-5-2", "partition": 1, "path": "/", "claim_advisory": [], "entries": [{"path": "/bootcode.bin", "name": "bootcode.bin", "relative_path": "bootcode.bin", "type": "file", "size": 52624, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4cd.dat", "name": "fixup4cd.dat", "relative_path": "fixup4cd.dat", "type": "file", "size": 3270, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4.dat", "name": "fixup4.dat", "relative_path": "fixup4.dat", "type": "file", "size": 5496, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4db.dat", "name": "fixup4db.dat", "relative_path": "fixup4db.dat", "type": "file", "size": 8489, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4x.dat", "name": "fixup4x.dat", "relative_path": "fixup4x.dat", "type": "file", "size": 8489, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup_cd.dat", "name": "fixup_cd.dat", "relative_path": "fixup_cd.dat", "type": "file", "size": 3270, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup.dat", "name": "fixup.dat", "relative_path": "fixup.dat", "type": "file", "size": 7365, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup_db.dat", "name": "fixup_db.dat", "relative_path": "fixup_db.dat", "type": "file", "size": 10334, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup_x.dat", "name": "fixup_x.dat", "relative_path": "fixup_x.dat", "type": "file", "size": 10332, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4cd.elf", "name": "start4cd.elf", "relative_path": "start4cd.elf", "type": "file", "size": 846684, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4db.elf", "name": "start4db.elf", "relative_path": "start4db.elf", "type": "file", "size": 3797224, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4.elf", "name": "start4.elf", "relative_path": "start4.elf", "type": "file", "size": 2299008, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4x.elf", "name": "start4x.elf", "relative_path": "start4x.elf", "type": "file", "size": 3046664, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start_cd.elf", "name": "start_cd.elf", "relative_path": "start_cd.elf", "type": "file", "size": 846684, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start_db.elf", "name": "start_db.elf", "relative_path": "start_db.elf", "type": "file", "size": 4869064, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start.elf", "name": "start.elf", "relative_path": "start.elf", "type": "file", "size": 3023264, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start_x.elf", "name": "start_x.elf", "relative_path": "start_x.elf", "type": "file", "size": 3770312, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-2-b.dtb", "name": "bcm2710-rpi-2-b.dtb", "relative_path": "bcm2710-rpi-2-b.dtb", "type": "file", "size": 32503, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-3-b.dtb", "name": "bcm2710-rpi-3-b.dtb", "relative_path": "bcm2710-rpi-3-b.dtb", "type": "file", "size": 34695, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-3-b-plus.dtb", "name": "bcm2710-rpi-3-b-plus.dtb", "relative_path": "bcm2710-rpi-3-b-plus.dtb", "type": "file", "size": 35330, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-cm0.dtb", "name": "bcm2710-rpi-cm0.dtb", "relative_path": "bcm2710-rpi-cm0.dtb", "type": "file", "size": 33684, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-cm3.dtb", "name": "bcm2710-rpi-cm3.dtb", "relative_path": "bcm2710-rpi-cm3.dtb", "type": "file", "size": 32266, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-zero-2.dtb", "name": "bcm2710-rpi-zero-2.dtb", "relative_path": "bcm2710-rpi-zero-2.dtb", "type": "file", "size": 33672, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-zero-2-w.dtb", "name": "bcm2710-rpi-zero-2-w.dtb", "relative_path": "bcm2710-rpi-zero-2-w.dtb", "type": "file", "size": 33672, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-400.dtb", "name": "bcm2711-rpi-400.dtb", "relative_path": "bcm2711-rpi-400.dtb", "type": "file", "size": 56293, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-4-b.dtb", "name": "bcm2711-rpi-4-b.dtb", "relative_path": "bcm2711-rpi-4-b.dtb", "type": "file", "size": 56289, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-cm4.dtb", "name": "bcm2711-rpi-cm4.dtb", "relative_path": "bcm2711-rpi-cm4.dtb", "type": "file", "size": 56810, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-cm4-io.dtb", "name": "bcm2711-rpi-cm4-io.dtb", "relative_path": "bcm2711-rpi-cm4-io.dtb", "type": "file", "size": 39913, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-cm4s.dtb", "name": "bcm2711-rpi-cm4s.dtb", "relative_path": "bcm2711-rpi-cm4s.dtb", "type": "file", "size": 53510, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712d0-rpi-5-b.dtb", "name": "bcm2712d0-rpi-5-b.dtb", "relative_path": "bcm2712d0-rpi-5-b.dtb", "type": "file", "size": 78769, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-d-rpi-5-b.dtb", "name": "bcm2712-d-rpi-5-b.dtb", "relative_path": "bcm2712-d-rpi-5-b.dtb", "type": "file", "size": 78761, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-500.dtb", "name": "bcm2712-rpi-500.dtb", "relative_path": "bcm2712-rpi-500.dtb", "type": "file", "size": 78721, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-5-b.dtb", "name": "bcm2712-rpi-5-b.dtb", "relative_path": "bcm2712-rpi-5-b.dtb", "type": "file", "size": 78765, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5-cm4io.dtb", "name": "bcm2712-rpi-cm5-cm4io.dtb", "relative_path": "bcm2712-rpi-cm5-cm4io.dtb", "type": "file", "size": 79710, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5-cm5io.dtb", "name": "bcm2712-rpi-cm5-cm5io.dtb", "relative_path": "bcm2712-rpi-cm5-cm5io.dtb", "type": "file", "size": 79776, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5l-cm4io.dtb", "name": "bcm2712-rpi-cm5l-cm4io.dtb", "relative_path": "bcm2712-rpi-cm5l-cm4io.dtb", "type": "file", "size": 79751, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5l-cm5io.dtb", "name": "bcm2712-rpi-cm5l-cm5io.dtb", "relative_path": "bcm2712-rpi-cm5l-cm5io.dtb", "type": "file", "size": 79817, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/overlays", "name": "overlays", "relative_path": "overlays", "type": "dir", "size": 32768, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/kernel_2712.img", "name": "kernel_2712.img", "relative_path": "kernel_2712.img", "type": "file", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "mode": "0755"}, {"path": "/config.txt", "name": "config.txt", "relative_path": "config.txt", "type": "file", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0755"}, {"path": "/slmos.bin", "name": "slmos.bin", "relative_path": "slmos.bin", "type": "file", "size": 1158664, "mtime": "2026-04-07T09:01:58Z", "mode": "0755"}, {"path": "/slmstore", "name": "slmstore", "relative_path": "slmstore", "type": "dir", "size": 4096, "mtime": "2026-12-25T13:16:30Z", "mode": "0755"}, {"path": "/armstub8-2712.bin.disabled", "name": "armstub8-2712.bin.disabled", "relative_path": "armstub8-2712.bin.disabled", "type": "file", "size": 192, "mtime": "2026-04-03T04:21:58Z", "mode": "0755"}, {"path": "/scheduler_mlp_pi5.hef", "name": "scheduler_mlp_pi5.hef", "relative_path": "scheduler_mlp_pi5.hef", "type": "file", "size": 633464, "mtime": "2026-04-19T01:42:06Z", "mode": "0755"}, {"path": "/mnist.hef", "name": "mnist.hef", "relative_path": "mnist.hef", "type": "file", "size": 240815, "mtime": "2026-04-22T00:24:26Z", "mode": "0755"}, {"path": "/autoboot.txt.disabled", "name": "autoboot.txt.disabled", "relative_path": "autoboot.txt.disabled", "type": "file", "size": 65, "mtime": "2026-04-24T21:52:38Z", "mode": "0755"}, {"path": "/kernel_2712.img.prev", "name": "kernel_2712.img.prev", "relative_path": "kernel_2712.img.prev", "type": "file", "size": 4686752, "mtime": "2026-04-26T04:15:38Z", "mode": "0755"}, {"path": "/armstub8-2712.bin", "name": "armstub8-2712.bin", "relative_path": "armstub8-2712.bin", "type": "file", "size": 32870, "mtime": "2026-12-08T12:49:24Z", "mode": "0755"}, {"path": "/kernel_2712.img.pre-stab", "name": "kernel_2712.img.pre-stab", "relative_path": "kernel_2712.img.pre-stab", "type": "file", "size": 7398048, "mtime": "2026-11-28T02:39:52Z", "mode": "0755"}, {"path": "/config.txt.before-armstub", "name": "config.txt.before-armstub", "relative_path": "config.txt.before-armstub", "type": "file", "size": 502, "mtime": "2026-04-23T01:34:42Z", "mode": "0755"}], "truncated": false, "_truncated": false}
+
+### issued 2026-12-26T11:59:18.216Z returned 2026-12-26T11:59:18.257Z  record_change {"sbc_name": "pi-5-2", "category": "storage", "description": "Reverted: p1 kernel_2712.img is again the kernel found at claim time (sha256 26495c0b..., 8309360 B, mtime 2026-12-17); both task kernels deleted from the card; no kernel_2712.img.pre1518 left."}
+{"status": "recorded", "sbc_name": "pi-5-2", "change": {"id": 550, "claim_id": 1212, "category": "storage", "description": "Reverted: p1 kernel_2712.img is again the kernel found at claim time (sha256 26495c0b..., 8309360 B, mtime 2026-12-17); both task kernels deleted from the card; no kernel_2712.img.pre1518 left.", "revert_hint": null, "actor": "mcp-stdio:427928-1798280251", "recorded_at": "2026-12-26T11:59:18.229460Z"}}
+
+### issued 2026-12-26T11:59:23.532Z returned 2026-12-26T11:59:23.604Z  release_sbc {"sbc_name": "pi-5-2", "summary": "PR #1886 round 2 (#1518). Card p1: kernel_2712.img was replaced by a NET_SSHD=ON production build of 8528c10ed (11 cold boots, 10 counted), then by a boot-test build of the same head (one boot, ktest runs), then put back: kernel_2712.img is the kernel found (sha256 below). No other p1 file changed (config.txt hash unchanged). files.lfs (/mnt/files on the card): the production boots generated an SSH host key in /mnt/files/etc/ssh/ and a test user in /mnt/files/etc/passwd; both key files and the passwd file were removed again on the console. What remains from this task: the empty directory /mnt/files/etc/ssh/ (already there before this round). Board left powered off, as found.", "functional_state": "Power-on boots SLM-OS from p1 (the 2026-12-17 kernel found at claim time) to the slmos> prompt; Pi OS on p2/p3 untouched (autoboot.txt.disabled as found).", "functional": "yes", "fingerprint": {"p1 kernel_2712.img sha256": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "p1 config.txt sha256": "b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4", "power": "off"}}
+{"status": "released", "sbc_name": "pi-5-2", "statement": {"summary": "PR #1886 round 2 (#1518). Card p1: kernel_2712.img was replaced by a NET_SSHD=ON production build of 8528c10ed (11 cold boots, 10 counted), then by a boot-test build of the same head (one boot, ktest runs), then put back: kernel_2712.img is the kernel found (sha256 below). No other p1 file changed (config.txt hash unchanged). files.lfs (/mnt/files on the card): the production boots generated an SSH host key in /mnt/files/etc/ssh/ and a test user in /mnt/files/etc/passwd; both key files and the passwd file were removed again on the console. What remains from this task: the empty directory /mnt/files/etc/ssh/ (already there before this round). Board left powered off, as found.", "functional_state": "Power-on boots SLM-OS from p1 (the 2026-12-17 kernel found at claim time) to the slmos> prompt; Pi OS on p2/p3 untouched (autoboot.txt.disabled as found).", "functional": "yes", "fingerprint": {"p1 kernel_2712.img sha256": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "p1 config.txt sha256": "b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4", "power": "off"}}, "observed": {"power": {"state": "off", "at": "2026-12-26T11:58:51.000000Z", "source": "monitor"}, "relays": [], "sdwire": {"device": "sd-wire-3", "position": "dut", "at": "2026-12-26T11:58:53.008000Z"}, "image_flashed": null}}
+

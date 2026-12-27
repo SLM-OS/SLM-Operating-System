@@ -230,7 +230,7 @@ bool rng_require_seeded_boot(const char *what);
  */
 bool rng_test_force_jitter_only(bool on);
 #else
-/* Production kernels compile the test files too (the linker drops them):
+/* Production kernels compile and link the test files too:
  * there the hook does nothing, so nothing outside a test kernel can
  * change the boot's class. */
 static inline bool rng_test_force_jitter_only(bool on)
@@ -320,7 +320,7 @@ enum rng_source rng_test_force_source(enum rng_source src);
  * buffers, which satisfy the invariant trivially. */
 size_t rng_test_inject_bytes(const uint8_t *bytes, size_t len);
 #else
-/* Production kernels compile the test files too (the linker drops them):
+/* Production kernels compile and link the test files too:
  * there these hooks do nothing, so no production code path can replace
  * the RNG's output or its source. */
 static inline enum rng_source rng_test_force_source(enum rng_source src)

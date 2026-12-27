@@ -151,6 +151,15 @@ struct sshd_conn {
 
     /* Stats */
     uint32_t         session_id;
+
+#if defined(ENABLE_BOOT_TESTS)
+    /* Test kernels only: taken by a test hook (sshd_test_take_slot,
+     * sshd_test_session_start), not by the listener. A test run from `ktest`
+     * while sshd serves clients leaves every other slot alone:
+     * sshd_test_release_all_slots() frees only such slots, and sshd_stop()
+     * leaves one that has no session task to the test that took it. */
+    bool             test_owned;
+#endif
 };
 
 /* ---------------------------------------------------------------- */
@@ -175,6 +184,140 @@ static volatile uint32_t   g_kex_timeouts;
 static volatile uint32_t   g_active;
 static volatile int        g_last_kex_err;
 static volatile uint32_t   g_last_kex_cpu;
+
+/* Counts the calls of sshd_start() and sshd_stop(), whatever they return.
+ * Autostart's host-key retry (sshd_autostart.c) reads it after each of its
+ * own attempts and again before the next one: a change in between means
+ * someone started or stopped sshd during the wait, and the retry gives way
+ * instead of undoing that. */
+static uint32_t            g_lifecycle_gen;
+
+uint32_t sshd_lifecycle_generation(void)
+{
+    return __atomic_load_n(&g_lifecycle_gen, __ATOMIC_ACQUIRE);
+}
+
+static void lifecycle_changed(void)
+{
+    (void)__atomic_add_fetch(&g_lifecycle_gen, 1u, __ATOMIC_RELEASE);
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+/*
+ * Test kernels only: the tasks of the test fixture that owns the SSH test
+ * state (sshd_test.h, docs/testing.md "Tests on a live system"). `ktest`
+ * runs the SSH tests on a board that has users, a host key and perhaps an
+ * operator at the console, so:
+ *   - passwd.c, host_key.c and sshd_autostart.c give these tasks, and no
+ *     other, the fixture's own files in place of the password file, the
+ *     host key pair and sshd.conf;
+ *   - while the owner lives, sshd_start() and sshd_stop() called by any
+ *     other task are refused (SSHD_E_TEST_FIXTURE), sshd_invalidate_hostkey()
+ *     called by one changes nothing, and sshd_stop() leaves a slot that a
+ *     test hook took and gave no session task (a test session with a task
+ *     of its own ends as a client's does).
+ * A task is named by its slot and the slot's generation, so an owner that
+ * was killed is told from a new task in the same slot.
+ */
+static struct {
+    struct task *task;
+    uint32_t     gen;
+} g_fixture[2];                 /* [0] the owner, [1] a task it started */
+
+static bool fixture_is(size_t i, const struct task *t)
+{
+    return t != NULL && g_fixture[i].task == t && g_fixture[i].gen == t->generation;
+}
+
+static bool fixture_owner_lives_locked(void)
+{
+    return g_fixture[0].task != NULL &&
+           !task_is_over(g_fixture[0].task, g_fixture[0].gen);
+}
+
+bool sshd_test_fixture_task(void)
+{
+    const struct task *me = task_current();
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    const bool mine = fixture_is(0, me) || fixture_is(1, me);
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return mine;
+}
+
+bool sshd_test_fixture_begin(void)
+{
+    struct task *me = task_current();
+    bool taken = false;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (me != NULL && (g_fixture[0].task == NULL || fixture_is(0, me))) {
+        g_fixture[0].task = me;
+        g_fixture[0].gen = me->generation;
+        taken = true;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return taken;
+}
+
+void sshd_test_fixture_end(void)
+{
+    const struct task *me = task_current();
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (fixture_is(0, me)) {
+        g_fixture[0].task = NULL;
+        g_fixture[1].task = NULL;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+}
+
+bool sshd_test_fixture_add_task(struct task *t)
+{
+    const struct task *me = task_current();
+    bool added = false;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (fixture_is(0, me)) {
+        g_fixture[1].task = t;
+        g_fixture[1].gen = (t != NULL) ? t->generation : 0u;
+        added = true;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return added;
+}
+
+bool sshd_test_fixture_abandoned(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    const bool abandoned = g_fixture[0].task != NULL && !fixture_owner_lives_locked();
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return abandoned;
+}
+
+void sshd_test_fixture_forget(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (!fixture_owner_lives_locked()) {
+        g_fixture[0].task = NULL;
+        g_fixture[1].task = NULL;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+}
+
+/* True when a fixture's owner lives and the running task is not one of the
+ * fixture's: the daemon is not this caller's to start or stop now. */
+static bool fixture_keeps_out(void)
+{
+    const struct task *me = task_current();
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    const bool out = fixture_owner_lives_locked() &&
+                     !fixture_is(0, me) && !fixture_is(1, me);
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return out;
+}
+
+bool sshd_test_fixture_keeps_out(void)
+{
+    return fixture_keeps_out();
+}
+#endif
 
 /* ---------------------------------------------------------------- */
 /* User authentication callback                                      */
@@ -271,24 +414,31 @@ static uint32_t g_hostkey_raw_len;
 static uint32_t g_hostkey_gen;      /* counts sshd_invalidate_hostkey() */
 
 /* Cache the host key, unless it is cached or was invalidated since `gen` was
- * read: the file read here may be from before that. Returns an SSHD_* code. */
+ * read: the file read here may be from before that. Returns an SSHD_* code.
+ * SSHD_E_HOSTKEY_READ only for a key file that exists and could not be read
+ * (#1719: autostart tries that again). A key invalidated during the load is
+ * SSHD_E_NO_HOSTKEY: someone asked for another key, and trying again would
+ * work against that. */
 static int hostkey_load(uint32_t gen)
 {
     if (g_hostkey_raw_len != 0u) return SSHD_OK;
     uint8_t raw[HOST_KEY_RAW_BUF_LEN];
     int rc = host_key_load_or_generate(raw);
+    bool invalidated = false;
     if (rc == HOST_KEY_OK) {
         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
         if (gen == g_hostkey_gen) {
             memcpy(g_hostkey_raw, raw, sizeof(raw));
             g_hostkey_raw_len = HOST_KEY_RAW_BUF_LEN;
         } else {
-            rc = HOST_KEY_E_LOAD;
+            invalidated = true;
         }
         spin_unlock_irqrestore(&g_mod_lock, flags);
     }
     secure_zero(raw, sizeof(raw));
+    if (invalidated) return SSHD_E_NO_HOSTKEY;
     if (rc == HOST_KEY_E_ENTROPY) return SSHD_E_ENTROPY;   /* #1648 */
+    if (rc == HOST_KEY_E_LOAD) return SSHD_E_HOSTKEY_READ; /* #1719 */
     return rc == HOST_KEY_OK ? SSHD_OK : SSHD_E_NO_HOSTKEY;
 }
 
@@ -318,6 +468,14 @@ void sshd_invalidate_hostkey(void)
      *
      * The listener goes in the same step: one that an sshd_start() in another
      * task opened just now would accept clients without a context. */
+#if defined(ENABLE_BOOT_TESTS)
+    /* The listener, the cached key and the context are the test fixture's
+     * while its owner lives: another task's call changes nothing (the
+     * shell's `sshd regenerate-host-key` says `busy` before it gets here). */
+    if (fixture_keeps_out()) {
+        return;
+    }
+#endif
     sys_prot_t lev = lwip_core_lock();
     sshd_release_listener();
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
@@ -495,6 +653,9 @@ static void conn_close_locked(struct sshd_conn *c)
     c->ctx = NULL;
     c->has_task = false;
     c->state = CONN_FREE;
+#if defined(ENABLE_BOOT_TESTS)
+    c->test_owned = false;
+#endif
     if (g_active > 0) g_active--;
     ctx_free_if_unused_locked(ctx);
 }
@@ -520,6 +681,9 @@ static struct sshd_conn *conn_open_locked(struct tcp_pcb *pcb)
         c->peer_closed = false;
         c->rx_pending  = NULL;
         c->session_id  = 0;
+#if defined(ENABLE_BOOT_TESTS)
+        c->test_owned  = false;
+#endif
         c->lock        = (spinlock_t)SPINLOCK_INIT;
         g_active++;
         return c;
@@ -917,6 +1081,13 @@ static void (*g_test_before_publish)(void);
 
 int sshd_start(uint16_t port)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    /* Before the counter: a refused caller did nothing to give way to. */
+    if (fixture_keeps_out()) {
+        return SSHD_E_TEST_FIXTURE;
+    }
+#endif
+    lifecycle_changed();
     /* #1648: no sshd on a jitter-only boot, whoever asks (autostart,
      * `sshd start`, net restart). Loading an existing host key needs no
      * random bytes, but every session's curve25519 KEX key and the
@@ -924,7 +1095,8 @@ int sshd_start(uint16_t port)
      * rng_get_bytes: on such a boot an attacker who can guess the timer
      * samples could recover the session keys, and the password sent
      * inside the session. Checked first, so the refusal never depends on
-     * the daemon's state. */
+     * the daemon's state. (The lifecycle counter moves on every call, a
+     * refused one included.) */
     if (!rng_require_seeded_boot("sshd start")) {
         return SSHD_E_ENTROPY;
     }
@@ -1070,6 +1242,12 @@ int sshd_start(uint16_t port)
 
 int sshd_stop(void)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    if (fixture_keeps_out()) {
+        return SSHD_E_TEST_FIXTURE;
+    }
+#endif
+    lifecycle_changed();        /* also when nothing listens: see the counter */
     const bool was_listening = sshd_listening();
     sshd_release_listener();
 
@@ -1080,8 +1258,17 @@ int sshd_stop(void)
     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
         struct sshd_conn *c = &g_conns[i];
         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-        if (c->state == CONN_OPEN) c->state = CONN_ENDING;
-        const bool counts = (c->state != CONN_FREE);
+#if defined(ENABLE_BOOT_TESTS)
+        /* A slot a test hook took and gave no session task is the test's:
+         * the test's own task works on its ring and its wolfSSH object, and
+         * nothing would ever end it. One with a session task ends like a
+         * client's. */
+        const bool tests_own = c->test_owned && !c->has_task;
+#else
+        const bool tests_own = false;
+#endif
+        if (!tests_own && c->state == CONN_OPEN) c->state = CONN_ENDING;
+        const bool counts = !tests_own && (c->state != CONN_FREE);
         spin_unlock_irqrestore(&g_mod_lock, flags);
         if (counts) {
             conn_abort(c);      /* also a killed one's, before its release */
@@ -1143,9 +1330,9 @@ void sshd_get_stats(struct sshd_stats *out)
  * only by kernel/tests/ (test_sshd.c, test_net.c). Kept always-on rather than
  * #ifdef-gated because the SSH module itself is already
  * `NET_SSHD`-gated at the CMake level — these few hundred bytes of
- * code only exist in builds that ship the daemon, and `--gc-sections`
- * removes them from production kernels that don't link the test
- * harness. The hooks rent a slot from `g_conns[]` (the same pool the
+ * code only exist in builds that ship the daemon. They are in production
+ * kernels of such builds too: the test files that call them are linked
+ * into every image, and the build uses no `--gc-sections`. The hooks rent a slot from `g_conns[]` (the same pool the
  * real listener uses), so tests must `sshd_test_release_slot` before
  * the real listener starts, or vice versa.
  */
@@ -1155,6 +1342,9 @@ void *sshd_test_take_slot(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     struct sshd_conn *c = conn_open_locked(NULL);
+#if defined(ENABLE_BOOT_TESTS)
+    if (c) c->test_owned = true;
+#endif
     spin_unlock_irqrestore(&g_mod_lock, flags);
     return c;
 }
@@ -1164,6 +1354,9 @@ static void test_slot_free_locked(struct sshd_conn *c)
 {
     if (c->state == CONN_FREE) return;
     c->state = CONN_FREE;
+#if defined(ENABLE_BOOT_TESTS)
+    c->test_owned = false;
+#endif
     if (g_active > 0) g_active--;
 }
 
@@ -1175,6 +1368,62 @@ void sshd_test_release_slot(void *handle)
     test_slot_free_locked(c);
     spin_unlock_irqrestore(&g_mod_lock, flags);
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only: a slot taken the way on_accept() takes one for a
+ * client (open, not test-owned), without a pcb or a wolfSSH object, so a
+ * test can check that the fixtures leave a client's slot alone. Released
+ * with sshd_test_release_slot(). */
+void *sshd_test_take_client_slot(void)
+{
+    void *handle = sshd_test_take_slot();
+    if (handle != NULL) {
+        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+        ((struct sshd_conn *)handle)->test_owned = false;
+        spin_unlock_irqrestore(&g_mod_lock, flags);
+    }
+    return handle;
+}
+
+bool sshd_test_slot_in_use(void *handle)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    const bool in_use = ((struct sshd_conn *)handle)->state != CONN_FREE;
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return in_use;
+}
+
+/* Why a test that takes slots or starts the daemon cannot run now, or NULL:
+ * the daemon and every slot a test did not take are the operator's. */
+const char *sshd_test_busy(void)
+{
+    const char *why = NULL;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (g_listen_pcb != NULL) {
+        why = "sshd is running; this test needs it stopped (`sshd stop` first)";
+    }
+    for (size_t i = 0; why == NULL && i < SSHD_MAX_SESSIONS; i++) {
+        if (g_conns[i].state != CONN_FREE && !g_conns[i].test_owned) {
+            why = "an SSH connection is open; this test needs none";
+        }
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return why;
+}
+
+size_t sshd_test_slots_taken(void)
+{
+    size_t n = 0;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+        if (g_conns[i].state != CONN_FREE && g_conns[i].test_owned) {
+            n++;
+        }
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return n;
+}
+#endif
 
 struct shell_io *sshd_test_io_create(void *handle)
 {
@@ -1324,6 +1573,9 @@ void *sshd_test_session_start(void)
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     struct sshd_conn *c = conn_open_locked(NULL);
     if (c) c->ctx = g_ctx;
+#if defined(ENABLE_BOOT_TESTS)
+    if (c) c->test_owned = true;
+#endif
     spin_unlock_irqrestore(&g_mod_lock, flags);
     if (!c) return NULL;
 
@@ -1372,15 +1624,20 @@ uint32_t sshd_test_session_window(void *handle)
 }
 
 /* Defensive reset: free every slot a test took. Tests call
- * this at their start so a prior test that longjmp'd out of Unity's
- * assertion path (leaking slots) doesn't cascade into "no slots
+ * this at their start so a prior test that returned from a failed assertion
+ * (leaking slots) doesn't cascade into "no slots
  * available" failures on the next test. A slot with a session task is left
- * to that task. The real listener must NOT
- * be running when this is called — caller responsibility. */
+ * to that task. In a test kernel a slot the listener gave to a client is
+ * not test-owned and stays as it is too: `ktest` can run these tests while
+ * sshd serves clients, and freeing a live connection's slot would hand it
+ * to the next taker (#1518 review). */
 void sshd_test_release_all_slots(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+#if defined(ENABLE_BOOT_TESTS)
+        if (!g_conns[i].test_owned) continue;
+#endif
         if (!g_conns[i].has_task) test_slot_free_locked(&g_conns[i]);
     }
     spin_unlock_irqrestore(&g_mod_lock, flags);

@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index e97a8c2a3..087375da6 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -438,7 +438,7 @@ static int hostkey_load(uint32_t gen)
+     secure_zero(raw, sizeof(raw));
+     if (invalidated) return SSHD_E_NO_HOSTKEY;
+     if (rc == HOST_KEY_E_ENTROPY) return SSHD_E_ENTROPY;   /* #1648 */
+-    if (rc == HOST_KEY_E_LOAD) return SSHD_E_HOSTKEY_READ; /* #1719 */
++    if (rc == HOST_KEY_E_LOAD) return SSHD_E_NO_HOSTKEY; /* #1719 */
+     return rc == HOST_KEY_OK ? SSHD_OK : SSHD_E_NO_HOSTKEY;
+ }
+ 

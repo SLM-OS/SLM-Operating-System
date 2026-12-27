@@ -1,0 +1,27 @@
+diff --git a/kernel/net/ssh/sshd_autostart.c b/kernel/net/ssh/sshd_autostart.c
+index 450f40ade..8d829a40e 100644
+--- a/kernel/net/ssh/sshd_autostart.c
++++ b/kernel/net/ssh/sshd_autostart.c
+@@ -147,7 +147,7 @@ static int start_with_hostkey_retry(uint16_t port, uint32_t *attempts_out)
+     while (attempts < SSHD_AUTOSTART_HOSTKEY_ATTEMPTS) {
+         rc = sshd_start(port);
+         attempts++;
+-        if (rc != SSHD_E_HOSTKEY_READ) {
++        if (rc == SSHD_OK) { /* FIX-PROOF B */
+             break;
+         }
+         if (attempts < SSHD_AUTOSTART_HOSTKEY_ATTEMPTS) {
+diff --git a/kernel/src/shell_session.c b/kernel/src/shell_session.c
+index a841bc723..08ab1f599 100644
+--- a/kernel/src/shell_session.c
++++ b/kernel/src/shell_session.c
+@@ -198,8 +198,7 @@ bool shell_session_on_console(void)
+     /* The binding itself, not shell_session_current(): that returns the
+      * console session for every task without one, and a task that a
+      * network session started (slm.task_create) has none. */
+-    return sessions_by_task[idx] == &console_session &&
+-           sessions_gen[idx] == t->generation;
++    return shell_session_current()->id == 0; /* FIX-PROOF B */
+ }
+ 
+ bool shell_session_closed(void)

@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index e97a8c2a3..8b9a93602 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1636,7 +1636,7 @@ void sshd_test_release_all_slots(void)
+     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+ #if defined(ENABLE_BOOT_TESTS)
+-        if (!g_conns[i].test_owned) continue;
++        if (false) continue;
+ #endif
+         if (!g_conns[i].has_task) test_slot_free_locked(&g_conns[i]);
+     }

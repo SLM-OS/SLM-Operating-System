@@ -1,0 +1,16 @@
+### 2026-12-27T02:21:01Z scripts/jetson-uefi-deploy.sh --check 192.168.4.5
+esp: fsck clean; fresh mount, caches dropped
+esp:   SESSION.efi        10250240  680c2e6063f0bef6
+esp:   SLMOS.efi           9456640  96acf75bb19ad09e
+esp:   SLMOS.efi.prev      9260032  b56eb010c6ec4785
+efi: BootNext: 000A
+efi: BootCurrent: 0001
+efi: BootOrder: 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006
+efi: Boot0009* SLM-OS Direct
+efi: Boot000A* SLM-OS Session
+efi: Boot000E* SLM-OS NVMe
+### exit 0
+### 2026-12-27T02:21:03Z ssh root@192.168.4.5 'findmnt -n -o SOURCE /; nvpmodel -q'
+/dev/mmcblk0p1
+NV Power Mode: 25W
+1

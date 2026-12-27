@@ -1,0 +1,80 @@
+capture 1  returned 2026-12-27T05:19:31.855Z  [Captured 221 lines in 17.8s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+
+capture 2  returned 2026-12-27T05:20:03.501Z  [Captured 221 lines in 16.5s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+
+capture 3  returned 2026-12-27T05:20:34.800Z  [Captured 221 lines in 16.9s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+
+capture 4  returned 2026-12-27T05:21:05.643Z  [Captured 221 lines in 16.6s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+
+capture 5  returned 2026-12-27T05:21:36.096Z  [Captured 221 lines in 16.6s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+
+capture 6  returned 2026-12-27T05:22:06.889Z  [Captured 221 lines in 16.9s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+
+capture 7  returned 2026-12-27T05:22:37.168Z  [Captured 221 lines in 16.7s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+
+capture 8  returned 2026-12-27T05:23:08.143Z  [Captured 221 lines in 17.1s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+
+capture 9  returned 2026-12-27T05:23:38.654Z  [Captured 221 lines in 16.5s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+
+capture 10  returned 2026-12-27T05:24:09.129Z  [Captured 221 lines in 17.0s, pattern 'slmos> ' matched]
+    SLM-OS v0.4.0 build 20261227051257 (f56e3e1c9)
+    [ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+    [SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 1
+

@@ -1,0 +1,1 @@
+3988ebe4fefe91810603424bae74b173f25e16f2b315e77c4796238c88ffa25a  slmos-1518-a00b457dd.bin (copy of build/kernel-pi-5-2/slmos.bin, 9155856 B, staged in the main checkout's build/kernel/ for labctl and deleted after the run)

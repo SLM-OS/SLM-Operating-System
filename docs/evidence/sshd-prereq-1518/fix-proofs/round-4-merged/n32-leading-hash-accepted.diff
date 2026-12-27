@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 5e7fae98c..2694464ce 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -688,7 +688,7 @@ static int rebuild_and_persist(const char *target,
+  */
+ static bool username_storable(const char *username)
+ {
+-    if (username[0] == '\0' || username[0] == '#') {
++    if (username[0] == '\0') {
+         return false;
+     }
+     for (const char *p = username; *p != '\0'; p++) {

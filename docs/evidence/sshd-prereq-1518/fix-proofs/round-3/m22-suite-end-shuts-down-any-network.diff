@@ -1,0 +1,20 @@
+diff --git a/kernel/tests/test_sshd_hostkey_retry.c b/kernel/tests/test_sshd_hostkey_retry.c
+index 462a2fc76..18b7a0086 100644
+--- a/kernel/tests/test_sshd_hostkey_retry.c
++++ b/kernel/tests/test_sshd_hostkey_retry.c
+@@ -885,12 +885,10 @@ static void test_autostart_entry_reads_stored_key_without_waiting(void)
+  * this suite brought it up (whether or not it has carrier now). */
+ static void rt_suite_net_end(void)
+ {
+-    if (rt.net_started) {
+-        if (net_is_initialized()) {
+-            (void)net_shutdown();
+-        }
+-        rt.net_started = false;
++    if (net_is_up()) {
++        (void)net_shutdown();
+     }
++    rt.net_started = false;
+ }
+ 
+ static bool same_file(const struct kept_file *a, const struct kept_file *b)

@@ -1,0 +1,10 @@
+### 2026-12-27T21:44:51Z login with a wrong password (another random value); client command line:
+### sshpass -f <wrong-pwfile> ssh -v -tt -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=password -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 t1518@192.168.4.5
+
+### ssh exit 255 (sshpass: 5 = wrong password, 255 = ssh error)
+### login lines of the client's -v output (whole output: jetson-nano-2-refusal-ssh-wrongpw-v.txt):
+###   debug1: Authenticating to 192.168.4.5:2222 as 't1518'
+###   debug1: Authentications that can continue: password
+###   debug1: Next authentication method: password
+###   debug1: Authentications that can continue: password
+###   t1518@192.168.4.5: Permission denied (password).

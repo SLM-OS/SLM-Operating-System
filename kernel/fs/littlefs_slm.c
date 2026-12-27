@@ -433,6 +433,11 @@ struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format)
     return littlefs_mount_err(dev, format, &err);
 }
 
+struct blkdev *littlefs_mount_device(const struct lfs_mount *mnt)
+{
+    return (mnt != NULL) ? mnt->dev : NULL;
+}
+
 static int unmount_locked(struct lfs_mount *mnt);
 
 int littlefs_unmount(struct lfs_mount *mnt)

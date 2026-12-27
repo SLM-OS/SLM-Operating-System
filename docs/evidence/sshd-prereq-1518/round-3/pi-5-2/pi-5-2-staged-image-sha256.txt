@@ -1,0 +1,3 @@
+2026-12-27T11:18:38Z
+7737e0f78f6f82f6d8b28f8539d52cb686a94c5e2ccfbb1370a0232a335bba4c  build/kernel-pi-5-2/slmos.bin
+7737e0f78f6f82f6d8b28f8539d52cb686a94c5e2ccfbb1370a0232a335bba4c  ~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/slmos-1518-26e1d9cc5.bin

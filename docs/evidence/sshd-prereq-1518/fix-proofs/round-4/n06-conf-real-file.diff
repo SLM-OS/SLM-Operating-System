@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd_autostart.c b/kernel/net/ssh/sshd_autostart.c
+index a6f69ca6a..614ac2c5b 100644
+--- a/kernel/net/ssh/sshd_autostart.c
++++ b/kernel/net/ssh/sshd_autostart.c
+@@ -184,7 +184,7 @@ static void (*g_attempt_hook)(void);
+  * config file and never opens sshd.conf. */
+ static const char *conf_path(void)
+ {
+-    return sshd_test_fixture_task() ? SSHD_CONF_TEST_PATH : SSHD_CONF_PATH;
++    return SSHD_CONF_PATH;
+ }
+ #else
+ #define retry_sleep(ms)  sleep_ms(ms)

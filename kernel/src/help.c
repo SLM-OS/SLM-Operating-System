@@ -467,6 +467,11 @@ static const struct help_entry help_entries[] = {
         "line to /mnt/files/etc/passwd. Bootstrap rule: the FIRST\n"
         "user added (typically `adduser root ...`) opens the SSH\n"
         "auth gate — until then sshd refuses every login attempt.\n"
+        "\n"
+        "Serial console only: a telnet or SSH session gets\n"
+        "`adduser: refused` and nothing is changed (#1518).\n"
+        "A name that is empty, starts with '#', or has a ':' or a\n"
+        "control character is refused with `bad user name`.\n"
     ),
 
     HELP_TEXT("deluser",
@@ -477,6 +482,9 @@ static const struct help_entry help_entries[] = {
         "\n"
         "Refuses to remove the LAST remaining user to avoid locking\n"
         "the operator out of SSH.\n"
+        "\n"
+        "Serial console only: a telnet or SSH session gets\n"
+        "`deluser: refused` and nothing is changed (#1518).\n"
     ),
 
     HELP_TEXT("passwd",
@@ -486,8 +494,10 @@ static const struct help_entry help_entries[] = {
         "  passwd <name> <new-password>\n"
         "\n"
         "Re-hashes with a fresh random salt. The current password is\n"
-        "NOT required (operator-side trust model — only the local\n"
-        "shell can run this).\n"
+        "NOT required: the command runs on the serial console only.\n"
+        "A telnet or SSH session gets `passwd: refused` and nothing\n"
+        "is changed (#1518). A name that is not in the file is added;\n"
+        "the name rules of `adduser` apply.\n"
     ),
 
     HELP_TEXT("whoami",

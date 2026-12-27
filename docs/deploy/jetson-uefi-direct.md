@@ -87,7 +87,7 @@ software and history: [`../lab-operations.md`](../lab-operations.md).
 |---|---|---|
 | NVMe | 512 GB Samsung: `p1` APP 472.9 GiB, `p2` SLMOS-ESP 4 GiB (read on the board 2026-12-08) | SPCC, 119.2 GiB: `p1` APP 115.2 GiB (sectors 2048-241680383), `p2` SLMOS-ESP 4.0 GiB (241680384-250069646), as grown 2026-12-07 |
 | SLM-OS boot entries | `Boot000D` "SLM-OS NVMe", outside BootOrder. There is no "SLM-OS Direct" entry | `Boot0009` "SLM-OS Direct" (first in BootOrder) and `Boot000E` "SLM-OS NVMe" (outside BootOrder), both for `\EFI\SLMOS\SLMOS.efi` |
-| BootOrder | `0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C` (read 2026-12-08). `0002` is the firmware's own NVMe entry, `0001` is "UEFI SD Device" | `0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006` (since 2026-11-30, #25; recorded in `docs/evidence/nic-25/slmos/c4/boot-config.md`). `0008` is the firmware's own NVMe entry |
+| BootOrder | `0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C` (read 2026-12-08). `0002` is the firmware's own NVMe entry, `0001` is "UEFI SD Device" | `0009,0001,0008,0007,0003,0005,0002,0004,0000,0006` (read 2026-12-27, accepted by the owner that day; `0009` first since 2026-11-30, #25, when the order also had `000D,000C,000B,000A` after `0007`: `docs/evidence/nic-25/slmos/c4/boot-config.md`). `0008` is the firmware's own NVMe entry |
 | A plain power cycle boots | SD Linux: `0002` finds no `\EFI\BOOT\BOOTAA64.efi` and the firmware falls through to the SD card | UEFI-direct SLM-OS through "SLM-OS Direct" |
 | SD Linux is reached by | a power cycle, then SSH | the F11 boot manager, [path A](#ways-back-to-sd-linux) |
 | Cold boots of a session image | `--session --no-reboot`, then `power_off`, at least 45 s, `power_on` ([To test cold boots](#to-test-cold-boots), #1539) | `boot_test` directly |
@@ -99,7 +99,7 @@ What the ESP holds, on both boards:
 |---|---|
 | `\EFI\SLMOS\SLMOS.efi` | The board's default SLM-OS image. On jetson-nano-1 it is an old build: deploy a session image for current code |
 | `\EFI\SLMOS\SESSION.efi` | A one-boot session image, present only during a run (`--session`, removed by `--session-clear`) |
-| `\EFI\SLMOS\SLMOS.efi.prev`, `SLMOS.efi.none` | The backup a replacing deploy leaves until `--restore` or `--clear-prev`. Never present between runs |
+| `\EFI\SLMOS\SLMOS.efi.prev`, `SLMOS.efi.none` | The backup a replacing deploy leaves until `--restore` or `--clear-prev`. Not present between runs, except on jetson-nano-2, whose `SLMOS.efi.prev` (sha256 `b56eb010c6ec4785`, read 2026-12-27) the owner accepted on 2026-12-27 as the board's state ([`lab-operations.md`](../lab-operations.md)) |
 | `\EFI\L4T\l4t.efi` | A copy of L4TLauncher, for the UEFI Shell recovery ([path B](#ways-back-to-sd-linux)) |
 | `\slmos\models\*.gguf` | Models the EFI stub reads at boot; SLM-OS lists them under `/boot/models` ([Models on the ESP](#models-on-the-esp)) |
 

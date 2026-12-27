@@ -1,0 +1,19 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 5e7fae98c..cd16d444a 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -66,12 +66,12 @@ int passwd_test_fixture_log2_n = PASSWD_SCRYPT_LOG2_N;
+  * image, where these three are the constants. */
+ static const char *passwd_lfs(void)
+ {
+-    return sshd_test_fixture_task() ? PASSWD_TEST_LFS : PASSWD_LFS;
++    return PASSWD_LFS;
+ }
+ 
+ static const char *passwd_tmp_lfs(void)
+ {
+-    return sshd_test_fixture_task() ? PASSWD_TEST_TMP_LFS : PASSWD_TMP_LFS;
++    return PASSWD_TMP_LFS;
+ }
+ 
+ const char *passwd_test_file(void)

@@ -1,0 +1,55 @@
+OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024
+debug1: Reading configuration data ~/.ssh/config
+debug1: Reading configuration data /etc/ssh/ssh_config
+debug1: /etc/ssh/ssh_config line 19: include /etc/ssh/ssh_config.d/*.conf matched no files
+debug1: /etc/ssh/ssh_config line 21: Applying options for *
+debug1: Connecting to 192.168.4.5 [192.168.4.5] port 2222.
+debug1: Connection established.
+debug1: identity file ~/.ssh/id_rsa type -1
+debug1: identity file ~/.ssh/id_rsa-cert type -1
+debug1: identity file ~/.ssh/id_ecdsa type -1
+debug1: identity file ~/.ssh/id_ecdsa-cert type -1
+debug1: identity file ~/.ssh/id_ecdsa_sk type -1
+debug1: identity file ~/.ssh/id_ecdsa_sk-cert type -1
+debug1: identity file ~/.ssh/id_ed25519 type 3
+debug1: identity file ~/.ssh/id_ed25519-cert type -1
+debug1: identity file ~/.ssh/id_ed25519_sk type -1
+debug1: identity file ~/.ssh/id_ed25519_sk-cert type -1
+debug1: identity file ~/.ssh/id_xmss type -1
+debug1: identity file ~/.ssh/id_xmss-cert type -1
+debug1: identity file ~/.ssh/id_dsa type -1
+debug1: identity file ~/.ssh/id_dsa-cert type -1
+debug1: Local version string SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.20
+debug1: Remote protocol version 2.0, remote software version wolfSSHv1.4.18
+debug1: compat_banner: no match: wolfSSHv1.4.18
+debug1: Authenticating to 192.168.4.5:2222 as 't1518'
+debug1: load_hostkeys: fopen /etc/ssh/ssh_known_hosts: No such file or directory
+debug1: load_hostkeys: fopen /etc/ssh/ssh_known_hosts2: No such file or directory
+debug1: SSH2_MSG_KEXINIT sent
+debug1: SSH2_MSG_KEXINIT received
+debug1: kex: algorithm: curve25519-sha256
+debug1: kex: host key algorithm: ssh-ed25519
+debug1: kex: server->client cipher: aes128-ctr MAC: hmac-sha2-256 compression: none
+debug1: kex: client->server cipher: aes128-ctr MAC: hmac-sha2-256 compression: none
+debug1: expecting SSH2_MSG_KEX_ECDH_REPLY
+debug1: SSH2_MSG_KEX_ECDH_REPLY received
+debug1: Server host key: ssh-ed25519 SHA256:t6a04S/ZyXEvOEMeTiTYa8mqpW/tDgyicmO+hQrzww4
+debug1: load_hostkeys: fopen /etc/ssh/ssh_known_hosts: No such file or directory
+debug1: load_hostkeys: fopen /etc/ssh/ssh_known_hosts2: No such file or directory
+debug1: checking without port identifier
+debug1: load_hostkeys: fopen /etc/ssh/ssh_known_hosts: No such file or directory
+debug1: load_hostkeys: fopen /etc/ssh/ssh_known_hosts2: No such file or directory
+Warning: Permanently added '[192.168.4.5]:2222' (ED25519) to the list of known hosts.
+debug1: rekey out after 4294967296 blocks
+debug1: SSH2_MSG_NEWKEYS sent
+debug1: expecting SSH2_MSG_NEWKEYS
+debug1: SSH2_MSG_NEWKEYS received
+debug1: rekey in after 4294967296 blocks
+debug1: SSH2_MSG_EXT_INFO received
+debug1: kex_ext_info_client_parse: server-sig-algs=<ssh-ed25519>
+debug1: SSH2_MSG_SERVICE_ACCEPT received
+debug1: Authentications that can continue: password
+debug1: Next authentication method: password
+debug1: Authentications that can continue: password
+debug1: No more authentication methods to try.
+t1518@192.168.4.5: Permission denied (password).

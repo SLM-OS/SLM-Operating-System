@@ -1,0 +1,30 @@
+### 2026-12-27T21:44:23Z password login; client command line (password from a file through sshpass -f, random per run):
+### sshpass -f <pwfile> ssh -v -tt -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=password -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 t1518@192.168.4.5
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> whoami
+ssh
+slmos> adduser mallory pw12345678
+adduser: refused: user management runs on the serial console only (#1518)
+Command returned error: -13
+slmos> passwd t1518 hacked12345678
+passwd: refused: user management runs on the serial console only (#1518)
+Command returned error: -13
+slmos> deluser t1518
+deluser: refused: user management runs on the serial console only (#1518)
+Command returned error: -13
+slmos> whoami
+ssh
+slmos> exit
+Unknown command: exit
+Type 'help' for available commands.
+slmos> 
+### ssh exit 255
+### login lines of the client's -v output (whole output: jetson-nano-2-refusal-ssh-v.txt):
+###   debug1: Authenticating to 192.168.4.5:2222 as 't1518'
+###   debug1: Authentications that can continue: password
+###   debug1: Next authentication method: password
+###   Authenticated to 192.168.4.5 ([192.168.4.5]:2222) using "password".
+###   debug1: Entering interactive session.

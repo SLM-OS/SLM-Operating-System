@@ -1,0 +1,12 @@
+diff --git a/kernel/tests/test_harness.c b/kernel/tests/test_harness.c
+index c4b1c5eca..a47453424 100644
+--- a/kernel/tests/test_harness.c
++++ b/kernel/tests/test_harness.c
+@@ -773,7 +773,6 @@ void test_harness_reset_fixtures(void)
+ #if defined(ENABLE_NETWORKING)
+     test_sshd_hostkey_retry_reset();
+ #if !defined(PLATFORM_X86_64)
+-    test_sshd_reset();
+ #endif
+ #endif
+     test_passwd_reset();

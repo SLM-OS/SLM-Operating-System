@@ -13,6 +13,8 @@
  */
 
 #include "unity.h"
+#include "test_harness.h"
+#include "test_filter.h"
 #include "../include/shell.h"
 #include "../include/shell_session.h"
 #include "../include/shell_io.h"
@@ -1194,9 +1196,269 @@ static void test_help_show_unknown_command_routes_to_bound_session(void)
  * Entry point
  * ============================================================================ */
 
+/* ============================================================================
+ * #1518: `ktest` gives its caller back the session binding it had.
+ *
+ * The tests run in the caller's task and bind and unbind it. The binding
+ * decides who is the serial console (shell_session_on_console), so each of
+ * the three callers below must come out as it went in, whatever the tests
+ * did in between. The runs stand in for a test run: one leaves the task
+ * unbound, the other leaves it bound to the console session.
+ * ============================================================================ */
+
+static int ks_leave_unbound(void)
+{
+    shell_session_unbind(task_current());
+    return 0;
+}
+
+static int ks_leave_on_console(void)
+{
+    shell_session_bind(task_current(), shell_session_console());
+    return 0;
+}
+
+/* What the test task and the console session had before a ks_ test. */
+struct ks_saved {
+    struct shell_session *bound;
+    struct task *console_owner;
+    uint64_t console_token;     /* shell_session_bind() writes it too */
+};
+
+static struct ks_saved ks_save(void)
+{
+    struct ks_saved s = {
+        .bound = shell_session_bound(task_current()),
+        .console_owner = shell_session_console()->owner_task,
+        .console_token = shell_session_console()->task_token,
+    };
+    return s;
+}
+
+static void ks_restore(struct ks_saved s)
+{
+    shell_session_rebind(task_current(), s.bound);
+    shell_session_console()->owner_task = s.console_owner;
+    shell_session_console()->task_token = s.console_token;
+}
+
+/* A telnet or SSH session that runs ktest stays on its own session. */
+static void test_ktest_keeps_network_session_binding(void)
+{
+    const struct ks_saved saved = ks_save();
+    struct task *self = task_current();
+    struct shell_session *net = shell_session_alloc();
+    if (net == NULL) {
+        ks_restore(saved);
+        TEST_FAIL_MESSAGE("no free shell session");
+        return;
+    }
+    shell_session_bind(self, net);
+    (void)test_harness_run_keeping_session(ks_leave_unbound);
+    struct shell_session *after_unbind = shell_session_bound(self);
+    (void)test_harness_run_keeping_session(ks_leave_on_console);
+    struct shell_session *after_console = shell_session_bound(self);
+    const bool passes_for_console = shell_session_on_console();
+    shell_session_unbind(self);
+    shell_session_free(net);
+    ks_restore(saved);
+
+    TEST_ASSERT_TRUE_MESSAGE(after_unbind == net,
+                             "a network session's task was left without its session");
+    TEST_ASSERT_TRUE_MESSAGE(after_console == net,
+                             "a network session's task was left on the console session");
+    TEST_ASSERT_FALSE_MESSAGE(passes_for_console,
+                              "a network session's task passes for the console");
+}
+
+/* A task with no session of its own has none afterwards: bound to the
+ * console session it would pass for the console. */
+static void test_ktest_keeps_unbound_task_unbound(void)
+{
+    const struct ks_saved saved = ks_save();
+    struct task *self = task_current();
+    shell_session_unbind(self);
+    (void)test_harness_run_keeping_session(ks_leave_on_console);
+    struct shell_session *after = shell_session_bound(self);
+    const bool passes_for_console = shell_session_on_console();
+    ks_restore(saved);
+
+    TEST_ASSERT_TRUE_MESSAGE(after == NULL, "a task without a session was given one");
+    TEST_ASSERT_FALSE_MESSAGE(passes_for_console,
+                              "a task without a session passes for the console");
+}
+
+/* The console's shell task is the console again. */
+static void test_ktest_keeps_console_binding(void)
+{
+    const struct ks_saved saved = ks_save();
+    struct task *self = task_current();
+    shell_session_bind(self, shell_session_console());
+    (void)test_harness_run_keeping_session(ks_leave_unbound);
+    const bool on_console = shell_session_on_console();
+    ks_restore(saved);
+
+    TEST_ASSERT_TRUE_MESSAGE(on_console, "the console lost its binding");
+}
+
+/* A `ktest` typed while a test run is in progress (this one: the boot run,
+ * or the `ktest` that runs this test) is refused as busy, and the filter
+ * and its statistics are as they were. Without the guard the second run
+ * replaced both, and Unity's state, under the first: the SSH-session
+ * refusal test gives up the shell mutation lock while it waits, so that
+ * lock does not keep a second session's `ktest` out. */
+static void test_ktest_refuses_second_run(void)
+{
+    static char a0[] = "ktest", a1[] = "test_ktest_keeps_console_binding";
+    static test_filter_t filter_before;
+    static test_filter_stats_t stats_before[TEST_FILTER_MAX_NAMES];
+    char *argv[] = { a0, a1 };
+    memcpy(&filter_before, &g_test_filter, sizeof(filter_before));
+    memcpy(stats_before, g_test_filter_stats, sizeof(stats_before));
+    const bool busy = test_harness_run_busy();
+
+    const int rc = test_harness_ktest(2, argv);
+
+    const bool busy_after = test_harness_run_busy();
+    const bool filter_same =
+        memcmp(&filter_before, &g_test_filter, sizeof(filter_before)) == 0;
+    const bool stats_same =
+        memcmp(stats_before, g_test_filter_stats, sizeof(stats_before)) == 0;
+
+    TEST_ASSERT_TRUE_MESSAGE(busy, "no run is marked in progress while a test runs");
+    TEST_ASSERT_EQUAL_INT(TEST_HARNESS_KTEST_BUSY, rc);
+    TEST_ASSERT_TRUE_MESSAGE(busy_after, "the refused ktest ended the first run's guard");
+    TEST_ASSERT_TRUE_MESSAGE(filter_same, "the refused ktest changed the test filter");
+    TEST_ASSERT_TRUE_MESSAGE(stats_same, "the refused ktest changed the filter statistics");
+}
+
+/* A run whose task was killed part-way does not keep the guard until the
+ * next boot (it did: every later `ktest` answered busy, and what the dead
+ * run's fixtures had changed stayed changed). While the owner lives a
+ * second run is refused and nothing is reset; once it is killed the next
+ * run takes the guard over and the reset runs once, with the guard held;
+ * a run that ended leaves the guard free, with no reset. The guard here is
+ * the test's own, of the type the harness uses for its one guard. */
+static struct {
+    struct test_run_guard guard;
+    volatile bool taken;
+    int           begin_rc;
+    uint32_t      resets;
+    bool          held_at_reset;
+} dead_guard;
+
+static void dead_guard_reset(void)
+{
+    dead_guard.resets++;
+    dead_guard.held_at_reset = dead_guard.guard.owner == task_current();
+}
+
+static void dead_guard_task(void *arg)
+{
+    (void)arg;
+    dead_guard.begin_rc = test_run_guard_begin(&dead_guard.guard, dead_guard_reset);
+    dead_guard.taken = true;
+    for (;;) {                  /* a test that waits, with no lock held */
+        sleep_ms(10);
+    }
+}
+
+static void test_ktest_guard_reclaimed_from_killed_run(void)
+{
+    memset(&dead_guard, 0, sizeof(dead_guard));
+    struct task *t = task_create_with_priority("dead_guard", dead_guard_task, NULL,
+                                               TASK_PRIORITY_NORMAL);
+    if (t == NULL) {
+        TEST_FAIL_MESSAGE("no task");
+    }
+    const uint32_t gen = t->generation;
+    scheduler_add_task(t);
+    for (uint32_t ms = 0; ms < 2000u && !dead_guard.taken; ms += 10u) {
+        sleep_ms(10);
+    }
+    const bool taken = dead_guard.taken;
+    const int first_rc = dead_guard.begin_rc;
+    const bool busy_alive = test_run_guard_busy(&dead_guard.guard);
+    const int second_rc = test_run_guard_begin(&dead_guard.guard, dead_guard_reset);
+    const uint32_t resets_alive = dead_guard.resets;
+
+    const int kill_rc = task_kill(t, gen);
+    for (uint32_t ms = 0; ms < 2000u && !task_is_over(t, gen); ms += 10u) {
+        sleep_ms(10);
+    }
+    const bool over = task_is_over(t, gen);
+    const bool busy_dead = test_run_guard_busy(&dead_guard.guard);
+    const int reclaim_rc = test_run_guard_begin(&dead_guard.guard, dead_guard_reset);
+    const uint32_t resets_reclaim = dead_guard.resets;
+    const bool held_at_reset = dead_guard.held_at_reset;
+    const bool busy_mine = test_run_guard_busy(&dead_guard.guard);
+    test_run_guard_end(&dead_guard.guard);
+    const bool busy_ended = test_run_guard_busy(&dead_guard.guard);
+    const int again_rc = test_run_guard_begin(&dead_guard.guard, dead_guard_reset);
+    const uint32_t resets_again = dead_guard.resets;
+    test_run_guard_end(&dead_guard.guard);
+    if (!over) {
+        scheduler_terminate_task(t);
+    }
+    (void)task_destroy_gen(t, gen);
+
+    TEST_ASSERT_TRUE(taken);
+    TEST_ASSERT_EQUAL_INT(TEST_RUN_TAKEN, first_rc);
+    TEST_ASSERT_TRUE(busy_alive);
+    TEST_ASSERT_EQUAL_INT(TEST_RUN_BUSY, second_rc);
+    TEST_ASSERT_EQUAL_UINT32(0, resets_alive);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_rc);
+    TEST_ASSERT_TRUE(over);
+    TEST_ASSERT_FALSE_MESSAGE(busy_dead, "a killed run still counts as in progress");
+    TEST_ASSERT_TRUE_MESSAGE(reclaim_rc == TEST_RUN_RECLAIMED,
+                             "the guard of a killed run was not taken over");
+    TEST_ASSERT_EQUAL_UINT32(1, resets_reclaim);
+    TEST_ASSERT_TRUE_MESSAGE(held_at_reset, "the reset ran without the guard held");
+    TEST_ASSERT_TRUE(busy_mine);
+    TEST_ASSERT_FALSE(busy_ended);
+    TEST_ASSERT_EQUAL_INT(TEST_RUN_TAKEN, again_rc);
+    TEST_ASSERT_EQUAL_UINT32(1, resets_again);
+}
+
+/* A run typed as `ktest` is told from the boot run by its filter: tests
+ * that must leave an operator's state alone (the network-cycling tests of
+ * test_sshd_hostkey_retry.c) ask test_harness_run_is_ktest(). Checked on a
+ * filter of the test's own, marked the way cmd_ktest() marks its filter:
+ * a second `ktest` cannot be started from inside a run. */
+static void test_ktest_run_is_told_from_boot_run(void)
+{
+    test_filter_t f;
+    memset(&f, 0, sizeof(f));
+    const bool unmarked = test_harness_filter_is_ktest(&f);
+    f.active = true;
+    f.source = "build";                 /* a TEST_FILTER= boot run */
+    const bool boot_filtered = test_harness_filter_is_ktest(&f);
+    test_harness_filter_mark_ktest(&f);
+    const bool marked = test_harness_filter_is_ktest(&f);
+    const bool active_when_marked = f.active;
+    f.active = false;                   /* the run has ended */
+    const bool ended = test_harness_filter_is_ktest(&f);
+
+    TEST_ASSERT_FALSE_MESSAGE(unmarked, "an unfiltered boot run counts as ktest");
+    TEST_ASSERT_FALSE_MESSAGE(boot_filtered, "a filtered boot run counts as ktest");
+    TEST_ASSERT_TRUE_MESSAGE(marked, "a ktest run is not recognised");
+    TEST_ASSERT_TRUE(active_when_marked);
+    TEST_ASSERT_FALSE_MESSAGE(ended, "an ended ktest run still counts");
+    /* The live answer agrees with the live filter. */
+    TEST_ASSERT_TRUE(test_harness_run_is_ktest() ==
+                     test_harness_filter_is_ktest(&g_test_filter));
+}
+
 int test_suite_shell_session(void)
 {
     UNITY_BEGIN();
+
+    RUN_TEST(test_ktest_refuses_second_run);
+    RUN_TEST(test_ktest_guard_reclaimed_from_killed_run);
+    RUN_TEST(test_ktest_run_is_told_from_boot_run);
+    RUN_TEST(test_ktest_keeps_network_session_binding);
+    RUN_TEST(test_ktest_keeps_unbound_task_unbound);
+    RUN_TEST(test_ktest_keeps_console_binding);
 
     RUN_TEST(test_console_session_is_singleton);
     RUN_TEST(test_console_session_has_defaults);

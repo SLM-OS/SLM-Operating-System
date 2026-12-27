@@ -1,0 +1,13 @@
+diff --git a/kernel/tests/test_harness.c b/kernel/tests/test_harness.c
+index c4b1c5eca..ae2bdcbf7 100644
+--- a/kernel/tests/test_harness.c
++++ b/kernel/tests/test_harness.c
+@@ -735,7 +735,7 @@ int test_run_guard_begin(struct test_run_guard *g, void (*reset)(void))
+     irq_flags_t flags = spin_lock_irqsave(&g_run_guard_lock);
+     if (g->owner == NULL) {
+         rc = TEST_RUN_TAKEN;
+-    } else if (task_is_over(g->owner, g->owner_gen)) {
++    } else if (false && task_is_over(g->owner, g->owner_gen)) {
+         rc = TEST_RUN_RECLAIMED;
+     }
+     if (rc != TEST_RUN_BUSY) {

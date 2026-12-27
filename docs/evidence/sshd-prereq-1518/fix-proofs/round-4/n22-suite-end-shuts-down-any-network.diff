@@ -1,0 +1,20 @@
+diff --git a/kernel/tests/test_sshd_hostkey_retry.c b/kernel/tests/test_sshd_hostkey_retry.c
+index 256c77208..796071971 100644
+--- a/kernel/tests/test_sshd_hostkey_retry.c
++++ b/kernel/tests/test_sshd_hostkey_retry.c
+@@ -1001,12 +1001,10 @@ static void test_autostart_entry_reads_stored_key_without_waiting(void)
+  * this suite brought it up (whether or not it has carrier now). */
+ static void rt_suite_net_end(void)
+ {
+-    if (rt.net_started) {
+-        if (net_is_initialized()) {
+-            (void)net_shutdown();
+-        }
+-        rt.net_started = false;
++    if (net_is_initialized()) {
++        (void)net_shutdown();
+     }
++    rt.net_started = false;
+ }
+ 
+ /* The fixture itself. Before and after it the test's task would open the

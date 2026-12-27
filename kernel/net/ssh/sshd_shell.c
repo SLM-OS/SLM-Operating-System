@@ -16,6 +16,7 @@
  */
 
 #include "sshd.h"
+#include "sshd_test.h"
 
 #include "host_key.h"
 #include "net.h"
@@ -100,9 +101,13 @@ static int do_start(int argc, char **argv)
     switch (rc) {
     case SSHD_OK:            shell_printf("sshd: listening on port %u\r\n", (unsigned)port); break;
     case SSHD_E_ALREADY_UP:  shell_printf("sshd: already running on a different port (sshd stop first)\r\n"); break;
-    case SSHD_E_NO_HOSTKEY:  shell_printf("sshd: no host key: the stored key could not be "
-                                          "read, or a new one not made (the [SSHD] line "
-                                          "above says which)\r\n"); break;
+    case SSHD_E_NO_HOSTKEY:  shell_printf("sshd: no host key: the stored key is damaged, "
+                                          "or a new one could not be made (the [SSHD] line "
+                                          "above says which); with no such line, the key was "
+                                          "replaced during this start: `sshd start` again\r\n"); break;
+    case SSHD_E_HOSTKEY_READ: shell_printf("sshd: no host key: the stored key could not be "
+                                           "read (the [SSHD] line above has the error); "
+                                           "`sshd start` tries again\r\n"); break;
     case SSHD_E_LISTEN_FAIL: shell_printf("sshd: listen on port %u failed\r\n", (unsigned)port); break;
     case SSHD_E_WOLF_INIT:   shell_printf("sshd: wolfSSH init failed\r\n"); break;
     case SSHD_E_ENTROPY:     shell_printf("sshd: refused: boot entropy is jitter-only "
@@ -161,6 +166,17 @@ int cmd_sshd(int argc, char **argv)
         print_status();
         return 0;
     }
+#if defined(ENABLE_BOOT_TESTS)
+    /* Test kernels only: while a test fixture owns the daemon, the three
+     * subcommands that change it are refused for everyone else (sshd.c). */
+    if (sshd_test_fixture_keeps_out() &&
+        (strcmp(argv[1], "start") == 0 || strcmp(argv[1], "stop") == 0 ||
+         strcmp(argv[1], "regenerate-host-key") == 0)) {
+        shell_printf("sshd: busy: a test (ktest) is using the daemon; "
+                     "try again when it has ended\r\n");
+        return SSHD_E_TEST_FIXTURE;
+    }
+#endif
     if (strcmp(argv[1], "start") == 0) {
         return do_start(argc, argv);
     }

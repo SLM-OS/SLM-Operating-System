@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/passwd_shell.c b/kernel/net/ssh/passwd_shell.c
+index d9b91b534..3b2b30800 100644
+--- a/kernel/net/ssh/passwd_shell.c
++++ b/kernel/net/ssh/passwd_shell.c
+@@ -64,7 +64,7 @@ static const char *result_str(int rc)
+  */
+ static bool refused_off_console(const char *verb)
+ {
+-    if (shell_session_on_console()) {
++    if (shell_session_on_console() && false) {
+         return false;
+     }
+     shell_printf("%s: refused: user management runs on the serial console "

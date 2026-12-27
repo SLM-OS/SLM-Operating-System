@@ -45,10 +45,14 @@ no stage of it has shipped.
   Every listener binds all interfaces; there is no per-interface or
   per-peer restriction.
 - **SSH is not in a default build.** `NET_SSHD=ON` adds it on ARM64 only.
-  While the telnet shell runs, SSH protects nothing: a telnet session can
-  run `adduser` or `passwd` and create or reset an SSH account (#1518),
-  and `cat` any file, `/mnt/files/etc/passwd` (the scrypt hashes) and the
-  host-key seed under `/mnt/files/etc/ssh/` included. After a telnet shell
+  While the telnet shell runs, SSH protects little. `adduser`, `passwd` and
+  `deluser` are refused in a telnet session (and in an SSH session): they
+  run on the serial console only (#1518,
+  [User management on the console only](#user-management-on-the-console-only)).
+  But a telnet session can still `cat` any file, `/mnt/files/etc/passwd`
+  (the scrypt hashes) and the host-key seed under `/mnt/files/etc/ssh/`
+  included, and can replace or remove those files with `write`, `cp` and
+  `rm`, which adds or resets an account without the three commands. After a telnet shell
   was reachable by anyone untrusted, run `sshd regenerate-host-key` (it
   stops the listener; `sshd start` brings it back) and change every
   password. If the new key cannot be saved, the command fails and the listener
@@ -88,8 +92,8 @@ no stage of it has shipped.
   Linux installs with SSH keys from the lab host; the passwords are held by
   the owner. The password a test run gives `adduser` is random per run
   ([`lab-operations.md`](lab-operations.md#credentials)). A password typed
-  into `adduser` or `passwd` is visible in that session and in any capture
-  of it.
+  into `adduser` or `passwd` is visible on the serial console, the only
+  session that runs them, and in any capture of it.
 
 ---
 
@@ -270,7 +274,8 @@ pool:
   `host_key_regenerate()` (`sshd regenerate-host-key`) generate nothing and
   write nothing, and return `HOST_KEY_E_ENTROPY` (-7). That code is distinct
   from `HOST_KEY_E_LOAD`, a key file that is there but could not be read
-  (#1609).
+  (#1609). The distinction carries weight since #1719: autostart tries a
+  failed read again (`SSHD_E_HOSTKEY_READ`), and never this refusal.
 - **sshd, however started.** `sshd_start()` returns `SSHD_E_ENTROPY` (-6)
   before anything else, so autostart, a typed `sshd start` and the restart
   after a network restart are all refused (a host-key refusal inside
@@ -337,7 +342,10 @@ seeding fix (every direct `-kernel` boot was jitter-only), and a Jetson
 whose key was made before EFI_RNG seeding (#1308). Clients then see a
 changed host-key fingerprint and must accept the new one.
 
-Tests: the test kernel's `test_suite_rng` covers the classification (the
+Tests: the test kernel's `test_suite_rng` (part of the normal ARM64 suite,
+with or without `NET_SSHD`; a `BOOT_TESTS_HW_SET=ON` kernel returns before
+it, and it is compiled but not run on x86-64) covers the
+classification (the
 seeded platforms; all-zero `kaslr-seed` only, all-zero `rng-seed` plus a
 real `kaslr-seed`, a short seed and an all-zero EFI_RNG seed all
 jitter-only; a real 32 B seed seeded), `rng_seed_credit()`, the TRNG
@@ -670,11 +678,10 @@ that prints more than about 1 MiB is closed by the board, on main as well
 `passwd_any_users()` returns true. That predicate is true iff at
 least one entry exists in `/mnt/files/etc/passwd`. On a fresh boot
 with `NET_SSHD_AUTOSTART=ON`, the listener accepts connections but
-every login attempt fails. The gate does not control who creates the
-first user: any shell session can, including an unauthenticated telnet
-session (#1518).
+every login attempt fails. Who creates the first user is decided by the
+commands, not by the gate: see the next section.
 
-The operator's first action on a fresh image:
+The operator's first action on a fresh image, on the serial console:
 
 ```
 slmos> adduser root <password>
@@ -683,6 +690,65 @@ slmos> adduser root <password>
 is what opens the gate. Nothing at boot prints whether a user exists;
 `sshd status` shows the listener, and a login attempt that fails
 before any `adduser` is the gate at work.
+
+### User management on the console only
+
+`adduser`, `passwd` and `deluser` run on the serial console only (#1518).
+In a telnet or an SSH session each prints `<command>: refused: user
+management runs on the serial console only (#1518)`, returns an error and
+changes nothing. Until #1518 every session ran them, so the unauthenticated
+telnet shell could create an SSH account or reset any password.
+
+- **Where the check is.** In the three handlers
+  (`kernel/net/ssh/passwd_shell.c`, `refused_off_console()`), before the
+  arguments are read. The command table and the help text decide nothing.
+- **What counts as the console.** A task that `shell_session_bind()` bound
+  to the console session (`shell_session_on_console()`): the console's shell
+  task and code it calls in that task. A task without a session is refused,
+  although `shell_session_current()` falls back to the console session for
+  it: otherwise a telnet session could start a task with `slm.task_create`
+  and run `adduser` from there.
+- **What it does not protect.** The user file. A telnet session, and an SSH
+  session after login, still has every other kernel shell command, the file
+  commands among them, and can read, replace or remove
+  `/mnt/files/etc/passwd` and the host key. The restriction closes the
+  documented way to create an account; it does not make the telnet shell
+  safe to leave reachable. Two further ways around it that a network
+  session has today:
+  - Scripts under `/mnt/files` are writable by network sessions, and a
+    script the operator later runs on the console with `lua-admin` runs
+    with the console's standing: it can call `adduser` there.
+  - A logged-in user who truncates the host key file, or disables sshd in
+    `sshd.conf`, removes remote access from the next boot until someone
+    reaches the serial console.
+
+  All of this is closed by taking the kernel shell away
+  from network sessions (ADR 0019 stage 1, #1673). Until then an image that
+  relies on SSH is built without the boot-time telnet shell.
+- **Names.** `adduser` and `passwd` refuse a name that is empty, starts with
+  `#`, or contains `:` or a control character, with `bad user name`
+  (structural review 2, NET-7); such a name used to be written and reported
+  as `ok`. An empty name, one that starts with `#` and one with a `:` could
+  then never log in. A name with another control character inside it (a
+  tab, an escape) was read back as a user and could log in; it is refused
+  now all the same, and a line of that kind left in an older file still
+  works until `deluser` removes it ([`ssh.md`](ssh.md#user-management-on-the-console-only)).
+
+`ktest` (boot-test kernels) runs its tests in the task that typed it, and
+tests bind and unbind that task. It gives the caller back exactly the
+binding it had, no binding included, so a telnet session that runs `ktest`
+is not the console afterwards and the console still is
+(`test_ktest_keeps_*` in `kernel/tests/test_shell_session.c`). One test run
+goes at a time: a `ktest` typed while another run is in progress (some tests
+release the shell mutation lock while they wait) prints `ktest: busy` and
+changes nothing (`test_ktest_refuses_second_run`). The test suites are also
+linked into production images, which have no `ktest` command and never call
+them (#1777).
+
+Tests: `test_user_mgmt_*` in `kernel/tests/test_sshd.c` and
+`test_bad_names_are_refused_and_not_written` in `kernel/tests/test_passwd.c`
+([`ssh.md`](ssh.md#tests)); board runs in
+`docs/evidence/sshd-prereq-1518/`.
 
 ### Host-key persistence
 
@@ -709,7 +775,18 @@ the prior key or the new key, never a torn half.
 Only a missing key file means "no key yet" (#1609). A key file that is there
 but cannot be read, or is not 64 bytes, is not replaced: sshd does not start
 and says why on the console, and `sshd regenerate-host-key` makes a new key
-when the operator chooses to. Before #1609 a failed read made sshd generate and
+when the operator chooses to. At boot a failed read is tried 3 times, 200 ms
+apart, before sshd stays down (#1719 item 1,
+[`ssh.md`](ssh.md#host-key-read-at-boot)); a key of the wrong size and the
+jitter-only refusal are not retried, and autostart makes no further attempt
+once someone has run `sshd start`, `sshd stop` or `sshd
+regenerate-host-key` during a wait, or if the network is still down at the
+check before the next attempt (a `net restart` that brought it back in
+between changes nothing). The retry is shown in QEMU only: no lab board
+produced a failed key read at boot. Each attempt waits for the shell
+mutation lock without bound, so a `mutates` command that a telnet session
+is running then (#741) delays autostart and the console prompt by as long
+as it runs (#1915). Before #1609 a failed read made sshd generate and
 save a new key, a fingerprint change that clients could not tell apart from an
 impostor. `/mnt/files/etc/passwd` follows the same rule: a change to the user
 list made after a failed read no longer replaces the file with one user, and a
@@ -752,8 +829,11 @@ Follow-ups:
       `shell_session` so `whoami` from inside an SSH session
       returns the actual login name (reports "ssh" for every network
       session, telnet included) — #1401
-- ☐🎫 Restrict `adduser`, `passwd` and `deluser` to the serial
-      console, or require the current password — #1518
+- ✅ Restrict `adduser`, `passwd` and `deluser` to the serial
+      console — #1518
+- ☐🎫 Keep network sessions from reading or replacing
+      `/mnt/files/etc/passwd` and the host key with the file commands
+      (the kernel shell leaves network sessions) — #1673
 
 ### Entropy audit checklist
 
@@ -789,4 +869,4 @@ clients.
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 27 December 2026*

@@ -582,6 +582,13 @@ static inline uint32_t net_ip4_addr(uint8_t a, uint8_t b, uint8_t c, uint8_t d) 
  */
 bool net_is_up(void);
 
+/**
+ * True between a net_init() that returned 0 and the next net_shutdown(),
+ * whether or not an interface has carrier (net_is_up() also needs carrier).
+ * A listener can be created in this state and in no other.
+ */
+bool net_is_initialized(void);
+
 /* -------------------------------------------------------------------------- */
 /* Shell Command Registration                                                  */
 /* -------------------------------------------------------------------------- */

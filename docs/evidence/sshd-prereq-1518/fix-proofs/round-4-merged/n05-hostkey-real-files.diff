@@ -1,0 +1,31 @@
+diff --git a/kernel/net/ssh/host_key.c b/kernel/net/ssh/host_key.c
+index 773f3b1af..fb4b37cf6 100644
+--- a/kernel/net/ssh/host_key.c
++++ b/kernel/net/ssh/host_key.c
+@@ -50,22 +50,22 @@ _Static_assert(ED25519_PUB_KEY_SIZE == HOST_KEY_PUB_LEN,
+  * these four are the constants above. */
+ static const char *hk_file(void)
+ {
+-    return sshd_test_fixture_task() ? HOST_KEY_TEST_FILE_LFS : HOSTKEY_FILE_LFS;
++    return HOSTKEY_FILE_LFS;
+ }
+ 
+ static const char *hk_tmp(void)
+ {
+-    return sshd_test_fixture_task() ? HOST_KEY_TEST_TMP_LFS : HOSTKEY_TMP_LFS;
++    return HOSTKEY_TMP_LFS;
+ }
+ 
+ static const char *hk_pub(void)
+ {
+-    return sshd_test_fixture_task() ? HOST_KEY_TEST_PUB_LFS : HOSTKEY_PUB_LFS;
++    return HOSTKEY_PUB_LFS;
+ }
+ 
+ static const char *hk_pub_tmp(void)
+ {
+-    return sshd_test_fixture_task() ? HOST_KEY_TEST_PUB_TMP_LFS : HOSTKEY_PUB_TMP_LFS;
++    return HOSTKEY_PUB_TMP_LFS;
+ }
+ 
+ const char *host_key_test_file(void)

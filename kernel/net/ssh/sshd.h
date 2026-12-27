@@ -31,6 +31,17 @@ enum sshd_status_code {
     SSHD_E_LISTEN_FAIL  = -4,
     SSHD_E_WOLF_INIT    = -5,
     SSHD_E_ENTROPY      = -6,   /* jitter-only boot entropy: refused (#1648) */
+    SSHD_E_HOSTKEY_READ = -7,   /* the stored host key is there, but reading
+                                   it failed (HOST_KEY_E_LOAD). The one start
+                                   failure another attempt can cure: autostart
+                                   retries it and no other code (#1719). A
+                                   damaged key, a key that could not be made
+                                   or imported: SSHD_E_NO_HOSTKEY */
+#if defined(ENABLE_BOOT_TESTS)
+    SSHD_E_TEST_FIXTURE = -8,   /* test kernels only: a test fixture owns the
+                                   daemon (sshd_test_fixture_begin), and the
+                                   caller is not one of its tasks */
+#endif
 };
 
 struct sshd_stats {
@@ -62,6 +73,12 @@ int sshd_start(uint16_t port);
  * and those slots are not given to new connections (#1427). Also ends the
  * sessions left when the listener is already closed. */
 int sshd_stop(void);
+
+/* A counter that changes on every call of sshd_start() or sshd_stop(),
+ * successful or not. Two equal readings mean neither ran in between.
+ * Used by autostart's host-key retry, which reads it under the shell
+ * mutation lock. */
+uint32_t sshd_lifecycle_generation(void);
 
 /* Close the listen pcb and forget it, leaving open sessions alone.
  * Called by net_shutdown (#1415) under the lwIP core lock: sshd owns
