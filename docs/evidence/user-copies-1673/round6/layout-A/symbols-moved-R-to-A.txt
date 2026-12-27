@@ -1,0 +1,38 @@
+11756 text symbols in A, 11785 in B; only in A: ['kill_deferring', 'test_syscall_infer_invalid_model']; only in B: ['bin_xfer_claim', 'bin_xfer_end', 'console_shell_killed', 'console_shell_release', 'layout_a_pad_00', 'layout_a_pad_01', 'layout_a_pad_03', 'layout_a_pad_04', 'layout_a_pad_05', 'layout_a_pad_06', 'layout_a_pad_07', 'layout_a_pad_08', 'littlefs_file_open_recorded', 'lua_msg_subs_drop', 'lua_slm_drop_task_states', 'reap_task', 'reap_task_killed', 'session_reap_cpu0_irqsave', 'session_reap_done', 'session_reap_poll', 'session_reap_post', 'session_reap_release', 'session_reap_unwatch', 'session_reap_watch', 'session_release', 'session_task_killed', 'shell_bin_xfer_release_task', 'shell_io_tcp_abort', 'shell_session_close_resources', 'shell_session_task_killed', 'watched_task_gone']
+5101 symbols at another address; shifts (bytes: symbols): {59744: 4127, 59488: 733, 1493024: 34, 1799296: 31, 1622592: 22, 575008: 15, 574912: 15, 1712608: 14, 61440: 11, 1622624: 10, 1711744: 7, 1493120: 5, 1798080: 4, 1798096: 3, 1712152: 3, 1712160: 3, 1707416: 3, 1622820: 3, 1798088: 2, 1798108: 2, 1798212: 2, 1707392: 2, 1493352: 2, 1493360: 2, 1493348: 2, 59480: 2, 8: 1, 4: 1, 7480: 1, 2268: 1, 11712: 1, 1798100: 1, 1798104: 1, 1798208: 1, 1712148: 1, 1712144: 1, 1712136: 1, 1712460: 1, 1712620: 1, 1708416: 1, 1707420: 1, 1707424: 1, 1707408: 1, 1707404: 1, 1707396: 1, 1708304: 1, 1623152: 1, 1493116: 1, 1493344: 1, 1493356: 1, 1493368: 1, 574904: 1, 59648: 1, 59632: 1, 58976: 1, 58796: 1, 60184: 1, 60176: 1, 59428: 1, 59440: 1, 59424: 1, 59408: 1, 59404: 1, 59412: 1, 59756: 1, 59764: 1, 59768: 1, 59776: 1}
+the first ten that moved, in address order:
+  0x1110e8 sys_send_handler +8
+  0x111184 sys_yield_handler +4
+  0x126840 on_err +7480
+  0x126b4c on_accept +2268
+  0x1271ac on_recv +11712
+  0x286560 find_command +1799296
+  0x286640 dispatch_cmd +1799296
+  0x2866e0 parse_line.constprop.0 +1799296
+  0x2867f0 session_next_byte +1799296
+  0x286980 shell_parse_uint +1799296
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80800 0x80800 same
+  el0_sync: 0x8166c 0x8166c same
+  el0_irq: 0x8183c 0x8183c same
+  syscall_dispatch: 0x111380 0x111380 same
+  sys_recv_handler: 0x110fa4 0x110fa4 same
+  sys_send_handler: 0x1110e0 0x1110e8 MOVED +8
+  sys_yield_handler: 0x111180 0x111184 MOVED +4
+  copy_from_user: 0x111480 0x111480 same
+  copy_to_user: 0x111504 0x111504 same
+  user_copy_fixup: 0x111604 0x111604 same
+  bench_user_syscall: 0x28514c 0x28514c same
+  ub_sys_null: 0x283e60 0x283e60 same
+  ub_sys_call: 0x283e80 0x283e80 same
+  ub_sys_reply_wait: 0x284ee0 0x284ee0 same
+  ub_sys_receive: 0x284d00 0x284d00 same
+  ub_sys_reply: 0x28494c 0x28494c same
+  task_block_begin: 0x89d68 0x89d68 same
+  task_wake_locked: 0x89da8 0x89da8 same
+  scheduler_wake_task_on: 0x8cba0 0x8cba0 same
+  switch_to: 0x80328 0x80328 same
+  schedule: 0x8e8a0 0x8e8a0 same
+  yield: 0x8f770 0x8f770 same
+  bench_context_switch_on: 0xd3b40 0xd3b40 same
+  __text_end: 0x34f880 0x35e1e0 MOVED +59744

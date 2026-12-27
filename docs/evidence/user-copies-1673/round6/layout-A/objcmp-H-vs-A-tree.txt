@@ -1,0 +1,9 @@
+ONLY-IN-B ./pads/pad00.o
+ONLY-IN-B ./pads/pad01.o
+ONLY-IN-B ./pads/pad03.o
+ONLY-IN-B ./pads/pad04.o
+ONLY-IN-B ./pads/pad05.o
+ONLY-IN-B ./pads/pad06.o
+ONLY-IN-B ./pads/pad07.o
+ONLY-IN-B ./pads/pad08.o
+423 objects compared, 0 differ

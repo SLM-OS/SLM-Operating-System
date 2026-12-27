@@ -1,0 +1,128 @@
+pi-5-2 `ubench`, images R, A and H, session 6, 2026-12-27 (#1673, PR #1903)
+===========================================================================
+
+Raw tables only. No conclusion is drawn here, and no limit, tolerance or test
+changed. How A was made, where its code and data stand, procedure and
+deviations: METHOD.txt. Raw captures and call log: ../pi-5-2/session6-R-A-H/.
+
+  R  56eec80eb (round 5), build/r7-pi5-ubench
+  H  036f55fd0 (round-2 head), build/r10-pi5-ubench
+  A  H's finished objects in another link order with eight padding objects: the
+     kernel text the one-CPU round-trip rows run is at R's addresses; .rodata,
+     the EL0 program page and .data are 15 pages above R's, .bss and the kernel
+     stacks 16 pages above (METHOD.txt)
+
+Board: pi-5-2, official 27 W supply, active cooler fitted, fan at full speed
+(SLM-OS has no Pi 5 fan control, #1859). Every boot is a cold power-on boot
+of the image as kernel_2712.img, one `ubench` run per boot, then `shutdown`.
+Every figure is the `mean` of a `ubench` row, in ns, at the Pi 5's idle clock
+(1500 MHz). Tables made by ../which-change/make-tables.py from the capture
+files and the call log. Row names as in ../which-change/RESULTS.txt.
+Every boot printed one [ERROR] line, the known `pcie1: link training timeout`
+(#1622), and no other.
+
+Session 6 (R A H A R A), 22:02 to 22:13 UTC
+
+Per-boot record (times UTC, from the call log: the time a result was recorded, except `ubench`, the time its confirmed call was issued)
+boot image  kernel_2712.img sha256  off before, s  power_on   prompt     ubench     prompt to ubench, s  wall W before / after  [stop rule] lines
+  1  R-1    744a39db9b9b6d52        first        22:02:56   22:03:13   22:03:52       38.7             3.808 / 3.743          5 within, 0 beyond; clocks 1499/1500 MHz
+  2  A-1    3af48910b0828d97           54        22:04:47   22:05:03   22:05:45       41.4             3.769 / 3.873          5 within, 0 beyond; clocks 1499 MHz
+  3  H-1    6cacafa0e0ede56a           54        22:06:40   22:06:57   22:07:35       37.8             3.810 / 3.870          5 within, 0 beyond; clocks 1499/1500 MHz
+  4  A-2    3af48910b0828d97           54        22:08:30   22:08:47   22:09:25       38.0             3.791 / 3.779          5 within, 0 beyond; clocks 1499/1500 MHz
+  5  R-2    744a39db9b9b6d52           55        22:10:23   22:10:39   22:11:17       37.8             3.802 / 3.816          5 within, 0 beyond; clocks 1499/1500 MHz
+  6  A-3    3af48910b0828d97           56        22:12:14   22:12:30   22:13:08       38.0             3.825 / 3.803          5 within, 0 beyond; clocks 1499/1500 MHz
+
+Every boot of the images with 16 ubench rows, ns (mean of each row)
+row                    R-1      A-1      H-1      A-2      R-2      A-3
+null                 381.6    381.5    381.5    381.5    381.6    379.3
+16 B in              424.9    424.8    424.9    424.5    424.8    424.5
+256 B in             447.3    437.2    445.7    436.7    438.1    436.7
+SYS_YIELD            592.3    589.4    589.3    589.0    593.0    589.6
+1cpu 8B r+r         2439.5   2436.2   2479.7   2440.4   2438.9   2432.0
+1cpu 8B rw          2001.5   2019.7   2010.5   2001.7   1997.8   2024.3
+1cpu 64B r+r        2731.5   2722.3   2855.9   2721.0   2717.0   2718.2
+1cpu 64B rw         2284.0   2285.4   2434.8   2283.1   2285.0   2281.9
+1cpu 256B r+r       3707.4   3696.7   3845.2   3700.3   3681.7   3701.0
+1cpu 256B rw        3205.1   3237.9   3379.8   3189.0   3240.0   3239.7
+2cpu 8B r+r         4086.2   4077.7   4082.6   4087.3   4083.7   4087.4
+2cpu 8B rw          4105.3   4103.9   4105.2   4109.4   4106.9   4111.9
+2cpu 64B r+r        4390.6   4392.8   4395.6   4406.5   4399.0   4404.9
+2cpu 64B rw         4423.7   4436.2   4421.5   4426.6   4424.5   4424.2
+2cpu 256B r+r       5522.9   5529.2   5532.7   5542.8   5534.9   5536.1
+2cpu 256B rw        5587.2   5597.1   5582.7   5598.6   5589.8   5593.7
+
+Image R: 2 boots, ns
+row                    R-1      R-2      mean      min      max   range
+null                 381.6    381.6     381.6    381.6    381.6     0.0
+16 B in              424.9    424.8     424.9    424.8    424.9     0.1
+256 B in             447.3    438.1     442.7    438.1    447.3     9.2
+SYS_YIELD            592.3    593.0     592.6    592.3    593.0     0.7
+1cpu 8B r+r         2439.5   2438.9    2439.2   2438.9   2439.5     0.6
+1cpu 8B rw          2001.5   1997.8    1999.7   1997.8   2001.5     3.7
+1cpu 64B r+r        2731.5   2717.0    2724.2   2717.0   2731.5    14.5
+1cpu 64B rw         2284.0   2285.0    2284.5   2284.0   2285.0     1.0
+1cpu 256B r+r       3707.4   3681.7    3694.6   3681.7   3707.4    25.7
+1cpu 256B rw        3205.1   3240.0    3222.6   3205.1   3240.0    34.9
+2cpu 8B r+r         4086.2   4083.7    4084.9   4083.7   4086.2     2.5
+2cpu 8B rw          4105.3   4106.9    4106.1   4105.3   4106.9     1.6
+2cpu 64B r+r        4390.6   4399.0    4394.8   4390.6   4399.0     8.4
+2cpu 64B rw         4423.7   4424.5    4424.1   4423.7   4424.5     0.8
+2cpu 256B r+r       5522.9   5534.9    5528.9   5522.9   5534.9    12.0
+2cpu 256B rw        5587.2   5589.8    5588.5   5587.2   5589.8     2.6
+
+Image A: 3 boots, ns
+row                    A-1      A-2      A-3      mean      min      max   range
+null                 381.5    381.5    379.3     380.8    379.3    381.5     2.2
+16 B in              424.8    424.5    424.5     424.6    424.5    424.8     0.3
+256 B in             437.2    436.7    436.7     436.9    436.7    437.2     0.5
+SYS_YIELD            589.4    589.0    589.6     589.3    589.0    589.6     0.6
+1cpu 8B r+r         2436.2   2440.4   2432.0    2436.2   2432.0   2440.4     8.4
+1cpu 8B rw          2019.7   2001.7   2024.3    2015.2   2001.7   2024.3    22.6
+1cpu 64B r+r        2722.3   2721.0   2718.2    2720.5   2718.2   2722.3     4.1
+1cpu 64B rw         2285.4   2283.1   2281.9    2283.5   2281.9   2285.4     3.5
+1cpu 256B r+r       3696.7   3700.3   3701.0    3699.3   3696.7   3701.0     4.3
+1cpu 256B rw        3237.9   3189.0   3239.7    3222.2   3189.0   3239.7    50.7
+2cpu 8B r+r         4077.7   4087.3   4087.4    4084.1   4077.7   4087.4     9.7
+2cpu 8B rw          4103.9   4109.4   4111.9    4108.4   4103.9   4111.9     8.0
+2cpu 64B r+r        4392.8   4406.5   4404.9    4401.4   4392.8   4406.5    13.7
+2cpu 64B rw         4436.2   4426.6   4424.2    4429.0   4424.2   4436.2    12.0
+2cpu 256B r+r       5529.2   5542.8   5536.1    5536.0   5529.2   5542.8    13.6
+2cpu 256B rw        5597.1   5598.6   5593.7    5596.5   5593.7   5598.6     4.9
+
+Image H: 1 boots, ns
+row                    H-1      mean      min      max   range
+null                 381.5     381.5    381.5    381.5     0.0
+16 B in              424.9     424.9    424.9    424.9     0.0
+256 B in             445.7     445.7    445.7    445.7     0.0
+SYS_YIELD            589.3     589.3    589.3    589.3     0.0
+1cpu 8B r+r         2479.7    2479.7   2479.7   2479.7     0.0
+1cpu 8B rw          2010.5    2010.5   2010.5   2010.5     0.0
+1cpu 64B r+r        2855.9    2855.9   2855.9   2855.9     0.0
+1cpu 64B rw         2434.8    2434.8   2434.8   2434.8     0.0
+1cpu 256B r+r       3845.2    3845.2   3845.2   3845.2     0.0
+1cpu 256B rw        3379.8    3379.8   3379.8   3379.8     0.0
+2cpu 8B r+r         4082.6    4082.6   4082.6   4082.6     0.0
+2cpu 8B rw          4105.2    4105.2   4105.2   4105.2     0.0
+2cpu 64B r+r        4395.6    4395.6   4395.6   4395.6     0.0
+2cpu 64B rw         4421.5    4421.5   4421.5   4421.5     0.0
+2cpu 256B r+r       5532.7    5532.7   5532.7   5532.7     0.0
+2cpu 256B rw        5582.7    5582.7   5582.7   5582.7     0.0
+
+Differences of the per-image means from R, ns (and % of R)
+row                           A - R             H - R
+null                   -0.8 (-0.2%)      -0.1 (-0.0%)
+16 B in                -0.3 (-0.1%)      +0.0 (+0.0%)
+256 B in               -5.8 (-1.3%)      +3.0 (+0.7%)
+SYS_YIELD              -3.3 (-0.6%)      -3.4 (-0.6%)
+1cpu 8B r+r            -3.0 (-0.1%)     +40.5 (+1.7%)
+1cpu 8B rw            +15.6 (+0.8%)     +10.8 (+0.5%)
+1cpu 64B r+r           -3.8 (-0.1%)    +131.7 (+4.8%)
+1cpu 64B rw            -1.0 (-0.0%)    +150.3 (+6.6%)
+1cpu 256B r+r          +4.8 (+0.1%)    +150.6 (+4.1%)
+1cpu 256B rw           -0.3 (-0.0%)    +157.2 (+4.9%)
+2cpu 8B r+r            -0.8 (-0.0%)      -2.3 (-0.1%)
+2cpu 8B rw             +2.3 (+0.1%)      -0.9 (-0.0%)
+2cpu 64B r+r           +6.6 (+0.2%)      +0.8 (+0.0%)
+2cpu 64B rw            +4.9 (+0.1%)      -2.6 (-0.1%)
+2cpu 256B r+r          +7.1 (+0.1%)      +3.8 (+0.1%)
+2cpu 256B rw           +8.0 (+0.1%)      -5.8 (-0.1%)

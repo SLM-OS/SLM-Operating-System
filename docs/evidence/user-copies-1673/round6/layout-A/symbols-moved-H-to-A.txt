@@ -1,0 +1,38 @@
+11777 text symbols in A, 11785 in B; only in A: []; only in B: ['layout_a_pad_00', 'layout_a_pad_01', 'layout_a_pad_03', 'layout_a_pad_04', 'layout_a_pad_05', 'layout_a_pad_06', 'layout_a_pad_07', 'layout_a_pad_08']
+10415 symbols at another address; shifts (bytes: symbols): {55488: 4880, -4096: 2529, -4000: 1538, -3328: 562, -3296: 268, -3648: 232, -2688: 133, 1489696: 53, 1619296: 37, 1709056: 35, 1799200: 33, 570912: 31, 1797984: 27, -96: 16, -3552: 14, 1704864: 12, 57344: 11, 4152: 1, -1364: 1, 8384: 1, 675392: 1}
+the first ten that moved, in address order:
+  0xd0aa0 shell_history_add -96
+  0xd0b84 shell_history_prev -96
+  0xd0be0 shell_history_next -96
+  0xd0c40 shell_history_reset_cursor -96
+  0xd0c60 shell_io_echo_enabled -96
+  0xd0c80 shell_io_read_buf -96
+  0xd0ce4 shell_io_puts -96
+  0xd0d40 shell_io_vprintf -96
+  0xd0e00 shell_io_printf -96
+  0xd0e60 uart_flush -96
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80800 0x80800 same
+  el0_sync: 0x8166c 0x8166c same
+  el0_irq: 0x8183c 0x8183c same
+  syscall_dispatch: 0x112080 0x111380 MOVED -3328
+  sys_recv_handler: 0x111ca4 0x110fa4 MOVED -3328
+  sys_send_handler: 0x111de8 0x1110e8 MOVED -3328
+  sys_yield_handler: 0x111e84 0x111184 MOVED -3328
+  copy_from_user: 0x112180 0x111480 MOVED -3328
+  copy_to_user: 0x112204 0x111504 MOVED -3328
+  user_copy_fixup: 0x112304 0x111604 MOVED -3328
+  bench_user_syscall: 0x2860ec 0x28514c MOVED -4000
+  ub_sys_null: 0x284e00 0x283e60 MOVED -4000
+  ub_sys_call: 0x284e20 0x283e80 MOVED -4000
+  ub_sys_reply_wait: 0x285e80 0x284ee0 MOVED -4000
+  ub_sys_receive: 0x285ca0 0x284d00 MOVED -4000
+  ub_sys_reply: 0x2858ec 0x28494c MOVED -4000
+  task_block_begin: 0x89d68 0x89d68 same
+  task_wake_locked: 0x89da8 0x89da8 same
+  scheduler_wake_task_on: 0x8cba0 0x8cba0 same
+  switch_to: 0x80328 0x80328 same
+  schedule: 0x8e8a0 0x8e8a0 same
+  yield: 0x8f770 0x8f770 same
+  bench_context_switch_on: 0xd45c0 0xd3b40 MOVED -2688
+  __text_end: 0x350920 0x35e1e0 MOVED +55488

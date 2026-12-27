@@ -1,0 +1,133 @@
+Position test for #1673 (PR #1903), 2026-12-27: how image A was made and measured
+================================================================================
+
+Raw record only. No conclusion is drawn here, and no limit, tolerance or test
+changed. No kernel source changed.
+
+Images (sha256 in images.sha256)
+  R  build/r7-pi5-ubench/slmos.bin    the USER_BENCH=ON Pi 5 image of 56eec80eb (round 5)
+  H  build/r10-pi5-ubench/slmos.bin   the USER_BENCH=ON Pi 5 image of 036f55fd0, the build
+                                      of this worktree measured in sessions 2 to 5
+  A  H's finished objects linked again in another order, with eight padding
+     objects, so that the code the one-CPU round-trip rows run stands at the
+     addresses it has in R
+
+A was not compiled. The finished build directories of H and R were copied to a
+scratch directory outside the repository (plain directories, not git worktrees;
+no make ran in them, and no `make test` was queued or running in the worktree).
+Check of the method: each copy's own link command
+(CMakeFiles/slmos.elf.dir/link.txt; H's is kept here as link-H.txt), run
+unchanged with `-Wl,-Map=map.txt` added, then
+`aarch64-none-elf-objcopy -O binary slmos.elf slmos.bin`, gave H's sha256
+(6cacafa0...) and R's (744a39db...), bit for bit.
+
+Where R and H differ in the .text layout (text-R.txt, text-H.txt: address and
+size of each object's .text piece, from the two link maps, made by maptext.py)
+  The objects common to both stand in the same order. The pieces whose size
+  differs, and the one object only H has, in link order:
+    src/shell.c +124 bytes, src/shell_session.c +132, src/session_reap.c (new
+    in H, 2436 bytes), src/shell_fs.c +864, src/kill_defer.c -260,
+    fs/littlefs_slm.c +32, src/shell_io_tcp.c +96, src/tcp_shell_server.c +228,
+    tests/test_syscall.c -116, and after bench_user.c liblua.a(lua_slm.c.obj) +256.
+  The shift R to H is +3328 bytes at syscall.c, +4096 after test_steal_deque.c,
+  +4000 at bench_user.c and +4256 at the end of .text.
+
+How A's link line was made (mkA.py; result link-A.txt, list in pads.txt)
+  link-A.txt is link-H.txt with these nine objects taken out of their places
+  and put, in the same order, just before the first library (liblua.a), that
+  is after bench_user.c, user_bench.c and the embedded-data objects:
+    src/shell.c, src/shell_session.c, src/session_reap.c, src/shell_fs.c,
+    src/kill_defer.c, fs/littlefs_slm.c, src/shell_io_tcp.c,
+    src/tcp_shell_server.c, tests/test_syscall.c
+  In the old place of each one that R also has (eight; session_reap.c gets
+  none) stands a padding object pads/padNN.o: `.text`, `.balign 32` (the
+  alignment of the object's own .text), a global label layout_a_pad_NN and
+  `.space <the size of that object's .text in R>`. Assembled with
+  `aarch64-none-elf-gcc -c -mcpu=cortex-a76` from pads/padNN.S. The bytes are
+  zeros and nothing branches to the labels, so they are never executed.
+  So A is not an order change alone: it is H's objects in another order plus
+  eight padding objects of 55840 bytes in all. An order change alone cannot
+  put the code at R's addresses, because the moved objects have other sizes
+  in R than in H.
+  The link ran in the copy of H's build directory with the output and the map
+  named into another directory, followed by the same objcopy.
+
+Objects: objcmp-H-vs-A-tree.txt compares the disassembly with relocations of
+every object in H's build directory (this worktree's build/r10-pi5-ubench)
+with the directory A was linked from: 423 objects compared, 0 differ; the
+eight padding objects are the only objects the second directory has more.
+
+Where the code is in A (nm of the text symbols: nm-R.txt, nm-H.txt, nm-A.txt;
+symbols-moved-R-to-A.txt and symbols-moved-H-to-A.txt, made by symmove.py)
+  At exactly R's addresses in A (H's address in brackets where it differs):
+    exception_vectors 0x80800, el0_sync 0x8166c, switch_to 0x80328
+    task_block_begin 0x89d68, task_wake_locked 0x89da8,
+    scheduler_wake_task 0x8ccc0, schedule 0x8e8a0, yield 0x8f770
+    block_on_queue 0xa69a0, msg_send_priority 0xa6ea0, msg_send 0xa71d0,
+    msg_recv 0xa71e0                         (all of these: the same in R, H and A)
+    sys_recv_handler 0x110fa4 (H 0x111ca4)
+    syscall_dispatch 0x111380 (H 0x112080)
+    copy_from_user 0x111480 (H 0x112180), copy_to_user 0x111504 (H 0x112204)
+    ub_sys_null 0x283e60 (H 0x284e00), ub_sys_call 0x283e80 (H 0x284e20)
+    ub_sys_reply 0x28494c (H 0x2858ec), ub_sys_receive 0x284d00 (H 0x285ca0)
+    ub_sys_reply_wait 0x284ee0 (H 0x285e80)
+    bench_user_syscall 0x28514c (H 0x2860ec)
+  Not at R's address, same 4 KB page and same 64-byte line as in R:
+    sys_send_handler  R 0x1110e0, A 0x1110e8 (+8)   H 0x111de8
+    sys_yield_handler R 0x111180, A 0x111184 (+4)   H 0x111e84
+    Both are inside syscall.c, after the 8 bytes by which sys_recv_handler
+    grew in round 2 (the S1 clamp); the next function alignment takes the
+    difference up again. sys_yield_handler serves the SYS_YIELD row only;
+    sys_send_handler is on no measured path (../which-change/PATHS.txt).
+  Count: of the 6808 text symbols with a unique name that R has below its
+  first library object (liblua.a, 0x286500 in R), 6599 are at R's address in
+  A. The other 209 are the two handlers above and 207 symbols of the eight
+  moved objects that R has too, which stand 0.57 MB to 1.80 MB higher in A.
+  Above the moved objects: the library code (liblua, the shell and runner
+  libraries, nanopb, the Rust runtime) and the `.text.*` pieces are about
+  59.5 KB higher in A than in R (59744 bytes for 4127 symbols, 59488 for 733;
+  in H the end of .text is 4256 bytes higher than in R).
+
+Where the sections, the EL0 bench programs and the stacks are (linker symbols)
+                              R            H            A
+  __text_start             0x080000     0x080000     0x080000
+  __text_end               0x34f880     0x350920     0x35e1e0
+  __rodata_start           0x350000     0x351000     0x35f000
+  __rodata_end             0x8be5b2     0x8bf582     0x8cd582
+  __text_user_start        0x8bf000     0x8c0000     0x8ce000   (.text.user, one page)
+    user_bench_syscall_main  0x8bf100   0x8c0100     0x8ce100
+    user_bench_client_main   0x8bf22c   0x8c022c     0x8ce22c
+    user_bench_server_main   0x8bf32c   0x8c032c     0x8ce32c
+  __data_start             0x8c0000     0x8c1000     0x8cf000
+  __data_end               0x8e63f8     0x8e73f8     0x8f53f0
+  __bss_start              0x8f0000     0x8f0000     0x900000
+  cpu_stacks               0xa5da30     0xa5da30     0xa6da30
+  __bss_end                0x2c92b00    0x2c92c00    0x2c97f00
+  __stack_top              0x2c96b00    0x2c96c00    0x2c9bf00
+  So A has the kernel text of the measured path at R's addresses, but not the
+  rest of the image at R's: .rodata, the .text.user page and .data are 15
+  pages above R's (H: 1 page above R's), and .bss with the per-CPU kernel
+  stacks is 16 pages above R's (H's .bss starts where R's does).
+  The EL0 bench programs: their code is the image's .text.user page, mapped
+  into each user task at the same user address (USER_TEXT_VA 0x4000000000,
+  the same offsets within the page in R, H and A); the physical page is the
+  one above. They have no data section (their buffers are on the stack). Each
+  task's user stack is one page from the page allocator, mapped at the same
+  user address (USER_STACK_PAGE_VA); which physical page it gets is decided at
+  run time and is not in the image.
+
+Measurement: session 6 on pi-5-2, 22:02 to 22:13 UTC, order R A H A R A
+(raw files: ../pi-5-2/session6-R-A-H/; tables: RESULTS.txt). The procedure of
+sessions 3 to 5: each image copied to the card as kernel_2712.img with the
+board off, `sdwire_hash` of it compared with images.sha256 before every boot,
+a cold power-on, `ubench` once 38 to 41 s after the prompt, `shutdown`, 54 to
+56 s off. A prints H's banner (build 20261227195223, 036f55fd0), because its
+objects are H's; the two are told apart by the hash of the card's file.
+Deviations: the first boot's off time is not the 54 s of the others (the board
+had been off since another session released it at 21:55 UTC). Before the
+session the board was held by another session's claim; this session waited
+for its release and then checked the card against the last fingerprint
+(kernel_2712.img 26495c0b..., config.txt b72050f2...: both matched).
+After the session the card's own kernel was put back (sdwire_hash
+26495c0bdb1f38ff..., config.txt b72050f2f4b039b8...), and the board was
+released off, as found.

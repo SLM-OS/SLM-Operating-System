@@ -1,0 +1,9 @@
+pad00.o    6564 bytes  align  32  in place of src/shell.c
+pad01.o    2244 bytes  align  32  in place of src/shell_session.c
+(no pad)  not in R                  src/session_reap.c
+pad03.o   16448 bytes  align  32  in place of src/shell_fs.c
+pad04.o    3164 bytes  align  32  in place of src/kill_defer.c
+pad05.o    9236 bytes  align  32  in place of fs/littlefs_slm.c
+pad06.o    9360 bytes  align  32  in place of src/shell_io_tcp.c
+pad07.o    1304 bytes  align  32  in place of src/tcp_shell_server.c
+pad08.o    7520 bytes  align  32  in place of tests/test_syscall.c
