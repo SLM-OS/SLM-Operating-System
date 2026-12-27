@@ -238,7 +238,7 @@ stayed between two run queues for 100 ms and was not moved
 | `slm.component_list()` | safe | Array of `{name, version, type, priority, state, task_id, index}` |
 | `slm.component_find(name)` | safe | Index or `nil` |
 | `slm.component_run(name)` | admin | Start a built-in component; index or `nil` |
-| `slm.component_hot_swap(old, new)` | admin | Replace a component and keep its subscriptions; index or `nil` |
+| `slm.component_hot_swap(old, new)` | admin | Stop a component, start another in its place and keep its subscriptions; index or `nil` |
 | `slm.component_hot_swap_stateful(old, new)` | admin | The same with state transfer; `sensor_monitor` is the only component that exports state |
 
 ### Messages

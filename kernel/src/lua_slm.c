@@ -742,7 +742,8 @@ static int l_gpu_run_mnist(lua_State *L) {
  *   print(string.format("predicted: %d", argmax))
  *
  * Returns 0 on success or a negative error code on failure
- * (-1 = no input buffer, -2 = bytes too long, -3 = bad arg).
+ * (-1 = no input buffer or dispatch breaker open, -2 = bytes too long,
+ * -3 = bad arg, -21 = GPU channel down, -22 = no MNIST pipeline).
  */
 static int l_gpu_set_mnist_input(lua_State *L) {
     if (!L) return 0;

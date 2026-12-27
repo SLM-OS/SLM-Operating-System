@@ -322,7 +322,8 @@ impl EvictionPolicy for MlpPolicy {
     /// instead of the "scaffold only" warning. The dispatch itself
     /// still requires the eviction pipeline from the GPU cold bring-up
     /// (`ga10b_cold_pipelines.c`); without it `slm_gpu_run_eviction_batch`
-    /// silently returns -1 and every candidate is scored on the CPU.
+    /// silently returns an error (`SLM_GPU_ERR_NO_PIPELINE`, at most once
+    /// per 50 ms, else -1) and every candidate is scored on the CPU.
     fn has_gpu_backend(&self) -> bool { self.gpu_capable }
 
     fn provides_gpu_expert_scores(&self) -> bool { true }

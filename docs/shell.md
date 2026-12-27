@@ -429,7 +429,10 @@ msg subscribe <topic> <component-idx>
 
 `component builtins` lists the six built-in components: `counter`, `echo`,
 `listener`, `sensor_monitor`, `digit_classifier` and `slm-runner`. `component
-swap` replaces a running component and carries its topic subscriptions over.
+swap` stops a running component, starts another in its place and carries its
+topic subscriptions over. `component register` refuses a name that is
+registered already. `component unregister` refuses a component that a
+task runs; `kill <pid>` ends that one.
 Details: [`components.md`](components.md).
 
 ### File transfer
@@ -468,7 +471,7 @@ directory there makes the upload fail.
 | Form | Effect |
 |---|---|
 | `gpu` | Driver status |
-| `gpu use status` | The three switches below and their state |
+| `gpu use status` | The three switches below and their state, and whether the GPU dispatch breaker is open ([`gpu.md`](gpu.md)) |
 | `gpu use inference <on\|off>` | Use the GPU for ONNX inference |
 | `gpu use sched <on\|off>` | Use the GPU for the built-in `ai_mlp` scheduler model |
 | `gpu use eviction <on\|off>` | Use the GPU for the MLP eviction policy; with another policy active, `on` prints a note and has no effect |
@@ -824,4 +827,4 @@ the current session through its `struct shell_io`.
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 25 December 2026*
