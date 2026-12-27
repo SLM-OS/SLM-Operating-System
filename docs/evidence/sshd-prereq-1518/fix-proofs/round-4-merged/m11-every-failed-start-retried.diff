@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd_autostart.c b/kernel/net/ssh/sshd_autostart.c
+index a6f69ca6a..5558d5f5d 100644
+--- a/kernel/net/ssh/sshd_autostart.c
++++ b/kernel/net/ssh/sshd_autostart.c
+@@ -220,7 +220,7 @@ static int start_with_hostkey_retry(uint16_t port, uint32_t *attempts_out)
+         gen = sshd_lifecycle_generation();
+         shell_mutation_unlock(locked);      /* never held across the wait */
+         attempts++;
+-        if (rc != SSHD_E_HOSTKEY_READ) {
++        if (rc == SSHD_OK) {
+             break;
+         }
+         if (attempts < SSHD_AUTOSTART_HOSTKEY_ATTEMPTS) {

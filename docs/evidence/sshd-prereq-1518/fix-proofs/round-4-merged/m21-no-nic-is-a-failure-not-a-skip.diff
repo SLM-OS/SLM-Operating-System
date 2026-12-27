@@ -1,0 +1,13 @@
+diff --git a/kernel/tests/test_sshd_hostkey_retry.c b/kernel/tests/test_sshd_hostkey_retry.c
+index 6b2b2126b..26cdc0ee3 100644
+--- a/kernel/tests/test_sshd_hostkey_retry.c
++++ b/kernel/tests/test_sshd_hostkey_retry.c
+@@ -266,7 +266,7 @@ static void rt_undo_faults(void)
+  * other failure with a driver registered is a failure. */
+ static const char *rt_net_init_skip(int rc, bool have_driver)
+ {
+-    if (!have_driver) {
++    if (!have_driver && rc == NET_E_LINK_DOWN) {
+         return "no NIC driver on this platform";
+     }
+     if (rc == NET_E_LINK_DOWN) {

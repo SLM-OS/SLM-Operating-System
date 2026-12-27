@@ -1,0 +1,297 @@
+### fix-proof fixed-A, 2026-12-27T21:10:01Z
+### commit ad1b7c7cf40092a4285a7b75097038cd3f6f013f
+### tree: a detached checkout of that commit, unchanged
+### git status --porcelain:
+### make test RUNTIME_TEST=OFF NET_SSHD=ON TEST_FILTER=test_ktest_refuses_second_run,test_ktest_guard_reclaimed_from_killed_run,test_killed_run_fixture_is_reset,test_passwd_fixture_uses_its_own_file,test_user_mgmt_fixture_uses_its_own_file,test_retry_fixture_uses_its_own_files,test_autostart_entry_retries_key_read_then_listens,test_autostart_entry_reads_stored_key_without_waiting,test_sshd_stop_leaves_test_slot,test_fixture_keeps_other_tasks_out_of_sshd,test_retry_fixture_failed_setup_changes_nothing,test_session_fixture_leaves_client_slot,test_slot_pool_respects_max_sessions,test_user_mgmt_refused_in_ssh_session_under_shell_lock,test_host_key_read_error_keeps_key,test_autostart_gives_way_to_regenerate_host_key_during_wait
+### make exit code 0; below: build/test-output.log of the run
+S
+[BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40c27ac0
+
+========================================
+  SLM-OS v0.4.0 build 20261227210607 (ad1b7c7cf)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL1 on QEMU virt
+[INFO] DTB at 0x40c27ac0: read reservations and /chosen
+Platform constants (platform.h, not the device tree):
+  RAM:       0x40000000 - 0x80000000 (1024 MB)
+  UART:      0x9000000 (IRQ 33)
+  GIC dist:  0x8000000
+  GIC cpu:   0x8010000
+  CPUs:      4
+  Timer IRQ: 30
+From the device tree:
+  /memreserve/: none
+  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x40000000 - 0x40388fc8
+  .data:   0x408e0000 - 0x4090a800
+  .bss:    0x40910000 - 0x429f72f0
+  End:     0x42a00000
+  RAM window: 0x40000000 - 0x80000000 (1024 MB, platform.h)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x4096f000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x4096a003 (covers VA 0x0)
+  L1[1]: 0x4096b003 (covers VA 0x40000000)
+  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x40c27000-0x40c2a000 (7976 bytes) is clear of every free block (heap starts 0x42a00000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x42a00000 - 0x80000000
+  Total pages:     251392 (1005568 KB)
+  Free pages:      251392 (1005568 KB)
+  Used pages:      0 (0 KB)
+  Reserved:        10752 pages (kernel)
+
+  Free list distribution:
+    Order  9 ( 2048 KB): 1 blocks
+    Order 10 ( 4096 KB): 1 blocks
+    Order 12 (16384 KB): 1 blocks
+    Order 14 (65536 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 40 of 32 needed)
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x42c00000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: 00:01.0 BAR1 assigned 0x10010000 (size 0x1000)
+[INFO] pcie: 00:01.0 BAR4 assigned 0x10014000 (size 0x4000)
+[INFO] pcie: 00:02.0 BAR0 assigned 0x10018000 (size 0x100)
+[INFO] pcie: qemu-gpex backend, 3 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_ktest_refuses_second_run,test_ktest_guard_reclaimed_from_killed_run,test_killed_run_fixture_is_reset,test_passwd_fixture_uses_its_own_file,test_user_mgmt_fixture_uses_its_own_file,test_retry_fixture_uses_its_own_files,test_autostart_entry_retries_key_read_then_listens,test_autostart_entry_reads_stored_key_without_waiting,test_sshd_stop_leaves_test_slot,test_fixture_keeps_other_tasks_out_of_sshd,test_retry_fixture_failed_setup_changes_nothing,test_session_fixture_leaves_client_slot,test_slot_pool_respects_max_sessions,test_user_mgmt_refused_in_ssh_session_under_shell_lock,test_host_key_read_error_keeps_key,test_autostart_gives_way_to_regenerate_host_key_during_wait repeat=1 source=build index=4019
+ktest: busy: another test run is in progress
+  [ITER 1/1]  [PASS] test_ktest_refuses_second_run (1820 us)
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>   [ITER 1/1]  [PASS] test_ktest_guard_reclaimed_from_killed_run (19848 us)
+
+[TEST] Writers report a failed close (#1579)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+  host key: 9 of 9 loads with a failed read refused, key kept
+[SSHD] host key: /mnt/files/etc/ssh/host_ed25519_key is not 64 bytes; not replacing it (`sshd regenerate-host-key` makes a new key)
+  [ITER 1/1]  [PASS] test_host_key_read_error_keeps_key (25931 us)
+  [ITER 1/1]  [PASS] test_slot_pool_respects_max_sessions (1014 us)
+[WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+[INFO] Task 'ssh_writer' (id=8) exiting
+[INFO] Task 'ssh_writer' (id=9) exiting
+[INFO] Task 'ssh_writer' (id=10) exiting
+  [ITER 1/1]  [PASS] test_user_mgmt_refused_in_ssh_session_under_shell_lock (1101017 us)
+  [ITER 1/1]  [PASS] test_user_mgmt_fixture_uses_its_own_file (621041 us)
+sshd: busy: a test (ktest) is using the daemon; try again when it has ended
+[INFO] Task 'outsider' (id=11) exiting
+  [ITER 1/1]  [PASS] test_fixture_keeps_other_tasks_out_of_sshd (425932 us)
+  [ITER 1/1]  [PASS] test_session_fixture_leaves_client_slot (890 us)
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing VirtIO-Net driver...
+[INFO] VirtIO-Net found at 0xa003e00 (mmio version=2)
+[INFO] Device features: 0x10130bf8024
+[INFO] VirtIO queue 0 initialized: size=256
+[INFO] VirtIO queue 1 initialized: size=256
+[INFO] MAC address: <mac>
+[INFO] Link status: UP
+[INFO] VirtIO-Net IRQ 79 registered
+[INFO] VirtIO-Net driver initialized
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] listening on port 2396
+[SSHD] stopped
+[INFO] Shutting down network subsystem...
+[INFO] Network interface eth0 detached
+[INFO] Network subsystem shut down
+  [ITER 1/1]  [PASS] test_sshd_stop_leaves_test_slot (435741 us)
+  [ITER 1/1]  [PASS] test_killed_run_fixture_is_reset (244108 us)
+  [ITER 1/1]  [PASS] test_passwd_fixture_uses_its_own_file (432161 us)
+[INFO] Initializing network subsystem...
+[INFO] lwIP subsystem already initialized — re-attaching netifs only
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+  [ITER 1/1]  [PASS] test_retry_fixture_uses_its_own_files (17060 us)
+  [ITER 1/1]  [PASS] test_retry_fixture_failed_setup_changes_nothing (45023 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 1 of 3); trying again in 200 ms
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 2 of 3); trying again in 200 ms
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] listening on port 2397
+[SSHD] autostart: host key read on attempt 3
+[SSHD] autostart: listening on port 2397
+[SSHD] stopped
+  [ITER 1/1]  [PASS] test_autostart_entry_retries_key_read_then_listens (17877 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] listening on port 2397
+[SSHD] autostart: listening on port 2397
+[SSHD] stopped
+  [ITER 1/1]  [PASS] test_autostart_entry_reads_stored_key_without_waiting (16101 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 1 of 3); trying again in 200 ms
+sshd: host key regenerated; run `sshd start` to bring the listener back up
+  [ITER 1/1]  [PASS] test_autostart_gives_way_to_regenerate_host_key_during_wait (18200 us)
+[INFO] Shutting down network subsystem...
+[INFO] Network interface eth0 detached
+[INFO] Network subsystem shut down
+
+[FILTER] Summary
+[FILTER] [PASS] test_ktest_refuses_second_run: runs=1 passed=1 failed=0 ignored=0 us min=1820 avg=1820 max=1820
+[FILTER] [PASS] test_ktest_guard_reclaimed_from_killed_run: runs=1 passed=1 failed=0 ignored=0 us min=19848 avg=19848 max=19848
+[FILTER] [PASS] test_killed_run_fixture_is_reset: runs=1 passed=1 failed=0 ignored=0 us min=244108 avg=244108 max=244108
+[FILTER] [PASS] test_passwd_fixture_uses_its_own_file: runs=1 passed=1 failed=0 ignored=0 us min=432161 avg=432161 max=432161
+[FILTER] [PASS] test_user_mgmt_fixture_uses_its_own_file: runs=1 passed=1 failed=0 ignored=0 us min=621041 avg=621041 max=621041
+[FILTER] [PASS] test_retry_fixture_uses_its_own_files: runs=1 passed=1 failed=0 ignored=0 us min=17060 avg=17060 max=17060
+[FILTER] [PASS] test_autostart_entry_retries_key_read_then_listens: runs=1 passed=1 failed=0 ignored=0 us min=17877 avg=17877 max=17877
+[FILTER] [PASS] test_autostart_entry_reads_stored_key_without_waiting: runs=1 passed=1 failed=0 ignored=0 us min=16101 avg=16101 max=16101
+[FILTER] [PASS] test_sshd_stop_leaves_test_slot: runs=1 passed=1 failed=0 ignored=0 us min=435741 avg=435741 max=435741
+[FILTER] [PASS] test_fixture_keeps_other_tasks_out_of_sshd: runs=1 passed=1 failed=0 ignored=0 us min=425932 avg=425932 max=425932
+[FILTER] [PASS] test_retry_fixture_failed_setup_changes_nothing: runs=1 passed=1 failed=0 ignored=0 us min=45023 avg=45023 max=45023
+[FILTER] [PASS] test_session_fixture_leaves_client_slot: runs=1 passed=1 failed=0 ignored=0 us min=890 avg=890 max=890
+[FILTER] [PASS] test_slot_pool_respects_max_sessions: runs=1 passed=1 failed=0 ignored=0 us min=1014 avg=1014 max=1014
+[FILTER] [PASS] test_user_mgmt_refused_in_ssh_session_under_shell_lock: runs=1 passed=1 failed=0 ignored=0 us min=1101017 avg=1101017 max=1101017
+[FILTER] [PASS] test_host_key_read_error_keeps_key: runs=1 passed=1 failed=0 ignored=0 us min=25931 avg=25931 max=25931
+[FILTER] [PASS] test_autostart_gives_way_to_regenerate_host_key_during_wait: runs=1 passed=1 failed=0 ignored=0 us min=18200 avg=18200 max=18200
+
+[PDW] end of run: checks resume=75 exit=75 first-run=13 first-exit=13 owner=176 early-ret=8148
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/67 exit=0/67 first-run=0/8 first-exit=0/8 owner=0/150 early-ret=0/5701
+[PDW]   cpu1: resume=0/3 exit=0/3 first-run=0/2 first-exit=0/2 owner=0/10 early-ret=0/816
+[PDW]   cpu2: resume=0/4 exit=0/4 first-run=0/1 first-exit=0/1 owner=0/10 early-ret=0/815
+[PDW]   cpu3: resume=0/1 exit=0/1 first-run=0/2 first-exit=0/2 owner=0/6 early-ret=0/816
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Exiting via semihosting...

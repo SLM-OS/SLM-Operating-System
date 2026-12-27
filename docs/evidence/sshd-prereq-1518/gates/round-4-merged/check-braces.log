@@ -1,0 +1,6 @@
+### gate check-braces, 2026-12-27T19:10:25Z
+### commit ad1b7c7cf40092a4285a7b75097038cd3f6f013f
+### git status --porcelain (empty = clean):
+### bash -lc 'make check-braces'
+check-braces: 0 violation(s), 0 file(s) unparsed; parses: JETSON_ORIN_NANO 356, JETSON_ORIN_NANO-test 368, JETSON_ORIN_NANO-wide 368, QEMU_VIRT 327, QEMU_VIRT-test 339, QEMU_VIRT-wide 350, RASPI5 334, RASPI5-test 346, RASPI5-wide 346, X86_64 272, X86_64-test 281, X86_64-wide 285
+rc=0

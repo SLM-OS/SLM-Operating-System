@@ -1,0 +1,16 @@
+diff --git a/kernel/tests/test_sshd.c b/kernel/tests/test_sshd.c
+index 6e53cf190..fdbe98687 100644
+--- a/kernel/tests/test_sshd.c
++++ b/kernel/tests/test_sshd.c
+@@ -1434,11 +1434,9 @@ static void um_ssh_session_refused(bool hold_shell_lock)
+              * password file is not the fixture's file, `sshd start`,
+              * `sshd stop` and `sshd regenerate-host-key` are refused while
+              * the fixture lives, and sshd_stop() leaves the test's slot. */
+-            const bool paused = shell_mutation_pause();
+             ran = sw_done_within(5000u);
+             r.rc[i] = sw.command_rc;
+             sw_finish();
+-            shell_mutation_resume(paused);
+         }
+         r.said_refused[i] = true;       /* not read, see above */
+     }

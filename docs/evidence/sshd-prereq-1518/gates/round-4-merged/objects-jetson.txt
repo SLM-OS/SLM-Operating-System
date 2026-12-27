@@ -1,0 +1,162 @@
+### Production objects, images and symbols: JETSON_ORIN_NANO, NET_SSHD=ON
+### Three plain source copies (git archive), each built at the same path
+### (e1/tree, then renamed), so paths and line numbers in the objects agree:
+### e1 head: sources of ad1b7c7cf40092a4285a7b75097038cd3f6f013f (git archive), 2026-12-27T19:32:21Z
+### e1 head-stripped: sources of ad1b7c7cf40092a4285a7b75097038cd3f6f013f (git archive), 2026-12-27T19:36:52Z
+### e1 main: sources of 7d639d1b883e1bc5e067c9f46d5a099a743feaf4 (git archive), 2026-12-27T19:41:22Z
+### head-stripped: the same sources with every '#if defined(ENABLE_BOOT_TESTS)'
+### block removed (lines blanked, so __LINE__ is unchanged) from the .c and .h
+### files under kernel/, outside kernel/tests/, that differ from origin/main:
+###   kernel/fs/littlefs_slm.c: 1 block(s), 20 line(s) blanked
+###   kernel/include/littlefs_slm.h: 1 block(s), 6 line(s) blanked
+###   kernel/include/net.h: 0 block(s), 0 line(s) blanked
+###   kernel/include/rng.h: 2 block(s), 40 line(s) blanked
+###   kernel/include/shell_session.h: 1 block(s), 8 line(s) blanked
+###   kernel/net/lwip_slm.c: 0 block(s), 0 line(s) blanked
+###   kernel/net/ssh/host_key.c: 5 block(s), 59 line(s) blanked
+###   kernel/net/ssh/host_key.h: 1 block(s), 23 line(s) blanked
+###   kernel/net/ssh/passwd.c: 2 block(s), 35 line(s) blanked
+###   kernel/net/ssh/passwd.h: 1 block(s), 16 line(s) blanked
+###   kernel/net/ssh/passwd_shell.c: 0 block(s), 0 line(s) blanked
+###   kernel/net/ssh/sshd.c: 13 block(s), 224 line(s) blanked
+###   kernel/net/ssh/sshd.h: 1 block(s), 5 line(s) blanked
+###   kernel/net/ssh/sshd_autostart.c: 3 block(s), 39 line(s) blanked
+###   kernel/net/ssh/sshd_autostart.h: 0 block(s), 0 line(s) blanked
+###   kernel/net/ssh/sshd_autostart_test.h: 1 block(s), 17 line(s) blanked
+###   kernel/net/ssh/sshd_shell.c: 1 block(s), 11 line(s) blanked
+###   kernel/net/ssh/sshd_test.h: 2 block(s), 20 line(s) blanked
+###   kernel/src/help.c: 0 block(s), 0 line(s) blanked
+###   kernel/src/net_shell.c: 0 block(s), 0 line(s) blanked
+###   kernel/src/shell_session.c: 3 block(s), 15 line(s) blanked
+### build command in each tree: make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON KERNEL_BUILD_DIR=build/kernel-jetson (exit code 0 in all three)
+
+## 1. head against head-stripped
+$ (cd tree-<t>/build/kernel-jetson && find . -name '*.obj' -o -name '*.o' | sort | xargs sha256sum) > objs-<t>-jetson.txt
+objs-head-jetson.txt: 484 objects
+objs-head-stripped-jetson.txt: 484 objects
+objs-main-jetson.txt: 483 objects
+$ diff objs-head-jetson.txt objs-head-stripped-jetson.txt   (objects whose sha256 differs)
+  ./CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj: 3 bytes differ (cmp -l); strings that differ:
+      < 20261227193508
+      > 20261227193940
+  ./CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj: 3 bytes differ (cmp -l); strings that differ:
+      < running kernel: SLM-OS 0.4.0 (build 20261227193508, sha unknown)
+      > running kernel: SLM-OS 0.4.0 (build 20261227193940, sha unknown)
+  ./CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj: 3 bytes differ (cmp -l); strings that differ:
+      <   SLM-OS v0.4.0 build 20261227193508 (unknown)
+      >   SLM-OS v0.4.0 build 20261227193940 (unknown)
+  ./CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj: 3 bytes differ (cmp -l); strings that differ:
+      < build:   20261227193508
+      > build:   20261227193940
+$ cmp -l tree-head/build/kernel-jetson/slmos.elf tree-head-stripped/build/kernel-jetson/slmos.elf | wc -l
+  12   (sizes 12633600 and 12633600 bytes)
+$ cmp -l tree-head/build/kernel-jetson/slmos.bin tree-head-stripped/build/kernel-jetson/slmos.bin | wc -l
+  12   (sizes 10315264 and 10315264 bytes)
+$ aarch64-none-elf-nm tree-<t>/build/kernel-jetson/slmos.elf | awk '{print $NF}' | sort -u > syms-<t>-jetson.txt; diff syms-head-jetson.txt syms-head-stripped-jetson.txt | wc -l
+  0   (16596 symbol names in each)
+
+## 2. Symbols that exist only in a test kernel
+$ aarch64-none-elf-nm tree-head/build/kernel-jetson/slmos.elf | grep -E 'sshd_test_fixture|fixture_keeps_out|sshd_test_take_slot|sshd_test_take_client_slot|sshd_test_slot_in_use|sshd_test_slots_taken|sshd_test_busy|sshd_test_release_all_slots|sshd_test_session_start|sshd_test_slot_state|sshd_test_load_hostkey|sshd_autostart_test_start|sshd_autostart_test_set|host_key_test_|passwd_test_|shell_session_test_|console_stand_in|g_read_result_hook|g_retry_sleep|g_attempt_hook|littlefs_test_|rng_test_force|test_owned'; echo "grep exit $?"
+000000008024df8c T sshd_test_load_hostkey   (also in origin/main's image: not added by this change)
+000000008024e040 T sshd_test_release_all_slots   (also in origin/main's image: not added by this change)
+000000008024e420 T sshd_test_session_start   (also in origin/main's image: not added by this change)
+000000008024dfa0 T sshd_test_slot_state   (also in origin/main's image: not added by this change)
+000000008024dbc4 T sshd_test_take_slot   (also in origin/main's image: not added by this change)
+matches not in origin/main's image: 0
+
+## 3. head against origin/main
+$ diff objs-head-jetson.txt objs-main-jetson.txt   (object names; 'only in head' has no counterpart in main)
+  differs: ./CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj (3 bytes by cmp -l, sizes 136136 / 136136)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/fs/littlefs_slm.c.obj (4889 bytes by cmp -l, sizes 20016 / 19968)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/net/lwip_slm.c.obj (12931 bytes by cmp -l, sizes 43208 / 43104)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/net/ssh/host_key.c.obj (3375 bytes by cmp -l, sizes 8008 / 7880)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/net/ssh/passwd.c.obj (2590 bytes by cmp -l, sizes 10944 / 10800)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/net/ssh/passwd_shell.c.obj (2241 bytes by cmp -l, sizes 4960 / 4112)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/net/ssh/sshd_autostart.c.obj (2362 bytes by cmp -l, sizes 6112 / 4288)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/net/ssh/sshd.c.obj (13651 bytes by cmp -l, sizes 29480 / 29248)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/net/ssh/sshd_shell.c.obj (2914 bytes by cmp -l, sizes 6200 / 5896)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/src/help.c.obj (51544 bytes by cmp -l, sizes 73832 / 73400)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj (3 bytes by cmp -l, sizes 24688 / 24688)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj (3 bytes by cmp -l, sizes 19096 / 19096)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/src/net_shell.c.obj (5943 bytes by cmp -l, sizes 46800 / 46776)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/src/shell_session.c.obj (4209 bytes by cmp -l, sizes 8424 / 7376)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj (3 bytes by cmp -l, sizes 15560 / 15560)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/tests/test_harness.c.obj (29317 bytes by cmp -l, sizes 56120 / 51744)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/tests/test_passwd.c.obj (5795 bytes by cmp -l, sizes 12360 / 10968)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/tests/test_shell_session.c.obj (41439 bytes by cmp -l, sizes 84640 / 70856)
+  differs: ./CMakeFiles/slmos.elf.dir/kernel/tests/test_sshd.c.obj (19222 bytes by cmp -l, sizes 36232 / 34376)
+  only in head: ./CMakeFiles/slmos.elf.dir/kernel/tests/test_sshd_hostkey_retry.c.obj
+  slmos.elf: head 12633600 bytes, main 12562056 bytes
+  slmos.bin: head 10315264 bytes, main 10249728 bytes
+$ comm -23 syms-head-jetson.txt syms-main-jetson.txt   (symbol names in head's image and not in main's)
+  a0.3 a1.2 add.3 after.13 after.17 after.8 bad.1 bad.2 bad.4 bad_names_refused before.14 before.18 
+  before.9 carol.4 colon.2 conf.5 dead_guard dead_guard_reset dead_guard_task empty.0 filter_before.1 
+  g_lifecycle_gen g_run g_run_guard_lock harness_reset_after_dead_run hash.1 junk.2 junk.4 
+  key_file_is ks_leave_on_console ks_leave_unbound ktest_source littlefs_mount_device msg.16 
+  net_is_initialized ok.15 pw2.7 pw.5 pw_mnt pw_skip rt_begin rt_end rt_files rt_remove_files 
+  run_failing run_in_pool_session.isra.0 run_lifecycle run_real_autostart set.6 shell_session_bound 
+  shell_session_on_console shell_session_rebind sshd_lifecycle_generation stats_before.0 sw_left 
+  test_autostart_attempt_holds_shell_lock_wait_does_not test_autostart_damaged_key_is_not_retried 
+  test_autostart_entropy_refusal_from_key_load_is_not_retried 
+  test_autostart_entry_reads_stored_key_without_waiting 
+  test_autostart_entry_retries_key_read_then_listens 
+  test_autostart_gives_way_to_regenerate_host_key_during_wait 
+  test_autostart_gives_way_to_start_on_another_port 
+  test_autostart_gives_way_to_stop_during_first_wait 
+  test_autostart_gives_way_to_stop_during_second_wait 
+  test_autostart_jitter_only_refusal_is_not_retried 
+  test_autostart_keeps_trying_after_net_restart_during_wait 
+  test_autostart_key_invalidated_during_load_is_not_retried 
+  test_autostart_missing_key_is_generated_not_retried test_autostart_one_failed_key_read_still_starts 
+  test_autostart_short_key_read_is_retried test_autostart_stops_when_network_goes_down_during_wait 
+  test_autostart_three_failed_key_reads_refuse test_autostart_two_failed_key_reads_still_start 
+  test_bad_name_empty_is_refused test_bad_name_leading_hash_is_refused 
+  test_bad_names_are_refused_and_not_written test_bad_name_with_colon_is_refused 
+  test_bad_name_with_control_char_is_refused test_harness_filter_is_ktest 
+  test_harness_filter_mark_ktest test_harness_ktest test_harness_reset_fixtures test_harness_run_busy 
+  test_harness_run_is_ktest test_harness_run_keeping_session 
+  test_host_key_damaged_and_unreadable_have_own_codes test_host_key_short_read_is_a_read_failure 
+  test_host_key_wrong_size_is_damaged_without_a_read test_ktest_guard_reclaimed_from_killed_run 
+  test_ktest_keeps_console_binding test_ktest_keeps_network_session_binding 
+  test_ktest_keeps_unbound_task_unbound test_ktest_refuses_second_run 
+  test_ktest_run_is_told_from_boot_run test_passwd_fixture_uses_its_own_file test_passwd_reset 
+  test_retry_fixture_leaves_listener_net_init_restores 
+  test_retry_fixture_skips_only_without_nic_or_carrier test_retry_fixture_uses_its_own_files 
+  test_retry_net_cycle_under_ktest_only_on_own_stack 
+  test_retry_suite_end_keeps_network_it_did_not_start test_run_guard_begin test_run_guard_busy 
+  test_run_guard_end test_sshd_hostkey_retry_reset test_sshd_reset test_suite_sshd_hostkey_retry 
+  test_user_mgmt_bad_names_refused test_user_mgmt_fixture_uses_its_own_file 
+  test_user_mgmt_refused_for_task_without_session test_user_mgmt_refused_in_network_session 
+  test_user_mgmt_refused_in_ssh_session test_user_mgmt_refused_in_ssh_session_under_shell_lock 
+  test_user_mgmt_runs_on_console test_user_mgmt_runs_on_live_console_binding um_begin 
+  um_check_refused um_lines um_logins um_refusals um_skip um_was_bound wire.5 
+$ comm -13 syms-head-jetson.txt syms-main-jetson.txt   (in main's and not in head's)
+  prepare_fs_or_skip sw_finish sw_finish_locked sw_other_task sw_start sw_start_locked sw_task 
+  sw_waits wire.1 
+$ for each object outside kernel/tests/: aarch64-none-elf-nm --defined-only <object>, names that are in the list of added names above
+  (the symbols this change adds to production code; every other added name is defined in an object of kernel/tests/)
+  CMakeFiles/slmos.elf.dir/kernel/fs/littlefs_slm.c.obj: littlefs_mount_device
+  CMakeFiles/slmos.elf.dir/kernel/net/lwip_slm.c.obj: net_is_initialized
+  CMakeFiles/slmos.elf.dir/kernel/net/ssh/sshd.c.obj: g_lifecycle_gen
+  CMakeFiles/slmos.elf.dir/kernel/net/ssh/sshd.c.obj: sshd_lifecycle_generation
+  CMakeFiles/slmos.elf.dir/kernel/src/shell_session.c.obj: shell_session_bound
+  CMakeFiles/slmos.elf.dir/kernel/src/shell_session.c.obj: shell_session_on_console
+  CMakeFiles/slmos.elf.dir/kernel/src/shell_session.c.obj: shell_session_rebind
+$ the same for the objects of kernel/tests/: 116 of the 123 added names
+
+## 4. Who names the entry points of the test code (head's image)
+$ aarch64-none-elf-objdump -d tree-head/build/kernel-jetson/slmos.elf > dis-jetson.txt; python3 refs.py dis-jetson.txt test_harness_register_shell test_harness_init test_harness_run_all cmd_ktest test_harness_ktest test_harness_run_keeping_session test_harness_run_busy test_harness_reset_fixtures test_run_guard_begin test_suite_passwd test_suite_sshd test_suite_sshd_hostkey_retry
+  (refs.py: for each symbol, the functions other than itself whose instructions name it,
+   as <sym> or <sym+0x..>; instructions only, a pointer kept in a data table is not seen)
+  test_harness_register_shell (defined): named by no function
+  test_harness_init (defined): named by no function
+  test_harness_run_all (defined): named by no function
+  cmd_ktest (defined): named by test_harness_ktest, test_suite_test_filter
+  test_harness_ktest (defined): named by test_ktest_refuses_second_run
+  test_harness_run_keeping_session (defined): named by test_ktest_keeps_console_binding, test_ktest_keeps_network_session_binding, test_ktest_keeps_unbound_task_unbound
+  test_harness_run_busy (defined): named by test_ktest_refuses_second_run
+  test_harness_reset_fixtures (defined): named by no function
+  test_run_guard_begin (defined): named by cmd_ktest, dead_guard_task, test_harness_run_all, test_ktest_guard_reclaimed_from_killed_run
+  test_suite_passwd (defined): named by harness_run_suites, test_suite_sshd_autostart, test_suite_wolf_aes_gcm, test_suite_wolf_heap
+  test_suite_sshd (defined): named by harness_run_suites
+  test_suite_sshd_hostkey_retry (defined): named by harness_run_suites

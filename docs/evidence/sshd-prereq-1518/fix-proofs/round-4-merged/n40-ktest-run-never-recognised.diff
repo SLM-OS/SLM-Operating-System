@@ -1,0 +1,13 @@
+diff --git a/kernel/tests/test_harness.c b/kernel/tests/test_harness.c
+index a9a168a37..0413d8b5d 100644
+--- a/kernel/tests/test_harness.c
++++ b/kernel/tests/test_harness.c
+@@ -826,7 +826,7 @@ void test_harness_filter_mark_ktest(test_filter_t *f)
+ 
+ bool test_harness_filter_is_ktest(const test_filter_t *f)
+ {
+-    return f->active && f->source == ktest_source;
++    return f->active && f->source == ktest_source && false;
+ }
+ 
+ bool test_harness_run_is_ktest(void)

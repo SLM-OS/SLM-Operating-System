@@ -5,7 +5,7 @@ Recorded 2026-12-26 and 2026-12-27 for the pull request of branch
 addresses by `<mac>` (`scripts/check-evidence-scrub.py --fix`; the bare
 12-digit MACs of the UEFI boot menu were replaced before the copy).
 
-## Round 4: tests on a live system (`fix-proofs/round-4/`, `gates/round-4-premerge/`), 2026-12-27
+## Round 4: tests on a live system (`fix-proofs/round-4-merged/`, `gates/round-4-merged/`, `round-4/`), 2026-12-27
 
 Review round 3 found six defects (C1 to C6), all in test code that `ktest`
 can run on a board in use. Round 4 does not fix them one by one: it makes
@@ -29,37 +29,54 @@ fixture's tasks, and only them, files of the fixture's own
 `/etc/sshd.conf.ktest`, and their `.tmp` files); every other task keeps the
 real files. `sshd_start()` and `sshd_stop()` from a task outside the
 fixture return `SSHD_E_TEST_FIXTURE`, and the shell's `sshd start`,
-`sshd stop` and `sshd regenerate-host-key` print a `busy` line.
-`sshd_stop()` leaves slots a test took. A test that takes a slot or starts
-the daemon is skipped by name, with the reason, while sshd runs or an SSH
-connection is open.
+`sshd stop` and `sshd regenerate-host-key` print a `busy` line; a
+`sshd_invalidate_hostkey()` from such a task changes nothing.
+`sshd_stop()` leaves a slot a test took and gave no session task. A test
+that takes a slot or starts the daemon is skipped by name, with the reason,
+while sshd runs or an SSH connection is open.
 
-**All of it is test-kernel only.** Every line this round adds under
+**The fixture is test-kernel only.** Every line the fixture adds under
 `kernel/net/ssh/` is inside `#if defined(ENABLE_BOOT_TESTS)`; in a
 production build the selectors are macros that expand to the old string
 constants. The reading taken of the brief's "test code and docs only" is
 that such hooks are what "Any hook this adds must be test-kernel only"
-allows. The proof that no production code changed, a comparison of the
-production objects with those of the round-3 board builds, was made on the
-tree of `e34ff08ff` (all nine objects of `kernel/net/ssh/` and
-`kernel/src/` that this pull request touches were identical on Pi 5 and
-Jetson) but is not saved here yet: it is owed on the final head, see the
-next paragraph.
+allows. "Production images" below compares the production objects of the
+merged head with those of the same sources without these blocks: they are
+the same.
 
-**State at this commit: `main` is not merged in, and nothing of round 4
-ran on a board.** `origin/main` moved to `7d639d1b8` (#1918, #1902, #1897)
-while round 4 was in work. #1918 rewrote the connection slots of
-`kernel/net/ssh/sshd.c` (a state per slot in place of `in_use`, `sshd_stop()`
-that leaves a session to its task, a host-key cache with a generation), and
-a merge conflicts with this branch in nine places of `sshd.c` and in
-`sshd_test.h`. Resolving them changes production code under
-`kernel/net/ssh/`, which this round's brief says to report before doing, so
-the branch stops here. Still owed after that merge: the gates on the merged
-head, the fix-proofs whose diffs touch `sshd.c` made again, the symbol
-lists and the object comparison for the production images, the section
-"Test code in the production images" below (it is round 3's and names
-`g_run_busy`, which no longer exists), one cold boot on each board, and the
-correction of the deploy skill's expected-state table.
+### The merge of `main` (#1918, #1902, #1897)
+
+`origin/main` moved to `7d639d1b8` while round 4 was in work. #1918 rewrote
+the connection slots of `kernel/net/ssh/sshd.c` (a state per slot in place
+of `in_use`, `sshd_stop()` that leaves a session to its task, a host-key
+cache with a generation) and added `test_session_end.c` and
+`test_kill_latch.c`. The merge (`797948048`, a merge commit) conflicted
+with this branch in nine places of `sshd.c` and one of `sshd_test.h`, and
+nowhere else. The branch stopped there and asked; the resolution below is
+the one the orchestrator ruled: main's design, with this branch's parts
+laid on it. `ad1b7c7cf` is the review of the merged diff (`slmos-review`:
+no critical finding, one warning and three suggestions taken, all in tests,
+comments and one shell message).
+
+| Conflict group | Side kept | Why |
+|----------------|-----------|-----|
+| `struct sshd_conn`, `conn_close_locked()`, `on_accept()` | main's: `state`, `has_task`, the slot set up by `conn_open_locked()`. This branch's `test_owned` flag stays as a field that exists only under `ENABLE_BOOT_TESTS`, cleared where main opens or frees a slot | #1918's slot life cycle is the design of record; the flag is what lets a fixture tell a test's slot from a client's |
+| The host-key load of `sshd_start()` | main's `hostkey_load(gen)`. This branch's code for a failed read of an existing key, `SSHD_E_HOSTKEY_READ`, moved into it | the key is read in main's function now. **The one production behaviour change of the resolution:** main returned `SSHD_E_NO_HOSTKEY` for every failed load; here a failed read of a stored key returns `SSHD_E_HOSTKEY_READ`, which autostart tries again (#1719). A key invalidated during the load (main's generation check) still returns `SSHD_E_NO_HOSTKEY` and is not retried |
+| The head of `sshd_stop()` | both: this branch's fixture refusal (test kernels) and lifecycle counter, then main's body | this branch's early return when nothing listens is gone: main ends open sessions without a listener too |
+| The session loop of `sshd_stop()` | main's: mark `ENDING`, `conn_abort()`, count. This branch's "leave a test's slot" rule is narrowed to a test slot without a session task, in test kernels | a test session that has a task (`sshd_test_session_start()`, #1918) must end like a client's, which `test_session_end.c` checks; a slot a test works on from its own task has nobody to end it |
+| `sshd_test_take_slot()`, `sshd_test_release_slot()`, `sshd_test_release_all_slots()` | main's bodies (`conn_open_locked(NULL)`, `test_slot_free_locked()`). In test kernels the slot is marked test-owned, and `sshd_test_release_all_slots()` leaves a slot that is not | main's helpers keep the slot accounting in one place; the mark keeps a client's slot from being freed under `ktest` (C4) |
+| This branch's hooks `sshd_test_slot_in_use()`, `sshd_test_busy()`, `sshd_test_slots_taken()`, `sshd_test_take_client_slot()` | this branch's, rewritten on `state` | `in_use` no longer exists |
+| `sshd_test.h` | both sides' declarations; one comment merged | - |
+
+Not conflicts, added on the merged code: `sshd_invalidate_hostkey()` (which
+closes the listener since #1918) is kept out for tasks outside a fixture,
+in test kernels only, with
+`test_fixture_keeps_other_tasks_out_of_hostkey_invalidation`;
+`test_autostart_key_invalidated_during_load_is_not_retried` for the second
+half of the row above; and `sshd_test_session_start()` marks its slot
+test-owned. No test of #1918 is changed: `git diff origin/main ad1b7c7cf`
+is empty for `test_session_end.c`, `test_kill_latch.c` and `test_net.c`.
+`test_sshd.c` now has 38 tests and `test_sshd_hostkey_retry.c` 27.
 
 ### Invariant A, test by test
 
@@ -79,8 +96,9 @@ the network; in a kernel without the fixture every test is skipped):
 | `test_any_users_false_when_file_missing`, `test_adduser_verify_roundtrip`, `test_verify_wrong_password_returns_E_WRONG`, `test_verify_unknown_user_returns_E_NOT_FOUND`, `test_adduser_refuses_duplicate`, `test_deluser_refuses_last_user` | fixture password file | `n04` (selector) |
 | `test_bad_name_empty_is_refused`, `test_bad_name_leading_hash_is_refused`, `test_bad_name_with_colon_is_refused`, `test_bad_name_with_control_char_is_refused`, `test_bad_names_are_refused_and_not_written` | fixture password file (checked unchanged after each refusal) | `n31` to `n34`, `m04` |
 
-`test_sshd.c` (37 tests; none touches the network except
-`test_sshd_stop_leaves_test_slot`):
+`test_sshd.c` (38 tests; none touches the network except
+`test_sshd_stop_leaves_test_slot` and
+`test_fixture_keeps_other_tasks_out_of_hostkey_invalidation`):
 
 | Tests | Files | Slots | Daemon and listener | Network |
 |-------|-------|-------|---------------------|---------|
@@ -96,10 +114,11 @@ the network; in a kernel without the fixture every test is skipped):
 | `test_user_mgmt_fixture_uses_its_own_file` | fixture password file; the same checks as `test_passwd_fixture_uses_its_own_file`, through the console `adduser`, and that other tasks keep the full hash cost meanwhile | none | none | - |
 | `test_fixture_keeps_other_tasks_out_of_sshd` | fixture password file | none | a second task's `sshd_start()`, `sshd_stop()` and shell `sshd` verbs are refused; nothing listens afterwards | - |
 | `test_session_fixture_leaves_client_slot` | none | one slot taken the way `on_accept()` takes a client's (the stand-in for a client), released by the test; the fixtures must leave it | none | - |
-| `test_sshd_stop_leaves_test_slot` | fixture key files (the daemon it starts generates the fixture's key) | one own slot | starts sshd on port 2396 inside the fixture and stops it; drops sshd's cached key afterwards, so the next start reads the stored key | brings the stack up only if it is not initialised, and shuts down only that |
+| `test_sshd_stop_leaves_test_slot` | fixture key files (the daemon it starts generates the fixture's key) | one own slot, without a session task; checked still open, with its byte, after the stop | starts sshd on port 2396 inside the fixture and stops it; drops sshd's cached key afterwards, so the next start reads the stored key | brings the stack up only if it is not initialised, and shuts down only that |
+| `test_fixture_keeps_other_tasks_out_of_hostkey_invalidation` | fixture key files | none | starts sshd on port 2395 inside the fixture; a second task's `sshd_invalidate_hostkey()` (made only once that task has seen it is kept out) leaves the listener open and the cached key as it was; the fixture's own task can drop the key; stopped and the cached key dropped afterwards | as the row above |
 | `test_killed_run_fixture_is_reset` | fixture password file (made by the task that is killed, removed by the reset) | one own slot, taken by the task that is killed and freed by the reset | none | - |
 
-`test_sshd_hostkey_retry.c` (26 tests). For every test but the first row:
+`test_sshd_hostkey_retry.c` (27 tests). For every test but the first row:
 the files are the fixture's key, `.pub` and conf files; no slot is taken;
 the daemon is started only inside the fixture (port 2397, and 2398 where
 a test plays the operator; never the operator's listener, since the test
@@ -117,6 +136,7 @@ shuts down only that stack.
 | `test_retry_suite_end_keeps_network_it_did_not_start` | calls the suite's end with the stack marked as not the suite's: it must stay up (`n22`) |
 | `test_retry_fixture_leaves_listener_net_init_restores`, `test_autostart_stops_when_network_goes_down_during_wait`, `test_autostart_keeps_trying_after_net_restart_during_wait` | take the stack down and up again: under `ktest` only a stack the fixture brought up, never with a telnet session open; in the boot run the stack the earlier suites left up (`m23`, `m26`, `n26`) |
 | `test_host_key_damaged_and_unreadable_have_own_codes`, `test_host_key_short_read_is_a_read_failure`, `test_host_key_wrong_size_is_damaged_without_a_read`, `test_autostart_one_failed_key_read_still_starts`, `test_autostart_two_failed_key_reads_still_start`, `test_autostart_three_failed_key_reads_refuse`, `test_autostart_short_key_read_is_retried`, `test_autostart_missing_key_is_generated_not_retried`, `test_autostart_damaged_key_is_not_retried`, `test_autostart_attempt_holds_shell_lock_wait_does_not`, `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting`, `test_autostart_gives_way_to_stop_during_first_wait`, `test_autostart_gives_way_to_stop_during_second_wait`, `test_autostart_gives_way_to_regenerate_host_key_during_wait`, `test_autostart_gives_way_to_start_on_another_port` | nothing |
+| `test_autostart_key_invalidated_during_load_is_not_retried` | its read hook calls `sshd_invalidate_hostkey()` from the fixture's own task while the key is being loaded (the listener that call would close is the fixture's, and none is open yet); the start is refused once, nothing is cached and the fixture's key file is kept |
 | `test_autostart_jitter_only_refusal_is_not_retried`, `test_autostart_entropy_refusal_from_key_load_is_not_retried` | force the RNG's jitter-only class for the length of the test and put it back; every task sees it meanwhile (the one shared state these tests change, stated in the file's header) |
 
 **Outside the invariant's list, in one of the three files.** The five
@@ -154,9 +174,62 @@ session tests of `test_sshd.c`, which reset SLM sessions).
 `ktest` prints `[FILTER] the last test run did not end (its task is gone);
 resetting its fixtures` when it takes a guard over.
 
-### Round 4 fix-proofs (`fix-proofs/round-4/`)
+### Fix-proofs on the merged head (`fix-proofs/round-4-merged/`)
 
-These are the proofs for the final code and replace rounds 1 to 3. The
+These are the proofs for the final code. Every round-4 proof of the next
+section was made again on `ad1b7c7cf`, in two scratch worktrees (detached
+checkouts of that commit), one mutation at a time, made through the Edit
+tool and taken back through it; `git status --porcelain` of the worktree
+was empty between two mutations. The files are as in the next section
+(`.diff`, and `.out.log` with the header and `build/test-output.log`; the
+scratch path is written `<scratch>`).
+
+Of the 41 round-4 diffs, 37 apply to `ad1b7c7cf` as they are
+(`git apply --check`) and were made again by hand with the same change.
+Four did not apply, all in `kernel/net/ssh/sshd.c`, and were **rewritten**
+for the merged code, not dropped:
+
+| Round-4 proof | On the merged head | What changed |
+|---------------|--------------------|--------------|
+| `m09` | `m09`, rewritten | `sshd_test_release_all_slots()` is main's loop now; the mutation turns the "leave a slot that is not test-owned" line into `if (false) continue;` |
+| `n07`, `n07r` | `n07-stop-ends-test-slots`, one proof | `sshd_stop()` has main's loop; the mutation makes `tests_own` always false, so a test's slot without a session task is marked `ENDING` and aborted like a client's |
+| `n09` | `n09`, rewritten | `sshd_test_busy()` tests `state != CONN_FREE` in place of `in_use`; the mutation is the same `false &&` |
+
+`n08` and `n08r` were the same diff on two commits and are one proof here.
+
+**Result: every proof made again fails as in round 4** (`make` exit 2, the
+same tests failing and the others of its set passing), with one addition:
+under `n08` the new `test_fixture_keeps_other_tasks_out_of_hostkey_invalidation`,
+added to its filter, fails too. The tables of the next section therefore
+describe these runs as well. Unmutated, all pass with none ignored:
+`fixed-P` 16 of 16, `fixed-Q` 16 of 16, `fixed-T` 8 of 8, `fixed-A` 16 of
+16, and `fixed-M` 11 of 11 (the two tests added with the merge, the eight
+`test_ssh_*` tests of #1918's `test_session_end.c`, and
+`test_net_init_live`: four of the eight skip themselves when the network
+is not up, so a filter that holds them needs that test before them. The
+first runs of `fixed-M`, `n42` and `n44` lacked it and counted those four
+as passed with `ignored=1`; the three were run again with it, and the logs
+here are the second runs).
+
+New proofs, for what the merge resolution added or changed:
+
+| Proof | Mutation | Tests run: result |
+|-------|----------|-------------------|
+| `n42` | `sshd_stop()` leaves every test-owned slot, also one that has a session task (this branch's rule before the merge) | #1918's `test_ssh_stop_leaves_session_to_its_task`, `test_ssh_stop_cuts_killed_session` and `test_ssh_hostkey_change_keeps_live_ctx` fail; `test_sshd_stop_leaves_test_slot` and `test_ssh_connection_ends` pass. With `n07` this pins the narrowed rule from both sides |
+| `n43` | `sshd_invalidate_hostkey()` does not ask the fixture (ruling 2) | `test_fixture_keeps_other_tasks_out_of_hostkey_invalidation` fails: the outsider's call closes the fixture's listener; the other three run pass |
+| `n44` | a key invalidated during the load is reported as `SSHD_E_HOSTKEY_READ` | `test_autostart_key_invalidated_during_load_is_not_retried` fails (it is retried); the six others run pass, #1918's `test_ssh_start_drops_a_changed_key` and `test_ssh_hostkey_change_closes_listener` among them |
+| `n45` | a failed read of a stored key is reported as `SSHD_E_NO_HOSTKEY`, as on `main` | no retry: `test_autostart_one_failed_key_read_still_starts`, `..._two_failed_key_reads_still_start`, `..._three_failed_key_reads_refuse`, `test_autostart_short_key_read_is_retried`, `test_autostart_entry_retries_key_read_then_listens` fail; the four others run pass |
+
+`n44` and `n45` are the two directions of the one production behaviour
+change of the merge (a read failure is retried, a deliberate invalidation
+is not). The retry's cancellation and readiness tests pass on the merged
+head: they are in `fixed-Q` and `fixed-T`, and `n25`, `n26`, `m24` and
+`m26` still fail them when their rule is taken out.
+
+### Round 4 fix-proofs before the merge (`fix-proofs/round-4/`)
+
+These runs were made before `main` was merged in and are kept as they
+were; the section above has the runs on the merged head. The
 runs are on commit `e34ff08ff`, and four (`n07r`, `n08r`, `n40`, `n41`) on
 `67cfd0897`, the review fixes that followed: each in a scratch worktree (a
 detached checkout of the commit) with one mutation made through the Edit
@@ -293,8 +366,104 @@ commit, the output of `git status --porcelain` (empty) and the command.
 | `bash -lc 'make test NET_SSHD=ON'` | exit 0 | `make-test-NET_SSHD.log`, `make-test-NET_SSHD.test-output.log` |
 | `bash -lc 'make check-braces'` | exit 0 | `check-braces.log` |
 
-These are not the gates of the final head: they are to be run again on the
-merged head.
+These are not the gates of the final head; the next section has those.
+
+### Gate runs on the merged head (`gates/round-4-merged/`)
+
+On `ad1b7c7cf` (the merge of `7d639d1b8` and the review fixes that
+followed; no file under `kernel/`, `runtime/` or `scripts/` changes after
+it), from a clean tree, one after the other. Each log starts with the
+commit, the output of `git status --porcelain` (empty) and the command.
+
+| Gate | Result | Files |
+|---|---|---|
+| `bash -lc 'make test'` | exit 0, second try | `make-test.log`, `make-test.test-output.log`; first try `make-test.first-try-link-failure.log` |
+| `bash -lc 'make test NET_SSHD=ON'` | exit 0 | `make-test-NET_SSHD.log`, `make-test-NET_SSHD.test-output.log` |
+| `bash -lc 'make check-braces'` | exit 0, 0 violations | `check-braces.log` |
+| `bash -lc 'make test-sshd-jitter-only'` | exit 0, `PASS` | `test-sshd-jitter-only.log` |
+
+The first `make test` on that head stopped at the link of the test kernel
+(exit 2, 64 undefined references to 20 `rust_*` test symbols) before any
+test ran. What preceded it: an earlier gate run in the same worktree had
+been stopped by hand in the middle of its work, to apply the review fixes
+first, and this was the first build after that. The log shows cargo
+reporting the runtime library as up to date and the link then missing the
+runtime's test symbols, so the library on disk did not match the features
+asked for; how the stopped run left it so was not looked into further.
+Nothing in the sources changed between the two tries (same commit, clean
+tree in both headers). The `NET_SSHD=ON` gate ran between them, and the
+second try reconfigured the test build and passed. CI's
+`qemu-test-default` and `qemu-test-NET_SSHD=ON` jobs passed on the same
+commit.
+
+### Production images (`gates/round-4-merged/objects-pi5.txt`, `objects-jetson.txt`)
+
+Three plain copies of the sources (`git archive`), each built at the same
+path for `RASPI5` and for `JETSON_ORIN_NANO` with `NET_SSHD=ON`: the merged
+head `ad1b7c7cf`; the same sources with every
+`#if defined(ENABLE_BOOT_TESTS)` block removed from the 21 `.c` and `.h`
+files under `kernel/`, outside `kernel/tests/`, that differ from
+`origin/main` (the lines are blanked, so line numbers stay; an `#else`
+branch is kept); and `origin/main` (`7d639d1b8`). Each file gives its
+command lines.
+
+1. **Head against head without the blocks.** Of 461 objects (Pi 5) and 484
+   (Jetson), four differ, by three bytes each: `lua_slm.c`, `kernel_cmd.c`,
+   `main.c` and `vfs.c`, which hold the build time, and the differing bytes
+   are its digits. `slmos.elf` and `slmos.bin` have the same size and differ
+   in those 12 bytes; the lists of symbol names are the same. So nothing
+   inside an `ENABLE_BOOT_TESTS` block of these files reaches a production
+   image.
+2. **Symbols that should exist only in a test kernel.** `nm | grep -E` for
+   the fixture and the hooks of this change (`sshd_test_fixture*`,
+   `fixture_keeps_out`, `sshd_test_busy`, `sshd_test_slots_taken`,
+   `sshd_test_take_client_slot`, `sshd_test_slot_in_use`,
+   `sshd_autostart_test_start`, `sshd_autostart_test_set*`,
+   `host_key_test_*`, `passwd_test_*`, `shell_session_test_*`,
+   `console_stand_in`, `g_read_result_hook`, `g_retry_sleep`,
+   `g_attempt_hook`, `test_owned` and the rest of the pattern in the file):
+   the only matches are five hooks that are in `origin/main`'s image too
+   (`sshd_test_take_slot`, `sshd_test_release_all_slots`,
+   `sshd_test_session_start`, `sshd_test_slot_state`,
+   `sshd_test_load_hostkey`; main compiles them into every image). None is
+   added by this change.
+3. **Head against `origin/main`.** The objects that differ, and why:
+
+   | Object | Why it differs |
+   |--------|----------------|
+   | `passwd_shell.c`, `shell_session.c` | #1518: the three commands ask `shell_session_on_console()`; new `shell_session_bound()`, `shell_session_rebind()` (used by `ktest`, see the last row) |
+   | `passwd.c` | NET-7: name rules |
+   | `host_key.c`, `sshd_autostart.c`, `sshd.c`, `lwip_slm.c`, `littlefs_slm.c` | #1719 item 1: a failed read has its own code, the size is checked before the read, autostart retries; the lifecycle counter (`sshd_lifecycle_generation()`), `net_is_initialized()`, `littlefs_mount_device()` |
+   | `sshd_shell.c`, `help.c`, `net_shell.c` | messages and help text of the above |
+   | `lua_slm.c`, `kernel_cmd.c`, `main.c`, `vfs.c` | the build time only (three bytes each) |
+   | `kernel/tests/test_harness.c`, `test_passwd.c`, `test_shell_session.c`, `test_sshd.c`; `test_sshd_hostkey_retry.c` is new | the test sources are linked into production images (#1777) |
+
+   The file lists every symbol name that is in the head's image and not in
+   main's (125 on Pi 5, 123 on Jetson). Seven are defined outside
+   `kernel/tests/`: `shell_session_on_console`, `shell_session_bound`,
+   `shell_session_rebind`, `sshd_lifecycle_generation`, `g_lifecycle_gen`,
+   `net_is_initialized`, `littlefs_mount_device`. The others are defined in
+   objects of `kernel/tests/`.
+
+4. **Who names the entry points of the test code** (`objdump -d` of the
+   head's image, read by `refs.py`, which is saved beside the files with
+   `strip_bt.py`). `test_harness_register_shell` (the only code that
+   registers `ktest`), `test_harness_init`, `test_harness_run_all` and
+   `test_harness_reset_fixtures` are named by no function: the call sites
+   of the first three are compiled only under `ENABLE_BOOT_TESTS`, and the
+   reset's one caller is a static function of `test_harness.c` that is
+   handed to the run guard as a function pointer. `cmd_ktest`,
+   `test_harness_ktest`, the run guard and the three suites of this change
+   are named only by functions of `kernel/tests/`.
+
+What this shows: the test functions linked into a production image
+(#1777) have no entry there through a direct call or a direct address
+load, since the only entry is the `ktest` command, which a production
+image never registers. What it does not show: a pointer kept in a data
+table (the disassembly lists instructions only). The one table concerned,
+the shell's command table, gets `cmd_ktest` only through
+`test_harness_register_shell`. `ktest` was not typed on a board in this
+round.
 
 ## Round 1 fix-proofs (`fix-proofs/`)
 

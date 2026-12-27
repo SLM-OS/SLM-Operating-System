@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd_autostart.c b/kernel/net/ssh/sshd_autostart.c
+index a6f69ca6a..bda11ad5f 100644
+--- a/kernel/net/ssh/sshd_autostart.c
++++ b/kernel/net/ssh/sshd_autostart.c
+@@ -168,7 +168,7 @@ static void parse_config(struct sshd_autostart_cfg *cfg, char *buf, size_t len)
+  * it (#1893).
+  */
+ #define SSHD_AUTOSTART_HOSTKEY_ATTEMPTS  3u
+-#define SSHD_AUTOSTART_HOSTKEY_WAIT_MS   200u
++#define SSHD_AUTOSTART_HOSTKEY_WAIT_MS   100u
+ 
+ #if defined(ENABLE_BOOT_TESTS)
+ /* Test kernels only: a test replaces the wait and watches each attempt.
