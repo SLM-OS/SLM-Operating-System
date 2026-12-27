@@ -96,6 +96,12 @@ struct shell_io {
      * falls back to plain write). */
     void (*write_raw)(struct shell_io *io, const uint8_t *buf, size_t len);
 
+    /* True iff CR LF from the peer arrives as two bytes and means one
+     * Enter; the text readers then drop the LF (#1872). SSH sets it. The
+     * TCP backend's telnet parser drops the LF itself, so a second drop
+     * would eat a blank line sent as a bare LF. */
+    bool delivers_crlf;
+
     /* Backend-private data. */
     void *ctx;
 };
