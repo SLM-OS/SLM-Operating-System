@@ -23,7 +23,8 @@ typedef uint64_t efi_status_t;
 #define EFI_INVALID_PARAMETER   2
 #define EFI_ERROR_BIT           (1ULL << 63)
 #define EFI_LOAD_ERROR          (EFI_ERROR_BIT | 1)
-#define EFI_DEVICE_ERROR        (EFI_ERROR_BIT | 7)
+#define EFI_UNSUPPORTED         (EFI_ERROR_BIT | 3)
+#define EFI_DEVICE_ERROR       (EFI_ERROR_BIT | 7)
 #define EFI_OUT_OF_RESOURCES    (EFI_ERROR_BIT | 9)
 #define EFI_NOT_FOUND           (EFI_ERROR_BIT | 14)
 
@@ -609,6 +610,16 @@ uint32_t efi_rng_fetch(efi_boot_services_t *bs,
  * NVMe volumes first.
  */
 int efi_model_volume_rank(efi_boot_services_t *bs, efi_handle_t handle);
+
+/*
+ * The same rank, with a failed device-path lookup told apart (#1400
+ * review round 2, C1): 0 for NVMe, 1 for another medium or for a handle
+ * the firmware says has no device path (EFI_UNSUPPORTED), and -1 with the
+ * firmware's status in `*status` when the lookup failed any other way or
+ * handed back nothing. One HandleProtocol call per call of this function.
+ */
+int efi_model_volume_rank_checked(efi_boot_services_t *bs, efi_handle_t handle,
+                                  efi_status_t *status);
 
 /*
  * SSH host key and user file (#1400, efi_ssh.c, boot_ssh.h): read

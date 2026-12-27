@@ -262,16 +262,44 @@ void efi_ssh_load(efi_system_table_t *sys_table, struct boot_ssh_record *rec)
         efi_ssh_undetermined(sys_table, rec, u"LocateHandleBuffer", status);
         return;
     }
-    /* Every handle is visited: no limit that could leave the volume with
-     * the files unseen. The list is the firmware's, so nothing here is
-     * sized by `count`. */
-    bool found = false;
-    for (int rank = 0; rank < 2 && !found; rank++) {
-        for (uint64_t i = 0; i < count && !found; i++) {
-            if (efi_model_volume_rank(bs, handles[i]) == rank) {
-                found = efi_ssh_scan_volume(sys_table, handles[i], rec);
-            }
+    /*
+     * Order the list NVMe first, asking each volume's device path exactly
+     * once (review round 2, C1: asking again on a second pass let a lookup
+     * that failed once hide a volume from both passes). The list is pool
+     * memory this function owns until free_pool, so it is reordered in
+     * place: handles[0..n_nvme) are the NVMe volumes in the firmware's
+     * order, the rest follow in the firmware's order. Nothing is
+     * allocated and nothing is sized by `count`.
+     *
+     * A lookup that fails (other than the firmware's "no device path on
+     * this handle") leaves the order unknown: that volume could be the
+     * NVMe one, and scanning the others first could take another volume's
+     * key. Both files are undetermined, and no volume is opened.
+     */
+    uint64_t n_nvme = 0;
+    for (uint64_t i = 0; i < count; i++) {
+        efi_status_t rank_status = EFI_SUCCESS;
+        int rank = efi_model_volume_rank_checked(bs, handles[i], &rank_status);
+        if (rank < 0) {
+            efi_ssh_undetermined(sys_table, rec,
+                                 u"HandleProtocol (device path) on a volume",
+                                 rank_status);
+            bs->free_pool(handles);
+            return;
         }
+        if (rank == 0) {
+            efi_handle_t h = handles[i];
+            for (uint64_t j = i; j > n_nvme; j--) {
+                handles[j] = handles[j - 1u];
+            }
+            handles[n_nvme++] = h;
+        }
+    }
+    /* Every handle is visited: no limit that could leave the volume with
+     * the files unseen. */
+    bool found = false;
+    for (uint64_t i = 0; i < count && !found; i++) {
+        found = efi_ssh_scan_volume(sys_table, handles[i], rec);
     }
     bs->free_pool(handles);
     if (!found) {

@@ -472,12 +472,29 @@ static void efi_model_scan_volume(struct efi_model_run *r, efi_handle_t handle)
  */
 int efi_model_volume_rank(efi_boot_services_t *bs, efi_handle_t handle)
 {
+    efi_status_t status;
+    int rank = efi_model_volume_rank_checked(bs, handle, &status);
+
+    /* Model delivery takes a volume whose device path cannot be read for
+     * "not NVMe" (and asks again on its second pass: #1905). */
+    return rank < 0 ? 1 : rank;
+}
+
+int efi_model_volume_rank_checked(efi_boot_services_t *bs, efi_handle_t handle,
+                                  efi_status_t *status)
+{
     efi_guid_t dp_guid = EFI_DEVICE_PATH_GUID;
     const efi_device_path_t *dp = NULL;
 
-    if (bs->handle_protocol(handle, &dp_guid, (void **)&dp) != EFI_SUCCESS ||
-        dp == NULL) {
-        return 1;
+    *status = bs->handle_protocol(handle, &dp_guid, (void **)&dp);
+    if (*status == EFI_UNSUPPORTED) {
+        return 1;       /* the firmware's "this handle has no device path" */
+    }
+    if (*status != EFI_SUCCESS || dp == NULL) {
+        if (*status == EFI_SUCCESS) {
+            *status = EFI_DEVICE_ERROR;     /* success with no protocol */
+        }
+        return -1;
     }
     for (int i = 0; i < 16; i++) {
         uint16_t len = (uint16_t)(dp->length[0] | (dp->length[1] << 8));
