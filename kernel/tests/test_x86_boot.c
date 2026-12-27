@@ -2425,6 +2425,7 @@ static void test_acpi_discovered_cpus(void)
                              count);
 }
 
+#if defined(ENABLE_BOOT_TESTS)      /* acpi_hide_cpus_for_test() */
 /*
  * Test: a MADT without an enabled CPU gives an assumed 1, and is not
  * reported as the source (#1867).
@@ -2439,6 +2440,7 @@ static void test_acpi_no_enabled_cpu_is_an_assumed_one(void)
     TEST_ASSERT_FALSE(has);
     TEST_ASSERT_EQUAL_UINT32(1, count);
 }
+#endif
 
 /*
  * Test: LAPIC address is in the expected range (0xFEE00000 default).
@@ -4535,7 +4537,9 @@ int test_suite_x86_boot(void)
 
     /* ACPI + APIC tests */
     RUN_TEST(test_acpi_discovered_cpus);
+#if defined(ENABLE_BOOT_TESTS)
     RUN_TEST(test_acpi_no_enabled_cpu_is_an_assumed_one);
+#endif
     RUN_TEST(test_acpi_lapic_address);
     RUN_TEST(test_acpi_ioapic_address);
     RUN_TEST(test_lapic_initialized);
