@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 7be9cb57b..efcc1647a 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -411,5 +412,6 @@ static enum sshd_end conn_end_reason(struct sshd_conn *c)
+ {
+     enum sshd_end why = conn_end_reason((struct sshd_conn *)ctx);
+-    return why != SSHD_END_NONE && why != SSHD_END_DEADLINE;
++    return why != SSHD_END_NONE && why != SSHD_END_DEADLINE &&
++           why != SSHD_END_TRANSPORT;
+ }
+ 

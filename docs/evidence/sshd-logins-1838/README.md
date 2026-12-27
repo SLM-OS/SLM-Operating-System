@@ -33,9 +33,18 @@ part below it, and jetson-nano-2's MAC address in its bare 12-digit form
 and its SSD's serial number in the UEFI boot menu were replaced by hand
 (`<mac>`, `<serial>`).
 
-The directory holds five generations of files:
+The files of `47e29a97d` and the `round5-proof-` files were treated the
+same way, and their two test passwords (one per board) were masked in
+every form before the files were copied here.
 
-- **Final code, `aa5af6525`** (review round 3). Commits `85f21833f`,
+The directory holds six generations of files:
+
+- **Merged code, `47e29a97d`** (the final code with #1918 merged in).
+  Gates, the live QEMU run, both board runs and the fix-proofs
+  (`round5-`) are under "Merge of #1918" below. `docs/` quotes its
+  figures from these files.
+
+- **Code before #1918, `aa5af6525`** (review round 3). Commits `85f21833f`,
   `8181022dd` (code) and `c51b46728` (docs), then `aa5af6525`, the merge
   of `origin/main` (`391ff154e`, #1897 and #1902). `aa5af6525` is the
   last commit that changes code. The commits after it change only
@@ -112,6 +121,159 @@ Behaviour that changed for this branch through the merge: `sshd stop` and
 a kill reset a connection instead of closing it; the `[SSHD] stopped`
 line has #1918's wording; a slot left by a killed task is released by
 the release task at once, not at the next connection or `sshd` command.
+
+### Commits
+
+`b59f50648` is the merge of `origin/main` (`7d639d1b8`) and `47e29a97d`
+the review of it (three tests, stale text). `47e29a97d` is the last
+commit that changes code; the commits after it change only `docs/` and
+this directory. Every run of this section was made from a clean tree at
+`47e29a97d` (banners `47e29a97d`, no `-dirty` mark); `origin/main` was
+still `7d639d1b8` at every fetch, the last one before the push of these
+files. `images-sha256.txt` has the board images (the "Merge of #1918"
+lines).
+
+### Gates on `47e29a97d`
+
+| File | What |
+|---|---|
+| `gate-47e29a97d-status.txt` | head, number of uncommitted files before and after (0), and the exit status and end time of each gate |
+| `gate-47e29a97d-make-test.log`, `-make-test-console.log` | `bash -lc 'make test'`: exit 0 |
+| `gate-47e29a97d-make-test-NET_SSHD.log`, `-make-test-NET_SSHD-console.log` | `bash -lc 'make test NET_SSHD=ON'`: exit 0; console banner `47e29a97d`; #1918's tests in `test_session_end.c` pass unchanged |
+| `gate-47e29a97d-check-braces.log` | `bash -lc 'make check-braces'`: exit 0 |
+
+The three ran one after the other (ended 18:49, 19:07 and 19:20 UTC). CI
+on `47e29a97d`: 141 of 141 checks passed.
+
+### QEMU ARM64: `make test-sshd-logins` on `47e29a97d`
+
+`qemu-47e29a97d-logins.txt`, `-console.log`, `-host-load.txt` (20:00 to
+20:24 UTC, exit 0, tree clean before and after). PASS: 153 of 153 logins
+in 51 rounds (34 of 34 with 2 at once, 51 of 51 with 3, 68 of 68 with
+4). The slowest login of a round of four took 26.6 to 31.6 s, so the
+closest round had 28.4 s to spare against the 60 s deadline. One check
+took 6.3 to 8.9 s (mean 7.0 s). A login alone took 7.1 to 7.9 s; 5 of 5
+logins beside three guessing clients took 27.3 to 29.2 s (bound 42.4 s);
+22 guesses: 19 checked and denied (6, 7 and 6 by client; 5, 5 and 5
+during the 144.7 s of the timed logins) and 3 connections closed by the
+server. No `[ERROR]` or `PANIC` line on the console. Host load average
+1.9 to 3.7: another session's QEMU run was on the host during this one,
+which is why the times are above those of `c67159f63` (22.2 to 25.6 s
+for a round of four).
+
+### jetson-nano-2 on `47e29a97d` (UEFI-direct, one cold boot through `--session --no-reboot`)
+
+Found in the accepted state ("State of the boards as found" below), left
+in it: `--check` before and after are the same. Clock governor in auto
+mode.
+
+| File | What |
+|---|---|
+| `jetson-nano-2-47e29a97d-labctl-calls.txt` | every labctl call with its raw result, from the health check and the claim to the release statement. The release summary says "47 s off"; labctl's clock gives 48.6 s |
+| `-nvpmodel-before.txt`, `-nvpmodel-after.txt` | `nvpmodel -q` on SD Linux: `NV Power Mode: 25W` both times |
+| `-check-before.txt`, `-check-after.txt`, `-deploy.txt`, `-session-clear.txt` | `jetson-uefi-deploy.sh --check` before and after, the session deploy (`SESSION.efi sha256=3c3dc57b6599526e`, the build's) and `--session-clear` |
+| `-sd-linux-poweroff.txt` | the final `systemctl poweroff` of SD Linux; the board was then powered off through labctl, as found |
+| `-console.txt` | the boot: cold boot after 48.6 s off, `Boot-mode : Coldboot`, banner and `kernel status` `47e29a97d`, `slmos>` after 42.6 s, no `[ERROR]` line. **The console was not captured to a file for the rest of this run** (unlike the run of `51755bc76`): what the console printed later is in the replies of the serial calls in the labctl-calls file, and lines that came between two calls are missing |
+| `-logins.txt` | 153 of 153 in 51 rounds, slowest 1.6 s; one check 0.3 s; alone 0.6 to 0.7 s (40 of 40); 40 of 40 beside three guessing clients (`--guess-pause 0`), 1.0 to 1.4 s against a bound of 6.3 s; 187 guesses: 144 checked and denied (48, 48, 48 by client; 46, 46, 47 during the 59.4 s of the timed logins), 43 connections reset because all four session slots were taken |
+| `-stop1-*` | `sshd stop` under load: `4 session(s) disconnected`, `cancelled=3 reaped=0`. Only one of the three "ended before login: sshd stop, ..." lines was captured (key exchange); the other two fell between serial calls. `sshd start` 6 s later listened; then 18 of 18 logins |
+| `-netrestart-*` | `net restart` under load: one session lost in key exchange, one with its password waiting (no check ran), one during its check; the listener came back by itself, 33 of the 40 timed logins ok (the 7 before and at the restart reset), then 18 of 18 logins |
+
+Last `sshd status`: `accepted=950 kex_ok=417 kex_fail=530 active=0
+timeouts=0 cancelled=3 reaped=0`.
+
+### pi-5-2 on `47e29a97d` (two cold boots from the SD card)
+
+Found in the accepted state; the card matched the last release
+fingerprint (another task had held the board since).
+
+| File | What |
+|---|---|
+| `pi-5-2-47e29a97d-labctl-calls.txt` | every labctl call with its raw result: custody block, `sdwire_info`, the kernel swap, `sdwire_hash` of the kernel on the card (`ae123804b657...`, the build's sha256), each console command, the clean-up, `record_change` and the release statement. No `sdwire_ls` was made after the restore; the update's result and the hashes stand for it |
+| `-console.txt` | the console over the whole run, captured to a file. Boot 1: banner `47e29a97d`, host key generated, fingerprint `SHA256:kzKemrBNOqbGfBEE2+NHEkHH0H2+mHy7/JahUagkFh4`; the only `[ERROR]` line is the known pcie1 one (#1622). Boot 2 (22.7 s off): `host key: loaded from /mnt/files/etc/ssh/host_ed25519_key` and the same fingerprint. 288 "ended before login" lines in all |
+| `-logins.txt` | 153 of 153 in 51 rounds, slowest 3.0 s; one check 0.5 to 0.6 s; alone 1.2 to 1.3 s; 40 of 40 beside three guessing clients, 2.0 to 2.6 s against a bound of 9.4 s; 192 guesses: 130 checked and denied (43, 44, 43 by client; 42, 42, 42 during the 96.4 s of the timed logins), 62 connections reset |
+| `-stop1-*` | `sshd stop` under load: one session ended in key exchange, one with its password waiting (no check ran), one during its check, each line followed by "disconnect message (reason 11) not sent" (the stop had reset the connection, #1918's behaviour); `cancelled=3 reaped=0`; `sshd start` 5 s later listened; then 18 of 18 logins |
+| `-netrestart-*` | `net restart` under load: one session lost in each of the three phases; the listener came back. **No logins after it** (#1919: DHCP timeout, nothing received) |
+| `-boot2-logins-stored-key.txt` | second cold boot: 18 of 18 logins with the stored `passwd` and host key |
+
+The run removed its `passwd` file and both host-key files from the card's
+store, restored the board's own kernel (card hash equal to the one
+found) and left the board off, as found. The card's store file
+(`files.lfs`) has another hash than before, as after every boot that
+writes to it.
+
+`boards-47e29a97d-stop-and-restart-times.txt` has every stop, start and
+`net restart` of both boards with its times and console lines.
+
+**#1900.** One `sshd start` inside 120 s of a stop under load was made on
+each board (6 s after on jetson-nano-2, 5 s after on pi-5-2). Both
+listened at once, where the runs of `7ec06d77f` were refused 14 of 14
+times: #1918's stop resets the connections instead of closing them, so
+no closed connection is left holding the port. That is one start per
+board, not a series, and it says nothing about a session the server
+itself closed shortly before a stop.
+
+### Fix-proofs on the merged code (`round5-proof-*`)
+
+Each `.diff` takes one fix (or one property a test must hold) out of
+`47e29a97d`. Each `.log` is the run of the named tests with that diff
+applied, in a scratch worktree at `47e29a97d` (first line of the log:
+`commit under test`; kernel banners read `47e29a97d-dirty` because of
+the diff). The three baselines are the same selections without a diff:
+`round5-proof-baseline-no-mutation.log` (exit 0; the 16 tests of its
+filter pass, none ignored), `-baseline-part2-no-mutation.log` (exit
+0; 9 tests) and `-baseline-script-no-mutation.log` (the script
+self-test, exit 0, 32 checks). All 33 runs with a diff ended non-zero
+(`make` exit 2, the self-test exit 1), and the only test that failed in
+each is the one named here (20:38 to 22:08 UTC). Every kernel filter
+also names `test_net_init_live`, which the network tests need.
+
+All 31 diffs of round 3's table were run again. 23 apply to the merged
+code unchanged. 8 no longer applied, or mutated code that #1918
+replaced, and were written again against the merged code; 2 are new, for
+the two things the merge added.
+
+| Diff | What it takes out | Test that fails with it | Against round 3 |
+|---|---|---|---|
+| `r3-a1-queue-ignores-lost-transport` | a waiter in the queue looks at its connection | `test_lost_client_gives_up_its_place_in_the_queue` | same |
+| `r3-a1-unread-bytes-hide-lost-transport`, `r3-a1-unsorted-bytes-hide-lost-transport` | a lost connection counts as lost while bytes it delivered are still unread | `test_lost_connection_with_unread_bytes_leaves_the_queue` | same |
+| `r3-a1-no-look-after-accept-step` | the look for a reason to end after each `wolfSSH_accept` step | `test_reason_to_end_found_inside_an_accept_step` | rewritten: the old diff no longer applied (the code around it changed in the merge) |
+| `r3-a1-no-look-at-callback-entry`, `r3-a1-no-look-in-receive-hook` | the looks at the top of the password callback and in the receive hook | `test_reason_to_end_found_inside_an_accept_step` | same |
+| `r3-a1-transport-asked-before-stop` | the order of the reasons (stop before a lost connection) | `test_stop_while_waiting_for_the_client_is_a_stop` | rewritten: the old diff no longer applied (the stop reason reads #1918's `CONN_ENDING`) |
+| `r3-a1-deadline-end-sends-no-disconnect` | the disconnect message of a session ended by its deadline | `test_session_ended_during_key_exchange_by_each_reason` | same |
+| `r3-a1-phase-always-not-checked`, `r3-a1-accepted-reported-as-answered` | the phase a session reports when it ends after its check | `test_session_ended_during_its_check_or_after_it` | same |
+| `r3-a2-callback-leaves-password-copy` | the callback wipes its copy of the password when the session is ended | `test_stop_during_queued_check`, `test_kill_of_queued_session_keeps_nothing` | same |
+| `r3-a2-release-leaves-password-copy` | closing a slot wipes the password copy (`conn_close_locked`) | `test_slot_of_dead_session_task_is_given_back` | rewritten; was `r3-a2-reclaim-leaves-password-copy` (the reclaim is gone) |
+| `r3-a2-release-clears-record-before-release` | release first, clear the record after | `test_release_survives_a_kill_at_each_boundary` | rewritten on `conn_release`; was `r3-a2-detach-clears-record-before-release` |
+| `r3-a2-release-marked-done-before-release` | the release task marks its work done only after the release | `test_release_survives_a_kill_at_each_boundary` | rewritten; was `r3-a2-orphan-entry-dropped-before-release` (no orphan list any more) |
+| `r3-a2-second-stop-needs-a-listener` | a stop with no listener still ends the sessions | `test_stop_without_a_listener_ends_a_session` | rewritten on #1918's stop; the test changed with it |
+| `r3-e3-queued-cancel-not-counted-left-queue` | the `left_queue` count of a waiter that leaves the queue | `test_lost_connection_with_unread_bytes_leaves_the_queue` | same |
+| `r3-c3-interval-ends-at-clock-read`, `r3-c3-any-overlap-counts-as-answered`, `r3-c3-per-client-check-ignores-interval` | `scripts/sshd-logins.py` counts a guess as answered during the timed logins only if its answer came inside the interval | the script self-test | same |
+| `c6-guessing-thread-failure-ignored`, `c6-final-status-read-failure-ignored`, `c7-logins-alone-not-held-to-the-limit` | checks of `scripts/sshd-logins.py` and `scripts/test-sshd-logins.sh` | the self-test | same |
+| `c1-no-recheck-with-turn` | the second look at the cancel request once the turn is taken | `test_cancel_seen_with_the_turn_taken_derives_nothing` | same |
+| `c2-release-task-keeps-shell-session` | the release task gives back the shell session of a logged-in session whose task is gone | `test_dead_logged_in_sessions_give_everything_back` | rewritten; was `c2-reaper-skips-logged-in` (the reaper is gone) |
+| `c4-unknown-user-asks-for-main-buffer-only` | every scrypt request refused is "no memory" for all | `test_each_scrypt_request_refused_is_nomem_for_all` | same |
+| `c8-disconnect-send-result-dropped` | the result of sending the disconnect message is reported | `test_stop_during_queued_check` | rewritten: the old diff no longer applied (the send moved in the merge) |
+| `c9-shrink-stays-when-it-cannot-move`, `move-shrunk-block-never-moves` | a shrunk block leaves the large region, or the shrink fails | `test_shrink_that_cannot_leave_the_large_region_fails`, `test_large_region_boundary_is_the_requested_size` | same |
+| `e5-turn-not-in-queue-order` | the turn goes in queue order | `test_guessing_checks_do_not_keep_right_password_out` | same |
+| `e6-no-turn-reported-as-wrong-password` | a check that got no turn is reported as busy | `test_check_without_turn_reports_busy` | same |
+| `kill-turn-is-a-flag-not-a-pi-mutex` | the task whose turn it is cannot be killed in the middle of it | `test_killed_waiter_does_not_block_the_queue` | same |
+| `m1-kill-before-start-keeps-the-slot` | a kill request that is there before the session begins frees the slot | `test_kill_claimed_before_the_session_begins` | new |
+| `m1-free-owner-skips-large-region` | `wolf_heap_free_owner()` walks the large region too | `test_free_owner_frees_large_region_blocks_too` | new |
+
+`round5-proof-r3-c8-allow-all-build-skips-password-tests.log` is not a
+mutation: it is a `NET_SSHD=ON NET_SSHD_DEMO_ALLOW_ALL=ON` test kernel of
+`47e29a97d` (exit 0, banner `47e29a97d`), in which the 14 tests that
+need a password check print `[SKIP] ...: NET_SSHD_DEMO_ALLOW_ALL build`
+(13 on `aa5af6525`; one more test since) and the others pass.
+
+The diffs were applied and taken out again by a script
+(`git apply`, `git apply -R`) in the scratch worktree only; it was clean
+at `47e29a97d` when the runs ended.
+
+**Not done on the boards.** No login after the `net restart` on pi-5-2
+(#1919). The two console lines on jetson-nano-2 named above. No boot
+series: the change is not in boot, platform init, the timer, interrupts,
+the scheduler or SMP.
 
 ## Final code before #1918 (`aa5af6525`; built as `51755bc76` and `c67159f63`, clean trees, 2026-12-27)
 

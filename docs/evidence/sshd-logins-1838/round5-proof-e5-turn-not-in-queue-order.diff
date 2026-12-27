@@ -1,0 +1,22 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 5fc469948..f70cbc62b 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -563,7 +563,7 @@ static int kdf_enter(const struct passwd_wait *w)
+             return kdf_give_up(ticket, PASSWD_E_BUSY);
+         }
+ 
+-        if (idx == 0) {
++        if (idx >= 0) {
+ #if defined(ENABLE_BOOT_TESTS)
+             if (passwd_test_before_turn_hook) {
+                 passwd_test_before_turn_hook();
+@@ -579,7 +579,7 @@ static int kdf_enter(const struct passwd_wait *w)
+                             w->cancelled(w->ctx);
+                 flags = spin_lock_irqsave(&g_kdf_q_lock);
+                 idx = kdf_find_locked(ticket);
+-                bool mine = !stop && (idx == 0) &&
++                bool mine = !stop && (idx >= 0) &&
+                             !passwd_wait_over(w, timer_get_count());
+                 if (idx >= 0) kdf_remove_locked((uint32_t)idx);
+                 if (mine) {

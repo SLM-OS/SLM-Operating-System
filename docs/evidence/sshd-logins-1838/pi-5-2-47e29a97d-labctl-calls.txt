@@ -1,0 +1,409 @@
+labctl MCP calls on pi-5-2, in order. "sent" and "answered" are this session's own clock (UTC);
+power_read results carry labctl's server_time. Confirmation round trips are left out.
+
+=== run_health_check({"sbc_name": "pi-5-2"})
+    sent 2026-12-27T19:21:16.078Z, answered 2026-12-27T19:21:20.125Z
+[
+  {
+    "sbc": "pi-5-2",
+    "ping": false,
+    "serial": true,
+    "power": "off",
+    "status": "offline"
+  }
+]
+
+=== bindings_list({"sbc_name": "pi-5-2"})
+    sent 2026-12-27T19:21:17.359Z, answered 2026-12-27T19:21:22.210Z
+[]
+
+=== claim_sbc({"sbc_name": "pi-5-2", "duration_minutes": 60, "reason": "deploy-and-test: #1838 (PR #1892) merged head 47e29a97d, NET_SSHD=ON, two cold boots (SSH login runs, sshd stop / net restart under load, second boot with the stored host key); card restored at the end", "agent_name": "claude-code-sshd-logins-1838", "custody_id": "sshd-logins-1838", "context": {"branch": "fix/1838-concurrent-ssh-logins", "issue": "1838"}})
+    sent 2026-12-27T19:42:45.250Z, answered 2026-12-27T19:42:45.333Z
+{"status": "claimed", "sbc_name": "pi-5-2", "claim": {"agent_name": "claude-code-sshd-logins-1838", "session_kind": "mcp-stdio", "reason": "deploy-and-test: #1838 (PR #1892) merged head 47e29a97d, NET_SSHD=ON, two cold boots (SSH login runs, sshd stop / net restart under load, second boot with the stored host key); card restored at the end", "acquired_at": "2026-12-27T19:42:45.298472Z", "expires_at": "2026-12-27T20:42:45.298472Z", "last_activity": "2026-12-27T19:42:45.298472Z", "duration_seconds": 3600, "renewal_count": 0, "is_active": true, "hold": "fixed", "custody_id": "sshd-logins-1838", "time_remaining_seconds": 3599, "context": {"branch": "fix/1838-concurrent-ssh-logins", "issue": "1838"}, "sbc_name": "pi-5-2"}, "custody": {"activity_since_your_release": true, "baseline": "2026-12-27T16:43:55.134439Z", "history_complete": true, "holders_since": [{"agent_name": "claude-code-adr0019-1a", "custody_id": "adr0019-stage1a", "reason": "deploy-and-test: #1673 PR #1903, one cold boot of the merged head 725ddacc\u2026", "acquired_at": "2026-12-27T16:44:22.741307Z", "ended_at": "2026-12-27T16:46:51.034834Z", "ended": "released", "statement": {"summary": "#1673 PR #1903, merged head 725ddacc1 (origin/main #1918 merged in): one cold boot of the default image. Custody showed another holder since my last release; card checked before (kernel_2712.img\u2026", "functional_state": "A plain power-on boots SLM-OS c145bd4d from kernel_2712.img (autoboot.txt disabled), as before. The board is off, \u2026", "functional": "yes"}, "observed": {"power": "off", "sdwire": "dut", "image_flashed": null, "relays": []}, "changes": [{"category": "storage", "description": "p1: kernel_2712.img replaced by the default image of 725ddacc1 (sha256 1fc\u2026", "revert_hint": "sdwire_update renames kernel_2712.img:kern\u2026"}, {"category": "storage", "description": "Reverted: kernel_2712.img.adr0019 renamed back to kernel_2712.img (sha256 \u2026"}]}], "actions_since": [], "last_fingerprint": {"kernel_2712.img sha256": "26495c0bdb1f38ff", "config.txt sha256": "b72050f2f4b039b8", "autoboot.txt": "disabled", ".prev files": "kernel_2712.img.prev (4686752 B), kernel_2712.img.pre-stab (7398048 B), both as found", "partitions": "p1 FAT32 SLMOS, Pi OS on p2/p3 (as found)", "power": "off"}}}
+
+=== sdwire_info({"sbc_name": "pi-5-2"})
+    sent 2026-12-27T19:42:47.737Z, answered 2026-12-27T19:42:53.871Z
+{"sbc_name": "pi-5-2", "claim_advisory": [], "device_total_bytes": 31267487744, "disklabel_type": "msdos", "partitions": [{"num": 1, "start_mib": 1.0, "end_mib": 7630.0, "size_mib": 7629.0, "type": "fat32", "label": "SLMOS", "flags": [], "partuuid": "1d0c498d-01", "filesystem_uuid": "54D4-4272", "mount_status": "clean"}, {"num": 2, "start_mib": 7630.0, "end_mib": 15252.0, "size_mib": 7622.0, "type": "fat32", "label": "PIOS_BOOT", "flags": ["lba"], "partuuid": "1d0c498d-02", "filesystem_uuid": "F991-9516", "mount_status": "clean"}, {"num": 3, "start_mib": 15253.0, "end_mib": 29819.0, "size_mib": 14566.0, "type": "ext4", "label": "PIOS_ROOT", "flags": [], "partuuid": "1d0c498d-03", "filesystem_uuid": "629617fe-5004-42ce-ae60-9f25b2b4a9e3", "mount_status": "clean"}], "free_space_regions": [{"start_mib": 0.02, "end_mib": 1.0, "size_mib": 0.98}, {"start_mib": 15252.0, "end_mib": 15253.0, "size_mib": 1.0}]}
+
+=== sdwire_cat({"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt"})
+    sent 2026-12-27T19:42:48.397Z, answered 2026-12-27T19:42:58.436Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt", "claim_advisory": [], "content": "# SLM-OS + AI HAT+ config for pi-5-1\n# Backed up the prior config.txt as config.txt.before-aihat\n\narm_64bit=1\nkernel_address=0x80000\nkernel=kernel_2712.img\n\n# Firmware pre-initializes PCIe/RP1 for bare-metal\npciex4_reset=0\nuart_2ndstage=1\nos_check=0\n\n# Enable external PCIe root complex (pcie1) for the AI HAT+ (Hailo-8/8L).\n# Without this, the pcie1 `status = \"okay\"` is never set and the RC\n# stays in reset \u2014 SLM-OS sees link status 0x1e08f (PHY+DL both down).\ndtparam=pciex1\n\nenable_rp1_uart=0\n\n# Patched TF-A BL31 from `make tfa-pi5` (tools/tfa-patches/0001-0003) as the\n# EL3 armstub, as in deploy/pi5/config.txt. Added 2026-12-08.\narmstub=armstub8-2712.bin\n", "encoding": "text", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0755", "offset": 0, "bytes_read": 666, "truncated": false}
+{
+  "claim_status": {
+    "pi-5-2": {
+      "held": true,
+      "hold": "fixed",
+      "claim_expires_in": 3595,
+      "expires_at": "2026-12-27T20:42:53.889995Z"
+    }
+  }
+}
+
+=== sdwire_ls({"sbc_name": "pi-5-2", "partition": 1})
+    sent 2026-12-27T19:42:49.009Z, answered 2026-12-27T19:43:04.816Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "/", "claim_advisory": [], "entries": [{"path": "/bootcode.bin", "name": "bootcode.bin", "relative_path": "bootcode.bin", "type": "file", "size": 52624, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4cd.dat", "name": "fixup4cd.dat", "relative_path": "fixup4cd.dat", "type": "file", "size": 3270, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4.dat", "name": "fixup4.dat", "relative_path": "fixup4.dat", "type": "file", "size": 5496, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4db.dat", "name": "fixup4db.dat", "relative_path": "fixup4db.dat", "type": "file", "size": 8489, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup4x.dat", "name": "fixup4x.dat", "relative_path": "fixup4x.dat", "type": "file", "size": 8489, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup_cd.dat", "name": "fixup_cd.dat", "relative_path": "fixup_cd.dat", "type": "file", "size": 3270, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup.dat", "name": "fixup.dat", "relative_path": "fixup.dat", "type": "file", "size": 7365, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup_db.dat", "name": "fixup_db.dat", "relative_path": "fixup_db.dat", "type": "file", "size": 10334, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/fixup_x.dat", "name": "fixup_x.dat", "relative_path": "fixup_x.dat", "type": "file", "size": 10332, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4cd.elf", "name": "start4cd.elf", "relative_path": "start4cd.elf", "type": "file", "size": 846684, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4db.elf", "name": "start4db.elf", "relative_path": "start4db.elf", "type": "file", "size": 3797224, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4.elf", "name": "start4.elf", "relative_path": "start4.elf", "type": "file", "size": 2299008, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start4x.elf", "name": "start4x.elf", "relative_path": "start4x.elf", "type": "file", "size": 3046664, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start_cd.elf", "name": "start_cd.elf", "relative_path": "start_cd.elf", "type": "file", "size": 846684, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start_db.elf", "name": "start_db.elf", "relative_path": "start_db.elf", "type": "file", "size": 4869064, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start.elf", "name": "start.elf", "relative_path": "start.elf", "type": "file", "size": 3023264, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/start_x.elf", "name": "start_x.elf", "relative_path": "start_x.elf", "type": "file", "size": 3770312, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-2-b.dtb", "name": "bcm2710-rpi-2-b.dtb", "relative_path": "bcm2710-rpi-2-b.dtb", "type": "file", "size": 32503, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-3-b.dtb", "name": "bcm2710-rpi-3-b.dtb", "relative_path": "bcm2710-rpi-3-b.dtb", "type": "file", "size": 34695, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-3-b-plus.dtb", "name": "bcm2710-rpi-3-b-plus.dtb", "relative_path": "bcm2710-rpi-3-b-plus.dtb", "type": "file", "size": 35330, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-cm0.dtb", "name": "bcm2710-rpi-cm0.dtb", "relative_path": "bcm2710-rpi-cm0.dtb", "type": "file", "size": 33684, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-cm3.dtb", "name": "bcm2710-rpi-cm3.dtb", "relative_path": "bcm2710-rpi-cm3.dtb", "type": "file", "size": 32266, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-zero-2.dtb", "name": "bcm2710-rpi-zero-2.dtb", "relative_path": "bcm2710-rpi-zero-2.dtb", "type": "file", "size": 33672, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2710-rpi-zero-2-w.dtb", "name": "bcm2710-rpi-zero-2-w.dtb", "relative_path": "bcm2710-rpi-zero-2-w.dtb", "type": "file", "size": 33672, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-400.dtb", "name": "bcm2711-rpi-400.dtb", "relative_path": "bcm2711-rpi-400.dtb", "type": "file", "size": 56293, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-4-b.dtb", "name": "bcm2711-rpi-4-b.dtb", "relative_path": "bcm2711-rpi-4-b.dtb", "type": "file", "size": 56289, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-cm4.dtb", "name": "bcm2711-rpi-cm4.dtb", "relative_path": "bcm2711-rpi-cm4.dtb", "type": "file", "size": 56810, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-cm4-io.dtb", "name": "bcm2711-rpi-cm4-io.dtb", "relative_path": "bcm2711-rpi-cm4-io.dtb", "type": "file", "size": 39913, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2711-rpi-cm4s.dtb", "name": "bcm2711-rpi-cm4s.dtb", "relative_path": "bcm2711-rpi-cm4s.dtb", "type": "file", "size": 53510, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712d0-rpi-5-b.dtb", "name": "bcm2712d0-rpi-5-b.dtb", "relative_path": "bcm2712d0-rpi-5-b.dtb", "type": "file", "size": 78769, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-d-rpi-5-b.dtb", "name": "bcm2712-d-rpi-5-b.dtb", "relative_path": "bcm2712-d-rpi-5-b.dtb", "type": "file", "size": 78761, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-500.dtb", "name": "bcm2712-rpi-500.dtb", "relative_path": "bcm2712-rpi-500.dtb", "type": "file", "size": 78721, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-5-b.dtb", "name": "bcm2712-rpi-5-b.dtb", "relative_path": "bcm2712-rpi-5-b.dtb", "type": "file", "size": 78765, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5-cm4io.dtb", "name": "bcm2712-rpi-cm5-cm4io.dtb", "relative_path": "bcm2712-rpi-cm5-cm4io.dtb", "type": "file", "size": 79710, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5-cm5io.dtb", "name": "bcm2712-rpi-cm5-cm5io.dtb", "relative_path": "bcm2712-rpi-cm5-cm5io.dtb", "type": "file", "size": 79776, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5l-cm4io.dtb", "name": "bcm2712-rpi-cm5l-cm4io.dtb", "relative_path": "bcm2712-rpi-cm5l-cm4io.dtb", "type": "file", "size": 79751, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/bcm2712-rpi-cm5l-cm5io.dtb", "name": "bcm2712-rpi-cm5l-cm5io.dtb", "relative_path": "bcm2712-rpi-cm5l-cm5io.dtb", "type": "file", "size": 79817, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/overlays", "name": "overlays", "relative_path": "overlays", "type": "dir", "size": 32768, "mtime": "2026-03-29T21:11:12Z", "mode": "0755"}, {"path": "/kernel_2712.img", "name": "kernel_2712.img", "relative_path": "kernel_2712.img", "type": "file", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "mode": "0755"}, {"path": "/config.txt", "name": "config.txt", "relative_path": "config.txt", "type": "file", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0755"}, {"path": "/slmos.bin", "name": "slmos.bin", "relative_path": "slmos.bin", "type": "file", "size": 1158664, "mtime": "2026-04-07T09:01:58Z", "mode": "0755"}, {"path": "/slmstore", "name": "slmstore", "relative_path": "slmstore", "type": "dir", "size": 4096, "mtime": "2026-12-27T16:15:34Z", "mode": "0755"}, {"path": "/armstub8-2712.bin.disabled", "name": "armstub8-2712.bin.disabled", "relative_path": "armstub8-2712.bin.disabled", "type": "file", "size": 192, "mtime": "2026-04-03T04:21:58Z", "mode": "0755"}, {"path": "/scheduler_mlp_pi5.hef", "name": "scheduler_mlp_pi5.hef", "relative_path": "scheduler_mlp_pi5.hef", "type": "file", "size": 633464, "mtime": "2026-04-19T01:42:06Z", "mode": "0755"}, {"path": "/mnist.hef", "name": "mnist.hef", "relative_path": "mnist.hef", "type": "file", "size": 240815, "mtime": "2026-04-22T00:24:26Z", "mode": "0755"}, {"path": "/autoboot.txt.disabled", "name": "autoboot.txt.disabled", "relative_path": "autoboot.txt.disabled", "type": "file", "size": 65, "mtime": "2026-04-24T21:52:38Z", "mode": "0755"}, {"path": "/kernel_2712.img.prev", "name": "kernel_2712.img.prev", "relative_path": "kernel_2712.img.prev", "type": "file", "size": 4686752, "mtime": "2026-04-26T04:15:38Z", "mode": "0755"}, {"path": "/armstub8-2712.bin", "name": "armstub8-2712.bin", "relative_path": "armstub8-2712.bin", "type": "file", "size": 32870, "mtime": "2026-12-08T12:49:24Z", "mode": "0755"}, {"path": "/kernel_2712.img.pre-stab", "name": "kernel_2712.img.pre-stab", "relative_path": "kernel_2712.img.pre-stab", "type": "file", "size": 7398048, "mtime": "2026-11-28T02:39:52Z", "mode": "0755"}, {"path": "/config.txt.before-armstub", "name": "config.txt.before-armstub", "relative_path": "config.txt.before-armstub", "type": "file", "size": 502, "mtime": "2026-04-23T01:34:42Z", "mode": "0755"}], "truncated": false, "_truncated": false}
+
+=== sdwire_hash({"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img"})
+    sent 2026-12-27T19:42:49.787Z, answered 2026-12-27T19:43:09.600Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "mode": "0755", "offset": 0, "bytes_hashed": 8309360, "changed": false}
+
+=== sdwire_hash({"sbc_name": "pi-5-2", "partition": 1, "path": "slmstore/files.lfs"})
+    sent 2026-12-27T19:42:50.621Z, answered 2026-12-27T19:43:16.613Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "slmstore/files.lfs", "claim_advisory": [], "algorithm": "sha256", "digest": "8e106a4667c62140d18ce946b12dd09a0efd82519d8533dec7b31d11054fa943", "size": 33554432, "mtime": "2026-04-25T00:00:00Z", "mode": "0755", "offset": 0, "bytes_hashed": 33554432, "changed": false}
+
+=== sdwire_hash({"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt"})
+    sent 2026-12-27T19:42:51.231Z, answered 2026-12-27T19:43:22.450Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt", "claim_advisory": [], "algorithm": "sha256", "digest": "b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0755", "offset": 0, "bytes_hashed": 666, "changed": false}
+
+=== sdwire_update({"sbc_name": "pi-5-2", "partition": 1, "copies": ["~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/slmos-sshd-logins-1838-pi-5-2.bin:kernel_2712.img.new"], "renames": ["kernel_2712.img:kernel_2712.img.sshd1838-orig", "kernel_2712.img.new:kernel_2712.img"], "reboot": false})
+    sent 2026-12-27T19:43:31.745Z, answered 2026-12-27T19:43:39.272Z
+Partition 1: Copied: kernel_2712.img.new; Renamed: kernel_2712.img -> kernel_2712.img.sshd1838-orig, kernel_2712.img.new -> kernel_2712.img
+
+=== sdwire_hash({"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img"})
+    sent 2026-12-27T19:43:32.523Z, answered 2026-12-27T19:43:45.681Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "ae123804b657db95cdc9c723b19dae090146d5630191356ffac0e689d60a7b61", "size": 9143456, "mtime": "2026-12-27T19:43:26Z", "mode": "0755", "offset": 0, "bytes_hashed": 9143456, "changed": false}
+
+=== sdwire_hash({"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img.sshd1838-orig"})
+    sent 2026-12-27T19:43:33.247Z, answered 2026-12-27T19:43:50.416Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img.sshd1838-orig", "claim_advisory": [], "algorithm": "sha256", "digest": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "mode": "0755", "offset": 0, "bytes_hashed": 8309360, "changed": false}
+
+=== record_change({"sbc_name": "pi-5-2", "category": "storage", "description": "p1: kernel_2712.img replaced by a NET_SSHD=ON test build of 47e29a97d (sha256 ae123804b657...); the original (26495c0bdb1f..., 8309360 B) kept as kernel_2712.img.sshd1838-orig. kernel_2712.img.prev and kernel_2712.img.pre-stab left as found.", "revert_hint": "sdwire_update renames kernel_2712.img:kernel_2712.img.test, kernel_2712.img.sshd1838-orig:kernel_2712.img; deletes kernel_2712.img.test"})
+    sent 2026-12-27T19:43:55.141Z, answered 2026-12-27T19:43:55.208Z
+{"status": "recorded", "sbc_name": "pi-5-2", "change": {"id": 762, "claim_id": 1319, "category": "storage", "description": "p1: kernel_2712.img replaced by a NET_SSHD=ON test build of 47e29a97d (sha256 ae123804b657...); the original (26495c0bdb1f..., 8309360 B) kept as kernel_2712.img.sshd1838-orig. kernel_2712.img.prev and kernel_2712.img.pre-stab left as found.", "revert_hint": "sdwire_update renames kernel_2712.img:kernel_2712.img.test, kernel_2712.img.sshd1838-orig:kernel_2712.img; deletes kernel_2712.img.test", "actor": "mcp-stdio:3459619-1798392276", "recorded_at": "2026-12-27T19:43:55.151922Z"}}
+
+=== serial_capture_start({"port_name": "pi-5-2", "path": "/var/lib/labctl/output/sshd-logins-1838-r5/pi-5-2-console.txt", "max_minutes": 120})
+    sent 2026-12-27T19:43:56.142Z, answered 2026-12-27T19:43:56.518Z
+{"capture_id": "cap-670e9afc", "status": "running", "connected": true, "port_name": "pi-5-2", "sbc_name": "pi-5-2", "path": "/var/lib/labctl/output/sshd-logins-1838-r5/pi-5-2-console.txt", "bytes": 0, "started_at": "2026-12-27T19:43:56.190818Z", "ended_at": null, "end_reason": null, "max_minutes": 120.0, "gap_count": 0, "gaps": []}
+
+=== power_on({"sbc_name": "pi-5-2"})
+    sent 2026-12-27T19:43:56.589Z, answered 2026-12-27T19:43:58.417Z
+Power ON: pi-5-2
+
+=== serial_capture({"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos>|PANIC|panic|Unhandled Exception|login:", "tail": 40})
+    sent 2026-12-27T19:43:57.530Z, answered 2026-12-27T19:44:16.964Z
+[Captured 40 lines in 18.2s, pattern 'slmos>|PANIC|panic|Unhandled Exception|login:' matched]
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (see 'model preload-status')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 32×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "kernel status", "capture_until": "active kernel", "capture_timeout": 10})
+    sent 2026-12-27T19:44:27.344Z, answered 2026-12-27T19:44:27.800Z
+[Captured 6 lines in 0.0s, pattern 'active kernel' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227192109, sha 47e29a97d)
+staged image:   none
+active kernel:  kernel_2712.img (9143456 bytes)
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "sshd fingerprint", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:44:28.622Z, answered 2026-12-27T19:44:29.032Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd fingerprint
+SHA256:kzKemrBNOqbGfBEE2+NHEkHH0H2+mHy7/JahUagkFh4
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "adduser tester <password masked>", "capture_until": "slmos>", "capture_timeout": 60})
+    sent 2026-12-27T19:44:29.845Z, answered 2026-12-27T19:44:30.871Z
+[Captured 4 lines in 0.6s, pattern 'slmos>' matched]
+adduser tester <password masked>
+adduser tester: ok
+slmos>
+slmos>
+
+=== record_change({"sbc_name": "pi-5-2", "category": "software", "description": "SLM-OS file store (p1 slmstore/files.lfs): this boot created /mnt/files/etc/ssh/host_ed25519_key(.pub) and /mnt/files/etc/passwd with one test user 'tester'.", "revert_hint": "from the SLM-OS shell: rm /mnt/files/etc/passwd, rm /mnt/files/etc/ssh/host_ed25519_key, rm /mnt/files/etc/ssh/host_ed25519_key.pub"})
+    sent 2026-12-27T19:44:34.515Z, answered 2026-12-27T19:44:34.586Z
+{"status": "recorded", "sbc_name": "pi-5-2", "change": {"id": 763, "claim_id": 1319, "category": "software", "description": "SLM-OS file store (p1 slmstore/files.lfs): this boot created /mnt/files/etc/ssh/host_ed25519_key(.pub) and /mnt/files/etc/passwd with one test user 'tester'.", "revert_hint": "from the SLM-OS shell: rm /mnt/files/etc/passwd, rm /mnt/files/etc/ssh/host_ed25519_key, rm /mnt/files/etc/ssh/host_ed25519_key.pub", "actor": "mcp-stdio:3459619-1798392276", "recorded_at": "2026-12-27T19:44:34.529217Z"}}
+
+=== serial_send({"port_name": "pi-5-2", "data": "sshd stop", "capture_until": "slmos>", "capture_timeout": 30})
+    sent 2026-12-27T19:51:18.416Z, answered 2026-12-27T19:51:18.590Z
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+sshd stop
+[SSHD] stopped; 4 session(s) disconnected, each ends when its current command does
+slmos>
+slmos> [SSHD] conn 418: ended before login: sshd stop, during key exchange or before an authentication request
+[INFO] Task 'sshd-364' (id=374) exiting
+
+=== serial_send({"port_name": "pi-5-2", "data": "sshd status", "capture_until": "slmos>", "capture_timeout": 20})
+    sent 2026-12-27T19:51:22.500Z, answered 2026-12-27T19:51:22.948Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: stopped port=0 accepted=418 kex_ok=276 kex_fail=139 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=3 reaped=0
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "sshd start", "capture_until": "slmos>", "capture_timeout": 20})
+    sent 2026-12-27T19:51:23.667Z, answered 2026-12-27T19:51:24.080Z
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+sshd start
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "net restart", "capture_until": "slmos>", "capture_timeout": 40})
+    sent 2026-12-27T19:55:09.325Z, answered 2026-12-27T19:55:13.530Z
+[Captured 41 lines in 4.0s, pattern 'slmos>' matched]
+net restart
+Restarting network. If you ran this over telnet, your session is about to end.
+[INFO] Shutting down network subsystem...
+[INFO] Network interface eth0 detached
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[SSHD] conn 655: ended before login: the connection was lost or closed by the client, during key exchange or before an authentication request
+[INFO] Task 'sshd-655' (id=665) exiting
+[INFO] Task 'sshd-602' (id=612) exiting
+[SSHD] conn 654: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+[INFO] Network subsystem shut down
+Re-initializing network...
+[INFO] Initializing network subsystem...
+[INFO] lwIP subsystem already initialized — re-attaching netifs only
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01100 rx=0xffe01180)
+[INFO] Task 'sshd-654' (id=664) exiting
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[SSHD] conn 653: ended before login: the connection was lost or closed by the client, during its password check; the result was not used
+[INFO] Task 'sshd-653' (id=663) exiting
+[INFO]   PHY link up (BMSR=0x796d after 37×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[INFO] net: telnetd listening again on port 2323
+[SSHD] listening on port 2222
+[INFO] net: sshd listening again on port 2222
+Network restarted
+slmos>
+
+=== serial_capture({"port_name": "pi-5-2", "timeout": 15, "tail": 12})
+    sent 2026-12-27T19:55:09.988Z, answered 2026-12-27T19:55:28.605Z
+[Captured 1 lines in 15.0s, timeout]
+[WARN] DHCP timeout on eth0 after 10012 ms; falling back to static IP
+
+=== serial_send({"port_name": "pi-5-2", "data": "sshd status", "capture_until": "slmos>", "capture_timeout": 15})
+    sent 2026-12-27T19:55:35.070Z, answered 2026-12-27T19:55:35.484Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: running port=2222 accepted=655 kex_ok=367 kex_fail=285 active=0 timeouts=0 last_err=-1096 last_cpu=0 cancelled=3 reaped=0
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "net status", "capture_until": "slmos>", "capture_timeout": 15})
+    sent 2026-12-27T19:55:36.282Z, answered 2026-12-27T19:55:36.707Z
+[Captured 11 lines in 0.0s, pattern 'slmos>' matched]
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 10.0.2.15
+    Link: connected
+    DHCP bound at: 8.063595 s (boot clock)
+    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
+    RX 16178 pkts 2573005 bytes (dropped 0)  TX 12373 pkts 1668318 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "shutdown", "capture_until": "Powering off", "capture_timeout": 15})
+    sent 2026-12-27T19:57:34.664Z, answered 2026-12-27T19:57:34.766Z
+[Captured 4 lines in 0.0s, pattern 'Powering off' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+=== power_off({"sbc_name": "pi-5-2"})
+    sent 2026-12-27T19:57:42.670Z, answered 2026-12-27T19:57:44.687Z
+Power OFF: pi-5-2
+
+=== power_read({"sbc_name": "pi-5-2"})
+    sent 2026-12-27T19:57:43.001Z, answered 2026-12-27T19:57:44.906Z
+{
+  "sbc_name": "pi-5-2",
+  "watts": 0.987,
+  "volts": 120.684,
+  "amps": 0.019,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T19:57:44.902054Z",
+  "server_time": "2026-12-27T19:57:44.902369Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+=== power_read({"sbc_name": "pi-5-2"})
+    sent 2026-12-27T19:58:07.423Z, answered 2026-12-27T19:58:07.622Z
+{
+  "sbc_name": "pi-5-2",
+  "watts": 0.0,
+  "volts": 120.7,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T19:58:07.617410Z",
+  "server_time": "2026-12-27T19:58:07.617739Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 6
+  }
+}
+
+=== power_on({"sbc_name": "pi-5-2"})
+    sent 2026-12-27T19:58:07.865Z, answered 2026-12-27T19:58:09.508Z
+Power ON: pi-5-2
+
+=== serial_capture({"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos>|PANIC|panic|Unhandled Exception|login:", "tail": 12})
+    sent 2026-12-27T19:58:08.922Z, answered 2026-12-27T19:58:26.310Z
+[Captured 12 lines in 16.7s, pattern 'slmos>|PANIC|panic|Unhandled Exception|login:' matched]
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+=== serial_send({"port_name": "pi-5-2", "data": "sshd fingerprint", "capture_until": "slmos>", "capture_timeout": 15})
+    sent 2026-12-27T19:58:28.271Z, answered 2026-12-27T19:58:28.662Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd fingerprint
+SHA256:kzKemrBNOqbGfBEE2+NHEkHH0H2+mHy7/JahUagkFh4
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "sshd status", "capture_until": "slmos>", "capture_timeout": 15})
+    sent 2026-12-27T19:59:03.581Z, answered 2026-12-27T19:59:03.984Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: running port=2222 accepted=18 kex_ok=18 kex_fail=0 active=0
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "rm /mnt/files/etc/passwd", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:59:04.915Z, answered 2026-12-27T19:59:05.308Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+rm /mnt/files/etc/passwd
+Removed /mnt/files/etc/passwd
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "rm /mnt/files/etc/ssh/host_ed25519_key", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:59:06.304Z, answered 2026-12-27T19:59:06.720Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+rm /mnt/files/etc/ssh/host_ed25519_key
+Removed /mnt/files/etc/ssh/host_ed25519_key
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "rm /mnt/files/etc/ssh/host_ed25519_key.pub", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:59:07.747Z, answered 2026-12-27T19:59:08.178Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+rm /mnt/files/etc/ssh/host_ed25519_key.pub
+Removed /mnt/files/etc/ssh/host_ed25519_key.pub
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "ls /mnt/files/etc", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:59:09.080Z, answered 2026-12-27T19:59:09.494Z
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+ls /mnt/files/etc
+/mnt/files/etc:
+  ssh/
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "ls /mnt/files/etc/ssh", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:59:10.304Z, answered 2026-12-27T19:59:10.710Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+ls /mnt/files/etc/ssh
+/mnt/files/etc/ssh:
+slmos>
+slmos>
+
+=== serial_send({"port_name": "pi-5-2", "data": "shutdown", "capture_until": "Powering off", "capture_timeout": 15})
+    sent 2026-12-27T19:59:12.923Z, answered 2026-12-27T19:59:13.011Z
+[Captured 4 lines in 0.0s, pattern 'Powering off' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+=== sdwire_update({"sbc_name": "pi-5-2", "partition": 1, "renames": ["kernel_2712.img:kernel_2712.img.test", "kernel_2712.img.sshd1838-orig:kernel_2712.img"], "deletes": ["kernel_2712.img.test"], "reboot": false})
+    sent 2026-12-27T19:59:24.542Z, answered 2026-12-27T19:59:30.792Z
+Partition 1: Renamed: kernel_2712.img -> kernel_2712.img.test, kernel_2712.img.sshd1838-orig -> kernel_2712.img; Deleted: kernel_2712.img.test
+
+=== sdwire_hash({"sbc_name": "pi-5-2", "partition": 1, "path": "slmstore/files.lfs"})
+    sent 2026-12-27T19:59:26.932Z, answered 2026-12-27T19:59:37.334Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "slmstore/files.lfs", "claim_advisory": [], "algorithm": "sha256", "digest": "dbe6e7fe77ebb45206d48b49ed11722d61d6cd2ac9ccc0ab9980ca1b61263465", "size": 33554432, "mtime": "2026-04-25T00:00:00Z", "mode": "0755", "offset": 0, "bytes_hashed": 33554432, "changed": false}
+
+=== sdwire_hash({"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt"})
+    sent 2026-12-27T19:59:26.099Z, answered 2026-12-27T19:59:43.525Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt", "claim_advisory": [], "algorithm": "sha256", "digest": "b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0755", "offset": 0, "bytes_hashed": 666, "changed": false}
+
+=== sdwire_hash({"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img"})
+    sent 2026-12-27T19:59:25.321Z, answered 2026-12-27T19:59:48.071Z
+{"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "mode": "0755", "offset": 0, "bytes_hashed": 8309360, "changed": false}
+
+=== record_change({"sbc_name": "pi-5-2", "category": "storage", "description": "reverted: kernel_2712.img is the card's own kernel again (sha256 26495c0bdb1f38ff, 8309360 B); the test image and kernel_2712.img.sshd1838-orig are gone. reverted: /mnt/files/etc/passwd and /mnt/files/etc/ssh/host_ed25519_key(.pub) removed from the file store (etc/ssh/ left empty, as found). files.lfs content hash differs from before (LittleFS block reuse): now dbe6e7fe77ebb452."})
+    sent 2026-12-27T19:59:53.397Z, answered 2026-12-27T19:59:53.507Z
+{"status": "recorded", "sbc_name": "pi-5-2", "change": {"id": 765, "claim_id": 1319, "category": "storage", "description": "reverted: kernel_2712.img is the card's own kernel again (sha256 26495c0bdb1f38ff, 8309360 B); the test image and kernel_2712.img.sshd1838-orig are gone. reverted: /mnt/files/etc/passwd and /mnt/files/etc/ssh/host_ed25519_key(.pub) removed from the file store (etc/ssh/ left empty, as found). files.lfs content hash differs from before (LittleFS block reuse): now dbe6e7fe77ebb452.", "revert_hint": null, "actor": "mcp-stdio:3459619-1798392276", "recorded_at": "2026-12-27T19:59:53.407231Z"}}
+
+=== release_sbc({"sbc_name": "pi-5-2", "summary": "#1838 (PR #1892) merged head 47e29a97d. Custody showed another holder (adr0019-stage1a) since my last release; the card matched my last fingerprint. Deployed a NET_SSHD=ON test kernel (sha256 ae123804b657db95) as kernel_2712.img, keeping the card's kernel as kernel_2712.img.sshd1838-orig; two cold boots (SSH login runs, sshd stop/start and net restart under load; second boot loaded the stored host key). Added tester to /mnt/files/etc/passwd and a host key under /mnt/files/etc/ssh. All reverted: kernel restored by rename (hash checked), test image deleted, passwd and host key files removed from the SLM-OS shell. Left as found: kernel_2712.img.prev, kernel_2712.img.pre-stab. files.lfs content hash changed (same files as before, LittleFS block reuse).", "functional_state": "A plain power-on boots SLM-OS c145bd4d from kernel_2712.img (autoboot.txt disabled), as before; that kernel's hash equals the one released as functional before. The board is off now, as found.", "functional": "yes", "fingerprint": {"kernel_2712.img sha256": "26495c0bdb1f38ff", "config.txt sha256": "b72050f2f4b039b8", "slmstore/files.lfs sha256": "dbe6e7fe77ebb452", "autoboot.txt": "disabled", ".prev files": "kernel_2712.img.prev (4686752 B), kernel_2712.img.pre-stab (7398048 B), both as found", "partitions": "p1 FAT32 SLMOS, Pi OS on p2/p3 (as found)", "power": "off"}})
+    sent 2026-12-27T19:59:59.287Z, answered 2026-12-27T19:59:59.375Z
+{"status": "released", "sbc_name": "pi-5-2", "statement": {"summary": "#1838 (PR #1892) merged head 47e29a97d. Custody showed another holder (adr0019-stage1a) since my last release; the card matched my last fingerprint. Deployed a NET_SSHD=ON test kernel (sha256 ae123804b657db95) as kernel_2712.img, keeping the card's kernel as kernel_2712.img.sshd1838-orig; two cold boots (SSH login runs, sshd stop/start and net restart under load; second boot loaded the stored host key). Added tester to /mnt/files/etc/passwd and a host key under /mnt/files/etc/ssh. All reverted: kernel restored by rename (hash checked), test image deleted, passwd and host key files removed from the SLM-OS shell. Left as found: kernel_2712.img.prev, kernel_2712.img.pre-stab. files.lfs content hash changed (same files as before, LittleFS block reuse).", "functional_state": "A plain power-on boots SLM-OS c145bd4d from kernel_2712.img (autoboot.txt disabled), as before; that kernel's hash equals the one released as functional before. The board is off now, as found.", "functional": "yes", "fingerprint": {"kernel_2712.img sha256": "26495c0bdb1f38ff", "config.txt sha256": "b72050f2f4b039b8", "slmstore/files.lfs sha256": "dbe6e7fe77ebb452", "autoboot.txt": "disabled", ".prev files": "kernel_2712.img.prev (4686752 B), kernel_2712.img.pre-stab (7398048 B), both as found", "partitions": "p1 FAT32 SLMOS, Pi OS on p2/p3 (as found)", "power": "off"}}, "observed": {"power": {"state": "off", "at": "2026-12-27T19:59:26.221000Z", "source": "action"}, "relays": [], "sdwire": {"device": "sd-wire-3", "position": "dut", "at": "2026-12-27T19:59:30.639000Z"}, "image_flashed": null}}
+

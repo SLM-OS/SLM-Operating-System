@@ -1,0 +1,72 @@
+sshd-logins: tester@127.0.0.1:56839, password auth, prompt 'slmos>'
+round   1: 2 of 2 logins ok   [ok 13.3s  ok 6.7s]
+round   2: 3 of 3 logins ok   [ok 13.6s  ok 6.9s  ok 20.0s]
+round   3: 4 of 4 logins ok   [ok 13.5s  ok 6.7s  ok 20.1s  ok 26.9s]
+round   4: 2 of 2 logins ok   [ok 6.7s  ok 13.4s]
+round   5: 3 of 3 logins ok   [ok 21.1s  ok 13.4s  ok 6.8s]
+round   6: 4 of 4 logins ok   [ok 25.1s  ok 31.6s  ok 9.0s  ok 17.9s]
+round   7: 2 of 2 logins ok   [ok 14.4s  ok 7.7s]
+round   8: 3 of 3 logins ok   [ok 19.9s  ok 6.8s  ok 13.4s]
+round   9: 4 of 4 logins ok   [ok 20.3s  ok 13.8s  ok 27.4s  ok 7.0s]
+round  10: 2 of 2 logins ok   [ok 6.5s  ok 12.9s]
+round  11: 3 of 3 logins ok   [ok 13.1s  ok 6.6s  ok 19.7s]
+round  12: 4 of 4 logins ok   [ok 26.6s  ok 13.3s  ok 19.8s  ok 6.7s]
+round  13: 2 of 2 logins ok   [ok 13.3s  ok 6.8s]
+round  14: 3 of 3 logins ok   [ok 6.8s  ok 13.1s  ok 19.4s]
+round  15: 4 of 4 logins ok   [ok 13.7s  ok 27.5s  ok 6.6s  ok 20.3s]
+round  16: 2 of 2 logins ok   [ok 14.1s  ok 7.1s]
+round  17: 3 of 3 logins ok   [ok 14.0s  ok 21.6s  ok 7.1s]
+round  18: 4 of 4 logins ok   [ok 7.1s  ok 28.7s  ok 21.6s  ok 14.4s]
+round  19: 2 of 2 logins ok   [ok 7.1s  ok 13.9s]
+round  20: 3 of 3 logins ok   [ok 14.1s  ok 21.2s  ok 7.2s]
+round  21: 4 of 4 logins ok   [ok 14.0s  ok 21.0s  ok 28.0s  ok 7.1s]
+round  22: 2 of 2 logins ok   [ok 13.3s  ok 6.7s]
+round  23: 3 of 3 logins ok   [ok 7.0s  ok 21.1s  ok 13.9s]
+round  24: 4 of 4 logins ok   [ok 21.0s  ok 7.5s  ok 14.5s  ok 27.7s]
+round  25: 2 of 2 logins ok   [ok 14.5s  ok 7.1s]
+round  26: 3 of 3 logins ok   [ok 15.6s  ok 7.7s  ok 22.4s]
+round  27: 4 of 4 logins ok   [ok 7.4s  ok 14.7s  ok 28.9s  ok 22.0s]
+round  28: 2 of 2 logins ok   [ok 14.4s  ok 7.2s]
+round  29: 3 of 3 logins ok   [ok 7.2s  ok 13.8s  ok 20.4s]
+round  30: 4 of 4 logins ok   [ok 27.7s  ok 20.9s  ok 6.9s  ok 14.2s]
+round  31: 2 of 2 logins ok   [ok 7.1s  ok 14.1s]
+round  32: 3 of 3 logins ok   [ok 14.5s  ok 21.6s  ok 7.3s]
+round  33: 4 of 4 logins ok   [ok 28.5s  ok 7.2s  ok 14.6s  ok 21.3s]
+round  34: 2 of 2 logins ok   [ok 14.6s  ok 7.2s]
+round  35: 3 of 3 logins ok   [ok 21.8s  ok 7.3s  ok 14.6s]
+round  36: 4 of 4 logins ok   [ok 7.4s  ok 28.7s  ok 22.1s  ok 14.6s]
+round  37: 2 of 2 logins ok   [ok 13.1s  ok 6.8s]
+round  38: 3 of 3 logins ok   [ok 6.7s  ok 20.8s  ok 13.7s]
+round  39: 4 of 4 logins ok   [ok 30.2s  ok 15.1s  ok 22.7s  ok 7.6s]
+round  40: 2 of 2 logins ok   [ok 7.3s  ok 14.7s]
+round  41: 3 of 3 logins ok   [ok 20.6s  ok 7.3s  ok 14.0s]
+round  42: 4 of 4 logins ok   [ok 7.6s  ok 29.3s  ok 15.0s  ok 22.3s]
+round  43: 2 of 2 logins ok   [ok 14.8s  ok 7.2s]
+round  44: 3 of 3 logins ok   [ok 15.4s  ok 22.5s  ok 7.8s]
+round  45: 4 of 4 logins ok   [ok 7.6s  ok 14.4s  ok 27.9s  ok 21.0s]
+round  46: 2 of 2 logins ok   [ok 7.6s  ok 14.5s]
+round  47: 3 of 3 logins ok   [ok 7.1s  ok 21.0s  ok 14.0s]
+round  48: 4 of 4 logins ok   [ok 7.9s  ok 23.0s  ok 29.6s  ok 15.8s]
+round  49: 2 of 2 logins ok   [ok 6.6s  ok 13.5s]
+round  50: 3 of 3 logins ok   [ok 7.4s  ok 14.5s  ok 21.4s]
+round  51: 4 of 4 logins ok   [ok 7.2s  ok 22.0s  ok 29.2s  ok 14.7s]
+logins at the same moment: 153 of 153 succeeded within 60 s in 51 rounds (34 of 34 with 2 at once, 51 of 51 with 3 at once, 68 of 68 with 4 at once); slowest 31.6 s
+outcomes: ok 153
+alone 1: ok 7.2s
+alone 2: ok 7.1s
+alone 3: ok 7.6s
+alone 4: ok 7.9s
+alone 5: ok 7.5s
+with 3 guessing clients, login 1: ok 27.9s
+         guessing client 3: other: Connection closed by 127.0.0.1 port 56839
+with 3 guessing clients, login 2: ok 29.2s
+with 3 guessing clients, login 3: ok 27.3s
+         guessing client 3: other: Connection closed by 127.0.0.1 port 56839
+with 3 guessing clients, login 4: ok 28.1s
+         guessing client 2: other: Connection closed by 127.0.0.1 port 56839
+with 3 guessing clients, login 5: ok 28.2s
+login alone: 7.2 7.1 7.6 7.9 7.5 s (slowest 7.9 s); bound with 3 guessing clients 0.0 s apart: 42.4 s
+right password beside 3 guessing clients: 5 of 5 ok within the bound (27.9 29.2 27.3 28.1 28.2 s)
+wrong-password logins: 22 (denied 19, other 3); checked and denied, by client: 6 7 6
+of those, checked and denied while the timed logins ran (144.7 s), by client: 5 5 5
+sshd-logins: PASS

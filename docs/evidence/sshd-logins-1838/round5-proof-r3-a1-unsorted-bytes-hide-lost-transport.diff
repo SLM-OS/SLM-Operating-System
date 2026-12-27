@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 7be9cb57b..efcc1647a 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -374,5 +374,6 @@ static bool conn_transport_gone(struct sshd_conn *c)
+ {
+     irq_flags_t flags = spin_lock_irqsave(&c->lock);
+-    bool gone = c->transport_lost || c->peer_closed;
++    bool gone = (c->transport_lost || c->peer_closed) &&
++                c->rx_pending == NULL;
+     spin_unlock_irqrestore(&c->lock, flags);
+     return gone;

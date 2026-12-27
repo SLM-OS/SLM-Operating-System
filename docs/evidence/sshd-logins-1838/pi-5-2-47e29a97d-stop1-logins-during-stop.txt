@@ -1,0 +1,951 @@
+19:49:44.383 sshd-logins: tester@192.168.4.97:2222, password auth, prompt 'slmos>'
+19:49:46.347 round   1: 2 of 2 logins ok   [ok 1.3s  ok 1.9s]
+19:49:47.348 logins at the same moment: 2 of 2 succeeded within 60 s in 1 rounds (2 of 2 with 2 at once); slowest 1.9 s
+19:49:47.349 outcomes: ok 2
+19:49:48.204 alone 1: ok 0.8s
+19:49:50.434 alone 2: ok 1.2s
+19:49:52.685 alone 3: ok 1.2s
+19:49:54.547 alone 4: ok 0.8s
+19:49:56.784 alone 5: ok 1.2s
+19:49:59.045 alone 6: ok 1.2s
+19:50:01.341 alone 7: ok 1.3s
+19:50:03.386 alone 8: ok 1.0s
+19:50:05.663 alone 9: ok 1.2s
+19:50:07.914 alone 10: ok 1.2s
+19:50:09.776 alone 11: ok 0.8s
+19:50:12.023 alone 12: ok 1.2s
+19:50:14.270 alone 13: ok 1.2s
+19:50:16.132 alone 14: ok 0.8s
+19:50:18.363 alone 15: ok 1.2s
+19:50:20.635 alone 16: ok 1.3s
+19:50:22.497 alone 17: ok 0.8s
+19:50:24.753 alone 18: ok 1.2s
+19:50:26.765 alone 19: ok 1.0s
+19:50:28.818 alone 20: ok 1.0s
+19:50:31.051 alone 21: ok 1.2s
+19:50:32.902 alone 22: ok 0.8s
+19:50:35.153 alone 23: ok 1.2s
+19:50:37.441 alone 24: ok 1.3s
+19:50:39.486 alone 25: ok 1.0s
+19:50:41.753 alone 26: ok 1.2s
+19:50:43.596 alone 27: ok 0.8s
+19:50:45.824 alone 28: ok 1.2s
+19:50:47.838 alone 29: ok 1.0s
+19:50:50.136 alone 30: ok 1.3s
+19:50:52.404 alone 31: ok 1.2s
+19:50:54.245 alone 32: ok 0.8s
+19:50:56.502 alone 33: ok 1.2s
+19:50:58.759 alone 34: ok 1.2s
+19:51:00.621 alone 35: ok 0.8s
+19:51:02.868 alone 36: ok 1.2s
+19:51:05.115 alone 37: ok 1.2s
+19:51:06.977 alone 38: ok 0.8s
+19:51:09.214 alone 39: ok 1.2s
+19:51:11.501 alone 40: ok 1.3s
+19:51:13.465          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:13.790 with 3 guessing clients, login 1: other 0.0s   <-- FAIL
+19:51:13.791          Connection reset by 192.168.4.97 port 2222
+19:51:14.063          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:14.630          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:14.821 with 3 guessing clients, login 2: other 0.0s   <-- FAIL
+19:51:14.823          Connection reset by 192.168.4.97 port 2222
+19:51:15.237          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:15.814          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:15.842 with 3 guessing clients, login 3: other 0.0s   <-- FAIL
+19:51:15.844          Connection reset by 192.168.4.97 port 2222
+19:51:16.863 with 3 guessing clients, login 4: other 0.0s   <-- FAIL
+19:51:16.865          Connection reset by 192.168.4.97 port 2222
+19:51:16.988          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:17.555          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:17.884 with 3 guessing clients, login 5: other 0.0s   <-- FAIL
+19:51:17.886          Connection reset by 192.168.4.97 port 2222
+19:51:18.161          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:18.519          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:18.562          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:18.564          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:18.567          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.569          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.602          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.604          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.606          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.621          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.623          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.625          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.645          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.646          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.652          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.676          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.678          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.683          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.708          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.710          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.715          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.736          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.739          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.741          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.750          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.752          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.757          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.772          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.774          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.779          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.794          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.796          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.811          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.815          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.817          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.832          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.843          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.847          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.849          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.854          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.866          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.868          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.871          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.887          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.889          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.892          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.906 with 3 guessing clients, login 6: other 0.0s   <-- FAIL
+19:51:18.907          ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.909          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.912          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.914          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.929          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.932          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.935          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.950          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.954          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.956          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.972          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.975          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.977          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:18.993          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.007          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.010          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.014          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.025          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.028          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.031          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.046          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.050          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.052          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.068          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.071          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.073          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.084          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.089          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.092          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.095          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.106          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.110          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.114          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.125          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.127          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.131          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.146          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.149          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.153          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.164          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.167          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.170          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.175          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.187          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.189          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.191          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.208          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.210          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.212          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.229          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.231          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.233          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.244          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.250          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.252          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.256          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.267          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.272          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.274          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.283          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.288          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.295          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.296          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.306          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.309          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.326          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.328          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.330          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.347          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.350          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.352          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.369          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.371          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.374          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.385          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.390          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.392          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.407          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.411          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.413          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.428          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.432          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.434          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.444          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.446          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.449          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.455          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.457          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.467          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.469          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.471          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.488          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.491          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.493          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.510          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.512          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.514          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.523          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.531          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.533          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.544          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.552          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.554          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.564          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.566          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.573          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.584          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.587          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.589          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.605          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.608          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.610          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.626          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.629          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.631          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.648          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.650          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.652          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.669          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.672          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.674          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.691          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.693          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.695          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.713          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.715          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.717          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.724          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.735          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.738          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.746          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.748          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.750          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.767          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.770          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.772          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.789          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.791          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.795          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.810          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.812          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.814          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.831          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.833          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.835          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.844          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.846          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.852          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.855          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.857          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.873          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.884          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.887          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.889          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.905          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.909          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.911          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.926          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.928 with 3 guessing clients, login 7: other 0.0s   <-- FAIL
+19:51:19.930          ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.933          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.935          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.947          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.953          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.956          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.965          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.966          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.969          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.986          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.989          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:19.991          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.008          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.010          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.012          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.030          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.032          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.034          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.044          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.051          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.053          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.056          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.073          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.075          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.084          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.086          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.089          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.106          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.108          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.110          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.128          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.130          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.132          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.150          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.152          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.154          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.164          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.171          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.173          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.175          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.192          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.195          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.204          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.206          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.208          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.225          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.228          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.230          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.247          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.249          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.252          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.268          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.270          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.272          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.290          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.292          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.295          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.312          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.314          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.317          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.323          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.326          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.334          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.337          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.339          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.366          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.368          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.370          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.387          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.389          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.392          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.409          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.411          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.414          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.432          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.434          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.437          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.443          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.446          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.448          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.455          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.466          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.468          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.470          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.488          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.490          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.492          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.509          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.512          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.514          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.531          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.533          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.537          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.553          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.556          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.559          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.564          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.567          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.575          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.587          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.589          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.607          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.609          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.611          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.628          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.630          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.634          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.649          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.651          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.653          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.670          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.673          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.675          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.684          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.692          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.694          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.704          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.707          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.713          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.724          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.726          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.728          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.745          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.748          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.750          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.767          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.769          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.771          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.788          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.790          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.792          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.809          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.812          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.814          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.830          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.833          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.835          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.843          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.851          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.853          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.855          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.865          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.872          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.875          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.884          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.888          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.890          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.906          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.908          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.910          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.928          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.930          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.933          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.949 with 3 guessing clients, login 8: other 0.0s   <-- FAIL
+19:51:20.951          ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.953          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.956          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.958          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.971          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.973          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.975          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.992          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.994          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:20.997          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.004          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.013          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.015          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.018          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.034          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.046          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.048          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.050          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.067          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.069          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.071          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.088          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.090          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.092          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.109          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.111          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.114          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.131          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.133          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.135          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.152          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.154          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.156          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.164          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.166          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.168          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.175          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.177          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.186          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.188          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.191          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.209          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.211          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.213          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.230          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.232          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.234          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.251          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.253          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.255          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.272          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.274          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.281          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.294          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.296          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.298          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.305          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.308          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.310          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.326          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.328          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.330          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.347          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.349          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.352          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.369          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.371          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.373          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.389          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.392          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.394          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.404          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.410          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.413          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.415          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.426          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.431          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.434          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.444          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.448          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.453          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.465          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.468          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.474          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.485          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.487          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.490          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.506          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.508          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.511          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.527          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.529          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.532          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.548          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.551          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.553          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.564          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.570          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.572          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.575          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.586          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.591          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.593          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.603          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.608          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.613          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.615          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.625          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.629          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.634          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.645          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.647          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.650          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.666          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.669          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.671          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.688          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.690          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.692          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.710          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.711          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.714          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.725          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.731          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.734          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.736          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.753          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.755          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.764          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.767          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.769          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.786          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.788          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.790          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.807          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.810          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.814          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.829          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.833          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.836          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.852          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.855          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.859          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.865          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.867          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.869          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.887          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.889          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.892          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.909          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.912          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.914          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.925          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.930          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.932          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.946          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.953          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.957          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.963          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.968          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.971 with 3 guessing clients, login 9: other 0.0s   <-- FAIL
+19:51:21.974          ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.976          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.979          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.986          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:21.989          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.008          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.010          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.012          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.029          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.031          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.034          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.044          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.050          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.052          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.055          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.072          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.074          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.083          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.086          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.088          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.095          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.097          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.107          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.109          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.126          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.128          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.131          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.147          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.150          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.152          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.169          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.171          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.173          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.190          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.192          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.194          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.205          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.211          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.215          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.226          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.232          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.235          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.243          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.246          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.248          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.255          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.266          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.268          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.270          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.287          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.290          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.292          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.309          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.311          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.313          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.330          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.333          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.335          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.351          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.353          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.356          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.364          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.372          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.375          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.385          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.393          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.396          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.405          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.407          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.409          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.426          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.428          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.430          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.447          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.449          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.451          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.468          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.470          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.472          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.489          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.491          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.494          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.510          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.513          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.515          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.525          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.527          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.533          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.546          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.548          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.554          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.565          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.568          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.570          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.587          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.590          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.592          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.608          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.611          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.613          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.629          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.632          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.635          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.650          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.653          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.655          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.664          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.671          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.675          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.678          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.692          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.704          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.708          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.710          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.715          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.726          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.729          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.732          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.748          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.751          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.753          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.769          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.773          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.775          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.784          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.786          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.790          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.794          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.796          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.806          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.809          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.811          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.828          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.830          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.832          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.850          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.852          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.854          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.866          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.871          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.874          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.887          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.893          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.896          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.905          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.907          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.909          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.927          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.929          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.931          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.948          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.950          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.953          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.970          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.973          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.976          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.993          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:22.995 with 3 guessing clients, login 10: other 0.0s   <-- FAIL
+19:51:22.997          ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.000          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.002          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.015          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.017          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.026          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.036          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.038          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.047          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.069          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.071          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.073          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.090          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.093          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.095          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.112          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.114          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.116          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.133          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.135          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.137          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.144          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.155          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.157          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.159          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.187          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.189          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.191          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.208          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.211          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.213          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.230          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.232          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.234          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.252          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.254          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.257          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.264          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.266          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.268          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.275          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.277          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.286          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.307          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.309          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.312          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.329          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.331          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.334          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.351          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.353          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.355          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.365          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.372          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.374          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.384          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.387          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.393          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.395          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.408          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.414          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.425          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.427          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.429          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.446          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.448          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.451          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.465          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.468          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.470          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.486          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.489          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.492          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.507          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.511          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.513          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.528          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.532          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.535          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.550          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.554          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.557          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.566          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.568          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.570          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.587          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.590          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.592          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.609          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.611          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.613          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.624          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.630          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.633          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.635          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.651          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.654          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.663          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.667          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.673          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.676          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.688          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.694          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.706          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.708          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.711          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.727          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.729          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:23.733          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+19:51:26.037          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:26.705 with 3 guessing clients, login 11: ok 2.7s
+19:51:27.785          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:27.817          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:29.622 with 3 guessing clients, login 12: ok 1.9s
+19:51:30.711          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:32.537 with 3 guessing clients, login 13: ok 1.9s
+19:51:33.636          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:34.232          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:35.395          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:36.060 with 3 guessing clients, login 14: ok 2.5s
+19:51:37.138          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:37.725          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:38.879          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:39.542 with 3 guessing clients, login 15: ok 2.5s
+19:51:40.610          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:41.166          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:42.431 with 3 guessing clients, login 16: ok 1.9s
+19:51:43.524          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:45.276          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:45.931 with 3 guessing clients, login 17: ok 2.5s
+19:51:47.047          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:48.220          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:48.859 with 3 guessing clients, login 18: ok 1.9s
+19:51:49.937          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:51:50.514          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:50.545          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:51.099          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:51.735 with 3 guessing clients, login 19: ok 1.9s
+19:51:52.832          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:54.642 with 3 guessing clients, login 20: ok 1.9s
+19:51:55.720          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:51:56.894          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:51:57.557 with 3 guessing clients, login 21: ok 1.9s
+19:51:58.656          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:00.475 with 3 guessing clients, login 22: ok 1.9s
+19:52:01.563          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:01.594          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:02.160          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:03.428 with 3 guessing clients, login 23: ok 1.9s
+19:52:04.468          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:05.057          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:05.633          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:06.879 with 3 guessing clients, login 24: ok 2.4s
+19:52:07.943          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:08.519          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:10.337 with 3 guessing clients, login 25: ok 2.4s
+19:52:11.416          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:13.225 with 3 guessing clients, login 26: ok 1.9s
+19:52:14.313          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:16.145 with 3 guessing clients, login 27: ok 1.9s
+19:52:17.240          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:17.826          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:18.978          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:19.639 with 3 guessing clients, login 28: ok 2.5s
+19:52:20.697          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:20.728          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:22.535 with 3 guessing clients, login 29: ok 1.9s
+19:52:25.407          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:26.062 with 3 guessing clients, login 30: ok 2.5s
+19:52:27.129          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:29.534 with 3 guessing clients, login 31: ok 2.5s
+19:52:31.218          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:31.794          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:32.480 with 3 guessing clients, login 32: ok 1.9s
+19:52:33.525          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:34.667          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:34.699          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:35.319 with 3 guessing clients, login 33: ok 1.8s
+19:52:36.418          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:38.247 with 3 guessing clients, login 34: ok 1.9s
+19:52:41.760 with 3 guessing clients, login 35: ok 2.5s
+19:52:42.839          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:43.427          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:44.669 with 3 guessing clients, login 36: ok 1.9s
+19:52:45.746          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:45.777          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:46.353          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:47.498          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:48.142 with 3 guessing clients, login 37: ok 2.5s
+19:52:49.220          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:51.052 with 3 guessing clients, login 38: ok 1.9s
+19:52:54.568 with 3 guessing clients, login 39: ok 2.5s
+19:52:55.648          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:52:56.226          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:52:56.823          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:52:58.063 with 3 guessing clients, login 40: ok 2.5s
+19:53:00.276 login alone: 0.8 1.2 1.2 0.8 1.2 1.2 1.3 1.0 1.2 1.2 0.8 1.2 1.2 0.8 1.2 1.3 0.8 1.2 1.0 1.0 1.2 0.8 1.2 1.3 1.0 1.2 0.8 1.2 1.0 1.3 1.2 0.8 1.2 1.2 0.8 1.2 1.2 0.8 1.2 1.3 s (slowest 1.3 s); bound with 3 guessing clients 0.0 s apart: 9.3 s
+19:53:00.278 right password beside 3 guessing clients: 30 of 40 ok within the bound (0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 2.7 1.9 1.9 2.5 2.5 1.9 2.5 1.9 1.9 1.9 1.9 1.9 1.9 2.4 2.4 1.9 1.9 2.5 1.9 2.5 2.5 1.9 1.8 1.9 2.5 1.9 2.5 1.9 2.5 2.5 s)
+19:53:00.280 wrong-password logins: 986 (denied 144, other 842); checked and denied, by client: 48 48 48
+19:53:00.282 of those, checked and denied while the timed logins ran (104.3 s), by client: 45 47 47
+19:53:00.284 guess: no guess was checked while timed login 1 ran
+19:53:00.286 guess: no guess was checked while timed login 2 ran
+19:53:00.288 guess: no guess was checked while timed login 3 ran
+19:53:00.290 guess: no guess was checked while timed login 4 ran
+19:53:00.292 guess: no guess was checked while timed login 5 ran
+19:53:00.294 guess: no guess was checked while timed login 6 ran
+19:53:00.296 guess: no guess was checked while timed login 7 ran
+19:53:00.298 guess: no guess was checked while timed login 8 ran
+19:53:00.300 guess: no guess was checked while timed login 9 ran
+19:53:00.302 guess: no guess was checked while timed login 10 ran
+19:53:00.318 sshd-logins: FAIL

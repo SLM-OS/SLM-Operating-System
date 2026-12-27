@@ -94,8 +94,8 @@ any name made with `adduser` (up to 32 characters); the password, up to
 spaces is quoted: `adduser root "two words"`. `adduser` and each login
 run one scrypt (a 32 MB working set): the check took 0.3 s on
 jetson-nano-2 and 0.5 to 0.6 s on pi-5-2, and a whole login alone, key
-exchange included, 0.7 s and 1.2 to 1.3 s (build `51755bc76`,
-2026-12-27, the `-51755bc76-logins.txt` files of
+exchange included, 0.6 to 0.7 s and 1.2 to 1.3 s (build `47e29a97d`,
+2026-12-27, the `-47e29a97d-logins.txt` files of
 `docs/evidence/sshd-logins-1838/`; the Jetson in the clock governor's
 auto mode). KEX and the
 password must finish within 60 s of the session starting (just after the
@@ -564,10 +564,17 @@ worked (`docs/evidence/sshd-logins-1838/pi-5-2-7ec06d77f-stop-start-times.txt`);
 on jetson-nano-2 6 of 6 starts within 62 s were refused and 3 of 3 at
 about 125 s worked (`jetson-nano-2-7ec06d77f-stop-start-times.txt`
 there). Since #1918 a stop resets the connections instead, which leaves
-nothing in TIME_WAIT. A session that ended by itself shortly before the
-stop (a client that logged out, a login that failed) was still closed,
-not reset, and can hold the port the same way (#1900 stays open for
-that).
+nothing in TIME_WAIT. On the merged code (build `47e29a97d`, 2026-12-27)
+one `sshd start` was run 6 s after a stop under load on jetson-nano-2 and
+one 5 s after on pi-5-2 (a logged-in session, a session in key exchange,
+one with its password waiting and one in its check, all ended by the
+stop; guessing clients had been connecting and leaving until the stop):
+both listened at once, and 18 of 18 logins followed
+(`boards-47e29a97d-stop-and-restart-times.txt` there). That is one start
+per board, not a series. A session that the server itself closed shortly
+before the stop was still closed, not reset, and can hold the port the
+same way (#1900 stays open for that; the two runs had no such session,
+their earlier sessions had been closed by the client first).
 
 Concurrency knobs:
 

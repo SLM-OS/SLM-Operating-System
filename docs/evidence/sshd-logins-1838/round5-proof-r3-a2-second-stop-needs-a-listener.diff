@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index cfd0f20d1..4b9b66489 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1747,6 +1747,7 @@ static unsigned sshd_end_sessions(unsigned *asked)
+ int sshd_stop(void)
+ {
+     const bool was_listening = sshd_listening();
++    if (!was_listening) return SSHD_OK;
+     sshd_release_listener();
+ 
+     /* Also without a listener: a session can outlive it. */

@@ -1,0 +1,114 @@
+jetson-nano-2 and pi-5-2, 2026-12-27: `sshd stop`, the `sshd start` after
+it, and `net restart`, on build 47e29a97d (NET_SSHD=ON; the branch after
+the merge of #1918, main at 7d639d1b8; clean tree, images-sha256.txt).
+
+Times are UTC, this session's own clock, from the labctl-calls files:
+"sent" is when the call left, "answered" when its result arrived. For a call
+that needs a confirmation token the record leaves the round trip out, so
+"sent" is the confirming call. The off times are from labctl's own clock
+(the server_time of the power_read just after power_off and just before
+power_on).
+
+Load behind every stop and restart (stopload.sh in this session's scratch
+directory, not kept; the same script as for build 51755bc76): one logged-in
+session held open; then scripts/sshd-logins.py with one round of 2 logins,
+40 logins alone and 40 logins beside three clients that sent a wrong
+password again the moment the last one was answered (--guess-pause 0); two
+connections that sent nothing, opened when the guessing clients began
+(-preauth-connection-1/2.txt). The stop or restart was sent while the
+guessing clients ran, so that the queue was occupied. With the held session
+and three guessing clients all 4 session slots are taken: the two
+connections that sent nothing were reset 10 ms after they connected, and the
+timed logins of that phase were reset too, before the stop as after it. That
+is the load's own doing (the same in the runs of 51755bc76), not the stop's.
+
+jetson-nano-2 (one cold boot, 48.6 s off; firmware "Boot-mode : Coldboot")
+
+  sshd stop    sent 19:33:22.05, answered 19:33:22.62
+               "[SSHD] stopped; 4 session(s) disconnected, each ends when
+               its current command does"
+               conn 445: ended before login: sshd stop, during key exchange
+                         or before an authentication request
+               The held session's client: "send disconnect: Broken pipe" at
+               19:33:22.55.
+               sshd status at 19:33:27: stopped port=0 accepted=446
+               kex_ok=277 kex_fail=166 active=0 cancelled=3 reaped=0
+               NOT CAPTURED on this board: the console lines of the other
+               two sessions that the stop ended before login. This run had
+               no capture to a file on the Jetson console, and the lines
+               came between two serial calls. The counter shows that three
+               sessions ended before login by the stop (cancelled=3) and
+               that none was left to the release task (reaped=0). The Pi 5
+               console below has all three lines.
+  sshd start   sent 19:33:27.67, answered 19:33:28.69 (6 s after the
+               stop): "[SSHD] listening on port 2222". Recorded for #1900:
+               a start inside 120 s of a stop under load listened at once.
+               The load's guessing phase then went on against the new
+               listener; then 18 of 18 logins
+               (-stop1-logins-after-restart.txt, 19:35:36 to 19:36:06).
+
+  net restart  sent 19:37:28.86, answered 19:37:29.53
+               conn 716: connection lost with a password waiting to be
+                         checked; no check ran
+               conn 717: connection lost during key exchange or before an
+                         authentication request
+               conn 715: connection lost during its password check; the
+                         result was not used
+               "sshd listening again on port 2222"; DHCP bound again; the
+               logins of the load went on (33 of the 40 timed logins ok;
+               the 7 before and at the restart were reset)
+               then 18 of 18 logins (-netrestart-logins-after-restart.txt)
+  last sshd status (19:40:07): running port=2222 accepted=950 kex_ok=417
+               kex_fail=530 active=0 timeouts=0 cancelled=3 reaped=0
+
+pi-5-2 (two cold boots of the build; boot 1 below; console captured to a
+file for the whole run, -console.txt)
+
+  sshd stop    sent 19:51:18.42, answered 19:51:18.59
+               "[SSHD] stopped; 4 session(s) disconnected, each ends when
+               its current command does"
+               conn 418: ended before login: sshd stop, during key exchange
+                         or before an authentication request
+               conn 417: ended before login: sshd stop, with a password
+                         waiting to be checked; no check ran
+               conn 416: ended before login: sshd stop, during its password
+                         check; the result was not used
+               each followed by "disconnect message (reason 11) not sent:
+               the connection is closed already, or takes no data" (the
+               stop had reset the connection)
+               (the fourth was the logged-in session: "Broken pipe" at
+               19:51:18.52)
+               sshd status at 19:51:22: stopped port=0 accepted=418
+               kex_ok=276 kex_fail=139 active=0 cancelled=3 reaped=0
+  sshd start   sent 19:51:23.67, answered 19:51:24.08 (5 s after the
+               stop): "[SSHD] listening on port 2222" (#1900, as on the
+               Jetson)
+               then 18 of 18 logins (-stop1-logins-after-restart.txt)
+
+  net restart  sent 19:55:09.33, answered 19:55:13.53
+               conn 655: connection lost during key exchange or before an
+                         authentication request
+               conn 654: connection lost with a password waiting to be
+                         checked; no check ran
+               conn 653: connection lost during its password check; the
+                         result was not used
+               "sshd listening again on port 2222"
+               sshd status at 19:55:35: running port=2222 accepted=655
+               kex_ok=367 kex_fail=285 active=0 cancelled=3 reaped=0
+               NO logins after this restart: "DHCP timeout on eth0 after
+               10012 ms; falling back to static IP", and the board's
+               Ethernet received nothing afterwards. That is #1919, seen on
+               the card's own kernel too (the run of 51755bc76), not this
+               change.
+
+  Boot 2 (22.7 s off): "host key: loaded from
+  /mnt/files/etc/ssh/host_ed25519_key", `sshd fingerprint`
+  SHA256:kzKemrBNOqbGfBEE2+NHEkHH0H2+mHy7/JahUagkFh4, the same as boot 1
+  printed after it generated the key; 18 of 18 logins with the stored passwd
+  file (-boot2-logins-stored-key.txt); sshd status after them: running
+  accepted=18 kex_ok=18 kex_fail=0 active=0.
+
+Both boards: no [ERROR] line on the console other than pi-5-2's known
+"pcie1: link training timeout" (#1622), no PANIC. Both were left off, as
+found, with their boot files as found (the labctl-calls files end with the
+release statements' inputs; the Jetson --check before and after are equal).

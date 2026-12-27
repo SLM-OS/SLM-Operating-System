@@ -1,0 +1,8 @@
+head 47e29a97d8d8cc5912ad7445ade8df132ce79751 0 uncommitted before; start 2026-12-27T20:00:24Z
+2026-12-27T20:00:24Z 2.03 1.91 2.55
+2026-12-27T20:05:24Z 2.39 2.12 2.45
+2026-12-27T20:10:24Z 3.65 2.74 2.58
+2026-12-27T20:15:24Z 3.62 3.22 2.82
+2026-12-27T20:20:24Z 3.31 3.36 2.99
+test-sshd-logins rc=0 2026-12-27T20:24:38Z; after: 47e29a97d8d8cc5912ad7445ade8df132ce79751 0 uncommitted
+Load average: 1, 5 and 15 minute values of /proc/loadavg, sampled every 5 minutes. Another session's QEMU test run was on the host at the start.

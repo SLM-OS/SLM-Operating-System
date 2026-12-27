@@ -1,0 +1,38 @@
+commit under test: 47e29a97d8d8cc5912ad7445ade8df132ce79751 with r3-c3-per-client-check-ignores-interval.diff applied
+$ bash scripts/tests/test-sshd-logins.sh
+  ok  : logins passed, status read, clean console
+  ok  : sshd-logins.py failed
+  ok  : the final sshd status did not return
+  ok  : the final sshd status printed no status line
+  ok  : sshd is stopped at the end
+  ok  : a scrypt allocation failure on the console
+  ok  : a password not checked on the console
+  ok  : status counts a password not checked
+  ok  : an [ERROR] line on the console
+  ok  : a login alone of 59 s passes a 60 s limit
+  ok  : a login alone of 61 s fails a 60 s limit
+  ok  : a login alone that is denied fails
+  ok  : guesses checked beside every timed login pass
+  ok  : guesses checked only before the timed logins fail
+  ok  : guesses checked only after the timed logins fail
+  FAIL: a client with no checked guess during the timed logins fails
+  ok  : a timed login with no guess checked beside it fails
+  ok  : a guess begun before a timed login's prompt and answered after it does not count for that login
+  ok  : guesses that only overlap as "other" fail
+  ok  : a failed guessing thread fails
+  ok  : a guess that was not checked fails
+  ok  : a wrong password that got in fails
+  ok  : no guess at all fails
+  ok  : run_guess: denied guesses beside the logins pass
+  ok  : run_guess: a login alone reported as 61 s fails, as over the limit, with nothing measured
+  ok  : run_guess: guesses denied only after the timed logins' prompts (while the shell is left) fail, for every timed login
+  ok  : run_guess: a guessing thread that raises fails
+  ok  : run_guess: guesses that are never denied fail
+  ok  : run_guess: a guessing thread that raises late fails, and for that reason alone
+  ok  : run_rounds: logins within the limit pass
+  ok  : run_rounds: logins reported as 61 s fail
+  ok  : run_rounds: a login thread that raises fails
+sshd-logins self-test: FAIL: a client with no checked guess during the timed logins fails
+test-sshd-logins self-test: FAIL
+FAIL: test-sshd-logins.sh --self-test
+exit status: 1

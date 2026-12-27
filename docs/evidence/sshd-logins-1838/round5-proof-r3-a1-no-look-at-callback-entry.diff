@@ -1,0 +1,11 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 7be9cb57b..efcc1647a 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -453,5 +455,5 @@ static int sshd_userauth_passwd(uint8_t auth_type,
+      * true, conn_end_reason). */
+     c->auth_not_checked = 0;
+-    if (conn_end_reason(c) != SSHD_END_NONE) {
++    if (false) {
+         c->phase = SSHD_PHASE_AUTH_ENTRY;
+         return WOLFSSH_USERAUTH_WOULD_BLOCK;

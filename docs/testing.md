@@ -1181,18 +1181,19 @@ their own verdicts with stand-in logins and made-up console logs
 `build/sshd-logins/` (`console.log`, with the password replaced, and
 `logins.txt`). `SSHD_LOGIN_ROUNDS=6` is a short run of about ten minutes.
 
-Under TCG on the development host one password check took 5.4 to 7.4 s
-(mean 6.0 s) in the run of 2026-12-27 on the final code (build
-`c67159f63`, host load average about 3); on the boards a check took 0.3 s
-(jetson-nano-2) and 0.5 to 0.6 s (pi-5-2) on build `51755bc76`, the same
-code. Four logins at once can
+Under TCG on the development host one password check took 6.3 to 8.9 s
+(mean 7.0 s) in the run of 2026-12-27 on the final code (build
+`47e29a97d`, the branch with #1918 merged in; host load average 1.9 to
+3.7); on the boards a check took 0.3 s (jetson-nano-2) and 0.5 to 0.6 s
+(pi-5-2) on the same build. Four logins at once can
 use most of sshd's 60 s login deadline under QEMU: in that run
-the slowest login of each of the 17 rounds of four took 22.2 to 25.6 s,
+the slowest login of each of the 17 rounds of four took 26.6 to 31.6 s
+(22.2 to 25.6 s in the run of `c67159f63`, the code before the merge),
 but six runs of earlier builds of this change on a busier host, on
 2026-12-27 (`f75cff84b`, `5f95dd8ab`, `67fd09a2b`, `efff0b638`,
 `ed2d90a3a` and `7ec06d77f`), read 34.8 to 57.4 s, 30.7 to 51.1 s, 36.9 to
 48.9 s, 28.8 to 45.1 s, 29.4 to 47.2 s and 32.2 to 51.5 s, with one check
-at 6.7 to 14.5 s; the closest round of all seven runs had 2.6 s to spare.
+at 6.7 to 14.5 s; the closest round of all eight runs had 2.6 s to spare.
 That margin
 is the host's, not the
 kernel's: it shrinks with every other job on the host, and a busier host
@@ -1208,18 +1209,19 @@ SSHPASS=<password> python3 scripts/sshd-logins.py <board-ip> -u <user> \
     --rounds 51 --guessers 3 --timed 40
 ```
 
-Results of 2026-12-27 on the final code (QEMU: build `c67159f63`; boards:
-build `51755bc76`; the two differ only in docs and evidence files), raw
+Results of 2026-12-27 on the final code (build `47e29a97d`, QEMU and both
+boards; the runs of the code before #1918 was merged in, builds
+`c67159f63` and `51755bc76`, are in the evidence README), raw
 files in `docs/evidence/sshd-logins-1838/`: QEMU 153 of 153 in 51 rounds
 (34 of 34 with 2 at once, 51 of 51 with 3, 68 of 68 with 4; the slowest
-login of a round of 4 took 25.6 s) and 5 of 5 beside three guessing
-clients (22.3 to 24.7 s against a bound of 35.3 s; 21 guesses: 19 checked
-and denied, 2 connections closed), host load average 1.7 to 3.5;
-jetson-nano-2 153 of 153 (slowest 1.8 s) and 40 of 40 beside three
-guessing clients (at most 1.3 s; 257 guesses: 223 checked and denied, 34
+login of a round of 4 took 31.6 s) and 5 of 5 beside three guessing
+clients (27.3 to 29.2 s against a bound of 42.4 s; 22 guesses: 19 checked
+and denied, 3 connections closed), host load average 1.9 to 3.7;
+jetson-nano-2 153 of 153 (slowest 1.6 s) and 40 of 40 beside three
+guessing clients (at most 1.4 s; 187 guesses: 144 checked and denied, 43
 connections reset), in the clock governor's auto mode; pi-5-2 153 of 153
-(slowest 3.0 s) and 40 of 40 (at most 2.5 s; 222 guesses: 183 checked and
-denied, 39 connections reset). A reset connection is a guess that arrived
+(slowest 3.0 s) and 40 of 40 (at most 2.6 s; 192 guesses: 130 checked and
+denied, 62 connections reset). A reset connection is a guess that arrived
 while all four session slots were taken. The guessing clients sent the next guess the
 moment the last one was answered. With the queue taken out (an earlier
 build), a 6-round QEMU run let 6 of 18 logins in.

@@ -1,0 +1,115 @@
+commit under test: 47e29a97d8d8cc5912ad7445ade8df132ce79751, no mutation
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_net_init_live,test_lost_connection_with_unread_bytes_leaves_the_queue,test_session_login_and_failure_answers,test_kill_of_queued_session_keeps_nothing,test_release_survives_a_kill_at_each_boundary,test_slot_of_dead_session_task_is_given_back,test_stop_without_a_listener_ends_a_session,test_kill_claimed_before_the_session_begins,test_free_owner_frees_large_region_blocks_too
+5:  SLM-OS v0.4.0 build 20261227203140 (47e29a97d)
+6:  Small Language Model Operating System
+15:  RAM:       0x40000000 - 0x80000000 (1024 MB)
+16:  UART:      0x9000000 (IRQ 33)
+17:  GIC dist:  0x8000000
+18:  GIC cpu:   0x8010000
+19:  CPUs:      4
+20:  Timer IRQ: 30
+22:  /memreserve/: none
+23:  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+26:  .text:   0x40000000 - 0x4038afc8
+27:  .data:   0x408e0000 - 0x4090b400
+28:  .bss:    0x40910000 - 0x429f6740
+29:  End:     0x42a00000
+30:  RAM window: 0x40000000 - 0x80000000 (1024 MB, platform.h)
+38:  L1 table at: 0x4096f000
+39:  Blocks mapped: 1403
+40:  Bytes mapped: 2806 MB
+41:  L1[0]: 0x4096a003 (covers VA 0x0)
+42:  L1[1]: 0x4096b003 (covers VA 0x40000000)
+43:  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+46:  [PASS] virt_to_phys(0x40000000) = 0x40000000
+47:  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+48:  [PASS] is_mapped(0x40000000) = true
+49:  [PASS] is_mapped(0xc0000000) = false
+50:  [PASS] Write via TTBR1, read via TTBR0 works
+51:  [SKIP] Dynamic map test: all RAM mapped at boot
+59:  Heap range:      0x42a00000 - 0x80000000
+60:  Total pages:     251392 (1005568 KB)
+61:  Free pages:      251392 (1005568 KB)
+62:  Used pages:      0 (0 KB)
+63:  Reserved:        10752 pages (kernel)
+65:  Free list distribution:
+66:    Order  9 ( 2048 KB): 1 blocks
+67:    Order 10 ( 4096 KB): 1 blocks
+68:    Order 12 (16384 KB): 1 blocks
+69:    Order 14 (65536 KB): 1 blocks
+70:    Order 15 (131072 KB): 1 blocks
+71:    Order 16 (262144 KB): 1 blocks
+72:    Order 17 (524288 KB): 1 blocks
+74:  Operations:
+75:    Allocations: 0
+76:    Frees:       0
+77:    Splits:      0
+78:    Merges:      0
+95:  [PASS] Spinlock initialized unlocked
+96:  [PASS] spin_lock acquires lock
+97:  [PASS] spin_trylock returns 0 when lock held
+98:  [PASS] spin_unlock releases lock
+99:  [PASS] spin_trylock returns 1 when lock free
+100:  [PASS] Ticket lock acquire/release works
+101:  [PASS] IRQ save/restore works
+102:  [PASS] IRQ-safe spinlock works
+103:  [PASS] Memory barriers execute without fault
+110:  [PASS] All 4 CPUs online
+111:  [PASS] CPU 0 online flag set
+112:  [PASS] CPU 1 online flag set
+113:  [PASS] CPU 2 online flag set
+114:  [PASS] CPU 3 online flag set
+115:  [PASS] CPU logical map valid
+116:  [PASS] Boot CPU MPIDR correct (0x0)
+161:[FILTER] tests=test_net_init_live,test_lost_connection_with_unread_bytes_leaves_the_queue,test_session_login_and_failure_answers,test_kill_of_queued_session_keeps_nothing,test_release_survives_a_kill_at_each_boundary,test_slot_of_dead_session_task_is_given_back,test_stop_without_a_listener_ends_a_session,test_kill_claimed_before_the_session_begins,test_free_owner_frees_large_region_blocks_too repeat=1 source=build index=4002
+169:[SSHD] conn 2: ended before login: no login before its deadline of 8000 ms, after an authentication request was refused, waiting for the next
+170:[SSHD] conn 2: disconnect message sent, reason 12
+172:[SSHD] conn 3: ended before login: no login before its deadline of 8000 ms, after an authentication request was refused, waiting for the next
+173:[SSHD] conn 3: disconnect message sent, reason 12
+175:  session task: right password answer 0 authed 1; wrong password answer 1 authed 0 disconnect 12; unknown user answer 1 authed 0 disconnect 12
+176:  [ITER 1/1]  [PASS] test_session_login_and_failure_answers (8294615 us)
+177:[SSHD] conn 4: ended before login: its task was killed, with a password waiting to be checked; no check ran
+178:[SSHD] conn 4: disconnect message sent, reason 11
+180:  kill of a session with its check queued: kill rc 0; slot free 1, callback answer 2, disconnect 11, 0 left in the queue, cancelled +1, reaped +0
+181:  [ITER 1/1]  [PASS] test_kill_of_queued_session_keeps_nothing (585917 us)
+184:  session task stopped by task_kill (rc 0) with its check queued: slot free 1, reaped +1; next check rc 0, 1 place dropped
+185:  password copy in the slot: with the check queued 1, with the task dead and the slot not yet reclaimed (held 1) 1, after the release task 0
+186:  [ITER 1/1]  [PASS] test_slot_of_dead_session_task_is_given_back (851228 us)
+187:[SSHD] conn 6: ended before login: its task was killed, before the session began
+189:  kill claimed before the session task ran: claimed 1, session over 1, authed 0, cancelled +1, kex_fail +0, reaped +0, disconnect messages tried 0, callback calls 0; the held kill then returned -2
+190:  [ITER 1/1]  [PASS] test_kill_claimed_before_the_session_begins (19530 us)
+191:[SSHD] stopped; 1 session(s) disconnected, each ends when its current command does
+192:[SSHD] conn 7: ended before login: sshd stop, after an authentication request was refused, waiting for the next
+193:[SSHD] conn 7: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+195:  sshd_stop() with no listener while a session waits for its client: session over 1, cancelled +1, kex_fail +0, end reason 1 (stop is 1)
+196:  [ITER 1/1]  [PASS] test_stop_without_a_listener_ends_a_session (605733 us)
+197:[SSHD] conn 8: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+199:[SSHD] conn 9: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+201:  2 connections reset with their checks queued and bytes unread: ring 6 bytes / pending buffer 1, "all read" 0 0; sessions over 1 with the turn still held 1, 1 derivation, 0 left in the queue, kex_fail +2; ended for transport/not-checked and transport/not-checked
+202:  [ITER 1/1]  [PASS] test_lost_connection_with_unread_bytes_leaves_the_queue (680106 us)
+204:  task killed in the release of a dead session's things: on record at the kill 1; shell sessions in use 0 -> 1 -> 0, kbuf regions 0 -> 1 -> 0, 1 released by the next look, 4 of 4 slots free
+206:  task killed in a session's own teardown: on record at the kill 1; shell sessions in use 0 -> 1 -> 0, kbuf regions 0 -> 1 -> 0, 1 released by the next look, 4 of 4 slots free
+207:  [ITER 1/1]  [PASS] test_release_survives_a_kill_at_each_boundary (902946 us)
+208:  free_owner: in use 0 -> 4194560 with a 2 MB and a 256 B block of the owner and a 2 MB block of none -> 2097152 after free_owner; large block in the large region 1
+209:  [ITER 1/1]  [PASS] test_free_owner_frees_large_region_blocks_too (14225 us)
+227:  [ITER 1/1]  [PASS] test_net_init_live (7505 us)
+229:[FILTER] Summary
+230:[FILTER] [PASS] test_net_init_live: runs=1 passed=1 failed=0 ignored=0 us min=7505 avg=7505 max=7505
+231:[FILTER] [PASS] test_lost_connection_with_unread_bytes_leaves_the_queue: runs=1 passed=1 failed=0 ignored=0 us min=680106 avg=680106 max=680106
+232:[FILTER] [PASS] test_session_login_and_failure_answers: runs=1 passed=1 failed=0 ignored=0 us min=8294615 avg=8294615 max=8294615
+233:[FILTER] [PASS] test_kill_of_queued_session_keeps_nothing: runs=1 passed=1 failed=0 ignored=0 us min=585917 avg=585917 max=585917
+234:[FILTER] [PASS] test_release_survives_a_kill_at_each_boundary: runs=1 passed=1 failed=0 ignored=0 us min=902946 avg=902946 max=902946
+235:[FILTER] [PASS] test_slot_of_dead_session_task_is_given_back: runs=1 passed=1 failed=0 ignored=0 us min=851228 avg=851228 max=851228
+236:[FILTER] [PASS] test_stop_without_a_listener_ends_a_session: runs=1 passed=1 failed=0 ignored=0 us min=605733 avg=605733 max=605733
+237:[FILTER] [PASS] test_kill_claimed_before_the_session_begins: runs=1 passed=1 failed=0 ignored=0 us min=19530 avg=19530 max=19530
+238:[FILTER] [PASS] test_free_owner_frees_large_region_blocks_too: runs=1 passed=1 failed=0 ignored=0 us min=14225 avg=14225 max=14225
+247:[PDW] [PASS] no unexpected witness report
+253:[PASS] All test suites passed!
+--- end of make output ---
+[PASS] a closed file, then sync+cut, was read in boot 6
+[PASS] an open file, then sync+cut, was read in boot 6
+[PASS] /mnt/files/p1551.txt written in boot 1 was read in boot 6
+[PASS] kernel_2712.img on the boot partition is unchanged
+[PASS] config.txt on the boot partition is unchanged
+[PASS] the kernel added only slmstore/files.lfs to the boot partition
+make exit status: 0

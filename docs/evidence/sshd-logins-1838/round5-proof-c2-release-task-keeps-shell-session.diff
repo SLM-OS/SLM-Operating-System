@@ -1,0 +1,18 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index cfd0f20d1..b395a05e8 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -928,9 +928,11 @@ static void conn_release(struct sshd_conn *c, bool own_task)
+ #endif
+ 
+     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+-    shell_io_ssh_destroy(c->io);
++    if (own_task) {
++        shell_io_ssh_destroy(c->io);
++        shell_session_free(c->sess);
++    }
+     c->io = NULL;
+-    shell_session_free(c->sess);
+     c->sess = NULL;
+     if (own_task) {
+         session_reap_unwatch(&c->reap);

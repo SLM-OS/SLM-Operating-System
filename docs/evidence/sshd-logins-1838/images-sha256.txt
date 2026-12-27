@@ -11,3 +11,8 @@ Round 3 (clean tree at 51755bc76; its code is that of aa5af6525):
 
 bfa133370380eec17328bf49274e5033e7a043b7d8313fa0d321195de2f4132c  51755bc76  make kernel PLATFORM=RASPI5 NET_SSHD=ON KERNEL_BUILD_DIR=build/kernel-pi-5-2                  (pi-5-2, boots 1 and 2)
 108da7a85e46ad51dd252d954e96046e84d734dfe50ae6f281430738d8b8c513  51755bc76  make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON KERNEL_BUILD_DIR=build/kernel-jetson-nano-2  (jetson-nano-2)
+
+Merge of #1918 (clean tree at 47e29a97d, main at 7d639d1b8 merged in):
+
+ae123804b657db95cdc9c723b19dae090146d5630191356ffac0e689d60a7b61  47e29a97d  make kernel PLATFORM=RASPI5 NET_SSHD=ON KERNEL_BUILD_DIR=build/kernel-pi-5-2                  (pi-5-2, boots 1 and 2)
+3c3dc57b6599526e5336c04b2e5b2d96b9c7c3b2b3a6008e8e988e2ca5ef46f7  47e29a97d  make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON KERNEL_BUILD_DIR=build/kernel-jetson-nano-2  (jetson-nano-2)

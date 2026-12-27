@@ -724,9 +724,9 @@ matches what OpenSSH 6.8+ prompts for on first connection.
 
 DoS resistance is a partial gap. Every wrong-password attempt runs
 one scrypt (N=2^15, r=8, p=1, a 32 MB working buffer; one check took
-0.3 s on jetson-nano-2 and 0.5 to 0.6 s on pi-5-2 on build `51755bc76`,
+0.3 s on jetson-nano-2 and 0.5 to 0.6 s on pi-5-2 on build `47e29a97d`,
 2026-12-27, read from the step between the logins of a simultaneous
-round, 102 values per board, in the `-51755bc76-logins.txt` files of
+round, 102 values per board, in the `-47e29a97d-logins.txt` files of
 `docs/evidence/sshd-logins-1838/`), and there's no per-IP rate limit or
 connection-rate cap (#896). Slot occupancy is bounded: a
 connection that hasn't finished KEX and auth within 60 s
@@ -804,15 +804,15 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   SSH connections, whatever passwords those send and however often they
   try, plus one for each shell that runs `adduser` or `passwd` at that
   moment. A login for an unknown name has a place in the queue too, but
-  its turn takes no scrypt time. In time the bound is 3 scrypt runs: 16
-  to 22 s under QEMU's emulation on the development host, where one check
-  took 5.4 to 7.4 s (mean 6.0 s) in the run of 2026-12-27 on build
-  `c67159f63` (host load average about 3; on a busier host an earlier
-  build read 7.7 to 13.4 s). Measured on the boards (2026-12-27, build `51755bc76`,
+  its turn takes no scrypt time. In time the bound is 3 scrypt runs: 19
+  to 27 s under QEMU's emulation on the development host, where one check
+  took 6.3 to 8.9 s (mean 7.0 s) in the run of 2026-12-27 on build
+  `47e29a97d` (host load average 1.9 to 3.7; on a busier host an earlier
+  build read 7.7 to 13.4 s). Measured on the boards (2026-12-27, build `47e29a97d`,
   40 logins each beside three clients that sent a wrong password again
   the moment the last one was answered):
-  a login took at most 1.3 s on jetson-nano-2 (0.7 s alone) and at
-  most 2.5 s on pi-5-2 (1.2 to 1.3 s alone), key exchange included. The
+  a login took at most 1.4 s on jetson-nano-2 (0.6 to 0.7 s alone) and at
+  most 2.6 s on pi-5-2 (1.2 to 1.3 s alone), key exchange included. The
   Jetson ran in the clock governor's auto mode, as a login normally does,
   not `clocks fixed`; its times are what a client sees, not a benchmark.
   `test_guessing_checks_do_not_keep_right_password_out` checks the count,
@@ -831,7 +831,12 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   split, on build `51755bc76`: 0 of 257 and 0 of 40 on jetson-nano-2, 0 of
   222 and 0 of 40 on pi-5-2 (the `-51755bc76-logins.txt` files of
   `docs/evidence/sshd-logins-1838/`; neither console has a `wc_scrypt
-  failed` or `password not checked` line). What the
+  failed` or `password not checked` line). The same on build
+  `47e29a97d`, the code with #1918 merged in: 0 of 187 and 0 of 40 on
+  jetson-nano-2, 0 of 192 and 0 of 40 on pi-5-2 (the
+  `-47e29a97d-logins.txt` files; the pi-5-2 console file has neither
+  line; the jetson-nano-2 console was not captured whole in that run).
+  What the
   16 MB must hold is the state of 4 sessions; a session that could not
   allocate fails by itself and does not take a check's memory.
 - **What the bound does not cover.** The four connection slots themselves:
