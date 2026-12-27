@@ -542,12 +542,18 @@ static int ua_register_last(const char *name)
 {
     uint32_t fillers = 0;
     int idx;
+    char filler[] = "ua-filler-A";      /* a name can be registered once (#1876) */
     do {
-        idx = component_register(name, "1.0", COMPONENT_TYPE_SERVICE, TASK_PRIORITY_NORMAL);
+        idx = component_register(filler, "1.0", COMPONENT_TYPE_SERVICE, TASK_PRIORITY_NORMAL);
+        filler[sizeof(filler) - 2]++;
         if (idx >= 0 && idx != COMPONENT_MAX_COUNT - 1) {
             fillers |= 1u << idx;
         }
     } while (idx >= 0 && idx != COMPONENT_MAX_COUNT - 1);
+    if (idx >= 0) {
+        (void)component_unregister((uint32_t)idx);
+        idx = component_register(name, "1.0", COMPONENT_TYPE_SERVICE, TASK_PRIORITY_NORMAL);
+    }
     for (uint32_t i = 0; i < COMPONENT_MAX_COUNT; i++) {
         if (fillers & (1u << i)) {
             (void)component_unregister(i);
@@ -866,9 +872,15 @@ static void test_sys_infer_killed_caller_leaks_nothing(void)
     int kill = -100;
     if (u) {
         scheduler_add_task(u);
-        /* Blocked in the lock's sleep with both buffers recorded. */
+        /* Blocked in the lock's sleep with both buffers recorded. The state
+         * is read for 3 ms at a time, not once per sleep: the caller's sleeps
+         * and this task's end on the same timer tick, and on another CPU the
+         * caller is then spinning for the lock at every read made right after
+         * a sleep (jetson-nano-1: never seen blocked in 2 s). */
         for (uint64_t w = timer_get_count(); !held && ua_ms_since(w) < 2000u;) {
-            held = u->sys_buf[0] && u->sys_buf[1] && u->state == TASK_BLOCKED;
+            for (uint64_t p = timer_get_count(); !held && ua_ms_since(p) < 3u;) {
+                held = u->sys_buf[0] && u->sys_buf[1] && u->state == TASK_BLOCKED;
+            }
             if (!held) {
                 task_sleep_ms(1);
             }
