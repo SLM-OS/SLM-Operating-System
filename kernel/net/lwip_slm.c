@@ -1363,6 +1363,21 @@ bool net_stack_initialized(void) {
     return lwip_subsystem_initialized;
 }
 
+/* Runs lwip_init() if it has not run in this boot; true when this call
+ * ran it. net_init is the caller in an image; a test that needs lwIP's
+ * buffers (a pbuf) before any net_init calls it too. No interface is
+ * attached here. */
+bool net_stack_init_once(void) {
+    sys_prot_t lev = lwip_core_lock();
+    bool ran = !lwip_subsystem_initialized;
+    if (ran) {
+        lwip_init();
+        lwip_subsystem_initialized = true;
+    }
+    lwip_core_unlock(lev);
+    return ran;
+}
+
 /* Test hook: the attach step net_init / net_poll run. */
 int net_test_attach_pending(void) {
     return net_attach_pending();
@@ -1529,9 +1544,7 @@ int net_init(void) {
      * once per boot; re-running it would orphan allocations that
      * survived a teardown. */
     sys_prot_t init_lev = lwip_core_lock();
-    if (!lwip_subsystem_initialized) {
-        lwip_init();
-        lwip_subsystem_initialized = true;
+    if (net_stack_init_once()) {
         INFO("lwIP %s initialized", LWIP_VERSION_STRING);
     } else {
         INFO("lwIP subsystem already initialized — re-attaching netifs only");

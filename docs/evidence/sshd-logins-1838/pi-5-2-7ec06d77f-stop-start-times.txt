@@ -63,7 +63,9 @@ main build 02eaf7c81 (NET_SSHD=ON, kernel sha256 f97b56e571e9...), one boot
 Refused means: `sshd: listen on port 2222 failed`, `Command returned
 error: -4`. Listening means: `[SSHD] listening on port 2222`.
 
-Totals on pi-5-2 in this run: 7 `sshd start` attempts within 120 s of a
-stop, all 7 refused (5 on the head build, 2 on main); 5 attempts 124.9 to
+Totals on pi-5-2 in this run: 8 `sshd start` attempts within 120 s of a
+stop, all 8 refused (6 on the head build: 2, 1 and 1 after the three
+stops of boot 1 and 2 in boot 2; 2 on main). An earlier version of this
+file said 7 and 5: a miscount, the rows above were always these. 5 attempts 124.9 to
 125.4 s after a stop, all 5 accepted (4 on the head build, 1 on main).
 Every stop here closed at least one connection from the server's side.

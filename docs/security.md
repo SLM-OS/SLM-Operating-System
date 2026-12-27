@@ -758,7 +758,18 @@ deadline, with no memory for scrypt, or after `sshd stop` or a kill, an
 unknown name gets the same disconnect as a known one (reason 12, 7 or
 11, "Password checks run one at a time" below), not the failure answer
 that a known name would not have got. What remains distinguishable is
-the timing above: by one scrypt's time when the check can be done.
+timing, in two forms. When the check can be done, an unknown name is
+answered sooner by one scrypt's time (above). And near the deadline the
+two can end differently for the same reason: a known name's turn lasts
+one derivation, an unknown name's a few microseconds, so a turn that
+comes up with less than one derivation's time left gives a known name
+"no result before the deadline" (disconnect reason 12, console `no
+result from scrypt before the login deadline`) where an unknown name
+still gets the failure answer. The same claim therefore holds only for
+the cases where no derivation starts (no turn, no memory, stop, kill, a
+lost connection), not for "no result before the deadline". A client can
+reach that window only by holding a connection for nearly 60 s per
+probe.
 
 #### Password checks run one at a time
 
@@ -817,9 +828,14 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   16 MB must hold is the state of 4 sessions; a session that could not
   allocate fails by itself and does not take a check's memory.
 - **What the bound does not cover.** The four connection slots themselves:
-  a client that holds all four keeps others from connecting at all, each
-  for up to the 60 s pre-auth deadline (the per-IP follow-ups below). And
-  CPU time: a check runs on CPU 0 with the other sessions.
+  a client that holds all four keeps others from connecting at all. One
+  connection holds its slot for up to the 60 s pre-auth deadline, plus
+  one check if its derivation began just before the deadline (a
+  derivation is not interrupted). A client that connects again each time
+  it is dropped can keep the slots taken for as long as it likes: sshd
+  has no limit per source address or on the connection rate (#896, the
+  follow-ups below). And CPU time: a check runs on CPU 0 with the other
+  sessions.
 - **The login deadline covers the check.** A login has 60 s from the
   start of its session to the end of authentication
   (`SSHD_PREAUTH_TIMEOUT_S`), and the password check gets that deadline
@@ -837,28 +853,36 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   message, reason 12 (too many connections) or 7 (service not
   available), which OpenSSH shows as
   `Received disconnect from <host> port <port>:12:` in place of
-  `Permission denied`. For a login that `sshd stop` or a kill ended while
-  it waited (`PASSWD_E_CANCELLED`) sshd tries to send reason 11 (by
-  application). That message is best effort. After a kill the TCP
-  connection is still open and the client normally gets it. `sshd stop`
-  has closed the TCP side of every session before the session task
-  wakes, so there the send fails and the client sees its connection
+  `Permission denied`. The console says
+  `[SSHD] conn <n>: password not checked (<why>), ending the connection
+  with disconnect reason <r>; not a wrong password`, and `sshd status`
+  counts these logins as `pw_not_checked`, apart from `kex_fail`. A
+  login that `sshd stop` or a kill ended (`PASSWD_E_CANCELLED` if its
+  check was still queued) is not one of these: it is counted as
+  `cancelled`, and sshd tries to send reason 11 (by application). A
+  login whose connection was lost or closed by the client (the client
+  went away, `net restart` aborted the connection) is counted as a
+  failed handshake (`kex_fail`), and nothing is sent. In both cases a
+  check that was still queued is given up at the queue's next look,
+  without a derivation, also when bytes from the client were still
+  unread. Every disconnect message is best effort: one attempt, with the
+  connection closed right after it. After a kill or at the deadline the
+  TCP connection is still open and the client normally gets it. `sshd
+  stop` has closed the TCP side of every session before the session
+  task wakes, so there the send fails and the client sees its connection
   closed with no message. The console tells the two apart, after the
   attempt: `disconnect message sent, reason 11` or `disconnect message
   (reason 11) not sent: the connection is closed already, or takes no
   data` ("sent" means that lwIP took the bytes, not that the client
-  read them). A waiting login whose client has gone away (the client
-  closed, or `net restart` aborted the connection) gives up its place
-  in the queue within one look, without a derivation; it is counted as
-  a failed handshake (`kex_fail`), since nobody asked the session to
-  end. Known and unknown user names get the
-  same answer in each of these cases. wolfSSH's disconnect carries no text, so the reason
-  number is all a client gets. The console says
-  `[SSHD] conn <n>: password not checked (...), client disconnected with
-  reason <r>; not a wrong password`, and `sshd status` counts these logins
-  as `pw_not_checked`, apart from `kex_fail`. sshd keeps no count of failed
-  guesses (no backoff yet, below); a client's own count of wrong passwords
-  is not touched either, since it never gets the failure answer.
+  read them). Known and unknown user names are treated the same in each
+  case where no derivation starts (the exception, a result that comes
+  after the deadline, is under "Hardening" above). wolfSSH's disconnect
+  carries no text, so the reason number is all a client gets. sshd keeps
+  no count of failed guesses (no backoff yet, below); a client's own
+  count of wrong passwords is not touched either, since it never gets
+  the failure answer. The full list of how a session can end before
+  login, with the counter and console line of each:
+  [`ssh.md`](ssh.md#how-a-session-ends-before-login).
 - **Kill and `sshd stop`.** The task whose turn it is cannot be killed
   until its scrypt has returned (`kill` reports it as holding a lock): a
   task killed inside scrypt would keep the 32 MB until the next boot.
@@ -875,24 +899,35 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   kill-deferred section (`kernel/include/kill_defer.h`): the shell's
   `kill` of it while its check waits becomes a request, the wait ends
   at the waiter's next look (10 ms sleeps), the copy of the password is
-  wiped, the client is sent a disconnect and the session's wolfSSH
-  object and connection slot are freed by the task itself. A session
-  task that is gone without that (a raw `task_kill`, or the forced kill
-  after the section's 5 s bound) has its slot closed by the daemon at
-  the next connection, `sshd status`, `sshd start` or `sshd stop`
-  (`reaped=` in `sshd status`); the stack of such a task, with its copy
-  of the password, is freed without being wiped (#1500). `sshd stop`
+  wiped, a disconnect message is tried and the session's wolfSSH
+  object and connection slot are freed by the task itself. The copy of
+  the password that is checked lives in the connection slot, not on the
+  task's stack, and whoever closes the slot wipes it. So a session
+  task that is gone without its own cleanup (a raw `task_kill`, or the
+  forced kill after the section's 5 s bound) leaves no password behind
+  once the daemon has closed its slot, at the next connection, `sshd
+  status`, `sshd start` or `sshd stop` (`reaped=` in `sshd status`;
+  `test_slot_of_dead_session_task_is_given_back` reads the bytes before
+  and after). Not covered: the copies inside wolfSSH (the decrypted
+  packet in the session's input buffer, #1914) and whatever else such a
+  task had on its stack (#1500). `sshd stop`
   closes the listener and the TCP side of every session and asks each
   session task to end; a task asleep in the wait for its check's turn,
   or waiting for its client's next message, sees the request at its next
   look and is counted as `cancelled`, not as a failed handshake, and it
-  frees its own wolfSSH object and slot. Its console line says where the
-  login was: `[SSHD] conn <n>: ended before login (sshd stop, or its task
-  was killed), while its password check waited for its turn; no check
-  ran`, or `during its password check; the result was not used`, or
-  `before its password check`. The slot stays taken until
+  frees its own wolfSSH object and slot. A stop that arrives while
+  `wolfSSH_accept` is at work on a client's message is seen there too:
+  the receive hook hands over no more bytes and the user-auth callback
+  answers nothing, so a request that arrives after the stop is neither
+  refused nor queued. The console line says why the session ended and
+  where the login was, for example `[SSHD] conn <n>: ended before login:
+  sshd stop, with a password waiting to be checked; no check ran`
+  ([`ssh.md`](ssh.md#how-a-session-ends-before-login) has every reason
+  and phase). The slot stays taken until
   then, so a listener started again at once cannot hand it to a new
-  connection.
+  connection. What a session holds, and who releases each thing when
+  its task dies at any point, is in
+  [`ssh.md`](ssh.md#what-a-session-holds).
 - **A session task killed after login.** The slot of a logged-in session
   whose task is gone (the shell's `kill` of it while its shell runs, a
   raw `task_kill`) is closed by the daemon at the same four points, and
@@ -907,7 +942,21 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
 
 The scrypt parameters are unchanged.
 
+Two weaknesses found in the review of #1838 are on `main` as well and
+are not fixed by it: wolfSSH does not check a password request's length
+field against the packet before it calls the user-auth callback, so the
+callback can copy up to 128 bytes from beyond the payload into the
+password candidate (an out-of-bounds read before login; nothing is sent
+back, #1913); and the decrypted password in the session's wolfSSH input
+buffer and scrypt's 32 MB working buffer go back to the wolfssl heap
+without being wiped (#1914).
+
 Follow-ups:
+
+- ☐🎫 Check `passwordSz` against the packet length in the vendored
+      wolfSSH — #1913
+- ☐🎫 Wipe the wolfSSH input buffer and scrypt's working buffer before
+      they are freed — #1914
 
 - ☐ Per-source-IP failure backoff (1 s after 3 fails, 10 s
       after 10, 60 s after 30 — reset on success or 5 min idle).

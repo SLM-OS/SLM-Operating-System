@@ -821,6 +821,8 @@ static bool login_over(void *ctx)
            (l->done || l->task->generation != l->generation);
 }
 
+static bool login_task_gone(void *ctx);
+
 /* One place in the queue besides the holder: the session's check. */
 static bool kdf_n_queued(void *ctx)
 {
@@ -839,7 +841,9 @@ static void sessions_reset(void)
 /*
  * The whole path of a login through the daemon's session task: the right
  * password logs in; a wrong one and an unknown user get the failure answer
- * and the session then ends at its deadline without a disconnect message.
+ * and the session then ends at its deadline, with the deadline's disconnect
+ * message (reason 12), counted as a timeout and not as a password that was
+ * not checked.
  * (Fails if the user-auth callback is not registered on the context or the
  * session is not handed to it.)
  */
@@ -878,10 +882,14 @@ static void test_session_login_and_failure_answers(void)
     TEST_ASSERT_EQUAL_UINT32(0u, ok.disconnect_reason);
     TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_FAILURE, wrong.auth_answer);
     TEST_ASSERT_FALSE(wrong.authed);
-    TEST_ASSERT_EQUAL_UINT32(0u, wrong.disconnect_reason);
+    TEST_ASSERT_EQUAL_UINT32(12u, wrong.disconnect_reason);
+    TEST_ASSERT_EQUAL_INT(SSHD_END_DEADLINE, wrong.end_reason);
+    TEST_ASSERT_EQUAL_INT(SSHD_PHASE_ANSWERED, wrong.end_phase);
     TEST_ASSERT_EQUAL_INT(SSHD_TEST_AUTH_FAILURE, nouser.auth_answer);
     TEST_ASSERT_FALSE(nouser.authed);
-    TEST_ASSERT_EQUAL_UINT32(0u, nouser.disconnect_reason);
+    TEST_ASSERT_EQUAL_UINT32(12u, nouser.disconnect_reason);
+    TEST_ASSERT_EQUAL_INT(SSHD_END_DEADLINE, nouser.end_reason);
+    TEST_ASSERT_EQUAL_INT(-1, ok.end_reason);
     TEST_ASSERT_EQUAL_UINT32(1u, after.kex_completed - before.kex_completed);
     TEST_ASSERT_EQUAL_UINT32(2u, after.kex_timeouts - before.kex_timeouts);
     TEST_ASSERT_EQUAL_UINT32(0u, after.auth_not_checked - before.auth_not_checked);
@@ -1133,6 +1141,8 @@ static void test_stop_during_queued_check(void)
     /* It was the wait for the turn that ended, which the console line of
      * the session says too. */
     TEST_ASSERT_TRUE(l.left_queue);
+    TEST_ASSERT_EQUAL_INT(SSHD_END_STOP, l.end_reason);
+    TEST_ASSERT_EQUAL_INT(SSHD_PHASE_NOT_CHECKED, l.end_phase);
     TEST_ASSERT_EQUAL_UINT32(0u, after.auth_not_checked - before.auth_not_checked);
     TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
     TEST_ASSERT_EQUAL_INT(PASSWD_OK, holder.rc);
@@ -1165,8 +1175,10 @@ static void test_kill_of_queued_session_keeps_nothing(void)
     bool queued = held_turn && sshd_test_login_start(&l) &&
         wait_sleeping("session's check queued", kdf_one_queued, NULL,
                         TEST_WAIT_S(60)) >= 0;
+    bool copy_queued = queued && sshd_test_pw_copy_set(l.handle);
     int kill_rc = queued ? task_kill_deferring(l.task, l.generation) : -99;
     bool slot_free = !sshd_test_slot_in_use(l.handle);
+    bool copy_after = sshd_test_pw_copy_set(l.handle);
     struct passwd_kdf_stats ks;
     passwd_kdf_get_stats(&ks);
     sshd_get_stats(&after);
@@ -1197,6 +1209,12 @@ static void test_kill_of_queued_session_keeps_nothing(void)
     TEST_ASSERT_EQUAL_UINT32(1u, l.disconnect_attempts);
     TEST_ASSERT_EQUAL_UINT32(1u, l.disconnects_sent);
     TEST_ASSERT_TRUE(l.left_queue);
+    TEST_ASSERT_TRUE_MESSAGE(copy_queued,
+        "the queued session's slot did not hold the password to check");
+    TEST_ASSERT_TRUE_MESSAGE(!copy_after,
+        "the slot still holds the password after the session ended");
+    TEST_ASSERT_EQUAL_INT(SSHD_END_KILL, l.end_reason);
+    TEST_ASSERT_EQUAL_INT(SSHD_PHASE_NOT_CHECKED, l.end_phase);
     TEST_ASSERT_EQUAL_UINT32(0u, ks.queued);
     TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_cancelled - before.sessions_cancelled);
     /* The task did it all itself: nothing was left for the reaper. */
@@ -1232,10 +1250,23 @@ static void test_slot_of_dead_session_task_is_given_back(void)
     bool queued = held_turn && sshd_test_login_start(&l) &&
         wait_sleeping("session's check queued", kdf_one_queued, NULL,
                         TEST_WAIT_S(60)) >= 0;
+    /* The password the session waits to have checked is in its slot, not on
+     * the task's stack (C2): there before the kill, still there with the
+     * task dead (a task stopped by force wipes nothing), and wiped by the
+     * reaper that gives the slot back. task_kill is the forced stop: it is
+     * what a `kill` ends in when its wait for the pre-auth section runs
+     * out, and it stops the task where it is. */
+    bool copy_queued = queued && sshd_test_pw_copy_set(l.handle);
     int kill_rc = queued ? task_kill(l.task, l.generation) : -99;
+    bool task_gone = queued &&
+        wait_sleeping("killed session task gone", login_task_gone, &l,
+                      TEST_WAIT_S(60)) >= 0;
+    bool copy_dead = sshd_test_pw_copy_set(l.handle);
+    bool held_dead = sshd_test_slot_in_use(l.handle);
     /* sshd_get_stats looks at the slots. */
     sshd_get_stats(&after);
     bool slot_free = !sshd_test_slot_in_use(l.handle);
+    bool copy_after = sshd_test_pw_copy_set(l.handle);
     kdf.hold = false;
     int rc = passwd_verify_wait("rosa", "right-pw", 20000u);
     passwd_kdf_get_stats(&kafter);
@@ -1250,6 +1281,17 @@ static void test_slot_of_dead_session_task_is_given_back(void)
     TEST_ASSERT_TRUE(held_turn);
     TEST_ASSERT_TRUE(queued);
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_rc);
+    uart_printf("  password copy in the slot: with the check queued %d, with "
+                "the task dead and the slot not yet reclaimed (held %d) %d, "
+                "after the reaper %d\n", (int)copy_queued, (int)held_dead,
+                (int)copy_dead, (int)copy_after);
+    TEST_ASSERT_TRUE(task_gone);
+    TEST_ASSERT_TRUE_MESSAGE(copy_queued,
+        "the queued session's slot did not hold the password to check");
+    TEST_ASSERT_TRUE_MESSAGE(held_dead && copy_dead,
+        "the dead task's slot was not left as the kill found it");
+    TEST_ASSERT_TRUE_MESSAGE(!copy_after,
+        "the reaper gave the slot back with the password still in it");
     TEST_ASSERT_TRUE_MESSAGE(slot_free,
         "the slot of a session task that is gone was not given back");
     TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_reaped - before.sessions_reaped);
@@ -1495,6 +1537,8 @@ static void test_lost_client_gives_up_its_place_in_the_queue(void)
         TEST_ASSERT_FALSE(l[i]->authed);
         TEST_ASSERT_EQUAL_UINT32(0u, l[i]->disconnect_attempts);
         TEST_ASSERT_TRUE(l[i]->pw_copy_wiped);
+        TEST_ASSERT_EQUAL_INT(SSHD_END_TRANSPORT, l[i]->end_reason);
+        TEST_ASSERT_EQUAL_INT(SSHD_PHASE_NOT_CHECKED, l[i]->end_phase);
     }
     TEST_ASSERT_EQUAL_UINT32(3u, after.kex_failed - before.kex_failed);
     TEST_ASSERT_EQUAL_UINT32(0u, after.sessions_cancelled - before.sessions_cancelled);
@@ -1555,6 +1599,10 @@ static void test_stop_while_waiting_for_the_client_is_a_stop(void)
     TEST_ASSERT_EQUAL_UINT32(1u, l.disconnect_attempts);
     TEST_ASSERT_TRUE_MESSAGE(l.disconnects_sent == 0u,
         "a disconnect message the connection did not take was counted as sent");
+    /* The console line says where the login was: after an answered
+     * attempt, not "before its password check" (round 3, C7). */
+    TEST_ASSERT_EQUAL_INT(SSHD_END_STOP, l.end_reason);
+    TEST_ASSERT_EQUAL_INT(SSHD_PHASE_ANSWERED, l.end_phase);
     TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
 }
 
@@ -1591,16 +1639,20 @@ static void test_dead_logged_in_sessions_give_everything_back(void)
     sessions_reset();
     sshd_test_release_all_slots();
     sshd_test_set_preauth_ms(30000u);
-    bool ok[2] = { false, false };
-    uint32_t free_after[2] = { 0, 0 }, pool_held[2] = { 0, 0 },
-             pool_after[2] = { 0, 0 }, released[2] = { 0, 0 },
-             logins[2] = { 0, 0 }, kills[2] = { 0, 0 }, asked[2] = { 0, 0 };
-    bool full[2] = { false, false };
+    /* The third way (round 3, C9): sshd_stop() itself, with no listener,
+     * as a second `sshd stop` finds the daemon. */
+    enum { MODES = 3 };
+    bool listening = sshd_listening();
+    bool ok[MODES] = { false };
+    uint32_t free_after[MODES] = { 0 }, pool_held[MODES] = { 0 },
+             pool_after[MODES] = { 0 }, released[MODES] = { 0 },
+             logins[MODES] = { 0 }, kills[MODES] = { 0 }, asked[MODES] = { 0 };
+    bool full[MODES] = { false };
     uint32_t pool_before = shell_session_pool_in_use();
     /* Each shell I/O object is one kbuf region. */
-    size_t kbuf_before = kbuf_region_count(), kbuf_after[2] = { 0, 0 };
+    size_t kbuf_before = kbuf_region_count(), kbuf_after[MODES] = { 0 };
 
-    for (unsigned mode = 0; mode < 2u; mode++) {
+    for (unsigned mode = 0; !listening && mode < MODES; mode++) {
         struct sshd_stats before, after;
         sshd_get_stats(&before);
         uint32_t released_before = sshd_test_orphans_released();
@@ -1628,6 +1680,11 @@ static void test_dead_logged_in_sessions_give_everything_back(void)
         }
         if (mode == 0u) {
             free_after[mode] = sshd_test_reap();    /* a new connection */
+        } else if (mode == 2u) {
+            (void)sshd_stop();                      /* no listener */
+            for (unsigned i = 0; i < N; i++) {
+                if (!sshd_test_slot_in_use(held[i].handle)) free_after[mode]++;
+            }
         } else {
             struct sshd_test_stop st = { 0 };       /* sshd stop */
             sshd_test_stop_sessions(NULL, &st);
@@ -1659,7 +1716,9 @@ static void test_dead_logged_in_sessions_give_everything_back(void)
                     "free, shell sessions in use %u -> %u -> %u, %u orphans "
                     "released, reaped +%u; then %u of %u new logins\n",
                     (unsigned)N,
-                    mode == 0u ? "a new connection's look" : "sshd stop",
+                    mode == 0u ? "a new connection's look"
+                    : mode == 1u ? "what sshd stop does to the sessions"
+                                 : "sshd_stop() with no listener",
                     (int)full[mode], (unsigned)kills[mode],
                     (unsigned)asked[mode], (unsigned)free_after[mode],
                     (unsigned)N, (unsigned)pool_before,
@@ -1671,7 +1730,9 @@ static void test_dead_logged_in_sessions_give_everything_back(void)
     sessions_reset();
     sshd_test_release_all_slots();
 
-    for (unsigned mode = 0; mode < 2u; mode++) {
+    TEST_ASSERT_FALSE_MESSAGE(listening,
+        "this test calls sshd_stop() and expects no listener in a test kernel");
+    for (unsigned mode = 0; mode < MODES; mode++) {
         TEST_ASSERT_TRUE(full[mode]);
         TEST_ASSERT_EQUAL_UINT32(N, kills[mode]);
         TEST_ASSERT_EQUAL_UINT32(pool_before + N, pool_held[mode]);
@@ -1689,7 +1750,680 @@ static void test_dead_logged_in_sessions_give_everything_back(void)
     }
 }
 
+/* ---- round 3: how a session ends, by phase and reason (docs/ssh.md) ---- */
+
+static const char *end_name(int why)
+{
+    switch (why) {
+    case SSHD_END_NONE:      return "none";
+    case SSHD_END_STOP:      return "stop";
+    case SSHD_END_KILL:      return "kill";
+    case SSHD_END_TRANSPORT: return "transport";
+    case SSHD_END_DEADLINE:  return "deadline";
+    default:                 return "-";
+    }
+}
+
+static const char *phase_name(int phase)
+{
+    switch (phase) {
+    case SSHD_PHASE_KEX:           return "kex";
+    case SSHD_PHASE_AUTH_ENTRY:    return "auth-entry";
+    case SSHD_PHASE_AUTH_CHECK:    return "auth-check";
+    case SSHD_PHASE_NOT_CHECKED:   return "not-checked";
+    case SSHD_PHASE_RESULT_UNUSED: return "result-unused";
+    case SSHD_PHASE_ANSWERED:      return "answered";
+    case SSHD_PHASE_DONE:          return "done";
+    default:                       return "-";
+    }
+}
+
+/* What a session's ending is expected to have done, and what it did. */
+struct end_expect {
+    int      reason, phase;
+    uint32_t cancelled, kex_fail, timeouts, not_checked;    /* counter steps */
+    uint32_t attempts, sent, disconnect;    /* disconnect message */
+};
+
+/* Compare, print one row, return whether it matched. */
+static bool end_row(const char *what, const struct sshd_test_login *l,
+                    const struct sshd_stats *before,
+                    const struct sshd_stats *after,
+                    const struct end_expect *e)
+{
+    const uint32_t cancelled = after->sessions_cancelled - before->sessions_cancelled;
+    const uint32_t kex_fail = after->kex_failed - before->kex_failed;
+    const uint32_t timeouts = after->kex_timeouts - before->kex_timeouts;
+    const uint32_t not_checked = after->auth_not_checked - before->auth_not_checked;
+    const bool ok = l->end_reason == e->reason && l->end_phase == e->phase &&
+        cancelled == e->cancelled && kex_fail == e->kex_fail &&
+        timeouts == e->timeouts && not_checked == e->not_checked &&
+        l->disconnect_attempts == e->attempts &&
+        l->disconnects_sent == e->sent &&
+        l->disconnect_reason == e->disconnect && !l->authed &&
+        after->active == before->active &&
+        after->kex_completed == before->kex_completed;
+    uart_printf("  %s %s/%s cancelled +%u kex_fail +%u timeouts +%u "
+                "pw_not_checked +%u, disconnect tried %u sent %u reason %u, "
+                "answer %d%s\n", what, end_name(l->end_reason),
+                phase_name(l->end_phase), (unsigned)cancelled,
+                (unsigned)kex_fail, (unsigned)timeouts, (unsigned)not_checked,
+                (unsigned)l->disconnect_attempts, (unsigned)l->disconnects_sent,
+                (unsigned)l->disconnect_reason, l->auth_answer,
+                ok ? "" : "   <-- NOT AS EXPECTED");
+    return ok;
+}
+
+static bool login_stepping(void *ctx)
+{
+    const struct sshd_test_login *l = ctx;
+    return l->steps >= 2u;
+}
+
+enum end_how { HOW_STOP, HOW_KILL, HOW_RESET, HOW_FIN_UNREAD, HOW_DEADLINE,
+               HOW_COUNT };
+
+static const char *const how_name[HOW_COUNT] = {
+    "sshd stop", "kill request", "connection reset",
+    "FIN with bytes unread", "deadline",
+};
+
+/* The ending each reason gives while the session waits for its client's
+ * next message. Stop: the message is tried on a closed connection. */
+static void how_expect(enum end_how how, int phase, struct end_expect *e)
+{
+    *e = (struct end_expect){ .phase = phase };
+    switch (how) {
+    case HOW_STOP:
+        e->reason = SSHD_END_STOP; e->cancelled = 1; e->attempts = 1;
+        e->disconnect = 11;
+        break;
+    case HOW_KILL:
+        e->reason = SSHD_END_KILL; e->cancelled = 1; e->attempts = 1;
+        e->sent = 1; e->disconnect = 11;
+        break;
+    case HOW_RESET:
+    case HOW_FIN_UNREAD:
+        e->reason = SSHD_END_TRANSPORT; e->kex_fail = 1;
+        break;
+    default:
+        e->reason = SSHD_END_DEADLINE; e->kex_fail = 1; e->timeouts = 1;
+        e->attempts = 1; e->sent = 1; e->disconnect = 12;
+        break;
+    }
+}
+
+/* Make `how` happen to a session that runs. */
+static void how_do(enum end_how how, struct sshd_test_login *l)
+{
+    struct sshd_test_stop st = { 0 };
+    switch (how) {
+    case HOW_STOP:
+        l->send_fails = true;       /* the stop closes the TCP side */
+        sshd_test_stop_sessions(l->handle, &st);
+        break;
+    case HOW_KILL:
+        (void)task_kill_deferring(l->task, l->generation);
+        break;
+    case HOW_RESET:
+        sshd_test_peer_gone(l->handle, true);
+        break;
+    case HOW_FIN_UNREAD:
+        (void)sshd_test_ring_push(l->handle, "unread", 6u);
+        sshd_test_peer_gone(l->handle, false);
+        break;
+    default:
+        break;                      /* the deadline comes by itself */
+    }
+}
+
+/*
+ * A session that waits for its client's next message, ended for each of
+ * the reasons: during key exchange (no authentication request yet), or
+ * after a request was answered. One reason, one counter, one disconnect
+ * rule, whatever the phase; the phase is what the console line names.
+ */
+static unsigned end_while_waiting(bool answered)
+{
+    static struct sshd_test_login l;
+    unsigned bad = 0;
+    for (unsigned h = 0; h < HOW_COUNT; h++) {
+        const enum end_how how = (enum end_how)h;
+        l = (struct sshd_test_login){ .user = "xena", .pw = "wrong-pw",
+                                      .no_request = !answered };
+        sessions_reset();
+        sshd_test_release_all_slots();
+        struct sshd_stats before, after;
+        sshd_get_stats(&before);
+        sshd_test_set_preauth_ms(how == HOW_DEADLINE ? 1500u : 30000u);
+        bool up = sshd_test_login_start(&l) &&
+            wait_sleeping("session waits for its client",
+                          answered ? login_answered : login_stepping, &l,
+                          TEST_WAIT_S(60)) >= 0;
+        if (up) {
+            task_sleep_ms(30);      /* into its sleep between two looks */
+            how_do(how, &l);
+        }
+        bool over = up &&
+            wait_sleeping("session over", login_over, &l, TEST_WAIT_S(60)) >= 0;
+        sshd_get_stats(&after);
+        struct end_expect e;
+        how_expect(how, answered ? SSHD_PHASE_ANSWERED : SSHD_PHASE_KEX, &e);
+        char what[64];
+        uart_snprintf(what, sizeof(what), "%s, %s:",
+                      answered ? "request answered" : "key exchange",
+                      how_name[h]);
+        if (!over || !end_row(what, &l, &before, &after, &e)) bad++;
+        if (answered && l.auth_answer != SSHD_TEST_AUTH_FAILURE) bad++;
+    }
+    sessions_reset();
+    return bad;
+}
+
+static void test_session_ended_during_key_exchange_by_each_reason(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(0u, end_while_waiting(false));
+}
+
+static void test_session_ended_after_an_answer_by_each_reason(void)
+{
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("xena"));
+    TEST_ASSERT_EQUAL_UINT32(0u, end_while_waiting(true));
+}
+
+/* What the test does inside an accept step, on the session task: read from
+ * the connection, make the reason happen, read again. */
+static struct {
+    enum end_how how;
+    int recv_before, recv_after;
+    struct sshd_test_buffered left;
+    volatile bool wants_kill;   /* the session task waits for a kill request */
+} in_step;
+
+static bool step_wants_kill(void *ctx)
+{
+    (void)ctx;
+    return in_step.wants_kill;
+}
+
+static void in_step_fn(struct sshd_test_login *l)
+{
+    uint8_t buf[2];
+    (void)sshd_test_ring_push(l->handle, "abcd", 4u);
+    in_step.recv_before = sshd_test_io_recv(l->handle, buf, sizeof(buf));
+    if (in_step.how == HOW_DEADLINE) {
+        task_sleep_ms(2000);        /* past the 1500 ms limit */
+    } else if (in_step.how == HOW_KILL) {
+        /* A kill comes from another task: the test's own task sends it
+         * once this one asks, and this one goes on when the request is on
+         * record. */
+        in_step.wants_kill = true;
+        for (int i = 0; i < 3000 && !kill_defer_requested(); i++) {
+            task_sleep_ms(1);
+        }
+    } else {
+        how_do(in_step.how, l);
+    }
+    in_step.recv_after = sshd_test_io_recv(l->handle, buf, sizeof(buf));
+    sshd_test_buffered(l->handle, &in_step.left);
+}
+
+/*
+ * A reason to end that arrives while wolfSSH_accept runs, after the session
+ * task's own look (round 3: S1, C5). wolfSSH_accept handles one client
+ * message after another without returning, so the two places every message
+ * passes ask too:
+ *
+ * - the receive hook: with two unread bytes in the ring it reads them
+ *   before the reason, and fails after it;
+ * - the user-auth callback, before anything else: a request it would have
+ *   refused without a check (no password, a password too long to be one,
+ *   another method) is not answered with a failure, and a password is not
+ *   queued and nothing is derived.
+ *
+ * And the result of the step is looked at only after the reason: a step
+ * that failed with a socket error because `sshd stop` closed the connection
+ * under it is a stop (cancelled), not a failed key exchange.
+ */
+static void test_reason_to_end_found_inside_an_accept_step(void)
+{
+    static char too_long[PASSWD_MAX_PASSWORD_LEN + 2u];
+    static const struct {
+        const char  *what;
+        enum end_how how;
+        const char  *pw;
+        bool         not_password, step_fatal;
+    } cases[] = {
+        { "stop, then a request without a password:", HOW_STOP, "", false, false },
+        { "stop, then a password too long:", HOW_STOP, too_long, false, false },
+        { "stop, then another method's request:", HOW_STOP, "right-pw", true, false },
+        { "stop, then a password:", HOW_STOP, "right-pw", false, false },
+        { "kill, then a password:", HOW_KILL, "right-pw", false, false },
+        { "kill, then a request without one:", HOW_KILL, "", false, false },
+        { "reset, then a password:", HOW_RESET, "right-pw", false, false },
+        { "FIN, then a password:", HOW_FIN_UNREAD, "right-pw", false, false },
+        { "deadline, then a password:", HOW_DEADLINE, "right-pw", false, false },
+        { "deadline, then a request without one:", HOW_DEADLINE, "", false, false },
+        { "stop; the step fails, socket error:", HOW_STOP, "right-pw", false, true },
+        { "reset; the step fails, socket error:", HOW_RESET, "right-pw", false, true },
+        { "kill; the step fails, socket error:", HOW_KILL, "right-pw", false, true },
+    };
+    enum { CASES = sizeof(cases) / sizeof(cases[0]) };
+    static struct sshd_test_login l;
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("yara"));
+    memset(too_long, 'x', sizeof(too_long) - 1u);
+
+    unsigned bad = 0;
+    for (unsigned i = 0; i < CASES; i++) {
+        l = (struct sshd_test_login){ .user = "yara", .pw = cases[i].pw,
+            .not_password = cases[i].not_password,
+            .step_fatal = cases[i].step_fatal, .in_step = in_step_fn };
+        sessions_reset();
+        sshd_test_release_all_slots();
+        memset(&in_step, 0, sizeof(in_step));
+        in_step.how = cases[i].how;
+        passwd_test_kdf_hook = kdf_hook;
+        struct sshd_stats before, after;
+        sshd_get_stats(&before);
+        sshd_test_set_preauth_ms(cases[i].how == HOW_DEADLINE ? 1500u : 30000u);
+        bool started = sshd_test_login_start(&l);
+        if (started && cases[i].how == HOW_KILL &&
+            wait_sleeping("the step asks for its kill", step_wants_kill, NULL,
+                          TEST_WAIT_S(60)) >= 0) {
+            how_do(HOW_KILL, &l);   /* returns when the task has ended */
+        }
+        bool over = started &&
+            wait_sleeping("session over", login_over, &l, TEST_WAIT_S(60)) >= 0;
+        uint32_t runs = kdf.runs;
+        sshd_get_stats(&after);
+        struct end_expect e;
+        how_expect(cases[i].how, cases[i].step_fatal ? SSHD_PHASE_KEX
+                                                     : SSHD_PHASE_AUTH_ENTRY, &e);
+        bool ok = over && end_row(cases[i].what, &l, &before, &after, &e);
+        /* The callback, where it was reached, answered nothing. */
+        const int answer = cases[i].step_fatal ? -1 : SSHD_TEST_AUTH_NOT_CHECKED;
+        uart_printf("      read before the reason %d, after it %d with %u "
+                    "bytes still unread; callback calls %u, derivations %u\n",
+                    in_step.recv_before, in_step.recv_after,
+                    (unsigned)in_step.left.ring_bytes, (unsigned)l.auth_calls,
+                    (unsigned)runs);
+        if (!ok || l.auth_answer != answer || runs != 0u ||
+            in_step.recv_before != 2 || in_step.recv_after != -1 ||
+            in_step.left.ring_bytes < 2u) {
+            bad++;
+        }
+    }
+    /* Without a reason to end, the same failed step is a failed key
+     * exchange, and the receive hook goes on reading. */
+    l = (struct sshd_test_login){ .user = "yara", .pw = "right-pw",
+                                  .step_fatal = true };
+    sessions_reset();
+    sshd_test_release_all_slots();
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    sshd_test_set_preauth_ms(30000u);
+    bool over = sshd_test_login_start(&l) &&
+        wait_sleeping("session over", login_over, &l, TEST_WAIT_S(60)) >= 0;
+    sshd_get_stats(&after);
+    sessions_reset();
+    uart_printf("  the step fails with no reason to end: kex_fail +%u, "
+                "cancelled +%u, ended for %s\n",
+                (unsigned)(after.kex_failed - before.kex_failed),
+                (unsigned)(after.sessions_cancelled - before.sessions_cancelled),
+                end_name(l.end_reason));
+
+    TEST_ASSERT_TRUE_MESSAGE(bad == 0u,
+        "a reason to end found inside an accept step was not acted on as the "
+        "table in docs/ssh.md says (rows marked above)");
+    TEST_ASSERT_TRUE(over);
+    TEST_ASSERT_EQUAL_UINT32(1u, after.kex_failed - before.kex_failed);
+    TEST_ASSERT_EQUAL_UINT32(0u, after.sessions_cancelled - before.sessions_cancelled);
+    TEST_ASSERT_EQUAL_INT(-1, l.end_reason);
+}
+
+static bool kdf_deriving(void *ctx)
+{
+    (void)ctx;
+    return kdf.in_flight >= 1;
+}
+
+/*
+ * A reason to end that arrives while the session's own derivation runs, or
+ * after the login was accepted and the rest of the handshake is under way:
+ * the derivation cannot be interrupted, its result is not used (a right
+ * password does not log in), and the console line says so (C7).
+ */
+static void test_session_ended_during_its_check_or_after_it(void)
+{
+    static struct sshd_test_login l;
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("zoe"));
+
+    unsigned bad = 0;
+    bool left_queue = false;
+    static const enum end_how hows[3] = { HOW_STOP, HOW_RESET, HOW_KILL };
+    for (unsigned i = 0; i < 6u; i++) {
+        const bool in_check = (i < 3u);
+        /* The kill request waits for the task to leave its section, so
+         * how_do returns only when the session has ended. */
+        const enum end_how how = hows[i % 3u];
+        l = (struct sshd_test_login){ .user = "zoe", .pw = "right-pw",
+                                      .after_auth_ms = in_check ? 0u : 1500u };
+        sessions_reset();
+        sshd_test_release_all_slots();
+        kdf.dwell_ms = in_check ? 1500u : 0u;
+        passwd_test_kdf_hook = kdf_hook;
+        struct sshd_stats before, after;
+        sshd_get_stats(&before);
+        sshd_test_set_preauth_ms(30000u);
+        bool up = sshd_test_login_start(&l) &&
+            wait_sleeping(in_check ? "derivation running" : "login accepted",
+                          in_check ? kdf_deriving : login_answered,
+                          in_check ? NULL : (void *)&l, TEST_WAIT_S(60)) >= 0;
+        if (up) {
+            task_sleep_ms(50);
+            how_do(how, &l);
+        }
+        bool over = up &&
+            wait_sleeping("session over", login_over, &l, TEST_WAIT_S(60)) >= 0;
+        uint32_t runs = kdf.runs;
+        sshd_get_stats(&after);
+        struct end_expect e;
+        how_expect(how, in_check ? SSHD_PHASE_RESULT_UNUSED : SSHD_PHASE_DONE, &e);
+        char what[64];
+        uart_snprintf(what, sizeof(what), "%s, %s:",
+                      in_check ? "derivation running" : "login accepted",
+                      how_name[how]);
+        if (!over || !end_row(what, &l, &before, &after, &e) || runs != 1u) bad++;
+        if (in_check) left_queue = left_queue || l.left_queue;
+    }
+    sessions_reset();
+    TEST_ASSERT_TRUE_MESSAGE(bad == 0u,
+        "a session ended during or after its password check was not handled "
+        "as the table in docs/ssh.md says (rows marked above)");
+    TEST_ASSERT_FALSE_MESSAGE(left_queue,
+        "a check that ran was reported as given up in the queue");
+}
+
+/*
+ * A connection that is lost for good with received bytes still unread
+ * (round 3, C1): in the ring, or in the buffer that did not fit the ring
+ * yet. The session waits for its password check and cannot read them, so
+ * "everything was read" never comes; the lost connection alone has to end
+ * the wait. Before the fix both sessions kept their place until the turn
+ * came and a derivation ran for nobody.
+ */
+static void test_lost_connection_with_unread_bytes_leaves_the_queue(void)
+{
+    static struct kdf_check holder =
+        { .user = "anke", .pw = "right-pw", .wait_ms = PASSWD_KDF_WAIT_MS };
+    static struct sshd_test_login in_ring, in_pending;
+    struct sshd_test_login *const l[2] = { &in_ring, &in_pending };
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("anke"));
+
+    sessions_reset();
+    sshd_test_release_all_slots();
+    in_ring    = (struct sshd_test_login){ .user = "anke", .pw = "right-pw" };
+    in_pending = (struct sshd_test_login){ .user = "anke", .pw = "right-pw" };
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    kdf.hold = true;
+    passwd_test_kdf_hook = kdf_hook;
+    bool held_turn = kdf_check_start(&holder, 1u) &&
+        wait_sleeping("holder has the turn", kdf_is_holding, NULL,
+                        TEST_WAIT_S(60)) >= 0;
+    bool queued = held_turn && sshd_test_login_start(l[0]) &&
+        sshd_test_login_start(l[1]) &&
+        wait_sleeping("two checks queued", kdf_n_queued,
+                        (void *)(uintptr_t)2u, TEST_WAIT_S(60)) >= 0;
+    struct sshd_test_buffered buffered[2] = { { 0 }, { 0 } };
+    bool put = false;
+    if (queued) {
+        put = sshd_test_ring_push(l[0]->handle, "unread", 6u) == 6u &&
+              sshd_test_rx_pending_put(l[1]->handle, 100u);
+        sshd_test_peer_gone(l[0]->handle, true);
+        sshd_test_peer_gone(l[1]->handle, true);
+        sshd_test_buffered(l[0]->handle, &buffered[0]);
+        sshd_test_buffered(l[1]->handle, &buffered[1]);
+    }
+    bool over = queued;
+    for (unsigned i = 0; i < 2u; i++) {
+        over = over && wait_sleeping("session of a lost connection",
+                                     login_over, l[i], TEST_WAIT_S(60)) >= 0;
+    }
+    bool still_held = kdf.holding;
+    uint32_t runs = kdf.runs;       /* the holder's only */
+    struct passwd_kdf_stats ks;
+    passwd_kdf_get_stats(&ks);
+    sshd_get_stats(&after);
+    kdf_finish(&holder, 1);
+    sessions_reset();
+
+    uart_printf("  2 connections reset with their checks queued and bytes "
+                "unread: ring %u bytes / pending buffer %d, \"all read\" %d "
+                "%d; sessions over %d with the turn still held %d, %u "
+                "derivation, %u left in the queue, kex_fail +%u; ended for "
+                "%s/%s and %s/%s\n", (unsigned)buffered[0].ring_bytes,
+                (int)buffered[1].pending, (int)buffered[0].at_eof,
+                (int)buffered[1].at_eof, (int)over, (int)still_held,
+                (unsigned)runs, (unsigned)ks.queued,
+                (unsigned)(after.kex_failed - before.kex_failed),
+                end_name(l[0]->end_reason), phase_name(l[0]->end_phase),
+                end_name(l[1]->end_reason), phase_name(l[1]->end_phase));
+    TEST_ASSERT_TRUE(held_turn);
+    TEST_ASSERT_TRUE(queued);
+    TEST_ASSERT_TRUE(put);
+    /* The state the old test for "client gone" never accepted. */
+    TEST_ASSERT_EQUAL_UINT32(6u, buffered[0].ring_bytes);
+    TEST_ASSERT_TRUE(buffered[1].pending);
+    TEST_ASSERT_FALSE(buffered[0].at_eof);
+    TEST_ASSERT_FALSE(buffered[1].at_eof);
+    TEST_ASSERT_TRUE_MESSAGE(over,
+        "a session whose connection was lost kept its place in the queue");
+    TEST_ASSERT_TRUE_MESSAGE(still_held,
+        "the sessions ended only after the turn was given up");
+    TEST_ASSERT_TRUE_MESSAGE(runs == 1u,
+        "a derivation ran for a connection that was lost");
+    TEST_ASSERT_EQUAL_UINT32(0u, ks.queued);
+    for (unsigned i = 0; i < 2u; i++) {
+        TEST_ASSERT_EQUAL_INT(SSHD_END_TRANSPORT, l[i]->end_reason);
+        TEST_ASSERT_EQUAL_INT(SSHD_PHASE_NOT_CHECKED, l[i]->end_phase);
+        TEST_ASSERT_TRUE(l[i]->left_queue);
+        TEST_ASSERT_EQUAL_UINT32(0u, l[i]->disconnect_attempts);
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, after.kex_failed - before.kex_failed);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, holder.rc);
+}
+
+/* ---- round 3: a task killed between two steps of a release (C4) ---- */
+
+static struct {
+    struct task *volatile target;   /* the task to stop in the hook */
+    volatile int  where;            /* SSHD_TEST_AT_* to stop at */
+    volatile bool reached;
+} rel;
+
+static void rel_hook(int where)
+{
+    if (where != rel.where || task_current() != rel.target) return;
+    rel.reached = true;
+    for (;;) {
+        task_sleep_ms(5);           /* until the test kills this task */
+    }
+}
+
+static bool rel_reached(void *ctx)
+{
+    (void)ctx;
+    return rel.reached;
+}
+
+static struct {
+    struct task *task;
+    uint32_t     generation;
+} reaper;
+
+static void reaper_entry(void *arg)
+{
+    (void)arg;
+    (void)sshd_test_reap();         /* stopped in rel_hook */
+}
+
+static bool reaper_gone(void *ctx)
+{
+    (void)ctx;
+    return kill_defer_task_gone(
+        kill_defer_task_token_of(reaper.task, reaper.generation));
+}
+
+/*
+ * The ownership rule (docs/ssh.md, "What a session holds"): a task that
+ * dies between two steps of a release leaves everything where the next
+ * look finds it. Two boundaries, each with a task stopped (task_kill) right
+ * at it:
+ *
+ * 1. the task that releases what a dead logged-in session left
+ *    (sshd_orphans_release), after it has closed what the shell session
+ *    held and before it gives the shell session and the I/O object back.
+ *    Before the fix it had taken the entry out of the table first: nobody
+ *    could find the two again.
+ * 2. a logged-in session's own task in its teardown (conn_shell_detach), at
+ *    the same point. Before the fix it had cleared the slot's record of
+ *    both first.
+ *
+ * In both cases the next look gives back the shell session (pool count) and
+ * the I/O object (kbuf regions), once.
+ */
+static void test_release_survives_a_kill_at_each_boundary(void)
+{
+    static struct sshd_test_login s;
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("bodo"));
+
+    bool ok[2] = { false, false };
+    bool held_at_kill[2] = { false, false };
+    uint32_t waiting[2] = { 0, 0 }, released[2] = { 0, 0 };
+    uint32_t pool[2][3] = { { 0 } };
+    size_t kbuf[2][3] = { { 0 } };
+    for (unsigned b = 0; b < 2u; b++) {
+        sessions_reset();
+        sshd_test_release_all_slots();
+        sshd_test_set_preauth_ms(30000u);
+        memset((void *)&rel, 0, sizeof(rel));
+        pool[b][0] = shell_session_pool_in_use();
+        kbuf[b][0] = kbuf_region_count();
+        uint32_t released_before = sshd_test_orphans_released();
+        s = (struct sshd_test_login){ .user = "bodo", .pw = "right-pw",
+                                      .hold_after_auth = true };
+        bool up = sshd_test_login_start(&s) &&
+            wait_sleeping("session logged in", login_holding, &s,
+                          TEST_WAIT_S(120)) >= 0;
+        struct task *victim = NULL;
+        uint32_t victim_gen = 0;
+        if (up && b == 0u) {
+            /* The session's task dies; a second task starts the release
+             * of what it left and is stopped inside it. */
+            up = task_kill(s.task, s.generation) == TASK_KILL_OK &&
+                 wait_sleeping("session task gone", login_task_gone, &s,
+                               TEST_WAIT_S(60)) >= 0;
+            reaper.task = up ? task_create("sshd_reaper", reaper_entry, NULL)
+                             : NULL;
+            up = up && reaper.task != NULL;
+            if (up) {
+                reaper.generation = reaper.task->generation;
+                rel.where  = SSHD_TEST_AT_ORPHAN_RELEASE;
+                rel.target = reaper.task;
+                sshd_test_set_release_hook(rel_hook);
+                task_set_affinity(reaper.task, 0);
+                scheduler_add_task(reaper.task);
+                victim = reaper.task;
+                victim_gen = reaper.generation;
+            }
+        } else if (up) {
+            /* The session ends by itself and is stopped in its teardown. */
+            rel.where  = SSHD_TEST_AT_DETACH;
+            rel.target = s.task;
+            sshd_test_set_release_hook(rel_hook);
+            struct sshd_test_stop st = { 0 };
+            s.send_fails = true;
+            sshd_test_stop_sessions(s.handle, &st);
+            victim = s.task;
+            victim_gen = s.generation;
+        }
+        up = up && wait_sleeping("task at the boundary", rel_reached, NULL,
+                                 TEST_WAIT_S(60)) >= 0;
+        /* At the boundary nothing is given back yet, and all of it is on
+         * record: in the table of the dead sessions' things, or the slot. */
+        pool[b][1] = shell_session_pool_in_use();
+        kbuf[b][1] = kbuf_region_count();
+        waiting[b] = sshd_test_orphans_waiting();
+        held_at_kill[b] = (b == 0u) ? (waiting[b] == 1u)
+                                    : sshd_test_slot_has_shell(s.handle);
+        if (up) {
+            up = task_kill(victim, victim_gen) == TASK_KILL_OK;
+            if (b == 0u) {
+                up = up && wait_sleeping("releasing task gone", reaper_gone,
+                                         NULL, TEST_WAIT_S(60)) >= 0;
+            } else {
+                up = up && wait_sleeping("session task gone", login_task_gone,
+                                         &s, TEST_WAIT_S(60)) >= 0;
+            }
+        }
+        sshd_test_set_release_hook(NULL);
+        uint32_t free_slots = sshd_test_reap();     /* the next look */
+        (void)sshd_test_reap();                     /* and one more: no
+                                                       second release */
+        pool[b][2] = shell_session_pool_in_use();
+        kbuf[b][2] = kbuf_region_count();
+        released[b] = sshd_test_orphans_released() - released_before;
+        ok[b] = up && free_slots == SSHD_MAX_SESSIONS &&
+                sshd_test_orphans_waiting() == 0u;
+        uart_printf("  task killed in %s: on record at the kill %d; shell "
+                    "sessions in use %u -> %u -> %u, kbuf regions %u -> %u "
+                    "-> %u, %u released by the next look, %u of %u slots "
+                    "free\n",
+                    b == 0u ? "the release of a dead session's things"
+                            : "a session's own teardown",
+                    (int)held_at_kill[b], (unsigned)pool[b][0],
+                    (unsigned)pool[b][1], (unsigned)pool[b][2],
+                    (unsigned)kbuf[b][0], (unsigned)kbuf[b][1],
+                    (unsigned)kbuf[b][2], (unsigned)released[b],
+                    (unsigned)free_slots, (unsigned)SSHD_MAX_SESSIONS);
+    }
+    sshd_test_set_release_hook(NULL);
+    sessions_reset();
+    sshd_test_release_all_slots();
+
+    for (unsigned b = 0; b < 2u; b++) {
+        TEST_ASSERT_TRUE(ok[b]);
+        TEST_ASSERT_EQUAL_UINT32(pool[b][0] + 1u, pool[b][1]);
+        TEST_ASSERT_TRUE_MESSAGE(held_at_kill[b],
+            "at the boundary the shell session and I/O object were not on "
+            "record any more");
+        TEST_ASSERT_TRUE_MESSAGE(pool[b][2] == pool[b][0],
+            "a shell session was lost to a task killed inside its release");
+        TEST_ASSERT_TRUE_MESSAGE(kbuf[b][2] == kbuf[b][0],
+            "a shell I/O object was lost to a task killed inside its release");
+        TEST_ASSERT_EQUAL_UINT32(1u, released[b]);
+    }
+}
+
 #endif /* ENABLE_BOOT_TESTS */
+
+/* Tests that need the password callback; a NET_SSHD_DEMO_ALLOW_ALL build
+ * registers one that accepts every login and checks nothing (round 3, C8). */
+#if defined(NET_SSHD_DEMO_ALLOW_ALL) && NET_SSHD_DEMO_ALLOW_ALL
+#define RUN_PASSWORD_TEST(t) \
+    do { (void)(t); \
+         uart_printf("[SKIP] " #t ": NET_SSHD_DEMO_ALLOW_ALL build, no " \
+                     "password check in the daemon\n"); } while (0)
+#else
+#define RUN_PASSWORD_TEST(t) RUN_TEST(t)
+#endif
 
 int test_suite_passwd(void)
 {
@@ -1723,19 +2457,30 @@ int test_suite_passwd(void)
     RUN_TEST(test_turn_reached_after_limit_is_not_taken);
     RUN_TEST(test_queue_full_of_dead_places_recovers);
     RUN_TEST(test_live_waiter_is_not_dropped);
-    RUN_TEST(test_session_login_and_failure_answers);
-    RUN_TEST(test_session_without_memory_is_disconnected);
-    RUN_TEST(test_session_deadline_ends_the_wait);
-    RUN_TEST(test_session_result_after_deadline_is_not_used);
-    RUN_TEST(test_stop_during_queued_check);
-    RUN_TEST(test_kill_of_queued_session_keeps_nothing);
-    RUN_TEST(test_slot_of_dead_session_task_is_given_back);
+    RUN_PASSWORD_TEST(test_session_login_and_failure_answers);
+    RUN_PASSWORD_TEST(test_session_without_memory_is_disconnected);
+    RUN_PASSWORD_TEST(test_session_deadline_ends_the_wait);
+    RUN_PASSWORD_TEST(test_session_result_after_deadline_is_not_used);
+    RUN_PASSWORD_TEST(test_stop_during_queued_check);
+    RUN_PASSWORD_TEST(test_kill_of_queued_session_keeps_nothing);
+    RUN_PASSWORD_TEST(test_slot_of_dead_session_task_is_given_back);
     /* Review round 2. */
     RUN_TEST(test_cancel_seen_with_the_turn_taken_derives_nothing);
     RUN_TEST(test_each_scrypt_request_refused_is_nomem_for_all);
-    RUN_TEST(test_lost_client_gives_up_its_place_in_the_queue);
-    RUN_TEST(test_stop_while_waiting_for_the_client_is_a_stop);
+    RUN_PASSWORD_TEST(test_lost_client_gives_up_its_place_in_the_queue);
+    RUN_PASSWORD_TEST(test_stop_while_waiting_for_the_client_is_a_stop);
     RUN_TEST(test_dead_logged_in_sessions_give_everything_back);
+    /* Review round 3: every phase and reason of the table in docs/ssh.md
+     * ("How a session ends before login"), and the ownership rule. The
+     * rows of the table that the tests above cover: a password waiting for
+     * its turn with stop, kill request, lost client and deadline; a
+     * derivation or handshake that ends after the deadline; no memory. */
+    RUN_TEST(test_session_ended_during_key_exchange_by_each_reason);
+    RUN_PASSWORD_TEST(test_session_ended_after_an_answer_by_each_reason);
+    RUN_PASSWORD_TEST(test_reason_to_end_found_inside_an_accept_step);
+    RUN_PASSWORD_TEST(test_session_ended_during_its_check_or_after_it);
+    RUN_PASSWORD_TEST(test_lost_connection_with_unread_bytes_leaves_the_queue);
+    RUN_TEST(test_release_survives_a_kill_at_each_boundary);
     sessions_reset();
     kdf_reset();
     {

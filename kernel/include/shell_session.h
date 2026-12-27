@@ -199,6 +199,26 @@ void shell_session_free(struct shell_session *s);
  * session whose task may still run. */
 void shell_session_abandon(struct shell_session *s);
 
+/*
+ * The two halves of shell_session_free() and shell_session_abandon(), for
+ * an owner that records the session somewhere a reaper looks (sshd's
+ * connection slot, #1838) and must not be caught, by a kill of its task,
+ * with the session given back but still recorded, or the other way round.
+ *
+ * shell_session_close(): what the session holds (an open upload file, its
+ * Lua state), with the session still allocated. May sleep; no lock held.
+ * shell_session_close_abandoned(): the same for a session whose task was
+ * killed: the Lua state is not closed (#1578). Both may be called again on
+ * a session that is still allocated: the second call finds nothing to close.
+ *
+ * shell_session_release(): give the pool slot back, nothing else. Takes
+ * only the pool's spinlock, so the owner can call it in the same
+ * interrupts-masked section that clears its record of the session.
+ */
+void shell_session_close(struct shell_session *s);
+void shell_session_close_abandoned(struct shell_session *s);
+void shell_session_release(struct shell_session *s);
+
 /* Pool slots currently allocated (#1392 leak counter). */
 uint32_t shell_session_pool_in_use(void);
 

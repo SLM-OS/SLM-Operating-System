@@ -23,7 +23,9 @@ or a board:
            been checked while the timed logins ran: every guessing client
            needs a guess answered "Permission denied" that overlaps the
            measured interval (first timed login's start to the last one's
-           end), every timed login needs one beside it, and none may end
+           shell prompt), every timed login needs one beside it (between
+           its start and its prompt, the time that is measured, not while
+           the client closes afterwards), and none may end
            "not checked". A run whose guesses were checked only before or
            after the timed logins did not load the queue, so it shows
            nothing about the bound and fails. A guessing client or a login
@@ -223,15 +225,18 @@ def guess_problems(guessers, records, timed, errors):
     """What is wrong with the guessing part.
 
     records: (client, start, end, outcome) of every guess; timed: (start,
-    end) of every right-password login beside them; errors: what the
+    shell prompt) of every right-password login beside them, the interval
+    that is measured against the bound (a login's client takes longer to
+    close than to log in, and a guess checked during that close loaded
+    nothing that was measured); errors: what the
     guessing clients' threads reported. Times are time.monotonic().
 
     The bound is about a login that waits behind checks of guesses, so the
     guesses must have been checked while the timed logins ran: a guess
     answered "Permission denied" before the first of them or after the last
     shows nothing. Every guessing client needs one such guess within the
-    measured interval (first timed login's start to the last one's end),
-    and every timed login needs one beside it.
+    measured interval (first timed login's start to the last one's
+    prompt), and every timed login needs one beside it.
     """
     msgs = ["a guessing client's thread failed: %s" % e for e in errors]
     by = {}
@@ -325,7 +330,11 @@ def run_guess(args, tmp, login_fn=login, clock=time.monotonic):
         s = clock()
         o, t, last = login_fn(args, args.password, tmp, "w%d" % i,
                               args.timeout)
-        timed.append((s, clock()))
+        # The login's interval ends at its prompt (`t` after its start), not
+        # when login_fn returns: that is up to 10 s later, after the shell
+        # was left, and a guess checked in that time was not checked beside
+        # the login.
+        timed.append((s, s + t))
         within = o == "ok" and t <= bound
         print("with %d guessing clients, login %d: %s %.1fs%s" % (
             args.guessers, i + 1, o, t, "" if within else "   <-- FAIL"),
@@ -443,12 +452,40 @@ def self_test():
             return (wrong, 0.01, "")
         return fn
 
+    def stand_in_teardown():
+        # A right-password login reaches its prompt after 0.04 s and returns
+        # 0.6 s later (the shell being left). Guesses are denied only in
+        # that later time; before it they end as "other".
+        state = {"leaving": False}
+
+        def fn(args, password, tmp, tag, timeout):
+            if password == args.password:
+                time.sleep(0.05)
+                state["leaving"] = True
+                time.sleep(0.6)
+                state["leaving"] = False
+                return ("ok", 0.04, "")
+            denied = state["leaving"]
+            time.sleep(0.01)
+            return ("denied" if denied else "other", 0.01, "")
+        return fn
+
     import contextlib
     import io
     quiet = io.StringIO()
+    slow_out = io.StringIO()
+    teardown_out = io.StringIO()
+    with contextlib.redirect_stdout(slow_out):
+        slow_alone = run_guess(args_for(), None, stand_in(61.0, "denied"))
+    with contextlib.redirect_stdout(teardown_out):
+        # The pause keeps a guess that was denied as the first login's shell
+        # was left from running on into the second login.
+        teardown_only = run_guess(args_for(pause=0.2), None,
+                                  stand_in_teardown())
+    teardown_why = [ln for ln in teardown_out.getvalue().splitlines()
+                    if ln.startswith("guess: ")]
     with contextlib.redirect_stdout(quiet):
         ok_run = run_guess(args_for(), None, stand_in(1.0, "denied"))
-        slow_alone = run_guess(args_for(), None, stand_in(61.0, "denied"))
         thread_fails = run_guess(args_for(), None, stand_in(1.0, "raise"))
         not_checked = run_guess(args_for(), None, stand_in(1.0, "other"))
     late_out = io.StringIO()
@@ -465,7 +502,20 @@ def self_test():
             raise RuntimeError("stand-in failure")
         rounds_fail = run_rounds(args_for(), None, raising)
     check("run_guess: denied guesses beside the logins pass", ok_run)
-    check("run_guess: a login alone reported as 61 s fails", not slow_alone)
+    # For that reason, and before anything is measured: without the limit
+    # on the logins alone the run would still fail, later, on the bound.
+    check("run_guess: a login alone reported as 61 s fails, as over the "
+          "limit, with nothing measured",
+          not slow_alone and
+          "login alone 1 took 61.0 s, over the 60 s limit"
+          in slow_out.getvalue() and
+          "nothing measured" in slow_out.getvalue() and
+          "with 2 guessing clients" not in slow_out.getvalue())
+    check("run_guess: guesses denied only after the timed logins' prompts "
+          "(while the shell is left) fail, for every timed login",
+          not teardown_only and
+          sum("no guess was checked while timed login" in ln
+              for ln in teardown_why) == 2)
     check("run_guess: a guessing thread that raises fails", not thread_fails)
     check("run_guess: guesses that are never denied fail", not not_checked)
     check("run_guess: a guessing thread that raises late fails, and for "

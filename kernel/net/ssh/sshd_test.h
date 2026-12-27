@@ -123,6 +123,21 @@ struct sshd_test_login {
     volatile bool send_fails;       /* the send side refuses every packet,
                                        as a connection that is closed
                                        already does */
+    bool        no_request;         /* the client sends no authentication
+                                       request: every accept step waits for
+                                       its next message (key exchange) */
+    bool        not_password;       /* the request is for another method
+                                       than password */
+    bool        step_fatal;         /* the first accept step does not get as
+                                       far as the request: it fails with a
+                                       socket error, as wolfSSH_accept does
+                                       on a connection closed under it */
+    void      (*in_step)(struct sshd_test_login *l);
+                                    /* called in the first accept step, on
+                                       the session task, before the request
+                                       reaches the user-auth callback: what
+                                       happens while wolfSSH_accept runs,
+                                       after the session task's own look */
     /* Set by sshd_test_login_start(). */
     void        *handle;            /* the slot */
     struct task *task;              /* the session task */
@@ -143,6 +158,15 @@ struct sshd_test_login {
     volatile uint32_t disconnect_attempts;  /* disconnect messages the
                                                session tried to send */
     volatile uint32_t disconnects_sent;     /* ... that the send side took */
+    volatile uint32_t steps;        /* accept steps taken */
+    volatile int      end_reason;   /* enum sshd_end (sshd.h) the session
+                                       was ended for, and enum sshd_phase it
+                                       was in then; -1: it was not ended
+                                       that way (logged in, or a wolfSSH
+                                       error). A password that was not
+                                       checked: SSHD_END_NONE (no memory) or
+                                       SSHD_END_DEADLINE */
+    volatile int      end_phase;
 };
 bool     sshd_test_login_start(struct sshd_test_login *l);
 /* The slot is still held / still has its wolfSSH object. */
@@ -172,6 +196,28 @@ uint32_t sshd_test_orphans_released(void);
 /* The slot is held and has a shell session and I/O object recorded. */
 bool     sshd_test_slot_has_shell(void *handle);
 uint32_t sshd_test_max_sessions(void);
+/* Whether the slot's copy of a password being checked holds any byte of
+ * one. Reads the slot's memory, in use or not. */
+bool     sshd_test_pw_copy_set(void *handle);
+/* Give the slot a received buffer of `n` bytes that is not in the ring yet
+ * (rx_pending), as a chain larger than the ring's free space leaves. False
+ * if it has one already or no buffer could be had. */
+bool     sshd_test_rx_pending_put(void *handle, uint16_t n);
+/* What the slot has received and not read. */
+struct sshd_test_buffered {
+    uint16_t ring_bytes;
+    bool     pending;       /* a buffer not in the ring yet */
+    bool     at_eof;        /* the stream is over and all of it was read */
+};
+void     sshd_test_buffered(void *handle, struct sshd_test_buffered *out);
+/* Called by the task that releases a session's shell session and shell I/O
+ * object, between the steps that can be repeated and the release itself:
+ * `where` says which release. NULL: none. A test stops the task there. */
+#define SSHD_TEST_AT_ORPHAN_RELEASE 1   /* sshd_orphans_release() */
+#define SSHD_TEST_AT_DETACH         2   /* conn_shell_detach() */
+void     sshd_test_set_release_hook(void (*hook)(int where));
+/* Dead sessions' shell sessions and I/O objects not released yet. */
+uint32_t sshd_test_orphans_waiting(void);
 #endif
 
 #endif /* SSHD_TEST_H */

@@ -126,9 +126,18 @@ stop 3 has stray bytes in it (#1908).
 ### #1900 control: `sshd start` after a stop, `main` against this change
 
 On pi-5-2, a `main` build (`02eaf7c81`, NET_SSHD=ON) and the head build
-each ran with one logged-in session held open, one connection that had
-sent nothing (`-preauth-connection.txt`) and rounds of 2 logins, then
-`sshd stop`, then `sshd start` at about 5 s, 60 s and 125 s:
+each ran with one logged-in session held open and one connection that
+had sent nothing (`-preauth-connection.txt`), then `sshd stop`, then
+`sshd start` at about 5 s, 60 s and 125 s. Rounds of 2 logins ran beside
+them, but what the two arms have in common at the stop is only those two
+connections, which the server closed: on the head build the stop also
+ended logins in flight ("4 sessions asked to end"); on the `main` build
+no login was in flight at the stop (its console says only `[SSHD]
+stopped`, and its login rounds had ended, one of them with the
+`Permission denied` that #1838 fixes). So the control shows the refusal
+after a stop that closed a logged-in session and a silent connection
+from the server's side, on both builds; it does not show a `main` stop
+with a login in flight.
 
 | Build | +5 s | +60 s | +125 s |
 |---|---|---|---|
@@ -136,9 +145,11 @@ sent nothing (`-preauth-connection.txt`) and rounds of 2 logins, then
 | head `7ec06d77f` | refused (5.0 s) | refused (60.1 s) | listening (125.1 s) |
 
 So the refusal is on `main` and is not caused by this change. Over all
-stops of the final-head runs: pi-5-2 7 of 7 starts within 120 s refused
-and 5 of 5 at about 125 s listening; jetson-nano-2 6 of 6 within 62 s
-refused and 3 of 3 at about 125 s listening. The `main` build also shows
+stops of these runs: pi-5-2 8 of 8 starts within 120 s refused (6 on
+the head build, 2 on `main`) and 5 of 5 at about 125 s listening;
+jetson-nano-2 6 of 6 within 62 s refused and 3 of 3 at about 125 s
+listening; 14 of 14 in all. (An earlier version of this file and of
+`docs/ssh.md` said 7 of 7 for pi-5-2, a miscount of the same rows.) The `main` build also shows
 the defect this change fixes (`1 of 2 logins ok ... Permission denied` in
 `-ctl-main-logins-during-stop.txt`).
 

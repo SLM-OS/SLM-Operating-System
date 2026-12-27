@@ -270,10 +270,35 @@ void shell_session_free(struct shell_session *s)
      * returns LFS_ERR_NOMEM. Run this OUTSIDE pool_lock — the
      * close path takes the LFS mount's own spinlock and we
      * don't want to nest. */
+    shell_session_close(s);
+    shell_session_release(s);
+}
+
+void shell_session_close(struct shell_session *s)
+{
+    if (!s || s == &console_session) {
+        return;
+    }
     shell_xput_session_close_for(s);
     if (s->lua) {
         lua_slm_session_close((lua_State *)s->lua);
         s->lua = NULL;
+    }
+}
+
+void shell_session_close_abandoned(struct shell_session *s)
+{
+    if (!s || s == &console_session) {
+        return;
+    }
+    shell_xput_session_close_for(s);    /* outside pool_lock, as above */
+    s->lua = NULL;                      /* not closed: #1578 */
+}
+
+void shell_session_release(struct shell_session *s)
+{
+    if (!s || s == &console_session) {
+        return;
     }
     irq_flags_t flags = spin_lock_irqsave(&pool_lock);
     s->in_use     = false;
@@ -284,16 +309,8 @@ void shell_session_free(struct shell_session *s)
 
 void shell_session_abandon(struct shell_session *s)
 {
-    if (!s || s == &console_session) {
-        return;
-    }
-    shell_xput_session_close_for(s);    /* outside pool_lock, as above */
-    s->lua = NULL;                      /* not closed: #1578 */
-    irq_flags_t flags = spin_lock_irqsave(&pool_lock);
-    s->in_use     = false;
-    s->io         = NULL;
-    s->owner_task = NULL;
-    spin_unlock_irqrestore(&pool_lock, flags);
+    shell_session_close_abandoned(s);
+    shell_session_release(s);
 }
 
 bool shell_interrupt_requested(void)
