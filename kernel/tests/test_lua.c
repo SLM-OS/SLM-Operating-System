@@ -2212,6 +2212,57 @@ static void test_slm_msg_subscribe_basic(void)
 }
 
 /*
+ * Test: a handle works only in the state that subscribed (#1873), in any of
+ * its coroutines, and closing the state gives a coroutine's entry back.
+ */
+static void test_slm_msg_unsubscribe_checks_owner(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    struct lua_slm_usage before;
+    lua_slm_usage_for_test(&before);
+#endif
+
+    lua_State *owner = test_lua_open_admin();
+    lua_State *other = test_lua_open_admin();
+    TEST_ASSERT_NOT_NULL(owner);
+    TEST_ASSERT_NOT_NULL(other);
+
+    TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(owner,
+        "got = 0\n"
+        "h = slm.msg_subscribe('/lua/own', function() got = got + 1 end)\n"
+        "assert(h)"));
+    lua_getglobal(owner, "h");
+    lua_pushinteger(other, lua_tointeger(owner, -1));
+    lua_pop(owner, 1);
+    lua_setglobal(other, "h");
+
+    TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(other,
+        "assert(slm.msg_unsubscribe(h) == false)\n"
+        "assert(slm.telemetry_unsubscribe(h) == false)"));
+    TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(owner,
+        "slm.msg_publish('/lua/own', 'x')\n"
+        "slm.yield()\n"
+        "assert(got == 1, 'the subscription is gone')"));
+
+    /* Scripts have no coroutine library, so the coroutine is made here. It
+     * stays on the owner's stack, and so alive, until the state closes. */
+    lua_State *co = lua_newthread(owner);
+    TEST_ASSERT_NOT_NULL(co);
+    TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(co,
+        "assert(slm.msg_unsubscribe(h) == true)\n"
+        "assert(slm.msg_unsubscribe(h) == false)\n"
+        "assert(slm.msg_subscribe('/lua/own', function() end))"));
+
+    test_lua_close(other);
+    test_lua_close(owner);
+#if defined(ENABLE_BOOT_TESTS)
+    struct lua_slm_usage after;
+    lua_slm_usage_for_test(&after);
+    TEST_ASSERT_EQUAL_UINT32(before.msg_subs, after.msg_subs);
+#endif
+}
+
+/*
  * Test: distinct lua_State instances keep globals isolated.
  *
  * This is the minimal contract behind per-session Lua state: one shell's
@@ -4709,6 +4760,7 @@ int test_suite_lua(void)
     /* #207 msg_subscribe */
     RUN_TEST(test_lua_state_globals_are_isolated);
     RUN_TEST(test_slm_msg_subscribe_basic);
+    RUN_TEST(test_slm_msg_unsubscribe_checks_owner);
     RUN_TEST(test_slm_msg_subscribe_multiple_states_independent_delivery);
     RUN_TEST(test_slm_msg_subscribe_close_one_state_preserves_other);
     RUN_TEST(test_slm_msg_subscribe_wildcard);
