@@ -1,0 +1,7 @@
+# objcmp.sh build/r8-pi5-head build/r10-pi5-c1: default Release image of 725ddacc1 against b57049f5e (the build-flag fix alone; 2026-12-27T17:28:20Z)
+DIFF-DATA ./CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/ai_accel/hailo/hailo_shell.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+421 objects compared: code differs in 0, data in 5

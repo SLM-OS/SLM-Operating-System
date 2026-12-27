@@ -1,0 +1,27 @@
+diff --git a/kernel/arch/arm64/cpu_security.c b/kernel/arch/arm64/cpu_security.c
+index dc21d9da1..702655f0b 100644
+--- a/kernel/arch/arm64/cpu_security.c
++++ b/kernel/arch/arm64/cpu_security.c
+@@ -25,6 +25,7 @@
+ static struct cpu_security cpu_sec[MAX_CPUS];
+ 
+ uint32_t spectre_bhb_rounds = BHB_ROUNDS_MAX;
++uint32_t bhb_rounds_other = 8;
+ 
+ #if defined(ENABLE_BOOT_TESTS)
+ volatile uint32_t cpu_security_test_csv3_zero;
+diff --git a/kernel/arch/arm64/vectors.S b/kernel/arch/arm64/vectors.S
+index 0b25acb31..f9ae610a9 100644
+--- a/kernel/arch/arm64/vectors.S
++++ b/kernel/arch/arm64/vectors.S
+@@ -368,8 +368,8 @@ exception_vectors:
+  * in each of the four.
+  */
+ .macro CLEAR_BRANCH_HISTORY
+-    adrp    x0, spectre_bhb_rounds
+-    ldr     w0, [x0, #:lo12:spectre_bhb_rounds]
++    adrp    x0, bhb_rounds_other
++    ldr     w0, [x0, #:lo12:bhb_rounds_other]
+ 1:  b       . + 4
+     subs    x0, x0, #1
+     b.ne    1b

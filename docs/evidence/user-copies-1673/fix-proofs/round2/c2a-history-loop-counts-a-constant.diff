@@ -1,0 +1,15 @@
+diff --git a/kernel/arch/arm64/vectors.S b/kernel/arch/arm64/vectors.S
+index 0b25acb31..473f92d0c 100644
+--- a/kernel/arch/arm64/vectors.S
++++ b/kernel/arch/arm64/vectors.S
+@@ -368,8 +368,8 @@ exception_vectors:
+  * in each of the four.
+  */
+ .macro CLEAR_BRANCH_HISTORY
+-    adrp    x0, spectre_bhb_rounds
+-    ldr     w0, [x0, #:lo12:spectre_bhb_rounds]
++    nop
++    mov     x0, #32
+ 1:  b       . + 4
+     subs    x0, x0, #1
+     b.ne    1b
