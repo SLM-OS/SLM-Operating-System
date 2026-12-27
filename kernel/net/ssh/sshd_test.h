@@ -41,6 +41,10 @@ void    *sshd_test_session_start(void);
 int      sshd_test_slot_state(void *handle);
 bool     sshd_test_slot_has_ssh(void *handle);
 
+/* Make the session of sshd_test_session_start() look as if its task was inside
+ * a wolfSSH call, until that task runs again. With IRQs masked on CPU 0. */
+void     sshd_test_session_in_wolfssh(void *handle);
+
 /* Direct access to the per-conn RX ring. */
 size_t   sshd_test_ring_push(void *handle, const void *src, size_t n);
 size_t   sshd_test_ring_pop (void *handle, void *dst,       size_t n);

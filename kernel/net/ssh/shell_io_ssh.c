@@ -38,6 +38,7 @@
 #include "task.h"
 #include "timer.h"
 #include "uart.h"
+#include "wolf_heap.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -51,7 +52,7 @@ struct ssh_io_ctx {
     WOLFSSH         *ssh;        /* borrowed — owner is sshd_conn */
     volatile bool    closed;     /* set by close() or a failed read/write */
     const volatile bool *peer_closed;   /* set by the TCP layer; sshd_conn's */
-    volatile bool   *busy;       /* a wolfSSH call runs; sshd_conn's */
+    struct ssh_wolf_call *call;  /* sshd_conn's */
     bool             binary_mode;
     char             read_holdover;
     bool             have_holdover;
@@ -68,25 +69,27 @@ struct ssh_io_alloc {
 /* Vtable ops                                                        */
 /* ---------------------------------------------------------------- */
 
-void shell_io_ssh_wolf_begin(volatile bool *busy)
+void shell_io_ssh_wolf_begin(struct ssh_wolf_call *call)
 {
     while (!kill_defer_enter()) {
         task_sleep_ms(1);       /* the kill that is pending ends this task */
     }
-    *busy = true;
+    call->busy = true;
+    wolf_heap_own_begin(call->owner);
 }
 
-void shell_io_ssh_wolf_end(volatile bool *busy)
+void shell_io_ssh_wolf_end(struct ssh_wolf_call *call)
 {
-    *busy = false;
+    wolf_heap_own_end(call->owner);
+    call->busy = false;
     kill_defer_exit();
 }
 
 static int stream_read(const struct ssh_io_ctx *c, char *dst, uint32_t n)
 {
-    shell_io_ssh_wolf_begin(c->busy);
+    shell_io_ssh_wolf_begin(c->call);
     const int rc = wolfSSH_stream_read(c->ssh, (uint8_t *)dst, n);
-    shell_io_ssh_wolf_end(c->busy);
+    shell_io_ssh_wolf_end(c->call);
     return rc;
 }
 
@@ -181,9 +184,9 @@ static bool write_can_continue(const struct ssh_io_ctx *c, int rc)
          * arrives meanwhile stays in the channel's buffer for the next read. */
         ssh->error = WS_SUCCESS;    /* as wolfSSH_stream_read() does: a key
                                      * exchange fails on an old error */
-        shell_io_ssh_wolf_begin(c->busy);
+        shell_io_ssh_wolf_begin(c->call);
         rc = wolfSSH_worker(ssh, NULL);
-        shell_io_ssh_wolf_end(c->busy);
+        shell_io_ssh_wolf_end(c->call);
         if (rc == WS_SUCCESS || rc == WS_CHAN_RXD || rc == WS_REKEYING) {
             return true;
         }
@@ -254,11 +257,11 @@ static void io_write(struct shell_io *io, const char *buf, size_t len)
             break;
         }
         uint32_t chunk = (uint32_t)((len - off) < 1024u ? (len - off) : 1024u);
-        shell_io_ssh_wolf_begin(c->busy);
+        shell_io_ssh_wolf_begin(c->call);
         int rc = wolfSSH_stream_send(c->ssh,
                                      (uint8_t *)(buf + off),
                                      chunk);
-        shell_io_ssh_wolf_end(c->busy);
+        shell_io_ssh_wolf_end(c->call);
         if (rc > 0) {
             off += (size_t)rc;
             taken_at = timer_get_count();
@@ -326,9 +329,9 @@ static void io_set_binary_mode(struct shell_io *io, bool on)
 
 struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
                                      const volatile bool *peer_closed,
-                                     volatile bool *busy)
+                                     struct ssh_wolf_call *call)
 {
-    if (!ssh || !peer_closed || !busy) return NULL;
+    if (!ssh || !peer_closed || !call) return NULL;
 
     /* Single kbuf_alloc for the io + ctx pair. The ctx address is
      * derived from the io address (struct shell_io is the first
@@ -343,7 +346,7 @@ struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
     c->ssh           = ssh;
     c->closed        = false;
     c->peer_closed   = peer_closed;
-    c->busy          = busy;
+    c->call          = call;
     c->binary_mode   = false;
     c->have_holdover = false;
     c->read_holdover = 0;

@@ -86,8 +86,9 @@ const uint8_t *sshd_internal_public_key(void);
 
 /* Tell sshd to forget the cached host key so the next sshd_start
  * call re-reads it from disk (or regenerates if removed). Used by
- * `sshd regenerate-host-key`. Sessions that are still ending keep the
- * wolfSSH context of the old key; it is freed with the last of them. */
+ * `sshd regenerate-host-key`. Closes the listener. Sessions that are still
+ * ending keep the wolfSSH context of the old key; it is freed with the last of
+ * them. */
 void sshd_invalidate_hostkey(void);
 
 #endif /* SSHD_H */

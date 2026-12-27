@@ -15,24 +15,31 @@
 
 #include "shell_io.h"
 
+#include <stdint.h>
+
 #include <wolfssh/ssh.h>
+
+struct ssh_wolf_call {
+    volatile bool busy;     /* the session's task is inside a wolfSSH call */
+    uint16_t      owner;    /* of what it allocates there (wolf_heap.h) */
+};
 
 /* `peer_closed`: set by sshd.c's lwIP callbacks on the peer's FIN or RST;
  * borrowed like `ssh`. is_open() is false from then on, while reads still
- * return what arrived before it. `busy`: see shell_io_ssh_wolf_begin();
+ * return what arrived before it. `call`: see shell_io_ssh_wolf_begin();
  * borrowed too. */
 struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
                                      const volatile bool *peer_closed,
-                                     volatile bool *busy);
+                                     struct ssh_wolf_call *call);
 void             shell_io_ssh_destroy(struct shell_io *io);
 
 /* Around every wolfSSH call that a session's task makes on its object. A kill
  * waits for the end of the call (kill_defer.h), because a task stopped in the
  * middle leaves the object half changed, and freeing that is a wild free.
- * `*busy` is true in between: a task that was stopped there by force leaves
- * it set, and then the object must not be touched again (#1802). A pending
- * kill ends the task in one of the two. */
-void shell_io_ssh_wolf_begin(volatile bool *busy);
-void shell_io_ssh_wolf_end(volatile bool *busy);
+ * `busy` is true in between: a task that was stopped there by force leaves
+ * it set, and then the object must not be touched again; its memory is freed
+ * by owner (#1802). A pending kill ends the task in one of the two. */
+void shell_io_ssh_wolf_begin(struct ssh_wolf_call *call);
+void shell_io_ssh_wolf_end(struct ssh_wolf_call *call);
 
 #endif /* SHELL_IO_SSH_H */

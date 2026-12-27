@@ -185,16 +185,16 @@ struct shell_session {
 
 /*
  * Who releases a session. Only its own task does, at its end, or, if that
- * task was killed, the release task (session_reap.h). The creator arms the
- * task's cleanup callback before the task can run; the task disarms it in
- * the same IRQs-off step in which it gives the session back. The callback
- * calls shell_session_task_killed() and posts a node whose release() calls
+ * task was killed, the release task (session_reap.h). The creator has the
+ * task watched (session_reap_watch()) before it can run; the task ends that in
+ * the same IRQs-off step in which it gives the session back. If it is killed,
+ * the watch's killed() calls shell_session_task_killed() and posts a node whose release() calls
  * shell_session_close_resources() and then gives the session back. A kill can
  * stop the task's own release at any point, so each step may be done twice.
  */
 
 /* The task that runs `s` was killed: drop its Lua states, without their
- * finalizers. For the task's cleanup callback; never sleeps. */
+ * finalizers. For the killed() of its watch; never sleeps. */
 void shell_session_task_killed(struct shell_session *s);
 
 /* Close what `s` and its task hold open: the file of a framed upload, a

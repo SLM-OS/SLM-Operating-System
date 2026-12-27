@@ -140,7 +140,7 @@ void tcp_shell_server_note_session_close(uint32_t session_id,
  * context: by the session's own task at its end (`own_task`), or by the
  * release task after a kill, which may have stopped the first one anywhere
  * in here. So the part that must not be done twice is one IRQs-off step
- * with the disarming of the cleanup callback. */
+ * with the end of the watch on the task. */
 static void session_release(struct shell_session *sess, bool own_task)
 {
     shell_session_close_resources(sess);
@@ -157,12 +157,12 @@ static void session_release(struct shell_session *sess, bool own_task)
      * + `ctx_free`, which is the only point where lwIP has actually
      * released the unacked-TX state and the measurement reflects a
      * true leak (not TIME_WAIT residue). */
-    shell_session_free(sess);
     if (own_task) {
-        task_set_cleanup(task_current(), NULL, NULL);
+        session_reap_unwatch(&sess->reap);
     } else {
         session_reap_done();
     }
+    shell_session_free(sess);
     irq_restore(flags);
 }
 
@@ -172,10 +172,11 @@ static void session_reap_release(struct session_reap *node)
                     ((char *)node - offsetof(struct shell_session, reap)), false);
 }
 
-/* Task cleanup callback: the session's task was killed (#1802). */
-static void session_task_killed(void *arg)
+/* The session's task was killed (#1802). */
+static void session_task_killed(struct session_reap *node)
 {
-    struct shell_session *sess = (struct shell_session *)arg;
+    struct shell_session *sess = (struct shell_session *)
+        ((char *)node - offsetof(struct shell_session, reap));
     shell_session_task_killed(sess);
     sess->reap.release = session_reap_release;
     session_reap_post(&sess->reap);
@@ -269,7 +270,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
         return ERR_MEM;
     }
     task_set_affinity(t, 0);
-    task_set_cleanup(t, session_task_killed, sess);
+    session_reap_watch(&sess->reap, t, session_task_killed);
 
     /* Bump the open counter. The heap-at-open snapshot is owned by
      * shell_io_tcp_create (it lives on tcp_shell_ctx so it can be

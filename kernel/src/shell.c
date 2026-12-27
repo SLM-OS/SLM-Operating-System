@@ -1326,12 +1326,11 @@ static void console_shell_release(struct session_reap *node)
     session_reap_done();
 }
 
-static void console_shell_killed(void *arg)
+static void console_shell_killed(struct session_reap *node)
 {
-    struct shell_session *s = arg;
-    shell_session_task_killed(s);
-    s->reap.release = console_shell_release;
-    session_reap_post(&s->reap);
+    shell_session_task_killed(shell_session_console());
+    node->release = console_shell_release;
+    session_reap_post(node);
 }
 
 /*
@@ -1351,7 +1350,7 @@ static void shell_task_entry(void *arg)
     shell_run();
 
     /* If shell_run() returns, the session closed — normally unreachable
-     * for the console session. The cleanup callback stays armed and releases
+     * for the console session. The task stays watched, so its end releases
      * what the session still holds. */
     shell_session_unbind(task_current());
     task_exit();
@@ -1373,7 +1372,7 @@ void shell_start(void)
 
     /* Pin to CPU 0 for consistent behavior */
     task_set_affinity(t, 0);
-    task_set_cleanup(t, console_shell_killed, shell_session_console());
+    session_reap_watch(&shell_session_console()->reap, t, console_shell_killed);
 
     /* Add to scheduler */
     scheduler_add_task(t);

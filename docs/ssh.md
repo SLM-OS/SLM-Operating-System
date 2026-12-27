@@ -355,11 +355,16 @@ The slot's state says who acts next:
 | `CONN_FREE` | May be given to a new connection |
 | `CONN_OPEN` | A session runs |
 | `CONN_ENDING` | `sshd stop` asked for the end and aborted the connection. The session's task finds it closed at its next read or write, and releases the slot (#1427) |
-| `CONN_ORPHAN` | The task was killed. Its cleanup callback handed the slot to the release task (`kernel/src/session_reap.c`), which runs the same `conn_release` (#1802) |
+| `CONN_ORPHAN` | The task was killed. The slot went to the release task (`kernel/src/session_reap.c`), which aborts the connection and runs the same `conn_release` (#1802) |
+
+A task killed by force inside a wolfSSH call leaves its object half changed, so
+`wolfSSH_free` cannot walk it. Each block that a session allocates in wolfSSH
+carries the slot's number in `wolf_heap.c`, and the release task wipes and
+frees the session's blocks by that (`wolf_heap_free_owner`).
 
 A session keeps the wolfSSH context it was made from. `sshd
-regenerate-host-key` detaches the current context, and the last session made
-from it frees it.
+regenerate-host-key` closes the listener and detaches the current context, and
+the last session made from it frees it.
 
 A connection must finish KEX and password auth within 60 s
 (`SSHD_PREAUTH_TIMEOUT_S` in `sshd.c`; both run inside
@@ -475,7 +480,7 @@ check sshd's listener across `net restart` (#1415).
 The four `test_sshd_rx_*` tests and `test_sshd_close_frees_pending_chain`,
 also in `test_net.c`, lose a segment on a 127.0.0.1 connection to an sshd slot
 and check that the stream arrives whole (#1687).
-The four `test_ssh_*` tests in `test_session_end.c` kill sessions, stop the
+The six `test_ssh_*` tests in `test_session_end.c` kill sessions, stop the
 daemon and change the host key while a session is open, and check that the
 session's task still has what it uses, that all of it is given back, and that
 a client on 127.0.0.1 is disconnected (#1802, #1427).
