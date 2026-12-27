@@ -189,6 +189,29 @@ parts stand on and no boundary by itself: see
   handle indexes. The build reads the instructions back from every ARM64
   image (`scripts/check-ubench-code.py`,
   [`testing.md`](testing.md#user-copies-pan-and-speculation-set-up-1673)).
+- **Lengths from a task are not masked.** The rule above covers indexes. A
+  length that a task chose (`len` of `SYS_SEND`, the two lengths of
+  `SYS_INFER`) is checked with an ordinary compare and branch and then used
+  as the size of a copy; on a mispredicted check the copy could run past its
+  kernel buffer speculatively. Nothing masks or clamps it today. `SYS_RECV`
+  bounds its scan and copy by the mailbox's size with a minimum, which is
+  not a speculation barrier either. Whether lengths need the same treatment
+  is to be decided with part (c): #1923.
+
+### Unaligned user pointers
+
+The copy routines take a user pointer of any alignment and use 8-byte and
+1-byte `LDTR` / `STTR` on it (`kernel/arch/arm64/user_copy.S`). That is safe
+only while the alignment check of the kernel's exception level (`SCTLR.A`) is
+0: with it set, an unaligned pointer in a system call would take an alignment
+fault in the kernel. `cpu_security_init_this_cpu()` neither clears nor checks
+that bit, and the Jetson block of `boot.S` changes SCTLR by read-modify-write,
+so on the Jetson it is the value the firmware entered with. It is 0 on the
+boards today: `test_copy_user_copies_every_length` copies at nine alignments
+and passes on jetson-nano-1 and pi-5-2 (on the CPU the test runs on; the bit
+is not read back, and no test names it). A firmware that set it would let a
+user process fault the kernel with one call. Clearing or asserting it on
+every CPU is #1922, to be done with part (c).
 
 ### The boards' cores and Arm's advisories
 

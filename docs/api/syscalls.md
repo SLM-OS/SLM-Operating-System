@@ -120,8 +120,14 @@ int sys_send(const char *topic, const char *data, uint32_t len);
 
 The kernel copies the topic (up to its NUL) and the `len` payload bytes into
 its own memory, checks the copies, publishes them through the Rust message
-router (`msg_router_publish()`) and waits for the subscribers to acknowledge,
-up to 5 seconds.
+router (`msg_router_publish()`) and waits for the subscribers, one after the
+other. For each subscriber it waits up to 5 seconds for room in that
+subscriber's mailbox (a message it has not acknowledged yet) and then up to
+5 more for the acknowledgement of this one, so the call can take up to 10
+seconds per subscriber. A topic has at most 4 subscribers and the router 8
+wildcard subscribers, which bounds one call at 12 subscribers, 120 seconds
+(`publish_wait()` in `runtime/src/msg_router.rs`). The caller yields its CPU
+while it waits.
 
 **Returns** the number of subscribers that acknowledged; 0 means that nobody
 did. -1 means that an argument was rejected: a pointer the kernel could not

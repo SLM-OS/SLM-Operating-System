@@ -29,6 +29,8 @@
 #if defined(ENABLE_BOOT_TESTS)
 #include "component.h"
 #include "slm_ffi.h"
+#include "slm_runner.h"     /* MSG_ROUTER_MAX_PAYLOAD */
+#include "uaccess.h"
 #include "user_abi_test.h"
 #endif
 #endif
@@ -429,22 +431,27 @@ static void test_syscall_sleep_zero(void)
     TEST_ASSERT_EQUAL_INT64(0, (int64_t)frame.x0);
 }
 
-/* Test: SYS_INFER with invalid model index returns error */
+/* Test: SYS_INFER with a model index the registry does not have returns the
+ * engine's error, -2. The buffers and lengths are good, so the call gets past
+ * its argument checks (-1) and reaches the model lookup. */
 static void test_syscall_infer_invalid_model(void)
 {
+    struct sc_user u;
     struct trap_frame frame;
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
+
     memset(&frame, 0, sizeof(frame));
     frame.x8 = SYS_INFER;
-    frame.x0 = 99;   /* Invalid model index */
-    frame.x1 = 0;    /* NULL input */
-    frame.x2 = 0;
-    frame.x3 = 0;    /* NULL output */
-    frame.x4 = 0;
+    frame.x0 = 99;                     /* no such model */
+    frame.x1 = SC_UVA(0);              /* input: 4 floats, zero */
+    frame.x2 = 4;
+    frame.x3 = SC_UVA(64);             /* output */
+    frame.x4 = 4;
 
-    syscall_dispatch(&frame);
+    int64_t rc = sc_user_call(&u, &frame);
+    sc_user_end(&u);
 
-    /* Should return negative (validation failure or inference error) */
-    TEST_ASSERT_TRUE((int64_t)frame.x0 < 0);
+    TEST_ASSERT_EQUAL_INT64(-2, rc);
 }
 
 /* Test: SYS_INFER rejects in_len that would overflow `in_len * sizeof(float)`
@@ -491,7 +498,10 @@ static void test_syscall_infer_overflow_out_len(void)
     TEST_ASSERT_EQUAL_INT64(-1, rc);
 }
 
-/* Test: SYS_RECV with a NULL topic_out fails validation. Regression for IPC-M2. */
+/* Test: SYS_RECV with a NULL topic_out fails validation. Regression for IPC-M2.
+ * This caller runs no component, which alone returns -1; the same call from a
+ * component with a message waiting, where only the argument check can refuse
+ * it, is test_syscall_recv_bad_args_as_component. */
 static void test_syscall_recv_null_topic_out(void)
 {
     struct sc_user u;
@@ -1339,6 +1349,132 @@ static void test_syscall_recv_smallest_buffers(void)
     TEST_ASSERT_EQUAL_INT64(-1, rc2);
 }
 
+/* Test: SYS_RECV's own argument checks, on a caller that would otherwise get
+ * a message: the task runs a registered component and a message waits for it.
+ * A NULL topic_out (IPC-M2), a NULL buffer and a kernel address in either are
+ * refused by the handler before a message is looked for: -1, the message
+ * still waiting, and the copy routines never asked (their range check would
+ * refuse these too, but only after the message was taken from the router and
+ * part of it possibly copied). */
+static void test_syscall_recv_bad_args_as_component(void)
+{
+    struct sc_user u;
+    struct trap_frame frame;
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
+    int idx = el0_register_last("recv-args");
+    if (idx < 0) {
+        sc_user_end(&u);
+        TEST_FAIL_MESSAGE("no component slot");
+    }
+    (void)component_set_task((uint32_t)idx, u.t->id);
+    (void)msg_router_subscribe("/el0/args", idx);
+    (void)msg_router_publish_nowait((const uint8_t *)"/el0/args", (const uint8_t *)"hi");
+
+    const uint64_t kva = (uint64_t)(uintptr_t)u.page;
+    const struct {
+        uint64_t topic_out, buf;
+        const char *what;
+    } c[] = {
+        { 0, SC_UVA(64), "topic_out NULL" },
+        { kva, SC_UVA(64), "topic_out kernel" },
+        { SC_UVA(0), 0, "buffer NULL" },
+        { SC_UVA(0), kva, "buffer kernel" },
+    };
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        memset(&frame, 0, sizeof(frame));
+        frame.x8 = SYS_RECV;
+        frame.x0 = c[i].topic_out;
+        frame.x1 = c[i].buf;
+        frame.x2 = 64;
+        const uint64_t refused0 = uaccess_stats_get().range_refused;
+        const int64_t rc = sc_user_call(&u, &frame);
+        const uint64_t refused = uaccess_stats_get().range_refused - refused0;
+        const bool waiting = msg_router_receive(idx, NULL) != NULL;
+        if (rc != -1 || refused != 0 || !waiting) {
+            wrong++;
+            uart_printf("[syscall] recv as a component, %s: returned %ld, copy routine "
+                        "refused %lu, message %s\n", c[i].what, (long)rc,
+                        (unsigned long)refused, waiting ? "kept" : "LOST");
+        }
+    }
+    /* The component and its message are real: a good call gets it. */
+    memset(&frame, 0, sizeof(frame));
+    frame.x8 = SYS_RECV;
+    frame.x0 = SC_UVA(0);
+    frame.x1 = SC_UVA(64);
+    frame.x2 = 64;
+    const int64_t got = sc_user_call(&u, &frame);
+    const bool payload = memcmp(u.page + 64, "hi", 3) == 0;
+
+    msg_router_unsubscribe_all(idx);
+    (void)component_unregister((uint32_t)idx);
+    sc_user_end(&u);
+    TEST_ASSERT_TRUE_MESSAGE(wrong == 0, "SYS_RECV's argument check let a bad pointer by");
+    TEST_ASSERT_EQUAL_INT64(0, got);
+    TEST_ASSERT_TRUE(payload);
+}
+
+/* Test: SYS_RECV never reads past the mailbox, whatever length the caller
+ * gives. A mailbox always holds a NUL, so the case is made by hand: the
+ * waiting message's 512 bytes are overwritten with 'M' (a reset of the
+ * mailbox from another CPU can change it under the handler, #1921). With a
+ * 2048-byte buffer the handler copies the 511 payload bytes and its NUL and
+ * nothing more; scanning to the caller's length would copy what lies behind
+ * the mailbox in kernel memory. */
+static void test_syscall_recv_stops_at_the_mailbox_end(void)
+{
+    struct sc_user u;
+    struct trap_frame frame;
+    TEST_ASSERT_TRUE(sc_user_begin(&u));
+    int idx = el0_register_last("recv-end");
+    if (idx < 0) {
+        sc_user_end(&u);
+        TEST_FAIL_MESSAGE("no component slot");
+    }
+    (void)component_set_task((uint32_t)idx, u.t->id);
+    (void)msg_router_subscribe("/el0/end", idx);
+    (void)msg_router_publish_nowait((const uint8_t *)"/el0/end", (const uint8_t *)"x");
+    uint8_t *mailbox = (uint8_t *)(uintptr_t)msg_router_receive(idx, NULL);
+    if (!mailbox) {
+        msg_router_unsubscribe_all(idx);
+        (void)component_unregister((uint32_t)idx);
+        sc_user_end(&u);
+        TEST_FAIL_MESSAGE("the message did not arrive");
+    }
+    memset(mailbox, 'M', MSG_ROUTER_MAX_PAYLOAD + 1u);
+
+    enum { BUF = 1024, LEN = 2048 };
+    memset(u.page + BUF, 'X', LEN);
+    memset(&frame, 0, sizeof(frame));
+    frame.x8 = SYS_RECV;
+    frame.x0 = SC_UVA(0);
+    frame.x1 = SC_UVA(BUF);
+    frame.x2 = LEN;
+    const int64_t rc = sc_user_call(&u, &frame);
+
+    uint32_t copied = 0, past = 0;
+    for (uint32_t i = 0; i < MSG_ROUTER_MAX_PAYLOAD; i++) {
+        copied += u.page[BUF + i] == 'M';
+    }
+    const bool nul = u.page[BUF + MSG_ROUTER_MAX_PAYLOAD] == '\0';
+    for (uint32_t i = MSG_ROUTER_MAX_PAYLOAD + 1u; i < LEN; i++) {
+        past += u.page[BUF + i] != 'X';
+    }
+    memset(mailbox, 0, MSG_ROUTER_MAX_PAYLOAD + 1u);
+    msg_router_unsubscribe_all(idx);
+    (void)component_unregister((uint32_t)idx);
+    sc_user_end(&u);
+    if (past) {
+        uart_printf("[syscall] recv wrote %u bytes past the payload and its NUL\n", past);
+    }
+    TEST_ASSERT_EQUAL_INT64(0, rc);
+    TEST_ASSERT_EQUAL_UINT32(MSG_ROUTER_MAX_PAYLOAD, copied);
+    TEST_ASSERT_TRUE_MESSAGE(nul, "the payload is not NUL-terminated at the mailbox's end");
+    TEST_ASSERT_TRUE_MESSAGE(past == 0,
+        "SYS_RECV copied kernel memory from behind the mailbox");
+}
+
 /* ----------------------------------------------------------------------------
  * Registers that EL0 owns, across a context switch (#1562)
  *
@@ -1740,6 +1876,8 @@ int test_suite_syscall(void)
     RUN_TEST(test_el0_recv_after_component_slot_reused);
     RUN_TEST(test_el0_recv_terminates_payload);
     RUN_TEST(test_syscall_recv_smallest_buffers);
+    RUN_TEST(test_syscall_recv_bad_args_as_component);
+    RUN_TEST(test_syscall_recv_stops_at_the_mailbox_end);
 
     /* #1562: registers that EL0 owns survive a context switch */
     RUN_TEST(test_el0_sp_kept_with_two_tasks_on_one_cpu);

@@ -447,14 +447,27 @@ static void test_strncpy_from_user(void)
  * copied, '-' nothing (a good call).
  *
  * SYS_RECV's cases here are those refused before a message is looked for;
- * test_sys_recv_keeps_the_message_when_the_copy_faults has the others.
+ * test_sys_recv_keeps_the_message_when_the_copy_faults has the others. The
+ * caller runs a registered component with a message waiting, so nothing but
+ * the handler's check stands between these calls and a copy: without it the
+ * copy routine's range check refuses them ('r', not 'h').
  * SYS_INFER runs without a model, so a good call returns an error too; its
  * input is copied before the model is looked up, which the counters show.
  */
+static int ua_register_last(const char *name);
+
 static void test_syscalls_refuse_bad_pointers(void)
 {
     struct ua u;
     TEST_ASSERT_TRUE(ua_begin(&u));
+    int idx = ua_register_last("ua-args");
+    if (idx < 0 || component_set_task((uint32_t)idx, u.t->id) != 0) {
+        (void)component_unregister((uint32_t)idx);
+        ua_end(&u);
+        TEST_FAIL_MESSAGE("could not make the user task a component");
+    }
+    (void)msg_router_subscribe("/ua/args", idx);
+    (void)msg_router_publish_nowait((const uint8_t *)"/ua/args", (const uint8_t *)"waiting");
     const uint64_t kva = (uint64_t)(uintptr_t)u.stack;      /* same page, kernel address */
     const uint64_t ok = UA_STACK + 256;
     const uint64_t topic = UA_STACK + 512;
@@ -532,8 +545,18 @@ static void test_syscalls_refuse_bad_pointers(void)
                         (unsigned long)d.fixed);
         }
     }
+    /* The component's message was there for every SYS_RECV above and none
+     * took it; a good SYS_RECV does. */
+    const bool waiting = msg_router_receive(idx, NULL) != NULL;
+    const int64_t got = ua_call(&u, SYS_RECV, topic, ok, 8, 0, 0);
+    const bool payload = memcmp(u.stack + 256, "waiting", 8) == 0;
+    msg_router_unsubscribe_all(idx);
+    (void)component_unregister((uint32_t)idx);
     ua_end(&u);
     UA_EQUAL_MSG(0, wrong, "a system call took a bad pointer");
+    TEST_ASSERT_TRUE_MESSAGE(waiting, "a refused SYS_RECV took the component's message");
+    TEST_ASSERT_EQUAL_INT64(0, got);
+    TEST_ASSERT_TRUE(payload);
 }
 
 /* Register a component in the registry's last slot (as el0_register_last()
@@ -1363,7 +1386,8 @@ static void test_el0_vectors_clear_the_branch_history(void)
         const int32_t imm26 = (int32_t)(slot[0] << 6) >> 6;
         const uint32_t *code = (const uint32_t *)((uintptr_t)slot + ((int64_t)imm26 << 2));
         bool found = false;
-        for (uint32_t i = 0; i + 4 < 200 && !found; i++) {
+        bool counted = false;
+        for (uint32_t i = 2; i + 4 < 200 && !found; i++) {
             if ((code[i] & 0xFC000000u) == 0x94000000u) {
                 break;                                                  /* bl: too late */
             }
@@ -1373,11 +1397,34 @@ static void test_el0_vectors_clear_the_branch_history(void)
                     code[i + 2] == 0x54FFFFC1u &&                       /* b.ne to the b */
                     code[i + 3] == 0xD503379Fu &&                       /* dsb nsh */
                     code[i + 4] == 0xD5033FDFu;                         /* isb */
+            if (found) {
+                /* The loop counts the register the two instructions before it
+                 * load from spectre_bhb_rounds: adrp xN, <page>; ldr wN, [xN,
+                 * #<offset>], with the address worked out as the CPU does. A
+                 * constant or another variable in its place is not the count
+                 * the CPU's set-up chose. */
+                const uint32_t adrp = code[i - 2];
+                const uint32_t ldr = code[i - 1];
+                const uint64_t immhi = (adrp >> 5) & 0x7FFFFu;
+                const uint64_t immlo = (adrp >> 29) & 0x3u;
+                const int64_t pages = (int64_t)(((immhi << 2) | immlo) << 43) >> 43;
+                const uintptr_t loaded =
+                    (((uintptr_t)&code[i - 2] & ~(uintptr_t)0xFFFu) +
+                     (uintptr_t)(pages * 4096)) + ((ldr >> 10) & 0xFFFu) * 4u;
+                counted = (adrp & 0x9F00001Fu) == (0x90000000u | reg) &&
+                          (ldr & 0xFFC003FFu) == (0xB9400000u | reg << 5 | reg) &&
+                          loaded == (uintptr_t)&spectre_bhb_rounds;
+            }
         }
         if (!found) {
             uart_printf("[uaccess] no history loop in the EL0 %s vector\n", name[v]);
+        } else if (!counted) {
+            uart_printf("[uaccess] the history loop of the EL0 %s vector does not count "
+                        "spectre_bhb_rounds\n", name[v]);
         }
         TEST_ASSERT_TRUE_MESSAGE(found, "an EL0 vector does not clear the branch history");
+        TEST_ASSERT_TRUE_MESSAGE(counted, "the history loop's count is not loaded from "
+                                          "spectre_bhb_rounds");
     }
     TEST_ASSERT_TRUE(spectre_bhb_rounds == BHB_ROUNDS_CORTEX_A76 ||
                      spectre_bhb_rounds == BHB_ROUNDS_CORTEX_A78AE);

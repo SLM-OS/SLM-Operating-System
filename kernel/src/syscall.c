@@ -202,12 +202,17 @@ static int64_t sys_recv_handler(struct trap_frame *frame)
         return -1;  /* No message available */
     }
 
-    /* The message stays in the kernel's mailbox until the acknowledgement
-     * below, so `data` is kernel memory that does not change here. */
-    /* The loop's bound is the caller's len; the index is masked to the
-     * mailbox's payload (a message there always has its NUL). */
+    /* `data` is the router's mailbox (SYS_SEND_MAX_LEN bytes of kernel
+     * memory). No publisher writes it before the acknowledgement below: a
+     * full mailbox refuses a delivery, and a publisher whose wait runs out
+     * leaves it as it is. A reset of the mailbox can still change it under
+     * this copy (the component unsubscribed or unregistered from another
+     * CPU, the window of #1568; #1921), so nothing here relies on its NUL:
+     * the scan and the copy stop at the mailbox's last payload byte, whatever
+     * the caller's len. The index is masked as well. */
+    const uint32_t most = len - 1 < MSG_ROUTER_MAX_PAYLOAD ? len - 1 : MSG_ROUTER_MAX_PAYLOAD;
     uint32_t n = 0;
-    while (n < len - 1 && data[array_index_nospec(n, SYS_SEND_MAX_LEN)]) {
+    while (n < most && data[array_index_nospec(n, SYS_SEND_MAX_LEN)]) {
         n++;
     }
     const char nul = '\0';
