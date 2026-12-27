@@ -17,10 +17,6 @@
 # (ga10b_dispatch_verbose): the root CLAUDE.md rule bans unconditional
 # lines, so these stay, but they still run under the lock.
 
-# kernel/src/slm_ffi.c
-ensure_bringup                        2  invalid kind (caller bug) and failed warmup dispatch: failure paths, #1140
-consume_first_install_double_dispatch 1  failed first-install throwaway dispatch: failure path, #1140
-
 # kernel/gpu/oplib_dispatch.c
 slm_oplib_prepare_dispatch            7  SASS lookup miss / no staged cbuf / no cbuf (once each), launch_shape, op_kind and cbuf build failures, 1 gated: #1140
 slm_oplib_dispatch                    4  qmd pool missing (once), inline dispatch failed, L2 evict timeout (once), 1 gated: #1140

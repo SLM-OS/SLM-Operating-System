@@ -1304,8 +1304,8 @@ static void ap_start_wait(void)
     for (int i = 0; i < 200; i++) {
         bool all = true;
         for (uint32_t c = 1; c < MAX_CPUS; c++) {
-            if (cpu_data[c].online && (sched_start_seen[c].switched == 0 ||
-                                       sched_start_seen[c].first_tick_pd1 == 0)) {
+            if (cpu_is_online(c) && (sched_start_seen[c].switched == 0 ||
+                                     sched_start_seen[c].first_tick_pd1 == 0)) {
                 all = false;
             }
         }
@@ -1330,7 +1330,7 @@ static void test_ap_scheduler_start_own_cpu(void)
 
     ap_start_wait();
     for (uint32_t c = 1; c < MAX_CPUS; c++) {
-        if (!cpu_data[c].online) {
+        if (!cpu_is_online(c)) {
             continue;
         }
         aps++;
@@ -1366,7 +1366,7 @@ static void test_ap_pending_boot_tick_does_not_switch(void)
 
     ap_start_wait();
     for (uint32_t c = 1; c < MAX_CPUS; c++) {
-        if (!cpu_data[c].online) {
+        if (!cpu_is_online(c)) {
             continue;
         }
         aps++;
@@ -2389,15 +2389,58 @@ extern uint32_t acpi_get_enabled_cpu_count(void);
 extern uint32_t acpi_get_lapic_address(void);
 extern uint32_t acpi_get_ioapic_address(void);
 
+/* QEMU's fw_cfg device: select an item, then read its bytes. */
+#define FW_CFG_PORT_SEL     0x510
+#define FW_CFG_PORT_DATA    0x511
+#define FW_CFG_SIGNATURE    0x00    /* "QEMU" */
+#define FW_CFG_NB_CPUS      0x05    /* -smp, 16 bits, little-endian */
+
+static void fw_cfg_select(uint16_t item)
+{
+    __asm__ volatile("outw %0, %1" : : "a"(item), "Nd"((uint16_t)FW_CFG_PORT_SEL));
+}
+
 /*
- * Test: ACPI detected at least 1 CPU.
+ * Test: the MADT lists exactly the CPUs the guest has, and smp_init() uses
+ * that count (#1867). QEMU's fw_cfg gives the number independently of ACPI.
  */
 static void test_acpi_discovered_cpus(void)
 {
     uint32_t count = acpi_get_enabled_cpu_count();
-    TEST_ASSERT_TRUE(count >= 1);
-    TEST_ASSERT_TRUE(count <= 64);  /* Sanity: no more than 64 logical CPUs */
+    TEST_ASSERT_TRUE(x86_cpu_count_from_madt);
+    TEST_ASSERT_EQUAL_UINT32(count < MAX_CPUS ? count : MAX_CPUS, cpu_count);
+
+    static const char sig[4] = { 'Q', 'E', 'M', 'U' };
+    fw_cfg_select(FW_CFG_SIGNATURE);
+    for (int i = 0; i < 4; i++) {
+        if (inb(FW_CFG_PORT_DATA) != (uint8_t)sig[i]) {
+            TEST_IGNORE_MESSAGE("not QEMU: no second source for the CPU count");
+            return;
+        }
+    }
+    fw_cfg_select(FW_CFG_NB_CPUS);
+    uint32_t guest_cpus = inb(FW_CFG_PORT_DATA);
+    guest_cpus |= (uint32_t)inb(FW_CFG_PORT_DATA) << 8;
+    TEST_ASSERT_EQUAL_UINT32(guest_cpus < ACPI_MAX_CPUS ? guest_cpus : ACPI_MAX_CPUS,
+                             count);
 }
+
+#if defined(ENABLE_BOOT_TESTS)      /* acpi_hide_cpus_for_test() */
+/*
+ * Test: a MADT without an enabled CPU gives an assumed 1, and is not
+ * reported as the source (#1867).
+ */
+static void test_acpi_no_enabled_cpu_is_an_assumed_one(void)
+{
+    TEST_ASSERT_TRUE(acpi_has_enabled_cpu());
+    acpi_hide_cpus_for_test(true);
+    const bool has = acpi_has_enabled_cpu();
+    const uint32_t count = acpi_get_enabled_cpu_count();
+    acpi_hide_cpus_for_test(false);
+    TEST_ASSERT_FALSE(has);
+    TEST_ASSERT_EQUAL_UINT32(1, count);
+}
+#endif
 
 /*
  * Test: LAPIC address is in the expected range (0xFEE00000 default).
@@ -2872,7 +2915,7 @@ static void test_smp_all_cpus_online(void)
 {
     TEST_ASSERT_EQUAL_UINT32(cpu_count, cpus_online);
     for (uint32_t i = 0; i < cpu_count; i++) {
-        TEST_ASSERT_TRUE(cpu_data[i].online);
+        TEST_ASSERT_TRUE(cpu_is_online(i));
     }
 }
 
@@ -4294,6 +4337,10 @@ static void test_component_hot_swap_invalid_new_name(void)
 
     int idx2 = component_hot_swap("counter", "bogus_component");
     TEST_ASSERT_EQUAL_INT(-1, idx2);
+
+    /* The name is checked first, so the counter still runs (#1174). */
+    TEST_ASSERT_EQUAL_INT(idx1, component_find("counter"));
+    TEST_ASSERT_EQUAL_INT(0, component_stop("counter"));
 }
 
 /* ============================================================================
@@ -4494,6 +4541,9 @@ int test_suite_x86_boot(void)
 
     /* ACPI + APIC tests */
     RUN_TEST(test_acpi_discovered_cpus);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_TEST(test_acpi_no_enabled_cpu_is_an_assumed_one);
+#endif
     RUN_TEST(test_acpi_lapic_address);
     RUN_TEST(test_acpi_ioapic_address);
     RUN_TEST(test_lapic_initialized);

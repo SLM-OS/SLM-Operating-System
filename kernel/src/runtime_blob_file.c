@@ -1,7 +1,6 @@
 #include "runtime_blob_file.h"
 
-#include "boot_media.h"
-#include "fat32.h"
+#include "boot_fat.h"
 #include "shell_internal.h"
 #include "slm_ffi.h"
 #ifdef CONFIG_AI_SCHEDULER
@@ -10,9 +9,6 @@
 #include "vfs.h"
 #include "pmm.h"
 #include "string.h"
-#include "../lib/fatfs/ff.h"
-
-#define RUNTIME_BLOB_FAT_VOL "0:"
 
 /* `0:/...` predicate. Promoted from file-static to public symbol so
  * shell-side verbs (#904 `bench xgb-equiv`) can route reads through
@@ -44,15 +40,12 @@ int runtime_blob_read_fat_buf(const char *path,
                                       buf_len_out, pages_out);
 }
 
-static int runtime_blob_read_fat_path(const char *path,
-                                      char *resolved_out,
-                                      size_t resolved_out_cap,
-                                      uint8_t **buf_out,
-                                      size_t *buf_len_out,
-                                      size_t *pages_out)
+/* Inside a boot FAT session (boot_fat.h). */
+static int runtime_blob_read_fat_mounted(const char *path,
+                                         uint8_t **buf_out,
+                                         size_t *buf_len_out,
+                                         size_t *pages_out)
 {
-    struct blkdev *dev = NULL;
-    FATFS fs;
     FILINFO info;
     FIL fp;
     FRESULT res;
@@ -60,59 +53,27 @@ static int runtime_blob_read_fat_path(const char *path,
     size_t pages_needed;
     size_t total = 0;
 
-    if (!path || !buf_out || !buf_len_out || !pages_out) {
-        return RUNTIME_BLOB_FILE_STAGE_FAILED;
-    }
-
-    dev = boot_media_acquire();
-    if (!dev) {
-        return RUNTIME_BLOB_FILE_READ_FAILED;
-    }
-
-    fatfs_disk_attach(dev);
-    res = f_mount(&fs, RUNTIME_BLOB_FAT_VOL, 1);
-    if (res != FR_OK) {
-        fatfs_disk_detach();
-        boot_media_release(dev);
-        return RUNTIME_BLOB_FILE_READ_FAILED;
-    }
-
     res = f_stat(path, &info);
     if (res != FR_OK) {
-        (void)f_mount(NULL, RUNTIME_BLOB_FAT_VOL, 0);
-        fatfs_disk_detach();
-        boot_media_release(dev);
         return res == FR_NO_FILE ? RUNTIME_BLOB_FILE_NOT_FOUND
                                  : RUNTIME_BLOB_FILE_READ_FAILED;
     }
     if (info.fattrib & AM_DIR) {
-        (void)f_mount(NULL, RUNTIME_BLOB_FAT_VOL, 0);
-        fatfs_disk_detach();
-        boot_media_release(dev);
         return RUNTIME_BLOB_FILE_NOT_A_FILE;
     }
     if (info.fsize == 0) {
-        (void)f_mount(NULL, RUNTIME_BLOB_FAT_VOL, 0);
-        fatfs_disk_detach();
-        boot_media_release(dev);
         return RUNTIME_BLOB_FILE_EMPTY;
     }
 
     pages_needed = (info.fsize + 4095u) / 4096u;
     buf = (uint8_t *)pmm_alloc_pages(pages_needed);
     if (!buf) {
-        (void)f_mount(NULL, RUNTIME_BLOB_FAT_VOL, 0);
-        fatfs_disk_detach();
-        boot_media_release(dev);
         return RUNTIME_BLOB_FILE_NOMEM;
     }
 
     res = f_open(&fp, path, FA_READ);
     if (res != FR_OK) {
         pmm_free_pages(buf, pages_needed);
-        (void)f_mount(NULL, RUNTIME_BLOB_FAT_VOL, 0);
-        fatfs_disk_detach();
-        boot_media_release(dev);
         return res == FR_NO_FILE ? RUNTIME_BLOB_FILE_NOT_FOUND
                                  : RUNTIME_BLOB_FILE_READ_FAILED;
     }
@@ -127,31 +88,45 @@ static int runtime_blob_read_fat_path(const char *path,
         if (res != FR_OK || chunk_read == 0) {
             (void)f_close(&fp);
             pmm_free_pages(buf, pages_needed);
-            (void)f_mount(NULL, RUNTIME_BLOB_FAT_VOL, 0);
-            fatfs_disk_detach();
-            boot_media_release(dev);
             return RUNTIME_BLOB_FILE_READ_FAILED;
         }
         total += chunk_read;
     }
     (void)f_close(&fp);
-    (void)f_mount(NULL, RUNTIME_BLOB_FAT_VOL, 0);
-    fatfs_disk_detach();
-    boot_media_release(dev);
 
     if (total != info.fsize) {
         pmm_free_pages(buf, pages_needed);
         return RUNTIME_BLOB_FILE_READ_FAILED;
     }
-
-    if (resolved_out && resolved_out_cap > 0) {
-        strncpy(resolved_out, path, resolved_out_cap - 1);
-        resolved_out[resolved_out_cap - 1] = '\0';
-    }
     *buf_out = buf;
     *buf_len_out = total;
     *pages_out = pages_needed;
     return RUNTIME_BLOB_FILE_OK;
+}
+
+static int runtime_blob_read_fat_path(const char *path,
+                                      char *resolved_out,
+                                      size_t resolved_out_cap,
+                                      uint8_t **buf_out,
+                                      size_t *buf_len_out,
+                                      size_t *pages_out)
+{
+    struct boot_fat_volume vol;
+
+    if (!path || !buf_out || !buf_len_out || !pages_out) {
+        return RUNTIME_BLOB_FILE_STAGE_FAILED;
+    }
+    if (boot_fat_session_begin(BOOT_FAT_NORMAL, &vol) != BOOT_FAT_OK) {
+        return RUNTIME_BLOB_FILE_READ_FAILED;
+    }
+    int rc = runtime_blob_read_fat_mounted(path, buf_out, buf_len_out, pages_out);
+    (void)boot_fat_session_end();
+
+    if (rc == RUNTIME_BLOB_FILE_OK && resolved_out && resolved_out_cap > 0) {
+        strncpy(resolved_out, path, resolved_out_cap - 1);
+        resolved_out[resolved_out_cap - 1] = '\0';
+    }
+    return rc;
 }
 
 static int runtime_blob_read_file(const char *path,

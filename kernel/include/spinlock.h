@@ -692,8 +692,10 @@ static inline void lockdep_spin_unlock_irqrestore(spinlock_t *lock, irq_flags_t 
  * is a blocking acquisition, so it gets the order and IRQ checks of
  * spin_lock() here (the successful trylock then pushes the held entry). */
 #define lockdep_spin_wait(l)           lockdep_acquire((l), LOCKDEP_SITE(), 0)
+#define lockdep_spin_wait_nested(l, s) lockdep_acquire((l), LOCKDEP_SITE(), (s))
 #else
 #define lockdep_spin_wait(l)           ((void)0)
+#define lockdep_spin_wait_nested(l, s) ((void)0)
 #define spin_init_named(l, n)          spin_init(l)
 #define spin_lock_nested(l, s)         spin_lock(l)
 #define spin_lock_irqsave_nested(l, s) spin_lock_irqsave(l)

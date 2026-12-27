@@ -185,14 +185,14 @@ swap) is in `kernel/src/component_runtime.c` and
 | Function | Behavior |
 |---|---|
 | `int component_system_init(void)` | Initialise the registry. |
-| `int component_register(name, version, type, priority)` | Add a component; returns its index. |
+| `int component_register(name, version, type, priority)` | Add a component; returns its index, or -1 if the table is full or the name is registered already. |
 | `int component_unregister(index)` | Remove it. |
 | `uint32_t component_count(void)` | Number registered. |
 | `int component_find(name)` | Index, or -1. |
 | `int component_get_info(index, component_info_t *)` | Fill in name, version, type, priority, state, task id. |
-| `int component_set_state(index, state)` | Record a lifecycle state. |
+| `int component_transition(index, task_id, state)` | Change the lifecycle state, for the task that runs it (0: none yet). Returns 0, or `COMPONENT_ERR_NONE` (-1, no such component), `_OWNER` (-2, another task runs it) or `_TRANSITION` (-3, not allowed); an error changes nothing. `COMPONENT_RUNNING` needs a task id. `COMPONENT_UNLOADED` frees the slot. |
+| `int component_is_running(index, task_id)` | 1 if that task runs it and it is `COMPONENT_RUNNING`, else 0. |
 | `int component_set_task(index, task_id)` | Record the task that runs it. Unregistering or unloading it ends the link. |
-| `void component_clear_task(index, task_id)` | End that task's link, unless the slot names another task. A component task's cleanup calls it. |
 | `int component_find_by_task(task_id)` | Index of the component a task runs, or -1. |
 
 | Value | Type | State |
@@ -200,7 +200,7 @@ swap) is in `kernel/src/component_runtime.c` and
 | 0 | service | loaded |
 | 1 | driver | initializing |
 | 2 | application | running |
-| 3 | | suspended |
+| 3 | | suspended (reserved, unused) |
 | 4 | | updating |
 | 5 | | terminating |
 | 6 | | unloaded |
@@ -226,6 +226,7 @@ message.
 |---|---|
 | `void msg_router_init(void)` | Clear everything. |
 | `int msg_router_subscribe(topic, component_idx)` | Subscribe. A topic ending in `*` matches every topic with that prefix. |
+| `int msg_router_subscribe_running(topic, component_idx, task_id)` | The same, made for a component by another task (a hot swap): -1 unless `task_id` runs it and it is `COMPONENT_RUNNING`. |
 | `int msg_router_publish(topic, data)` | Deliver to every subscriber, waiting for each. Returns how many acknowledged. |
 | `int msg_router_publish_priority(topic, data, priority)` | The same with a priority; a receiver gets the highest first. |
 | `int msg_router_publish_from(publisher_idx, topic, data, priority)` | For a publisher that also subscribes: no wait on its own mailbox. |
@@ -269,4 +270,4 @@ Functions named `rust_*_test`, `rust_slm_test_*`, `rust_slm_golden_*`,
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 25 December 2026*

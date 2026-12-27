@@ -236,7 +236,9 @@ On success a note can come back:
 - **"perf note"**: the policy has one. The note gives its cost and limits.
 
 Switching `inference` on also resets the GPU dispatch breaker, which stops
-dispatching after repeated failures.
+dispatching after repeated failures and otherwise tries the GPU again only
+once per back-off (10 s, doubling to 10 minutes; [`gpu.md`](../gpu.md)
+"Errors and recovery").
 
 ### 9.2 What each switch does
 

@@ -304,6 +304,7 @@ static int harness_run_suites(void)
 #endif
     RUN_SUITE(test_suite_blob_autoload);
     RUN_SUITE(test_suite_boot_media);
+    RUN_SUITE(test_suite_boot_fat);
 #if defined(ENABLE_NETWORKING)
     RUN_SUITE(test_suite_telnet);
     RUN_SUITE(test_suite_telnetd_config);

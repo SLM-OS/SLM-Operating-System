@@ -162,9 +162,13 @@ int cmd_component(int argc, char *argv[])
             priority = COMPONENT_PRIORITY_NORMAL;
         }
 
+        if (!component_op_claim()) {
+            return -1;
+        }
         int idx = component_register(name, version, type, priority);
+        component_op_release();
         if (idx < 0) {
-            shell_puts("Failed to register component\r\n");
+            shell_puts("Failed to register component: name in use, or no free slot\r\n");
             return -1;
         }
 
@@ -184,7 +188,22 @@ int cmd_component(int argc, char *argv[])
             shell_puts("Invalid index\r\n");
             return -1;
         }
-        if (component_unregister(idx) != 0) {
+        /* Freeing the slot under a live task would leave the task polling an
+         * index that the next component gets (#1876). The claim keeps a start
+         * out between the check and the unregister. */
+        if (!component_op_claim()) {
+            return -1;
+        }
+        component_info_t live;
+        if (component_get_info(idx, &live) == 0 && live.task_id != 0u) {
+            component_op_release();
+            shell_printf("Component %u still runs (task %u): end it with `kill %u` instead\r\n",
+                         idx, live.task_id, live.task_id);
+            return -1;
+        }
+        int rc = component_unregister(idx);
+        component_op_release();
+        if (rc != 0) {
             shell_printf("Failed to unregister component %u\r\n", idx);
             return -1;
         }

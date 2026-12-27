@@ -235,7 +235,7 @@ uint32_t tegra_fan_task_cpu(void)
 {
     for (uint32_t c = cpu_count; c > 1u; c--) {
         smp_mb();
-        if (cpu_data[c - 1u].online) {
+        if (cpu_is_online(c - 1u)) {
             return c - 1u;
         }
     }

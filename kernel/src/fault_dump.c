@@ -10,6 +10,7 @@
 #include "fault_dump.h"
 #include "config.h"
 #include "cpu_par.h"
+#include "debug.h"
 #include "smp.h"
 #include "spinlock.h"
 #include "timer.h"
@@ -26,22 +27,8 @@ static volatile uint32_t dumps_completed;
 
 /* Per-CPU dump state, touched only by its own CPU. */
 static bool dump_line_start[MAX_CPUS];
-static bool dump_uart_held[MAX_CPUS];
 static fault_dump_entry_t dump_entry[MAX_CPUS];
-
-#if defined(FAULT_DUMP_SELFTEST) && !defined(PLATFORM_X86_64)
-volatile uint32_t fault_dump_selftest_stop_cpu;
-static uint32_t selftest_lines;
-#endif
-
-/* kprintf.c: hold the UART lock across a dump (bounded wait). */
-extern bool uart_lock_try_hold(uint64_t wait_ticks, uint64_t (*now)(void));
-extern void uart_lock_hold_release(void);
-
-/* A counter that stops moving (x86-64's PIT fallback with IRQs off)
- * would make a tick-bounded wait unbounded: after this many polls with
- * no change, give up as if the cap had expired. */
-#define FAULT_DUMP_FROZEN_POLLS 1000000u
+static uint32_t dump_nested[MAX_CPUS];      /* fault_dump_nested_halt() entries */
 
 static inline void dump_cpu_relax(void)
 {
@@ -51,6 +38,66 @@ static inline void dump_cpu_relax(void)
     __asm__ volatile("yield" ::: "memory");
 #endif
 }
+
+#if defined(FAULT_DUMP_SELFTEST)
+volatile uint32_t fault_dump_selftest_stop_cpu;
+volatile uint32_t fault_dump_selftest_nest_cpu;
+volatile uint32_t fault_dump_selftest_nest_hits;
+static volatile uint32_t selftest_nest_limit;
+static volatile bool selftest_nest_panics;
+static volatile uint32_t selftest_nest_lines;
+static uint32_t selftest_lines;
+
+void fault_dump_selftest_reset_nest(uint32_t limit, bool panics)
+{
+    selftest_nest_limit = limit;
+    selftest_nest_panics = panics;
+    selftest_nest_lines = 0;
+    fault_dump_selftest_nest_hits = 0;
+}
+
+void fault_dump_selftest_slot_read(uint32_t cpu)
+{
+    if (fault_dump_selftest_nest_cpu == cpu + 1u) {
+        (void)*(volatile uint64_t *)(uintptr_t)0x00007F0000000000ULL;
+    }
+}
+
+/* On its own, so that the nested line's ELR / RIP can be checked. */
+[[gnu::noinline]] void fault_dump_selftest_go_wrong(bool panics)
+{
+    if (panics) {
+        panic("fault_dump selftest: panic() inside a dump");
+    }
+    (void)*(volatile uint64_t *)(uintptr_t)0x00007F0000000000ULL;
+}
+
+/* After each line the dumping CPU `me` has printed. */
+static void selftest_line_done(uint32_t me)
+{
+    if (fault_dump_selftest_nest_cpu == me + 1u &&
+        ++selftest_nest_lines >= FAULT_DUMP_SELFTEST_NEST_LINES &&
+        fault_dump_selftest_nest_hits < selftest_nest_limit) {
+        fault_dump_selftest_nest_hits++;
+        fault_dump_selftest_go_wrong(selftest_nest_panics);
+    }
+    if (fault_dump_selftest_stop_cpu == me + 1u &&
+        ++selftest_lines >= FAULT_DUMP_SELFTEST_STOP_LINES) {
+        for (;;) {
+            dump_cpu_relax();
+        }
+    }
+}
+#endif
+
+/* kprintf.c: hold the UART lock across a dump (bounded wait). */
+extern bool uart_lock_try_hold(uint64_t wait_ticks, uint64_t (*now)(void));
+extern void uart_lock_release_mine(void);
+
+/* A counter that stops moving (x86-64's PIT fallback with IRQs off)
+ * would make a tick-bounded wait unbounded: after this many polls with
+ * no change, give up as if the cap had expired. */
+#define FAULT_DUMP_FROZEN_POLLS 1000000u
 
 static uint32_t dump_cpu(void)
 {
@@ -145,6 +192,15 @@ fault_dump_entry_t fault_dump_begin(void)
                                         freq * FAULT_DUMP_STALL_MS / 1000u,
                                         freq * FAULT_DUMP_CAP_MS / 1000u,
                                         dump_now);
+        if (entry == FAULT_DUMP_NESTED) {
+            /* This CPU took the lock and faulted before it set its bit,
+             * so nothing is printed yet. It owns the lock: record that,
+             * for the release. */
+            dump_entry[me] = FAULT_DUMP_ACQUIRED;
+            dump_line_start[me] = true;
+            __atomic_fetch_or(&fault_dump_cpus, bit, __ATOMIC_ACQ_REL);
+            return FAULT_DUMP_NESTED;
+        }
         if (entry != FAULT_DUMP_ACQUIRED) {
             uint32_t h = __atomic_load_n(&dump_lock.owner, __ATOMIC_RELAXED);
             if (h != 0) {
@@ -155,7 +211,6 @@ fault_dump_entry_t fault_dump_begin(void)
 
     dump_entry[me] = entry;
     dump_line_start[me] = true;
-    dump_uart_held[me] = false;
     if (hw) {
         __atomic_fetch_or(&fault_dump_cpus, bit, __ATOMIC_ACQ_REL);
     } else {
@@ -163,12 +218,11 @@ fault_dump_entry_t fault_dump_begin(void)
     }
 
     /* Hold the UART lock so other CPUs' ordinary prints wait until the
-     * dump ends. A CPU that faulted while holding it (or a faulted
-     * holder elsewhere) costs FAULT_DUMP_UART_WAIT_MS, then the dump
-     * prints without it. */
+     * dump ends. This CPU may have it already, if it faulted while
+     * printing. A faulted holder elsewhere costs FAULT_DUMP_UART_WAIT_MS,
+     * then the dump prints without it. */
     if (entry == FAULT_DUMP_ACQUIRED) {
-        dump_uart_held[me] = uart_lock_try_hold(
-            freq * FAULT_DUMP_UART_WAIT_MS / 1000u, dump_now);
+        (void)uart_lock_try_hold(freq * FAULT_DUMP_UART_WAIT_MS / 1000u, dump_now);
     }
 
     switch (entry) {
@@ -191,12 +245,45 @@ fault_dump_entry_t fault_dump_begin(void)
     return entry;
 }
 
-void fault_dump_end(void)
+/* Release what this CPU's dump holds, printing nothing. `nested`: a fault
+ * inside the dump ended it. */
+static void dump_release(uint32_t me, bool nested)
 {
-    const uint32_t me = dump_cpu();
     const uint32_t bit = 1u << me;
 
     if (!(fault_dump_cpus & bit)) {
+        return;
+    }
+    const bool hw = spinlock_hw_enabled != 0;
+    if (hw) {
+        /* Every caller halts this CPU next, so its task never continues: a
+         * loop that waits for this CPU's worker need not wait (#1170).
+         * Before the locks go: if reading the task slot faults, the nested
+         * line still has the console to itself. */
+        if (nested) {
+            cpu_par_cpu_lost_unread();
+        } else {
+            cpu_par_cpu_lost();
+        }
+    }
+    uart_lock_release_mine();
+    if (dump_entry[me] == FAULT_DUMP_ACQUIRED) {
+        fault_dump_lock_release(&dump_lock, me);
+    }
+    if (hw) {
+        __atomic_fetch_and(&fault_dump_cpus, ~bit, __ATOMIC_ACQ_REL);
+        __atomic_fetch_add(&dumps_completed, 1u, __ATOMIC_RELEASE);
+    } else {
+        fault_dump_cpus &= ~bit;
+        dumps_completed++;
+    }
+}
+
+void fault_dump_end(void)
+{
+    const uint32_t me = dump_cpu();
+
+    if (!(fault_dump_cpus & (1u << me))) {
         return;
     }
     /* End the last line, then mark the end of this CPU's dump in the log
@@ -205,25 +292,54 @@ void fault_dump_end(void)
         uart_puts_unlocked("\n");
     }
     uart_puts_unlocked("fault_dump: end, releasing the dump lock\n");
-    if (dump_uart_held[me]) {
-        dump_uart_held[me] = false;
-        uart_lock_hold_release();
-    }
+    dump_release(me, false);
+}
 
-    const bool hw = spinlock_hw_enabled != 0;
-    if (dump_entry[me] == FAULT_DUMP_ACQUIRED) {
-        fault_dump_lock_release(&dump_lock, me);
+void fault_dump_nested_halt(const char *what, uint64_t pc, uint64_t syndrome,
+                            uint64_t addr)
+{
+    const uint32_t me = dump_cpu();
+    const uint32_t depth = dump_nested[me]++;
+
+    if (depth == 0) {
+        /* The interrupted dump may have stopped in the middle of a line. */
+        if (!dump_line_start[me]) {
+            uart_puts_unlocked("\n");
+        }
+        uart_printf_unlocked("fault_dump: %s inside this CPU's dump, halting it: "
+#if defined(PLATFORM_X86_64)
+                             "vector=%lu RIP=0x%lx CR2=0x%lx\n",
+                             what, (unsigned long)syndrome, (unsigned long)pc,
+                             (unsigned long)addr);
+#else
+                             "ESR=0x%lx ELR=0x%lx FAR=0x%lx\n",
+                             what, (unsigned long)syndrome, (unsigned long)pc,
+                             (unsigned long)addr);
+#endif
     }
-    if (hw) {
-        /* Every caller halts this CPU next, so its task never continues: a
-         * loop that waits for this CPU's worker need not wait (#1170). */
-        cpu_par_cpu_lost();
-        __atomic_fetch_and(&fault_dump_cpus, ~bit, __ATOMIC_ACQ_REL);
-        __atomic_fetch_add(&dumps_completed, 1u, __ATOMIC_RELEASE);
-    } else {
-        fault_dump_cpus &= ~bit;
-        dumps_completed++;
+    /* depth 1: the line above, or this block, faulted. Still give the locks
+     * back, but print nothing. Deeper: only halt; the others stop waiting
+     * for a silent holder by themselves. */
+    if (depth <= 1) {
+        /* The first dump may not have come as far as this (#1692). CPU 0 is
+         * left out as in panic(). */
+        if (me != 0) {
+            smp_set_cpu_online(me, false);
+        }
+        dump_release(me, true);
     }
+    for (;;) {
+#if defined(PLATFORM_X86_64)
+        __asm__ volatile("cli; hlt");
+#else
+        __asm__ volatile("wfi");
+#endif
+    }
+}
+
+uint32_t fault_dump_nested(uint32_t cpu)
+{
+    return cpu < MAX_CPUS ? __atomic_load_n(&dump_nested[cpu], __ATOMIC_ACQUIRE) : 0;
 }
 
 uint32_t fault_dump_completed(void)
@@ -304,13 +420,8 @@ void fault_dump_putc(char c)
         if (dump_entry[me] == FAULT_DUMP_ACQUIRED) {
             dump_lock.progress = timer_get_count();
         }
-#if defined(FAULT_DUMP_SELFTEST) && !defined(PLATFORM_X86_64)
-        if (fault_dump_selftest_stop_cpu == me + 1u &&
-            ++selftest_lines >= FAULT_DUMP_SELFTEST_STOP_LINES) {
-            for (;;) {
-                __asm__ volatile("wfe");
-            }
-        }
+#if defined(FAULT_DUMP_SELFTEST)
+        selftest_line_done(me);
 #endif
     }
 }

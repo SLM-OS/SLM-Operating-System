@@ -13,6 +13,12 @@
 #include "../include/vfs.h"
 #include "../include/task.h"
 #include "../include/vmm.h"
+#include "../include/dtb.h"
+#include "../include/smp.h"
+#if defined(PLATFORM_X86_64)
+#include "x86_memmap.h"
+#include "x86_smp.h"
+#endif
 #include "../include/littlefs_slm.h"
 #include "../include/string.h"
 #include "../include/uart.h"
@@ -791,6 +797,56 @@ static int capture_shell_output(const char *cmd)
     s->io = NULL;
     shell_session_free(s);
     return rc;
+}
+
+/*
+ * Test (#1867): `dtb` names the source of every value it prints. It used to
+ * head the platform.h constants with "parsed from DTB".
+ */
+static void test_shell_dtb_names_each_source(void)
+{
+    char want[48];
+
+    TEST_ASSERT_EQUAL_INT(0, capture_shell_output("dtb"));
+    TEST_ASSERT_NULL(strstr(shell_out_buf, "parsed from DTB"));
+    const char *constants = strstr(shell_out_buf, "Platform constants (platform.h");
+    TEST_ASSERT_NOT_NULL(constants);
+
+#if defined(PLATFORM_X86_64)
+    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "Device tree: none"));
+    snprintf(want, sizeof(want), "CPUs:         %u (ACPI MADT)", (unsigned)cpu_count);
+    const char *cpus = strstr(shell_out_buf, want);
+    TEST_ASSERT_NOT_NULL(cpus);
+    TEST_ASSERT_TRUE(cpus < constants);
+    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "(boot loader's memory map)"));
+    /* The vector timer_init() programs, not the legacy TIMER_IRQ (32). */
+    TEST_ASSERT_NOT_NULL(strstr(constants, "LAPIC timer:  vector 48\r\n"));
+    /* Without a map or an MADT it says that the values are assumed. */
+    const bool from_map = x86_ram_end_from_map;
+    const bool from_madt = x86_cpu_count_from_madt;
+    x86_ram_end_from_map = false;
+    x86_cpu_count_from_madt = false;
+    int rc = capture_shell_output("dtb");
+    x86_ram_end_from_map = from_map;
+    x86_cpu_count_from_madt = from_madt;
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "(assumed: no usable memory map)"));
+    TEST_ASSERT_NOT_NULL(strstr(shell_out_buf, "(assumed: no usable ACPI MADT)"));
+#else
+    const char *tree = strstr(shell_out_buf, "Device tree: ");
+    TEST_ASSERT_NOT_NULL(tree);
+    TEST_ASSERT_TRUE(tree < constants);
+    if (dtb_get_blob() != NULL) {
+        const char *seeds = strstr(shell_out_buf, "Seeds:");
+        TEST_ASSERT_NOT_NULL(seeds);
+        TEST_ASSERT_TRUE(seeds < constants);
+    }
+    TEST_ASSERT_NOT_NULL(strstr(constants, "RAM:"));
+    TEST_ASSERT_NOT_NULL(strstr(constants, "UART:"));
+    TEST_ASSERT_NOT_NULL(strstr(constants, "Timer IRQ:"));
+    snprintf(want, sizeof(want), "CPUs:         %u\r\n", (unsigned)cpu_count);
+    TEST_ASSERT_NOT_NULL(strstr(constants, want));
+#endif
 }
 
 /*
@@ -1604,6 +1660,10 @@ static void test_shell_cmd_component_register_valid(void)
     int idx = component_find("test-svc");
     TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
 
+    /* Once only (#1876) */
+    TEST_ASSERT_EQUAL_INT(-1, shell_execute("component register test-svc 1.0.0 service"));
+    TEST_ASSERT_EQUAL_UINT32(1, component_count());
+
     cleanup_components();
 }
 
@@ -1648,6 +1708,23 @@ static void test_shell_cmd_component_unregister_valid(void)
     int ret = shell_execute("component unregister 0");
     TEST_ASSERT_EQUAL_INT(0, ret);
     TEST_ASSERT_EQUAL_UINT32(0, component_count());
+
+    cleanup_components();
+}
+
+/*
+ * Test: 'component unregister' refuses a component that a task runs (#1876).
+ */
+static void test_shell_cmd_component_unregister_live(void)
+{
+    const uint32_t id = 0xFFFF0001u;    /* no real task */
+    cleanup_components();
+
+    shell_execute("component register live 1.0.0 service");
+    TEST_ASSERT_EQUAL_INT(0, component_set_task(0, id));
+    TEST_ASSERT_EQUAL_INT(-1, shell_execute("component unregister 0"));
+    TEST_ASSERT_EQUAL_UINT32(1, component_count());
+    TEST_ASSERT_EQUAL_INT(0, component_find_by_task(id));
 
     cleanup_components();
 }
@@ -4521,6 +4598,7 @@ int test_suite_shell(void)
     /* Cross-platform `gpu` builtin shape (x86-64 strips it; everyone
      * else keeps it for Jetson `gpu read`). */
     RUN_TEST(test_shell_gpu_cmd_platform_correctness);
+    RUN_TEST(test_shell_dtb_names_each_source);
 
     /* Jetson BPMP + PCIe shell cmds registered iff on Jetson. */
     RUN_TEST(test_shell_jetson_bpmp_pcie_cmds_correct_platform);
@@ -4649,6 +4727,7 @@ int test_suite_shell(void)
     RUN_TEST(test_shell_cmd_component_unregister_missing_args);
     RUN_TEST(test_shell_cmd_component_unregister_invalid);
     RUN_TEST(test_shell_cmd_component_unregister_valid);
+    RUN_TEST(test_shell_cmd_component_unregister_live);
     RUN_TEST(test_shell_cmd_component_status_missing_args);
     RUN_TEST(test_shell_cmd_component_status_by_index);
     RUN_TEST(test_shell_cmd_component_status_not_found);
