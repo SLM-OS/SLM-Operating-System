@@ -36,15 +36,15 @@
  *     release that also makes its writes visible;
  *   - it was the current task of a CPU that stopped: a fatal exception or
  *     panic(), which mask IRQs, dump and never return (fault_dump_end). Its
- *     registers exist only there and were never saved to its context; a
- *     Pi 5 CPU that is started again starts from its idle task;
+ *     registers exist only there and were never saved to its context. A Pi 5
+ *     CPU is started again from its idle task, and by then the supervisor has
+ *     ended the task, which is the proof above (sched_settle_dead_cpu);
  *   - workers only (worker_never_runs): it is TERMINATED and its CPU stopped,
  *     whatever on_cpu says. No CPU picks it, and the only one that can have
  *     been running it has stopped. on_cpu stays set if the CPU stopped inside
  *     schedule(), with the next task already current (the stack-overflow
- *     panic). It holds after the Pi 5 supervisor started that CPU again too:
- *     the CPU gets no new worker, and the supervisor emptied its queue. It
- *     would not hold for an owner, which can be a task from after the restart.
+ *     panic), until the supervisor clears it before it starts the CPU again.
+ *     It would not hold for an owner, which can be on another CPU.
  * A worker that was READY on a CPU that stopped is none of these: work
  * could still move it. The owner kills it, which takes it off its queue,
  * and then has the second or the last proof.
@@ -53,9 +53,13 @@
  * the same bytes however often it runs (cpu_par.h), so the result is the
  * same as without the loss.
  * A CPU that hangs without a fatal exception gives no proof: the owner
- * waits, yielding, and the rest of the system goes on. A CPU that stops
- * while it holds its own run queue's lock blocks everybody who needs that
- * queue, and the kill above is one of them.
+ * waits, yielding, and the rest of the system goes on. If a CPU stops while
+ * it holds its own run queue's lock, the kill above waits for it once, for a
+ * bounded time, and then ends the worker without it (rq_lock_remote, sched.c).
+ *
+ * A CPU that was restarted (Pi 5, cpu_supervisor.c) is used again from the
+ * moment it reports itself: cpu_par_cpu_back(). A worker that was asleep when
+ * the CPU stopped goes on; for one that was lost the next step makes a new one.
  *
  * `kill` and Lua's slm.task_kill of a worker: it is in a kill-deferred
  * section (kill_defer.h) from before it takes a loop until after it finished,
@@ -86,7 +90,7 @@
  * Where the workers run. One pinned to each secondary CPU, none on CPU 0,
  * where net_pump and the shells live. Pinned tasks are never stolen or
  * rebalanced. The CPU the owner is on is skipped when it claims the pool, as
- * are CPUs that are offline, isolated (sched_isolate_core) or out after a
+ * are CPUs that are offline, isolated (sched_isolate_core) or stopped by a
  * fault. An unpinned owner can move during a step. Then its old CPU has no
  * worker for the rest of the step, and the worker of its new CPU gets no
  * more posts while the owner is there (checked at every post). One that is
@@ -197,7 +201,8 @@ static struct {
     uint64_t begun;
 } step CACHE_LINE_ALIGNED;
 
-/* CPUs that stopped after a fault, and the task each was running. */
+/* CPUs that stopped after a fault and are not back, and the task each was
+ * running. */
 static uint32_t lost_cpus;
 static par_id_t lost_task[MAX_CPUS];
 /* The same from cpu_par_cpu_lost_unread(): slot number + 1, no generation. */
@@ -306,14 +311,10 @@ static bool task_never_runs(par_id_t id)
     if (id == 0) {
         return true;
     }
-    const struct task *t = task_of(id);
-    if (__atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) != generation_of(id)) {
+    if (task_is_over(task_of(id), generation_of(id))) {
         return true;
     }
-    const task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
-    if (task_state_has_ended(st) && __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0) {
-        return true;
-    }
+    /* Its CPU stopped a moment ago, or for good, and nobody ended it. */
     if (__atomic_load_n(&lost_cpus, __ATOMIC_ACQUIRE) != 0) {
         for (uint32_t c = 0; c < MAX_CPUS; c++) {
             if (__atomic_load_n(&lost_task[c], __ATOMIC_ACQUIRE) == id) {
@@ -321,10 +322,12 @@ static bool task_never_runs(par_id_t id)
             }
             /* No generation was recorded, and none is needed: the slot is
              * never reused. schedule() sets on_cpu before it makes a task
-             * current, and only the CPU's next switch clears it, so on_cpu
-             * of a stopped CPU's task stays set and task_destroy refuses
-             * the slot. (assigned_cpu proves nothing here: a wake can queue
-             * the task elsewhere before its CPU has switched out.) */
+             * current. Only the CPU's next switch clears it, or
+             * sched_settle_dead_cpu() for a CPU that PSCI says is off, and
+             * this one halted without turning itself off. So on_cpu stays
+             * set and task_destroy refuses the slot. (assigned_cpu proves
+             * nothing here: a wake can queue the task elsewhere before its
+             * CPU has switched out.) */
             if (__atomic_load_n(&lost_slot[c], __ATOMIC_ACQUIRE) == (uint32_t)id) {
                 return true;
             }
@@ -365,6 +368,15 @@ void cpu_par_cpu_lost_unread(void)
     const uint32_t cpu = cpu_id();
     __atomic_store_n(&lost_slot[cpu], slot_of(task_current_on_cpu(cpu)), __ATOMIC_RELEASE);
     __atomic_fetch_or(&lost_cpus, 1u << cpu, __ATOMIC_ACQ_REL);
+}
+
+void cpu_par_cpu_back(uint32_t cpu)
+{
+    __atomic_fetch_and(&lost_cpus, ~(1u << cpu), __ATOMIC_ACQ_REL);
+    __atomic_store_n(&lost_task[cpu], 0u, __ATOMIC_RELEASE);
+    /* Not set in a CPU that comes back: one that halted inside its dump is
+     * not off, so nothing restarts it. */
+    __atomic_store_n(&lost_slot[cpu], 0u, __ATOMIC_RELEASE);
 }
 
 /* ---- A lane's part of the loop ---- */
@@ -605,7 +617,7 @@ static bool join_worker(uint32_t cpu, uint64_t limit)
 
 static bool cpu_is_usable(uint32_t cpu, uint32_t self)
 {
-    return cpu != self && cpu_data[cpu].online && !cpu_is_lost(cpu) &&
+    return cpu != self && cpu_is_online(cpu) && !cpu_is_lost(cpu) &&
            !sched_is_core_isolated(cpu);
 }
 
@@ -953,13 +965,6 @@ bool cpu_par_held_for_test(void)
 bool cpu_par_asleep_for_test(uint32_t cpu)
 {
     return __atomic_load_n(&workers[cpu].asleep, __ATOMIC_ACQUIRE) != 0;
-}
-
-void cpu_par_cpu_back_for_test(uint32_t cpu)
-{
-    __atomic_fetch_and(&lost_cpus, ~(1u << cpu), __ATOMIC_ACQ_REL);
-    __atomic_store_n(&lost_task[cpu], 0u, __ATOMIC_RELEASE);
-    __atomic_store_n(&lost_slot[cpu], 0u, __ATOMIC_RELEASE);
 }
 
 bool cpu_par_never_runs_for_test(const struct task *t)

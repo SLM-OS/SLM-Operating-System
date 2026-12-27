@@ -223,7 +223,8 @@ Memory". The old design is described under `docs/archive/coherency-gauntlet/`.
   unmasks them before the entry function runs (#1047); before #1047
   running tasks were never preempted. Detail:
   `docs/fact-sheets/preemption.md`.
-- **Secondary-CPU recovery:** `kernel/sched/cpu_supervisor.c` (#216).
+- **Secondary-CPU recovery (Pi 5):** `kernel/sched/cpu_supervisor.c` (#216,
+  #1883; `docs/smp.md`).
 - **Priority inheritance:** `kernel/ipc/pi_mutex.c`.
 
 ### Task lifecycle (#1237, ADR 0008)

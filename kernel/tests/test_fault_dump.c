@@ -270,7 +270,7 @@ static void test_fault_dump_nested_halts_with_one_line(void)
         TEST_ASSERT_EQUAL_UINT32(0, fault_dump_cpus);
         TEST_ASSERT_FALSE(fault_dump_holder_silent());
         TEST_ASSERT_FALSE(uart_lock_is_held());
-        TEST_ASSERT_FALSE(cpu_data[cpu].online);
+        TEST_ASSERT_EQUAL_UINT32(CPU_FAULTED, cpu_state(cpu));
         /* The CPU pool knows that the task is gone, without the slot having
          * been read: fault_dump_selftest_slot_read() would have faulted. */
         TEST_ASSERT_TRUE(cpu_par_never_runs_for_test(t));

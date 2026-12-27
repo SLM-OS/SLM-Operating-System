@@ -1,0 +1,2010 @@
+===== 2026-12-27T03:30:23.278Z sdwire_update 
+renames=['kernel_2712.img:kernel_2712.img.fsm1883', 'fsm1883-main.img:kernel_2712.img']
+Partition 1: Copied: fsm1883-main.img, fsm1883-diag.img, fsm1883-head.img; Renamed: kernel_2712.img -> kernel_2712.img.fsm1883, fsm1883-main.img -> kernel_2712.img
+
+===== 2026-12-27T03:30:27.343Z power_on 
+Power ON: pi-5-2
+
+===== 2026-12-27T03:30:28.239Z serial_capture 
+[Captured 6 lines in 16.6s, pattern 'slmos>|PANIC|panic|Unhandled Exception|login:' matched]
+[TELNETD] autostart: listening on port 2323
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T03:31:18.376Z serial_send hex 6b65726e656c207374617475730d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d
+[Captured 15 lines in 4.0s, timeout]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226120241, sha ac0ead9d3)
+staged image:   none
+active kernel:  kernel_2712.img (8215648 bytes)
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 408 ns
+    Mean: 231 ns (n=1000)
+    Round trip (two switches): 462 ns
+    Result: ok
+slmos> bench conte
+
+===== 2026-12-27T03:31:19.624Z serial_send hex 62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d
+[Captured 24 lines in 4.0s, timeout]
+bench ipc same
+
+Unknown benchmark: contebench
+Available: context, irq, ipc, deadline, isolate, shared, smp, gpu, sched-policy, eviction-e2e, xgb-equiv, infer-stress, stats, all
+Command returned error: 1
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 907 ns   p50: 926 ns   p95: 981 ns   p99: 1889 ns   Max: 1889 ns
+    Mean: 936 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 889 ns   p50: 925 ns   p95: 944 ns   p99: 1370 ns   Max: 1370 ns
+    Mean: 921 ns (n=100)
+    Result: ok
+slmos> be
+
+===== 2026-12-27T03:31:45.040Z serial_send bench context 1 1000
+[Captured 5 lines in 8.0s, timeout]
+bench context 1 1000
+Unknown command: bebench
+Type 'help' for available commands.
+slmos>
+slmos>
+
+===== 2026-12-27T03:31:46.182Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:31:47.333Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 297 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:31:48.480Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 296 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:31:49.581Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 907 ns   p50: 926 ns   p95: 945 ns   p99: 1296 ns   Max: 1296 ns
+    Mean: 922 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:31:50.684Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 889 ns   p50: 926 ns   p95: 945 ns   p99: 1315 ns   Max: 1315 ns
+    Mean: 922 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:31:51.832Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 889 ns   p50: 925 ns   p95: 945 ns   p99: 1370 ns   Max: 1370 ns
+    Mean: 922 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:32:01.641Z serial_send shutdown
+[Captured 4 lines in 4.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T03:32:02.876Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-main.img', 'fsm1883-diag.img:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-main.img, fsm1883-diag.img -> kernel_2712.img
+
+===== 2026-12-27T03:32:03.227Z power_on 
+Power ON: pi-5-2 (waited 0.1s for the 5.0s cycle delay (SBC minimum) since the outlet was switched off)
+
+===== 2026-12-27T03:32:04.137Z serial_capture 
+[Captured 4 lines in 15.8s, pattern 'slmos>|PANIC|panic|Unhandled Exception|login:' matched]
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T03:32:33.467Z serial_send cpu loop
+[Captured 4 lines in 0.0s, pattern 'diag loop: .*' matched]
+cpu loop
+diag loop: ok=1 lanes=4 cpus=0xf
+slmos>
+slmos>
+
+===== 2026-12-27T03:32:34.604Z serial_send cpu fault 2
+[Captured 62 lines in 6.0s, pattern 'diag fault: .*' matched]
+cpu fault 2
+[INFO] Task 'diagloose' (id=16) exiting
+[cpu2]
+[cpu2]
+[cpu2] *********************************
+[cpu2] ***       PAGE FAULT          ***
+[cpu2] *********************************
+[cpu2]
+[cpu2] Type:    Data Abort (READ)
+[cpu2] Address: 0x7f0000000000
+[cpu2] Reason:  Translation fault, level 0
+[cpu2]
+[cpu2] Task Context:
+[cpu2]   Task ID:   14
+[cpu2]   Task Name: diagfault
+[cpu2]   CPU:       2
+[cpu2]
+[cpu2] Fault Location:
+[cpu2]   ELR (PC):  0xd30f8
+[cpu2]
+[cpu2] Raw Exception State:
+[cpu2]   ESR_EL1:   0x96000004
+[cpu2]   EC:        0x25 (Data Abort (same EL))
+[cpu2]   FSC:       0x4
+[cpu2]   WnR:       0 (read)
+[cpu2]   SPSR_EL1:  0x60000089
+[cpu2]
+[cpu2] General Purpose Registers:
+[cpu2]   x0 =0x00007f0000000000  x1 =0x0000000000000080  x2 =0x0000000000000080  x3 =0x0000000000000003
+[cpu2]   x4 =0x000000000000000e  x5 =0x00000000009b7d80  x6 =0x00000000009b7d8c  x7 =0x0000000000000080
+[cpu2]   x8 =0x0000000000000001  x9 =0x0000000025d6bbf8  x10=0x00000000009b62c0  x11=0x0000000000000006
+[cpu2]   x12=0x0000000000000002  x13=0x00000000008a4b57  x14=0x0000000000000000  x15=0x0000000000000000
+[cpu2]   x16=0x0000000000000000  x17=0x0000000000000000  x18=0x0000000000000000  x19=0x00000000000d3060
+[cpu2]   x20=0x0000000000000000  x21=0x0000000000000000  x22=0x0000000000000000  x23=0x0000000000000000
+[cpu2]   x24=0x0000000000000000  x25=0x0000000000000000  x26=0x0000000000000000  x27=0x0000000000000000
+[cpu2]   x28=0x0000000000000000  x29=0x000000002ed3ffa0  x30=0x00000000000d30d4
+[cpu2]
+[cpu2] Stack Canaries:
+[cpu2] [canary] Task stack inventory:
+[cpu2]   id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+[cpu2]   id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+[cpu2]   id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+[cpu2]   id=4 name='idle_3' stack=[0x2ee00000..0x2ee40000)
+[cpu2]   id=7 name='cpu_boost' stack=[0x2ee40000..0x2ee80000)
+[cpu2]   id=6 name='cpu_supervisor' stack=[0x2ee80000..0x2eec0000)
+[cpu2]   id=8 name='net_pump' stack=[0x2eec0000..0x2ef00000)
+[cpu2]   id=9 name='shell' stack=[0x2ec00000..0x2ec40000)
+[cpu2]   id=11 name='cpu_par/1' stack=[0x2ec40000..0x2ec80000)
+[cpu2]   id=12 name='cpu_par/2' stack=[0x2ec80000..0x2ecc0000)
+[cpu2]   id=13 name='cpu_par/3' stack=[0x2ecc0000..0x2ed00000)
+[cpu2]   id=14 name='diagfault' stack=[0x2ed00000..0x2ed40000)
+[cpu2]   id=15 name='diagpinned' stack=[0x2ed40000..0x2ed80000)
+[cpu2]   (all task stacks intact)
+[cpu2]
+[cpu2] CPU 2 offlining via PSCI — remaining CPUs continue. cpu_supervisor decides on a restart.
+[cpu2] fault_dump: end, releasing the dump lock
+[INFO] cpu_supervisor: CPU 2 is off
+[WARN] cpu_supervisor: CPU 2 died (fault 1; limit 3 within 3600 s)
+[WARN] cpu_supervisor: CPU 2: task 'diagpinned' (id 15) is pinned there: waits for the restarted CPU
+[WARN] cpu_supervisor: CPU 2: task 'diagfault' (id 14) was running there: ended
+[INFO] cpu_supervisor: CPU 2 resurrected (boot flag set after 0 us; total successes=1)
+diag fault: cpu 2 held=1 state=2 pinned ran on 0x102, unpinned on 0x100, restarts 1, slots used 12
+
+===== 2026-12-27T03:32:35.717Z serial_send cpu loop
+[Captured 4 lines in 0.0s, pattern 'diag loop: .*' matched]
+cpu loop
+diag loop: ok=1 lanes=4 cpus=0xf
+slmos>
+slmos>
+
+===== 2026-12-27T03:32:36.867Z serial_send cpu fault 2
+[Captured 63 lines in 6.0s, pattern 'diag fault: .*' matched]
+cpu fault 2
+[INFO] Task 'diagloose' (id=19) exiting
+[cpu2]
+[cpu2]
+[cpu2] *********************************
+[cpu2] ***       PAGE FAULT          ***
+[cpu2] *********************************
+[cpu2]
+[cpu2] Type:    Data Abort (READ)
+[cpu2] Address: 0x7f0000000000
+[cpu2] Reason:  Translation fault, level 0
+[cpu2]
+[cpu2] Task Context:
+[cpu2]   Task ID:   17
+[cpu2]   Task Name: diagfault
+[cpu2]   CPU:       2
+[cpu2]
+[cpu2] Fault Location:
+[cpu2]   ELR (PC):  0xd30f8
+[cpu2]
+[cpu2] Raw Exception State:
+[cpu2]   ESR_EL1:   0x96000004
+[cpu2]   EC:        0x25 (Data Abort (same EL))
+[cpu2]   FSC:       0x4
+[cpu2]   WnR:       0 (read)
+[cpu2]   SPSR_EL1:  0x60000089
+[cpu2]
+[cpu2] General Purpose Registers:
+[cpu2]   x0 =0x00007f0000000000  x1 =0x0000000000000080  x2 =0x0000000000000080  x3 =0x0000000000000003
+[cpu2]   x4 =0x000000000000000a  x5 =0x00000000009b7d80  x6 =0x00000000009b7d8c  x7 =0x0000000000000080
+[cpu2]   x8 =0x0000000000000001  x9 =0x000000003dbf31f7  x10=0x00000000009b62c0  x11=0x0000000000000006
+[cpu2]   x12=0x0000000000000002  x13=0x0000000000000000  x14=0x0000000000000000  x15=0x0000000000000000
+[cpu2]   x16=0x0000000000000000  x17=0x0000000000000000  x18=0x0000000000000000  x19=0x00000000000d3060
+[cpu2]   x20=0x0000000000000000  x21=0x0000000000000000  x22=0x0000000000000000  x23=0x0000000000000000
+[cpu2]   x24=0x0000000000000000  x25=0x0000000000000000  x26=0x0000000000000000  x27=0x0000000000000000
+[cpu2]   x28=0x0000000000000000  x29=0x000000002ed7ffa0  x30=0x00000000000d30d4
+[cpu2]
+[cpu2] Stack Canaries:
+[cpu2] [canary] Task stack inventory:
+[cpu2]   id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+[cpu2]   id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+[cpu2]   id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+[cpu2]   id=4 name='idle_3' stack=[0x2ee00000..0x2ee40000)
+[cpu2]   id=7 name='cpu_boost' stack=[0x2ee40000..0x2ee80000)
+[cpu2]   id=6 name='cpu_supervisor' stack=[0x2ee80000..0x2eec0000)
+[cpu2]   id=8 name='net_pump' stack=[0x2eec0000..0x2ef00000)
+[cpu2]   id=9 name='shell' stack=[0x2ec00000..0x2ec40000)
+[cpu2]   id=11 name='cpu_par/1' stack=[0x2ec40000..0x2ec80000)
+[cpu2]   id=12 name='cpu_par/2' stack=[0x2ec80000..0x2ecc0000)
+[cpu2]   id=13 name='cpu_par/3' stack=[0x2ecc0000..0x2ed00000)
+[cpu2]   id=14 name='diagfault' stack=[0x2ed00000..0x2ed40000)
+[cpu2]   id=17 name='diagfault' stack=[0x2ed40000..0x2ed80000)
+[cpu2]   id=18 name='diagpinned' stack=[0x2ed80000..0x2edc0000)
+[cpu2]   (all task stacks intact)
+[cpu2]
+[cpu2] CPU 2 offlining via PSCI — remaining CPUs continue. cpu_supervisor decides on a restart.
+[cpu2] fault_dump: end, releasing the dump lock
+[INFO] cpu_supervisor: CPU 2 is off
+[WARN] cpu_supervisor: CPU 2 died (fault 2; limit 3 within 3600 s)
+[WARN] cpu_supervisor: CPU 2: task 'diagpinned' (id 18) is pinned there: waits for the restarted CPU
+[WARN] cpu_supervisor: CPU 2: task 'diagfault' (id 17) was running there: ended
+[INFO] cpu_supervisor: CPU 2 resurrected (boot flag set after 0 us; total successes=2)
+diag fault: cpu 2 held=1 state=2 pinned ran on 0x102, unpinned on 0x100, restarts 2, slots used 13
+
+===== 2026-12-27T03:32:37.823Z serial_send cpu
+[Captured 59 lines in 0.2s, pattern 'slmos>' matched]
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x9b5680 val[0]=0x853
+    0      2131   4892972  4891651        45619
+    1      2174      4355      12        45866
+    2      2082      4174      14        44325
+    3      2174      4352       8        45865
+  timer_handler_count: 8041
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   4890453         2         0  14670892         0
+    1      4358         1         0     12048         0
+    2      4178         0         0     11801         0
+    3      4358         0         0     12062         0
+  CPU 0 TTBR0: 0x983000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x2000040
+  PL011 RIS:   0x40  MIS: 0x40
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos>
+slmos>
+
+===== 2026-12-27T03:33:01.709Z serial_send cpu fault 2
+[Captured 64 lines in 6.0s, pattern 'diag fault: .*' matched]
+cpu fault 2
+[INFO] Task 'diagloose' (id=22) exiting
+[cpu2]
+[cpu2]
+[cpu2] *********************************
+[cpu2] ***       PAGE FAULT          ***
+[cpu2] *********************************
+[cpu2]
+[cpu2] Type:    Data Abort (READ)
+[cpu2] Address: 0x7f0000000000
+[cpu2] Reason:  Translation fault, level 0
+[cpu2]
+[cpu2] Task Context:
+[cpu2]   Task ID:   20
+[cpu2]   Task Name: diagfault
+[cpu2]   CPU:       2
+[cpu2]
+[cpu2] Fault Location:
+[cpu2]   ELR (PC):  0xd30f8
+[cpu2]
+[cpu2] Raw Exception State:
+[cpu2]   ESR_EL1:   0x96000004
+[cpu2]   EC:        0x25 (Data Abort (same EL))
+[cpu2]   FSC:       0x4
+[cpu2]   WnR:       0 (read)
+[cpu2]   SPSR_EL1:  0x60000089
+[cpu2]
+[cpu2] General Purpose Registers:
+[cpu2]   x0 =0x00007f0000000000  x1 =0x0000000000000080  x2 =0x0000000000000080  x3 =0x0000000000000003
+[cpu2]   x4 =0x000000000000000e  x5 =0x00000000009b7d80  x6 =0x00000000009b7d8c  x7 =0x0000000000000080
+[cpu2]   x8 =0x0000000000000001  x9 =0x000000007cfec562  x10=0x00000000009b62c0  x11=0x0000000000000006
+[cpu2]   x12=0x0000000000000002  x13=0x0000000000000000  x14=0x0000000000000000  x15=0x0000000000000000
+[cpu2]   x16=0x0000000000000000  x17=0x0000000000000000  x18=0x0000000000000000  x19=0x00000000000d3060
+[cpu2]   x20=0x0000000000000000  x21=0x0000000000000000  x22=0x0000000000000000  x23=0x0000000000000000
+[cpu2]   x24=0x0000000000000000  x25=0x0000000000000000  x26=0x0000000000000000  x27=0x0000000000000000
+[cpu2]   x28=0x0000000000000000  x29=0x000000002edbffa0  x30=0x00000000000d30d4
+[cpu2]
+[cpu2] Stack Canaries:
+[cpu2] [canary] Task stack inventory:
+[cpu2]   id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+[cpu2]   id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+[cpu2]   id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+[cpu2]   id=4 name='idle_3' stack=[0x2ee00000..0x2ee40000)
+[cpu2]   id=7 name='cpu_boost' stack=[0x2ee40000..0x2ee80000)
+[cpu2]   id=6 name='cpu_supervisor' stack=[0x2ee80000..0x2eec0000)
+[cpu2]   id=8 name='net_pump' stack=[0x2eec0000..0x2ef00000)
+[cpu2]   id=9 name='shell' stack=[0x2ec00000..0x2ec40000)
+[cpu2]   id=11 name='cpu_par/1' stack=[0x2ec40000..0x2ec80000)
+[cpu2]   id=12 name='cpu_par/2' stack=[0x2ec80000..0x2ecc0000)
+[cpu2]   id=13 name='cpu_par/3' stack=[0x2ecc0000..0x2ed00000)
+[cpu2]   id=14 name='diagfault' stack=[0x2ed00000..0x2ed40000)
+[cpu2]   id=17 name='diagfault' stack=[0x2ed40000..0x2ed80000)
+[cpu2]   id=20 name='diagfault' stack=[0x2ed80000..0x2edc0000)
+[cpu2]   id=21 name='diagpinned' stack=[0x2edc0000..0x2ee00000)
+[cpu2]   (all task stacks intact)
+[cpu2]
+[cpu2] CPU 2 offlining via PSCI — remaining CPUs continue. cpu_supervisor decides on a restart.
+[cpu2] fault_dump: end, releasing the dump lock
+[INFO] cpu_supervisor: CPU 2 is off
+[WARN] cpu_supervisor: CPU 2 died (fault 3; limit 3 within 3600 s)
+[WARN] cpu_supervisor: CPU 2: task 'diagfault' (id 20) was running there: ended
+[WARN] cpu_supervisor: CPU 2: task 'diagpinned' (id 21) is pinned there: ended
+[WARN] cpu_supervisor: CPU 2 stays off until a reboot: too many faults
+diag fault: cpu 2 held=1 state=5 pinned ran on 0x0, unpinned on 0x100, restarts 2, slots used 15
+
+===== 2026-12-27T03:33:02.924Z serial_send cpu loop
+[Captured 4 lines in 0.0s, pattern 'diag loop: .*' matched]
+cpu loop
+diag loop: ok=1 lanes=3 cpus=0xb
+slmos>
+slmos>
+
+===== 2026-12-27T03:33:04.003Z serial_send cpu resurrect 2
+[Captured 3 lines in 0.0s, pattern 'rc=-?\d+' matched]
+cpu resurrect 2
+cpu resurrect 2: rc=-5
+Command returned error: -5
+
+===== 2026-12-27T03:33:05.106Z serial_send cpu fault 3 locked
+[Captured 63 lines in 6.0s, pattern 'diag fault: .*' matched]
+cpu fault 3 locked
+[cpu3]
+[cpu3]
+[cpu3] *********************************
+[cpu3] ***       PAGE FAULT          ***
+[cpu3] *********************************
+[cpu3]
+[cpu3] Type:    Data Abort (READ)
+[cpu3] Address: 0x7f0000000000
+[cpu3] Reason:  Translation fault, level 0
+[cpu3]
+[cpu3] Task Context:
+[cpu3]   Task ID:   23
+[cpu3]   Task Name: diagfault
+[cpu3]   CPU:       3
+[cpu3]
+[cpu3] Fault Location:
+[cpu3]   ELR (PC):  0xd30f8
+[cpu3]
+[cpu3] Raw Exception State:
+[cpu3]   ESR_EL1:   0x96000004
+[cpu3]   EC:        0x25 (Data Abort (same EL))
+[cpu3]   FSC:       0x4
+[cpu3]   WnR:       0 (read)
+[cpu3]   SPSR_EL1:  0x20000089
+[cpu3]
+[cpu3] General Purpose Registers:
+[cpu3]   x0 =0x00007f0000000000  x1 =0x0000000000000000  x2 =0x0000000000000001  x3 =0x0000000000000003
+[cpu3]   x4 =0x000000000000000f  x5 =0x00000000009b82c0  x6 =0x00000000009b82cc  x7 =0x00000000000000c0
+[cpu3]   x8 =0x0000000000000001  x9 =0x0000000096c0d6b1  x10=0x00000000009b62c0  x11=0x0000000000000009
+[cpu3]   x12=0x0000000000000003  x13=0x00000000008a4a17  x14=0x0000000000000000  x15=0x0000000000000000
+[cpu3]   x16=0x0000000000000000  x17=0x0000000000000000  x18=0x0000000000000000  x19=0x00000000000d3060
+[cpu3]   x20=0x0000000000000001  x21=0x0000000000000000  x22=0x0000000000000000  x23=0x0000000000000001
+[cpu3]   x24=0x0000000000000000  x25=0x0000000000000000  x26=0x0000000000000000  x27=0x0000000000000000
+[cpu3]   x28=0x0000000000000000  x29=0x00000000ff83ffa0  x30=0x00000000000d30ec
+[cpu3]
+[cpu3] Stack Canaries:
+[cpu3] [canary] Task stack inventory:
+[cpu3]   id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+[cpu3]   id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+[cpu3]   id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+[cpu3]   id=4 name='idle_3' stack=[0x2ee00000..0x2ee40000)
+[cpu3]   id=7 name='cpu_boost' stack=[0x2ee40000..0x2ee80000)
+[cpu3]   id=6 name='cpu_supervisor' stack=[0x2ee80000..0x2eec0000)
+[cpu3]   id=8 name='net_pump' stack=[0x2eec0000..0x2ef00000)
+[cpu3]   id=9 name='shell' stack=[0x2ec00000..0x2ec40000)
+[cpu3]   id=11 name='cpu_par/1' stack=[0x2ec40000..0x2ec80000)
+[cpu3]   id=12 name='cpu_par/2' stack=[0x2ec80000..0x2ecc0000)
+[cpu3]   id=13 name='cpu_par/3' stack=[0x2ecc0000..0x2ed00000)
+[cpu3]   id=14 name='diagfault' stack=[0x2ed00000..0x2ed40000)
+[cpu3]   id=17 name='diagfault' stack=[0x2ed40000..0x2ed80000)
+[cpu3]   id=20 name='diagfault' stack=[0x2ed80000..0x2edc0000)
+[cpu3]   id=21 name='diagpinned' stack=[0x2edc0000..0x2ee00000)
+[cpu3]   id=23 name='diagfault' stack=[0xff800000..0xff840000)
+[cpu3]   (all task stacks intact)
+[cpu3]
+[cpu3] CPU 3 offlining via PSCI — remaining CPUs continue. cpu_supervisor decides on a restart.
+[cpu3] fault_dump: end, releasing the dump lock
+[INFO] cpu_supervisor: CPU 3 is off
+[WARN] cpu_supervisor: CPU 3 died (fault 1; limit 3 within 3600 s)
+[WARN] cpu_supervisor: CPU 3: task 'diagfault' (id 23) was running there: ended
+[WARN] cpu_supervisor: CPU 3 stays off until a reboot: it died with a scheduler lock held
+diag fault: cpu 3 held=1 state=5 pinned ran on 0x0, unpinned on 0x0, restarts 0, slots used 16
+
+===== 2026-12-27T03:33:06.207Z serial_send cpu loop
+[Captured 4 lines in 0.0s, pattern 'diag loop: .*' matched]
+cpu loop
+diag loop: ok=1 lanes=2 cpus=0x3
+slmos>
+slmos>
+
+===== 2026-12-27T03:33:07.268Z serial_send ps
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+ps
+Unknown command: ps
+Type 'help' for available commands.
+slmos>
+slmos>
+
+===== 2026-12-27T03:33:08.360Z serial_send kill 17
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+kill 17
+Task 17 is already terminated
+slmos>
+slmos>
+
+===== 2026-12-27T03:33:09.369Z serial_send cpu
+[Captured 16 lines in 0.0s, pattern 'scheduler diagnostics' matched]
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        2 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell
+    1  online   EL2h     no        -
+    2  retired   EL2h     no        -
+    3  retired   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+
+===== 2026-12-27T03:33:27.508Z serial_send shutdown
+[Captured 4 lines in 0.0s, pattern 'Powering off.*' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T03:33:28.800Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-diag.img', 'fsm1883-head.img:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-diag.img, fsm1883-head.img -> kernel_2712.img
+
+===== 2026-12-27T03:33:29.809Z power_on 
+Power ON: pi-5-2
+
+===== 2026-12-27T03:33:30.619Z serial_capture 
+[Captured 218 lines in 16.2s, pattern 'slmos>|PANIC|panic|Unhandled Exception|login:' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261226115839 (e71ca45bc)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x342488
+  .data:   0x8b0000 - 0x8d5c18
+  .bss:    0x8e0000 - 0x2c6c200
+  End:     0x2c71000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa03000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0x9fc003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0x9fb003 (covers VA 0xc0000000)
+  L1[64]: 0x9ff003 (covers VA 0x1000000000)
+  L1[65]: 0x9fe003 (covers VA 0x1040000000)
+  L1[110]: 0x9fa003 (covers VA 0x1b80000000)
+  L1[124]: 0x9fd003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2c71000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2c71000 - 0xffe00000
+  Total pages:     1036687 (4146748 KB)
+  Free pages:      1035643 (4142572 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11377 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  1 (    8 KB): 1 blocks
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 2 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6165 us; 0 changed, 0 restored in the first 4 KB (hash 0xafd8f33f6b96c179 -> 0xafd8f33f6b96c179)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-4344b546-92f78fecb8ca9ebe/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 32×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T03:34:05.380Z serial_send kernel status
+[Captured 2 lines in 0.0s, pattern 'sha [0-9a-f]+\)' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226115839, sha e71ca45bc)
+
+===== 2026-12-27T03:34:06.426Z serial_send bench smp
+[Captured 13 lines in 0.0s, pattern 'slmos>' matched]
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 2)
+  CPU 3: COMPLETED (ran on CPU 3)
+
+slmos>
+slmos>
+
+===== 2026-12-27T03:34:07.524Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 370 ns
+    Mean: 235 ns (n=1000)
+    Round trip (two switches): 470 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:34:08.630Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:34:09.775Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 314 ns
+    Mean: 235 ns (n=1000)
+    Round trip (two switches): 470 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:34:10.876Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 963 ns   p99: 1962 ns   Max: 1962 ns
+    Mean: 918 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:34:11.977Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 926 ns   p99: 1334 ns   Max: 1334 ns
+    Mean: 907 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:34:13.127Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 926 ns   p99: 1315 ns   Max: 1315 ns
+    Mean: 906 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:34:14.227Z serial_send shutdown
+[Captured 4 lines in 0.0s, pattern 'Powering off.*' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T03:34:19.162Z boot_test 
+Boot Test Results: pi-5-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 90s per boot
+
+Run  1/3: PASS (15.3s) - pattern matched
+Run  2/3: PASS (15.8s) - pattern matched
+Run  3/3: PASS (16.1s) - pattern matched
+
+Result: 3/3 boots successful (100%)
+Average boot time (successful): 15.7s
+
+===== 2026-12-27T03:35:37.128Z boot_test 
+Boot Test Results: pi-5-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 90s per boot
+
+Run  1/3: PASS (15.6s) - pattern matched
+Run  2/3: PASS (15.9s) - pattern matched
+Run  3/3: PASS (15.8s) - pattern matched
+
+Result: 3/3 boots successful (100%)
+Average boot time (successful): 15.8s
+
+===== 2026-12-27T03:37:51.063Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 370 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:37:52.214Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:37:53.317Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 296 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:37:54.417Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 981 ns   p99: 2149 ns   Max: 2149 ns
+    Mean: 922 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:37:55.424Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 926 ns   p99: 1334 ns   Max: 1334 ns
+    Mean: 908 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:37:59.140Z boot_test 
+Boot Test Results: pi-5-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 90s per boot
+
+Run  1/3: PASS (16.1s) - pattern matched
+Run  2/3: PASS (15.6s) - pattern matched
+Run  3/3: PASS (15.5s) - pattern matched
+
+Result: 3/3 boots successful (100%)
+Average boot time (successful): 15.7s
+
+===== 2026-12-27T03:39:19.566Z serial_send kernel status
+[Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226115839, sha e71ca45bc)
+staged image:   none
+active kernel:  kernel_2712.img (8739936 bytes)
+slmos>
+slmos>
+
+===== 2026-12-27T03:39:20.715Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 445 ns
+    Mean: 235 ns (n=1000)
+    Round trip (two switches): 470 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:39:21.865Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 334 ns
+    Mean: 235 ns (n=1000)
+    Round trip (two switches): 470 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:39:22.967Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 963 ns   p99: 1945 ns   Max: 1945 ns
+    Mean: 921 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:39:24.065Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 926 ns   p99: 1371 ns   Max: 1371 ns
+    Mean: 909 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:39:24.973Z serial_send shutdown
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T03:39:26.120Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-head.img', 'fsm1883-main.img:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-head.img, fsm1883-main.img -> kernel_2712.img
+
+===== 2026-12-27T03:39:42.930Z power_on 
+Power ON: pi-5-2
+
+===== 2026-12-27T03:39:43.683Z serial_capture 
+[Captured 4 lines in 16.4s, pattern 'slmos>' matched]
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T03:40:05.607Z serial_send kernel status
+[Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226120241, sha ac0ead9d3)
+staged image:   none
+active kernel:  kernel_2712.img (8215648 bytes)
+slmos>
+slmos>
+
+===== 2026-12-27T03:40:06.759Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 334 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:40:07.907Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 297 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:40:09.008Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 907 ns   p50: 926 ns   p95: 982 ns   p99: 1889 ns   Max: 1889 ns
+    Mean: 938 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:40:10.156Z serial_send bench ipc same
+[Captured 11 lines in 0.3s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 907 ns   p50: 926 ns   p95: 945 ns   p99: 1388 ns   Max: 1388 ns
+    Mean: 926 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:40:11.544Z boot_test 
+Boot Test Results: pi-5-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 90s per boot
+
+Run  1/1: PASS (15.4s) - pattern matched
+
+Result: 1/1 boots successful (100%)
+Average boot time (successful): 15.4s
+
+===== 2026-12-27T03:40:41.468Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 426 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:40:42.571Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 296 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:40:43.672Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 889 ns   p50: 926 ns   p95: 981 ns   p99: 1944 ns   Max: 1944 ns
+    Mean: 934 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:40:44.821Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 889 ns   p50: 926 ns   p95: 944 ns   p99: 1352 ns   Max: 1352 ns
+    Mean: 924 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:40:45.780Z serial_send shutdown
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T03:40:47.310Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-main.img', 'kernel_2712.img.fsm1883:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-main.img, kernel_2712.img.fsm1883 -> kernel_2712.img; Deleted: fsm1883-main.img, fsm1883-head.img, fsm1883-diag.img
+
+===== 2026-12-27T04:39:13.330Z sdwire_update 
+renames=['kernel_2712.img:kernel_2712.img.fsm1883', 'fsm1883-main.img:kernel_2712.img']
+Partition 1: Copied: fsm1883-head.img, fsm1883-main.img; Renamed: kernel_2712.img -> kernel_2712.img.fsm1883, fsm1883-main.img -> kernel_2712.img
+
+===== 2026-12-27T04:39:15.292Z power_on 
+Power ON: pi-5-2
+
+===== 2026-12-27T04:39:16.106Z serial_capture 
+[Captured 3 lines in 17.9s, pattern 'DHCP bound' matched]
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T04:39:17.207Z serial_send kernel status
+[Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227043611, sha e6f928ae5)
+staged image:   none
+active kernel:  kernel_2712.img (8744032 bytes)
+slmos>
+slmos>
+
+===== 2026-12-27T04:39:18.307Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 426 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:39:19.455Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 1333 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:39:20.557Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 889 ns   p50: 908 ns   p95: 963 ns   p99: 1944 ns   Max: 1944 ns
+    Mean: 928 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:39:21.657Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 944 ns   p99: 1370 ns   Max: 1370 ns
+    Mean: 915 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:39:22.615Z serial_send shutdown
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T04:39:23.761Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-main.img', 'fsm1883-head.img:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-main.img, fsm1883-head.img -> kernel_2712.img
+
+===== 2026-12-27T04:39:24.097Z power_on 
+Power ON: pi-5-2
+
+===== 2026-12-27T04:39:24.909Z serial_capture 
+[Captured 3 lines in 16.2s, pattern 'DHCP bound' matched]
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T04:40:24.184Z serial_send kernel status
+[Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227043418, sha 3f55a6ed1)
+staged image:   none
+active kernel:  kernel_2712.img (8748128 bytes)
+slmos>
+slmos>
+
+===== 2026-12-27T04:40:25.246Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 445 ns
+    Mean: 235 ns (n=1000)
+    Round trip (two switches): 470 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:40:26.258Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 314 ns
+    Mean: 235 ns (n=1000)
+    Round trip (two switches): 470 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:40:27.392Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 963 ns   p99: 1889 ns   Max: 1889 ns
+    Mean: 918 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:40:28.491Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 944 ns   p99: 1333 ns   Max: 1333 ns
+    Mean: 906 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:40:29.447Z serial_send shutdown
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T04:40:30.598Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-head.img', 'fsm1883-main.img:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-head.img, fsm1883-main.img -> kernel_2712.img
+
+===== 2026-12-27T04:40:30.931Z power_on 
+Power ON: pi-5-2 (waited 0.1s for the 5.0s cycle delay (SBC minimum) since the outlet was switched off)
+
+===== 2026-12-27T04:40:31.748Z serial_capture 
+[Captured 2 lines in 15.6s, pattern 'DHCP bound' matched]
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T04:41:03.592Z serial_send kernel status
+[Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227043611, sha e6f928ae5)
+staged image:   none
+active kernel:  kernel_2712.img (8744032 bytes)
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:04.691Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 407 ns
+    Mean: 232 ns (n=1000)
+    Round trip (two switches): 464 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:05.789Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 333 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:06.937Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 889 ns   p50: 908 ns   p95: 963 ns   p99: 1852 ns   Max: 1852 ns
+    Mean: 925 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:08.037Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 944 ns   p99: 1352 ns   Max: 1352 ns
+    Mean: 916 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:08.994Z serial_send shutdown
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T04:41:10.142Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-main.img', 'fsm1883-head.img:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-main.img, fsm1883-head.img -> kernel_2712.img
+
+===== 2026-12-27T04:41:10.529Z power_on 
+Power ON: pi-5-2
+
+===== 2026-12-27T04:41:11.340Z serial_capture 
+[Captured 2 lines in 16.2s, pattern 'DHCP bound' matched]
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T04:41:44.757Z serial_send kernel status
+[Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227043418, sha 3f55a6ed1)
+staged image:   none
+active kernel:  kernel_2712.img (8748128 bytes)
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:45.903Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 482 ns
+    Mean: 235 ns (n=1000)
+    Round trip (two switches): 470 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:47.017Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 236 ns (n=1000)
+    Round trip (two switches): 472 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:48.110Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 889 ns   p95: 963 ns   p99: 2055 ns   Max: 2055 ns
+    Mean: 914 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:49.251Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 889 ns   p95: 926 ns   p99: 1315 ns   Max: 1315 ns
+    Mean: 903 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:41:50.164Z serial_send shutdown
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T04:41:51.310Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-head.img', 'fsm1883-main.img:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-head.img, fsm1883-main.img -> kernel_2712.img
+
+===== 2026-12-27T04:41:51.693Z power_on 
+Power ON: pi-5-2
+
+===== 2026-12-27T04:41:52.511Z serial_capture 
+[Captured 2 lines in 17.2s, pattern 'DHCP bound' matched]
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T04:42:26.661Z serial_send kernel status
+[Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227043611, sha e6f928ae5)
+staged image:   none
+active kernel:  kernel_2712.img (8744032 bytes)
+slmos>
+slmos>
+
+===== 2026-12-27T04:42:27.809Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 574 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:42:28.912Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 296 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:42:30.061Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 908 ns   p95: 963 ns   p99: 1926 ns   Max: 1926 ns
+    Mean: 926 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:42:31.160Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 944 ns   p99: 1334 ns   Max: 1334 ns
+    Mean: 912 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:42:32.123Z serial_send shutdown
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T04:42:33.217Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-main.img', 'fsm1883-head.img:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-main.img, fsm1883-head.img -> kernel_2712.img
+
+===== 2026-12-27T04:42:33.625Z power_on 
+Power ON: pi-5-2
+
+===== 2026-12-27T04:42:34.273Z serial_capture 
+[Captured 218 lines in 15.6s, pattern 'DHCP bound' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261227043418 (3f55a6ed1)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x342408
+  .data:   0x8b2000 - 0x8d7c18
+  .bss:    0x8e0000 - 0x2c6c200
+  End:     0x2c71000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa03000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0x9fc003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0x9fb003 (covers VA 0xc0000000)
+  L1[64]: 0x9ff003 (covers VA 0x1000000000)
+  L1[65]: 0x9fe003 (covers VA 0x1040000000)
+  L1[110]: 0x9fa003 (covers VA 0x1b80000000)
+  L1[124]: 0x9fd003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2c71000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2c71000 - 0xffe00000
+  Total pages:     1036687 (4146748 KB)
+  Free pages:      1035643 (4142572 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11377 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  1 (    8 KB): 1 blocks
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 2 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6160 us; 0 changed, 0 restored in the first 4 KB (hash 0x254149a47a0e5689 -> 0x254149a47a0e5689)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] /tmp/claude-1000/-home-<user>--t3-worktrees-CS-496-Capstone-SLM-Operating-System-t3-4344b546-92f78fecb8ca9ebe/2f51def0-5880-4b1c-a5d0-f735b2b5ed7e/scratchpad/wt/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 32×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+
+===== 2026-12-27T04:43:09.403Z serial_send kernel status
+[Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227043418, sha 3f55a6ed1)
+staged image:   none
+active kernel:  kernel_2712.img (8748128 bytes)
+slmos>
+slmos>
+
+===== 2026-12-27T04:43:10.555Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 445 ns
+    Mean: 235 ns (n=1000)
+    Round trip (two switches): 470 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:43:11.655Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'Result: \w+' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 235 ns (n=1000)
+    Round trip (two switches): 470 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:43:12.755Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 963 ns   p99: 1908 ns   Max: 1908 ns
+    Mean: 919 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:43:13.855Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'Result: \w+' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 888 ns   p50: 907 ns   p95: 944 ns   p99: 1352 ns   Max: 1352 ns
+    Mean: 908 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T04:43:14.813Z serial_send shutdown
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+===== 2026-12-27T04:43:16.295Z sdwire_update 
+renames=['kernel_2712.img:fsm1883-head.img', 'kernel_2712.img.fsm1883:kernel_2712.img']
+Partition 1: Renamed: kernel_2712.img -> fsm1883-head.img, kernel_2712.img.fsm1883 -> kernel_2712.img; Deleted: fsm1883-main.img, fsm1883-head.img
+

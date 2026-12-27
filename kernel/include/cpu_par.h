@@ -85,13 +85,19 @@ bool cpu_par_for(cpu_par_fn fn, const void *ctx, size_t ctx_size, uint32_t n, ui
  */
 bool cpu_par_stop_dead_loop(uint32_t wait_ms);
 
-/* This CPU stops for good: the task it runs never continues. Called on that
- * CPU, IRQs masked, when no path back to the task is left, by
- * fault_dump_end(), which every fatal exception and panic() ends with. */
+/* This CPU stops: the task it runs never continues, and the CPU is out of the
+ * pool. Called on that CPU, IRQs masked, when no path back to the task is
+ * left, by fault_dump_end(), which every fatal exception and panic() ends
+ * with. */
 void cpu_par_cpu_lost(void);
 /* The same for a CPU that faulted inside its dump (fault_dump_nested_halt,
- * #1866): reads no task slot, because reading one may be what faulted. */
+ * #1866): reads no task slot, because reading one may be what faulted. The
+ * CPU must halt without turning itself off: a CPU that is off gets its tasks
+ * ended and their slots reused (sched_settle_dead_cpu, sched.h). */
 void cpu_par_cpu_lost_unread(void);
+/* `cpu` was restarted: it may have a worker again. Only after the task it was
+ * running was ended (sched_settle_dead_cpu, sched.h). */
+void cpu_par_cpu_back(uint32_t cpu);
 
 /* How a worker waits for the next loop of a step. */
 enum cpu_par_wait {
@@ -116,7 +122,7 @@ struct cpu_par_stats {
     uint32_t wait_mode;         /* enum cpu_par_wait */
     uint32_t workers;           /* worker tasks alive */
     uint32_t asleep;            /* of those, asleep */
-    uint32_t lost_cpus;         /* mask of CPUs out of the pool after a fault */
+    uint32_t lost_cpus;         /* mask of CPUs stopped by a fault, not restarted */
     uint64_t step_ns;           /* begin to end, steps with more than one lane */
     uint64_t join_ns;           /* the caller waiting for workers in loops */
     uint64_t chunks[MAX_CPUS];  /* pieces done: [0] by callers, [cpu] by its worker */
@@ -146,8 +152,6 @@ void cpu_par_hold_for_test(enum cpu_par_hold point);
 bool cpu_par_held_for_test(void);
 /* Whether that worker sleeps, or is about to. */
 bool cpu_par_asleep_for_test(uint32_t cpu);
-/* Undo cpu_par_cpu_lost() for a CPU that did not really stop. */
-void cpu_par_cpu_back_for_test(uint32_t cpu);
 /* Whether an owner would stop waiting for this task. */
 bool cpu_par_never_runs_for_test(const struct task *t);
 size_t cpu_par_percpu_layout(const struct percpu_layout_ent **tab);

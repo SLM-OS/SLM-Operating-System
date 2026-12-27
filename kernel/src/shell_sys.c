@@ -308,15 +308,26 @@ int cmd_tasks(int argc, char *argv[])
     return 0;
 }
 
+static const char *cpu_status_text(uint32_t cpu)
+{
+    switch (cpu_state(cpu)) {
+    case CPU_ONLINE:
+        return "online";
+    case CPU_RETIRED:
+        return "retired";
+    default:
+        return "offline";
+    }
+}
+
 /*
  * cpu - Show CPU status (default) or run a CPU subcommand.
  *
  * Subcommands (#216 Tier 2):
- *   cpu resurrect <N>  — manually resurrect a dormant secondary CPU
- *                        via psci_cpu_on. Equivalent to the
- *                        supervisor's auto-recovery path; useful for
- *                        integration tests that want to drive recovery
- *                        without waiting for the dormancy threshold.
+ *   cpu resurrect <N>  — restart a secondary CPU that is off, at once
+ *                        rather than after the supervisor's threshold.
+ *                        Otherwise the same step, with the same limits
+ *                        (cpu_supervisor.h has the return codes).
  */
 int cmd_cpu(int argc, char *argv[])
 {
@@ -382,7 +393,7 @@ int cmd_cpu(int argc, char *argv[])
 
         shell_printf("  %3lu  %-6s   %-6s   %-8s  %s\r\n",
                     i,
-                    online ? "online" : "offline",
+                    cpu_status_text(i),
                     el_text,
                     isolated ? "yes" : "no",
                     current ? current->name : "-");

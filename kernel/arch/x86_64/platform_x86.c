@@ -482,7 +482,7 @@ void smp_init(void)
     /* Initialize BSP (CPU 0) */
     cpu_data[0].cpu_id = 0;
     cpu_data[0].mpidr = acpi_get_cpu_apic_id(0);
-    cpu_data[0].online = true;
+    cpu_data[0].state = CPU_ONLINE;
     cpu_data[0].stack_top = NULL;
     cpu_logical_map[0] = acpi_get_cpu_apic_id(0);
 
@@ -490,7 +490,7 @@ void smp_init(void)
     for (uint32_t i = 1; i < cpu_count; i++) {
         cpu_data[i].cpu_id = i;
         cpu_data[i].mpidr = acpi_get_cpu_apic_id(i);
-        cpu_data[i].online = false;
+        cpu_data[i].state = CPU_OFF;
         cpu_logical_map[i] = acpi_get_cpu_apic_id(i);
     }
 
