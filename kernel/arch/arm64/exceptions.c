@@ -555,11 +555,17 @@ void el1_serror_handler(struct trap_frame *tf)
     uint64_t esr;
     __asm__ volatile("mrs %0, esr_el1" : "=r"(esr));
 
-    panic("EL1 SError (Asynchronous Exception)\n\n"
-          "  ESR:   0x%lx\n"
-          "  ELR:   0x%lx\n"
-          "  SPSR:  0x%lx",
-          esr, tf->elr, tf->spsr);
+    /* As in el1_sync_handler(), so that the line for an SError inside a dump
+     * says where the dump was. An SError sets no FAR. */
+    __asm__ volatile("msr daifset, #0xF");
+    if (fault_dump_begin() == FAULT_DUMP_NESTED) {
+        fault_dump_nested_halt("SError", tf->elr, esr, 0);
+    }
+    panic_in_dump("EL1 SError (Asynchronous Exception)\n\n"
+                  "  ESR:   0x%lx\n"
+                  "  ELR:   0x%lx\n"
+                  "  SPSR:  0x%lx",
+                  esr, tf->elr, tf->spsr);
 }
 
 /* ============================================================================

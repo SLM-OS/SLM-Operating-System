@@ -951,10 +951,14 @@ after it. Only a restart of the CPU takes that back (`cpu_par_cpu_back()`, Pi 5)
   as a failed `ASSERT` in a helper, ends the same way. If printing that line
   faults, the CPU releases the locks without printing and halts. The ARM64
   synchronous handler, which begins its dump and then panics for everything but
-  an abort, calls `panic_in_dump()` for that reason. The other results
+  an abort, calls `panic_in_dump()` for that reason. So does the SError handler,
+  whose nested line gives FAR as 0, because an SError sets none. The other results
   (`STALLED`, `CAPPED`, `NOLOCK`) mean that the dump goes on without the lock,
   as below. On Pi 5 a CPU halted this way stays in WFI and is not switched off,
-  so the CPU supervisor does not restart it.
+  so the CPU supervisor does not restart it. Should PSCI wrongly report it as
+  off, the supervisor can retire it, and the record of its lost task is dropped
+  before the task's slot is reused (`cpu_par_cpu_settling()`,
+  `test_retired_cpu_does_not_name_a_reused_slot`).
 - **One dump at a time.** A CPU that faults while another dumps waits for
   the dump lock until the holder finishes, or until the holder has printed
   nothing for 50 ms, measured on the generic timer counter (TSC on x86-64),

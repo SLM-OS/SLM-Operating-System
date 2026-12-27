@@ -321,13 +321,13 @@ static bool task_never_runs(par_id_t id)
                 return true;
             }
             /* No generation was recorded, and none is needed: the slot is
-             * never reused. schedule() sets on_cpu before it makes a task
-             * current. Only the CPU's next switch clears it, or
-             * sched_settle_dead_cpu() for a CPU that PSCI says is off, and
-             * this one halted without turning itself off. So on_cpu stays
-             * set and task_destroy refuses the slot. (assigned_cpu proves
-             * nothing here: a wake can queue the task elsewhere before its
-             * CPU has switched out.) */
+             * not reused while this names it. schedule() sets on_cpu before
+             * it makes a task current. Only the CPU's next switch clears it,
+             * which never comes, or sched_settle_dead_cpu(), and
+             * cpu_par_cpu_settling() comes before that. Until then
+             * task_destroy refuses the slot. (assigned_cpu proves nothing
+             * here: a wake can queue the task elsewhere before its CPU has
+             * switched out.) */
             if (__atomic_load_n(&lost_slot[c], __ATOMIC_ACQUIRE) == (uint32_t)id) {
                 return true;
             }
@@ -374,8 +374,15 @@ void cpu_par_cpu_back(uint32_t cpu)
 {
     __atomic_fetch_and(&lost_cpus, ~(1u << cpu), __ATOMIC_ACQ_REL);
     __atomic_store_n(&lost_task[cpu], 0u, __ATOMIC_RELEASE);
-    /* Not set in a CPU that comes back: one that halted inside its dump is
-     * not off, so nothing restarts it. */
+}
+
+void cpu_par_cpu_settling(uint32_t cpu)
+{
+    /* lost_slot has no generation, so it must be gone before the slot can be
+     * reused. Until the task is ended an owner just waits. A CPU that halted
+     * inside its dump is not off and gets here only if PSCI wrongly says that
+     * it is. The stores that let go of the slot are releases, so whoever sees
+     * a new task there sees this too. */
     __atomic_store_n(&lost_slot[cpu], 0u, __ATOMIC_RELEASE);
 }
 
