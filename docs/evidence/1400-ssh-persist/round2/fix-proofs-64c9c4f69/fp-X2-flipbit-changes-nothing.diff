@@ -1,0 +1,13 @@
+diff --git a/scripts/tests/test-jetson-uefi-deploy.sh b/scripts/tests/test-jetson-uefi-deploy.sh
+index b69ab798b..723dbb6ac 100755
+--- a/scripts/tests/test-jetson-uefi-deploy.sh
++++ b/scripts/tests/test-jetson-uefi-deploy.sh
+@@ -592,7 +592,7 @@ open(sys.argv[1], "wb").write(h + hashlib.sha256(h + p).digest() + p)' "$1" "$2"
+     flipbit() {  # <file> <offset>
+         python3 -I -c '
+ import sys
+-b = bytearray(open(sys.argv[1], "rb").read()); b[int(sys.argv[2])] ^= 1
++b = bytearray(open(sys.argv[1], "rb").read()); b[int(sys.argv[2])] ^= 0
+ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
+     }
+     flipbit "$T/flip/host_ed25519_key" 60

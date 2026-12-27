@@ -1,0 +1,12 @@
+diff --git a/kernel/tests/test_harness.c b/kernel/tests/test_harness.c
+index 9bbf087a8..7ae707a40 100644
+--- a/kernel/tests/test_harness.c
++++ b/kernel/tests/test_harness.c
+@@ -101,7 +101,6 @@ void test_harness_init(void)
+     /* A test kernel does not use the boot partition's SSH files (#1400):
+      * the sshd suites, and this boot's shell, use /mnt/files as they do
+      * under QEMU. Before any suite and before the shell starts. */
+-    test_boot_ssh_detach_live_record();
+ #endif
+ 
+ #if defined(PLATFORM_X86_64)

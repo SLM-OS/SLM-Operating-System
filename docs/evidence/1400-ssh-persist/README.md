@@ -11,8 +11,10 @@ Hardware record and fix-proof logs for the pull request that closes #1400
 - **Round 1** (the sections after "Round 1" below and the directories beside
   this file): the earlier record, image `0bb627ae9`, kept as it was made.
 
-Commits after `3ffa10bbc` on the branch change documentation and evidence
-only, so `3ffa10bbc` is the image code of the pull request's head.
+The commits of this pull request after `3ffa10bbc` change documentation
+and evidence only. The branch head `64c9c4f69` also has `origin/main`
+`e6f928ae5` (#1863) merged in, which no board has run (see "Round 2: local
+gates").
 
 ## Round 2: images
 
@@ -30,11 +32,18 @@ The size also depends on the host. CMake embeds the GPU operator library
 when `scripts/cuda/operator_library/*_shader.sass` exist (the build log's
 `Embedding operator library: auto-detected ...` line; the boot console's
 `[oplib] embedded blob: 529920 B`). Those files are not tracked: `make
-oplib-shaders` builds them with `nvcc`, and this host has them. A checkout
-without them gives an image about 0.53 MB smaller from the same command,
-which is the likely cause of the round-1 difference between the image the
-board ran (9,080,016 B) and a rebuild elsewhere (8,535,248 B). That was not
-confirmed by building without the shaders.
+oplib-shaders` builds them with `nvcc`, and this host has them.
+
+Measured for the round-1 Pi 5 image (2026-12-27, `round2/image-size/`): a
+new checkout of `0bb627ae9` on this host, `make kernel PLATFORM=RASPI5
+NET_SSHD=ON`, gives 8,547,536 B without the 54 shader files
+(`Embedding operator library: stub`) and 9,080,016 B with them copied in
+(`auto-detected`), the size of the image the board ran in round 1. The
+shaders therefore account for 532,480 B of the difference between that
+image and the 8,535,248 B rebuild reported in the review. The other
+12,288 B, between this host's build without shaders and that rebuild, are
+not explained: that rebuild was not made on this host, and nothing here
+reproduces its size.
 
 The Pi 5 image does contain the SSH sources this
 change touched (`host_key.c`, `passwd.c`, `passwd_shell.c`, the `sshd`
@@ -210,10 +219,32 @@ Every test added or changed in the pull request was run against the code
 with the fix taken out. `round2/fix-proofs/` has, for each mutant, the diff
 that was applied (`.diff`) and the raw output (`.log`; for the kernel sets
 `-make.log` and `-test-output.log`). The kernel mutants were applied to
-commit `1a7541258` and the script and UEFI mutants to `5ea0348e3`; the two
-later commits changed the deploy script only in the staging `rmdir` and the
-`--check` note (one expectation line in its test), so the mutants were not
-run again on `3ffa10bbc`.
+commit `1a7541258` and the script and UEFI mutants to `5ea0348e3`.
+
+What changed in the covered code after those commits, and what was run
+again (2026-12-27, `round2/fix-proofs-64c9c4f69/`, on the branch head
+`64c9c4f69` in a scratch worktree):
+
+- `covered-code-diffstat.txt` is the `git diff --stat` record from the
+  commit each set ran on to `3ffa10bbc` and to `64c9c4f69`.
+- **Kernel sets kA, kB, kC1, kC2:** no file they mutate or test changed
+  (empty diff), so they were not run again.
+- **T1 to T5, X1, W1:** no change (empty diff), not run again.
+- **V1, U1 to U5, C11:** the only change is three comment lines in
+  `scripts/test-qemu-uefi-ssh.sh` (the whole diff is in the record) and,
+  from `origin/main`, a comment in `context.S`; not run again.
+- **D1 to D6, X2, E3:** the deploy script and its test changed in
+  `3ffa10bbc` (the staging `rmdir` and the `--check` note), so all eight
+  were run again on `64c9c4f69`, with the unmutated script first
+  (`baseline-deploy.log`, PASS). The results are the same as in the table:
+  5, 1, 4, 4, 1, 1, 3 and 34 FAILED. D1 and D3 were applied with `patch`
+  because their context lines had changed; the `.diff` beside each log is
+  what was applied.
+- **D7 and D8** are new, for the two changes of `3ffa10bbc` itself (rows
+  below). D8 shows a gap: no test fails when the staging `rmdir` is made
+  unconditional again.
+- **H1** is new: the harness step `test_boot_ssh_detach_live_record()`
+  (below the tables).
 
 | Set | What was taken out | Test run | Result |
 |---|---|---|---|
@@ -227,6 +258,8 @@ run again on `3ffa10bbc`.
 | D4 | deploy script: an odd local file counts as absent | same | 4 FAILED |
 | D5 | deploy script: fixed staging name | same | 1 FAILED |
 | D6 | deploy script: no warning for files left behind | same | 1 FAILED |
+| D7 | deploy script: `--check` does not say what it leaves unchecked (run on `64c9c4f69`) | same | 1 FAILED (`--check: slmos/ssh listing`) |
+| D8 | deploy script: `unstage` removes the directory of any staged file, not only the run's own `slmos-ssh.*` directory (run on `64c9c4f69`) | same | **PASS: no test covers this change** |
 | X2 | the deploy test's own bit-flip helper changes nothing | same | 3 FAILED |
 | E3 | the whole feature: `origin/main`'s `scripts/jetson-uefi-deploy.sh` | same | 34 FAILED |
 | T1 | `slmos-ssh-state.py`: lax cost grammar | `scripts/tests/test-slmos-ssh-state.sh` | 5 FAILED |
@@ -258,10 +291,30 @@ The `total failure(s)` figure of kB, kC1 and kC2 is higher than the number
 of tests because it counts failed assertions; no test outside
 `test_boot_ssh.c` failed in any set.
 
-Not fix-proofed: `test_boot_ssh_detach_live_record()`, the harness step that
-sets a UEFI-booted test kernel's real record aside before the suites run.
-QEMU's direct boot of the test kernel has no record to set aside, and no
-test kernel was booted through UEFI on a board in this pull request.
+**H1: `test_boot_ssh_detach_live_record()`**, the harness step that sets a
+UEFI-booted test kernel's real record aside before the suites run. QEMU's
+direct boot of the test kernel (`make test`, CI) has no record to set
+aside, so the proof boots the test kernel through UEFI, by hand, on
+`64c9c4f69` (`round2/fix-proofs-64c9c4f69/fp-H1-*`):
+
+- Build: `make kernel-test NET_SSHD=ON
+  TEST_FILTER=test_live_record_is_the_boots_and_in_data`. Boot:
+  `scripts/qemu-uefi-boot.sh build/kernel-test/slmos.bin 300 'Exiting via
+  semihosting'` with `SSH_FILES` naming a throw-away key and user file made
+  by `scripts/slmos-ssh-state.py` in the scratch directory.
+- Unchanged code (`fp-H1-baseline.log`, `-console.log`): the stub prints
+  `[slmos] ssh host key: read 112 bytes` and `ssh user file: read 146
+  bytes`, and the test passes (`[PASS] All test suites passed!`).
+- With the call in `test_harness_init()` removed
+  (`fp-H1-detach-call-removed.diff`, `.log`, `-console.log`): the same two
+  stub lines, then `FAILED at .../test_boot_ssh.c:530 - BOOT_SSH_NOT_UEFI
+  should not equal g_boot_key_status`, `[FAIL]
+  test_live_record_is_the_boots_and_in_data`, `[FAIL] 1 total failure(s)`.
+
+This boot is not part of `make test`, `make test-qemu-uefi` or CI: nothing
+automated fails when the call is removed. The proof shows that the test
+detects it on a UEFI boot with the files present, not that such a boot is
+run routinely.
 
 ## Round 2: local gates
 
@@ -277,6 +330,12 @@ end times. All ran at `3ffa10bbc` through a login shell.
 | `make check-jetson-entry-order` | passed | `make-check-jetson-entry-order.log` |
 | `make check-braces` | passed, 0 violations | `make-check-braces.log` |
 | `make kernel` | passed | `make-kernel.log` |
+
+After `origin/main` `e6f928ae5` (#1863) was merged in as `64c9c4f69`,
+`make test` was run again on that head and passed (2026-12-27 04:08 to
+04:25 UTC, `make-test-64c9c4f69.log`). The boards have not run
+`64c9c4f69`: its image differs from `3ffa10bbc`'s in three test files
+(`kernel/tests/` is built into the board images) and in comments.
 
 ## Round 1 (earlier record, image `0bb627ae9`)
 

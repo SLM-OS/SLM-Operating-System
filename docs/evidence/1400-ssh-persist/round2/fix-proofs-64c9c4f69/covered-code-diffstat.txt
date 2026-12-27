@@ -1,0 +1,92 @@
+== kernel sets kA kB kC1 kC2 (ran on 1a7541258): files they mutate and the tests they run
+$ git diff --stat 1a7541258 3ffa10bbc -- kernel/src/boot_ssh.c kernel/include/boot_ssh.h kernel/include/boot_ssh_layout.h kernel/arch/arm64/efi_ssh.c kernel/arch/arm64/efi_stub.c kernel/arch/arm64/efi.h kernel/arch/arm64/boot.S kernel/net/ssh kernel/src/main.c kernel/tests/test_boot_ssh.c kernel/tests/test_harness.c kernel/tests/test_harness.h CMakeLists.txt
+(end of output)
+
+== tool sets T1-T5, X1 (ran on 5ea0348e3)
+$ git diff --stat 5ea0348e3 3ffa10bbc -- scripts/slmos-ssh-state.py scripts/tests/test-slmos-ssh-state.sh
+(end of output)
+
+== W1 (ran on 5ea0348e3)
+$ git diff --stat 5ea0348e3 3ffa10bbc -- scripts/check-efi-ssh-wired.py scripts/tests/test-check-efi-ssh-wired.sh kernel/arch/arm64/efi_stub.c CMakeLists.txt
+(end of output)
+
+== UEFI sets V1, U1-U5, C11 (ran on 5ea0348e3)
+$ git diff --stat 5ea0348e3 3ffa10bbc -- scripts/test-qemu-uefi-ssh.sh scripts/qemu-uefi-boot.sh kernel/arch/arm64 kernel/src/boot_ssh.c kernel/net/ssh kernel/src/main.c
+ scripts/test-qemu-uefi-ssh.sh | 3 +++
+ 1 file changed, 3 insertions(+)
+(end of output)
+
+== deploy sets D1-D6, X2, E3 (ran on 5ea0348e3): changed, so rerun
+$ git diff --stat 5ea0348e3 3ffa10bbc -- scripts/jetson-uefi-deploy.sh scripts/tests/test-jetson-uefi-deploy.sh
+ scripts/jetson-uefi-deploy.sh            | 8 ++++++--
+ scripts/tests/test-jetson-uefi-deploy.sh | 2 +-
+ 2 files changed, 7 insertions(+), 3 deletions(-)
+(end of output)
+
+== kernel sets kA kB kC1 kC2 (ran on 1a7541258): files they mutate and the tests they run
+$ git diff --stat 1a7541258 64c9c4f69 -- kernel/src/boot_ssh.c kernel/include/boot_ssh.h kernel/include/boot_ssh_layout.h kernel/arch/arm64/efi_ssh.c kernel/arch/arm64/efi_stub.c kernel/arch/arm64/efi.h kernel/arch/arm64/boot.S kernel/net/ssh kernel/src/main.c kernel/tests/test_boot_ssh.c kernel/tests/test_harness.c kernel/tests/test_harness.h CMakeLists.txt
+(end of output)
+
+== tool sets T1-T5, X1 (ran on 5ea0348e3)
+$ git diff --stat 5ea0348e3 64c9c4f69 -- scripts/slmos-ssh-state.py scripts/tests/test-slmos-ssh-state.sh
+(end of output)
+
+== W1 (ran on 5ea0348e3)
+$ git diff --stat 5ea0348e3 64c9c4f69 -- scripts/check-efi-ssh-wired.py scripts/tests/test-check-efi-ssh-wired.sh kernel/arch/arm64/efi_stub.c CMakeLists.txt
+(end of output)
+
+== UEFI sets V1, U1-U5, C11 (ran on 5ea0348e3)
+$ git diff --stat 5ea0348e3 64c9c4f69 -- scripts/test-qemu-uefi-ssh.sh scripts/qemu-uefi-boot.sh kernel/arch/arm64 kernel/src/boot_ssh.c kernel/net/ssh kernel/src/main.c
+ kernel/arch/arm64/context.S   | 13 +++++++++----
+ scripts/test-qemu-uefi-ssh.sh |  3 +++
+ 2 files changed, 12 insertions(+), 4 deletions(-)
+(end of output)
+
+== deploy sets D1-D6, X2, E3 (ran on 5ea0348e3): changed, so rerun
+$ git diff --stat 5ea0348e3 64c9c4f69 -- scripts/jetson-uefi-deploy.sh scripts/tests/test-jetson-uefi-deploy.sh
+ scripts/jetson-uefi-deploy.sh            | 8 ++++++--
+ scripts/tests/test-jetson-uefi-deploy.sh | 2 +-
+ 2 files changed, 7 insertions(+), 3 deletions(-)
+(end of output)
+
+== the whole change to the UEFI test script and to boot.S's neighbour context.S after the sets ran
+$ git diff 5ea0348e3 64c9c4f69 -- scripts/test-qemu-uefi-ssh.sh
+diff --git a/scripts/test-qemu-uefi-ssh.sh b/scripts/test-qemu-uefi-ssh.sh
+index b8069fba3..e42c7b1c4 100755
+--- a/scripts/test-qemu-uefi-ssh.sh
++++ b/scripts/test-qemu-uefi-ssh.sh
+@@ -14,6 +14,9 @@
+ #              fingerprint; a password login works, a wrong password does
+ #              not; nothing under /mnt/files or /boot, from the console or
+ #              from the SSH session
++#   fallback   the same files with the stub's copy vetoed, so boot.S copies
++#              the image with the caches off: the files are used, and the
++#              loaded image's copy of them reads back as zero
+ #   good-2     the same ESP booted in place: the same fingerprint again;
+ #              then `deluser` and `sshd regenerate-host-key` on the console
+ #              each say "until the next reboot", the removed user can no
+$ git diff 1a7541258 64c9c4f69 -- kernel/arch/arm64/context.S
+diff --git a/kernel/arch/arm64/context.S b/kernel/arch/arm64/context.S
+index f26f65ebf..a8c56aa73 100644
+--- a/kernel/arch/arm64/context.S
++++ b/kernel/arch/arm64/context.S
+@@ -102,10 +102,15 @@ switch_to:
+      * shell execution (issue #57, commit ac46e40 identified this
+      * exact problem).
+      *
+-     * The IRQ mask during the restore window uses the OUTGOING task's
+-     * DAIF (which caller holds masked across switch_to via
+-     * rq_lock_irqsave), so no IRQs can take an exception during this
+-     * window regardless of the incoming task's DAIF.
++     * Until then the window runs with the OUTGOING task's DAIF, which is
++     * not always masked: schedule() ends its rq_lock section, restoring
++     * its caller's DAIF, before it calls switch_to. A caller that had IRQs
++     * open has them open here too: for example an ordinary task that calls
++     * yield() (tasks are unmasked at entry, #1047), idle's own yield(), or
++     * the resched trampoline. An IRQ taken then does not switch tasks,
++     * because schedule() has set preempt_disabled for this CPU, and its
++     * trap frame saves and restores the general and FP/SIMD registers this
++     * code uses.
+      */
+     add     x2, x1, #TASK_CONTEXT_OFFSET    /* x2 = &new->context */
+ 
