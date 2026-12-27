@@ -333,6 +333,7 @@ impl MemoryPool {
         if idx >= self.block_count {
             return Err(AllocError::InvalidHandle);
         }
+        let idx = crate::nospec::index_nospec(idx, self.block_count);
 
         let block = &mut self.blocks[idx];
         if block.generation != handle.generation {
@@ -369,6 +370,7 @@ impl MemoryPool {
         if idx >= self.block_count {
             return Err(AllocError::InvalidHandle);
         }
+        let idx = crate::nospec::index_nospec(idx, self.block_count);
 
         let block = &mut self.blocks[idx];
         if block.generation != handle.generation {
@@ -407,6 +409,7 @@ impl MemoryPool {
         if idx >= self.block_count {
             return None;
         }
+        let idx = crate::nospec::index_nospec(idx, self.block_count);
 
         let block = &self.blocks[idx];
         if block.generation != handle.generation || block.state == BlockState::Free {
@@ -422,6 +425,7 @@ impl MemoryPool {
         if idx >= self.block_count {
             return None;
         }
+        let idx = crate::nospec::index_nospec(idx, self.block_count);
 
         let block = &self.blocks[idx];
         if block.generation != handle.generation || block.state == BlockState::Free {
@@ -437,6 +441,7 @@ impl MemoryPool {
         if idx >= self.block_count {
             return Err(AllocError::InvalidHandle);
         }
+        let idx = crate::nospec::index_nospec(idx, self.block_count);
         let block = &mut self.blocks[idx];
         if block.state == BlockState::Free {
             return Err(AllocError::InvalidHandle);
@@ -521,6 +526,7 @@ impl MemoryPool {
         if idx >= self.block_count {
             return None;
         }
+        let idx = crate::nospec::index_nospec(idx, self.block_count);
         let slot = &self.blocks[idx];
         if slot.state == BlockState::Free {
             return None;
@@ -1513,6 +1519,7 @@ pub fn get_tracking(
         if idx >= pool.block_count {
             return None;
         }
+        let idx = crate::nospec::index_nospec(idx, pool.block_count);
         let slot = &pool.blocks[idx];
         if slot.state == BlockState::Free || slot.generation != handle.generation {
             return None;

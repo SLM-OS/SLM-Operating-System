@@ -1302,13 +1302,42 @@ shell reruns it).
 | `test_sys_recv_keeps_the_message_when_the_copy_faults` | `SYS_RECV` into a bad buffer fails and the message is still in the queue |
 | `test_direct_user_read_faults_under_pan` | a test-only handler that reads its pointer argument without the copy routines takes a permission fault, which the test catches |
 | `test_el0_bad_pointers_return_errors` | an EL0 program makes the same bad calls through `SVC` and reports each result; its last call still works |
-| `test_kernel_l1_is_closed_after_the_first_process` | every user table has all kernel level-1 entries; an attempt to fill an empty one afterwards reaches the panic site (the test replaces the panic with a hook) |
-| `test_cpu_security_on_every_cpu` | each CPU that is up read its `CSV3` field, has `SCTLR.SPAN` = 0 and `DSSBS` = 0, and runs with `PSTATE.PAN` = 1; a task there runs with `PSTATE.SSBS` = 0, and the CPU's set-up clears the bit after the test has set it (the bit is read from the state a fault saves) |
-| `test_no_user_process_when_csv3_is_zero` | with the test switch that stands for a core reporting `CSV3` = 0, `task_create_user()` and `task_create_user_elf()` refuse |
+| `test_el0_copy_fault_keeps_the_thread_pointer` | an EL0 program sets `TPIDR_EL0`, makes three calls whose copy faults and is fixed up (`SYS_LOG`, `SYS_SEND`, the test-only direct read) and finds its value after each. The default test kernel never writes that register on the way in; the `SLOT_TRACE=ON` kernel does, and the first of the two extra runs below runs the test there |
+| `test_sys_infer_copies_its_output` | `SYS_INFER` from EL0 on a model whose output is known: the exact output arrives and the bytes after it are untouched; an unmapped, a read-only and a page-straddling output buffer each return -1 with one fixed-up fault and after the inference has run (counted); the next good call works |
+| `test_sys_infer_killed_caller_leaks_nothing` | an EL0 caller blocked in `SYS_INFER` on the engine lock holds its two kernel buffers on its task; killing it there returns the free-page count to what it was before the task existed |
+| `test_kernel_l1_is_closed_after_the_first_process` | every user table has all kernel level-1 entries; an attempt to fill an empty one afterwards reaches the panic site (the test replaces the panic with a hook; the second extra run below takes the panic itself) |
+| `test_cpu_security_on_every_cpu` | the record each CPU wrote during its own bring-up, copied before the test runs anything: its `CSV3` field, `SCTLR.SPAN` = 0, `DSSBS` = 0, `PSTATE.PAN` = 1 and the loop's round count. A task on each CPU then reads the live registers and `PSTATE.SSBS` = 0 (from the state a fault saves). Nothing in the test runs the set-up again, so a CPU whose bring-up skipped it fails |
+| `test_cpu_setup_clears_store_bypass` | on each CPU a task sets `PSTATE.SSBS`, calls the CPU's set-up and finds the bit clear |
+| `test_no_user_process_when_csv3_is_zero` | first both constructors make a process from valid input (the built-in entry and an embedded ELF). Then, under the board rule, each CPU in turn is made to report `CSV3` = 0 inside the per-CPU decision and both constructors refuse, with the same input; with the switch off they work again. On QEMU's own rule (`CSV3` not required) the same report does not refuse |
+| `test_late_unfit_cpu_stays_offline` | a CPU that reports in after a user process was allowed is admitted only if it is fit; an unfit one is refused, and one that reports in before any process was allowed goes online and makes the next request refuse |
+| `test_no_user_table_after_a_failed_l1_prepare` | after `vmm_kernel_l1_prepare()` has failed (test switch), `vmm_create_user_l1()` and both task constructors refuse; a later complete run allows them again |
 | `test_el0_vectors_clear_the_branch_history` | the code of each of the four EL0 vectors contains the history loop before its first call |
 
-The two `[ERROR] ... refused, a CPU is not fit for user processes` lines in a
-run come from `test_no_user_process_when_csv3_is_zero` and are expected.
+`[ERROR]` lines these tests print on purpose: `... refused, a CPU is not fit
+for user processes` (`test_no_user_process_when_csv3_is_zero`,
+`test_late_unfit_cpu_stays_offline`), and `vmm: kernel level-1 table not
+complete ...`, `vmm_create_user_l1: refused ...` and `task_create_user[_elf]:
+vmm_create_user_l1 failed` (`test_no_user_table_after_a_failed_l1_prepare`).
+
+**The two extra runs (`make test-user-copies`, QEMU ARM64).** `make test`
+cannot hold either of them, so this target builds two more test kernels and
+boots each once; CI runs it in the `qemu-test-el0-preempt` job.
+
+1. A `SLOT_TRACE=ON` kernel runs `test_el0_copy_fault_keeps_the_thread_pointer`,
+   `test_el0_bad_pointers_return_errors`, `test_copy_user_fault_returns_an_error`
+   and `test_direct_user_read_faults_under_pan`. With `SLOT_TRACE` the synchronous
+   vector checks the kernel stack pointer on entry and uses `TPIDR_EL0` as its
+   scratch register on the bad-stack path only; the target also requires the
+   line `EL0 thread pointer: ... SLOT_TRACE on`, so a kernel built without the
+   option cannot pass for it.
+2. A kernel filtered to `test_late_l1_fill_panics` fills an empty kernel
+   level-1 slot after the first user process, with no hook.
+   `scripts/test-l1-panic.sh` requires the test's marker line, then the panic
+   `vmm: kernel level-1 slot N filled after the first user process` for the
+   same slot, then 5 s in which QEMU is still running (a panic halts its CPU,
+   it does not exit) and nothing of the test (`L1-PANIC-TEST: RETURNED`, a
+   `[FILTER]` result, a summary) is printed. The test is in the suite's list
+   only when the filter names it, so an unfiltered run never panics.
 
 `test_suite_syscall` makes its pointer arguments from a user task's stack page
 (`sc_user_begin()` in `test_syscall.c`): a kernel address is now refused by
@@ -1316,13 +1345,36 @@ every call.
 
 **Build check.** `scripts/check-ubench-code.py` reads the disassembly of every
 linked ARM64 image and fails the build (the image is deleted) when one of these
-is missing: `LDTR` in `__user_copy_in` and `STTR` in `__user_copy_out`, the
-calls to them in `copy_from_user()` and `copy_to_user()`, the index mask after
-the bounds check in `syscall_dispatch`, and the branch-history loop before the
-first call in `el0_sync`, `el0_irq`, `el0_fiq` and `el0_serror`. A
-`USER_BENCH=ON` image gets the same check for the bench handlers. Its self-test
-(`scripts/tests/test-check-ubench-code.sh`, `make check-ubench-code`) removes
-each sequence from a copy of a disassembly in turn and expects the refusal.
+is missing:
+
+- the branch-history loop before the first call in `el0_sync`, `el0_irq`,
+  `el0_fiq` and `el0_serror`;
+- a masked index in `syscall_dispatch`, `sys_send_handler`, `sys_recv_handler`
+  and `sys_log_handler`, and in `copy_from_user()`, `copy_to_user()` and
+  `strncpy_from_user()` (the address). A masked index is the whole sequence:
+  `cmp`, `sbc <mask>, xzr, xzr` (printed as `ngc`), `csdb`, and an `and` that
+  takes the mask before the register is written again. A `csdb` outside such
+  a sequence is itself a failure;
+- the calls from the three wrappers to `__user_copy_in`, `__user_copy_out`
+  and `__user_strncpy_in`;
+- in those routines, word and byte accesses counted apart: at least 5 `LDTR`
+  and one `LDTRB` in `__user_copy_in` and no ordinary load, at least 5 `STTR`
+  and one `STTRB` in `__user_copy_out` and no ordinary store, an `LDTRB` and
+  no ordinary load in `__user_strncpy_in`;
+- for the two Rust entry points that take an index from a process, a masked
+  index in the entry point or in a function of the indexing module at most 4
+  calls away: `rust_infer` in `loader::registry`, `rust_model_touch` in
+  `mm::model_mem`.
+
+A `USER_BENCH=ON` image gets the same check for the bench dispatcher and
+handlers. Its self-test (`scripts/tests/test-check-ubench-code.sh`,
+`make check-ubench-code`) takes each part out of a copy of a disassembly in
+turn and expects the refusal: each instruction of the mask sequence, its use,
+a mask register that is overwritten first, a byte access turned into an
+ordinary one while the word accesses stay, each wrapper's call, the string
+copy, and a Rust mask in another module or too far away. What the check
+cannot see (whether the masked value is the one that indexes, whether every
+index on a Rust path is masked) is listed at the top of the script.
 
 **Each test fails without its change.** The runs with the change taken out,
 one group at a time, are in

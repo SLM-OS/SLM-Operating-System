@@ -67,9 +67,22 @@ void cpu_security_report(void);
  * True if user processes may be started: every CPU that is up has run its
  * set-up, has PAN and reports CSV3 != 0. On QEMU always true (the report
  * warns): its `max` CPU model need not match a real core.
- * task_create_user() and task_create_user_elf() ask.
+ * task_create_user() and task_create_user_elf() ask. A true answer is
+ * remembered: from then on cpu_security_go_online() keeps an unfit CPU out.
  */
 bool cpu_security_user_allowed(void);
+
+/*
+ * Marks the calling secondary online (smp_set_cpu_online), which is what
+ * lets the scheduler give it tasks, and returns true. Returns false, and
+ * leaves the CPU offline, if a user process was already allowed and this CPU
+ * is unfit for one (no PAN, or CSV3 = 0): a CPU that reports after boot
+ * (#1692) must not be handed a user task that the earlier answer let exist.
+ * The caller then parks the CPU. An unfit CPU that comes up before any user
+ * process goes online, and its being online refuses them. The two decisions
+ * are made under one lock.
+ */
+bool cpu_security_go_online(uint32_t cpu);
 
 /* Rounds the vectors' loop runs: the largest of the cores that are up, and
  * BHB_ROUNDS_MAX before the first has reported. Never 0, which the loop would
@@ -77,9 +90,20 @@ bool cpu_security_user_allowed(void);
 extern uint32_t spectre_bhb_rounds;
 
 #if defined(ENABLE_BOOT_TESTS)
-/* Overrides what cpu_security_user_allowed() answers: 0 none, 1 a core
- * reports CSV3 = 0 on a board. For the test of the refusal. */
+/* Inputs of the admission rule, for its tests. They change what the rule
+ * reads, not what it answers: the decision is the production code's.
+ *   csv3_zero        bit n: CPU n's CSV3 is read as 0
+ *   not_yet_online   bit n: CPU n counts as not having reported yet
+ *   strict           QEMU only: apply the boards' rule (QEMU's is "warn") */
 extern volatile uint32_t cpu_security_test_csv3_zero;
+extern volatile uint32_t cpu_security_test_not_yet_online;
+extern volatile uint32_t cpu_security_test_strict;
+
+/* What cpu_security_go_online(cpu) would decide now, without doing it. */
+bool cpu_security_test_would_go_online(uint32_t cpu);
+
+/* Sets "a user process was allowed"; returns what it was. */
+bool cpu_security_test_set_admitted(bool admitted);
 
 /* Sets PSTATE.SSBS for the calling code, as a firmware that entered SLM-OS
  * with store bypass allowed would have left it. For the test that

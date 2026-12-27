@@ -425,7 +425,10 @@ static int64_t ub_sys_planned(struct trap_frame *f)
 #endif
     /* Shows the EL0 side that its first and last word arrived; test kernels
      * check the others above. */
-    return (int64_t)((buf[0] ^ buf[len / 8u - 1u]) & (uint64_t)INT64_MAX);
+    /* The last word's index comes from the caller's length: masked, as the
+     * planned calls will mask every such index (nospec.h). */
+    return (int64_t)((buf[0] ^ buf[array_index_nospec(len / 8u - 1u, UB_MSG_WORDS)]) &
+                     (uint64_t)INT64_MAX);
 }
 
 static int64_t ub_sys_call(struct trap_frame *f)

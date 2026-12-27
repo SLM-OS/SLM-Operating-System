@@ -135,7 +135,11 @@ parts stand on and no boundary by itself: see
   later would be missing from every table made before. `vmm_kernel_l1_prepare()`
   fills the entries that used to be filled on demand and checks each
   platform's late mappings; the first `vmm_create_user_l1()` closes the table,
-  and a fill after it panics ([`mmu.md`](mmu.md)). QEMU's PCIe configuration
+  and a fill after it panics ([`mmu.md`](mmu.md)). If the preparation could
+  not fill an entry or finds a late mapping missing, it prints an `[ERROR]`
+  line and the boot continues without user processes: `vmm_create_user_l1()`
+  makes a table only after a preparation that completed, so both task
+  constructors refuse until then. QEMU's PCIe configuration
   window, whose physical address is inside the user window, is mapped at a
   kernel alias in entry 255.
 
@@ -144,7 +148,14 @@ parts stand on and no boundary by itself: see
 - **`CSV3`.** Each CPU reads `ID_AA64PFR0_EL1.CSV3` when it comes up. If any
   CPU that is up reports 0 (or has no PAN), no user process is created on the
   system: `task_create_user()` and `task_create_user_elf()` refuse with an
-  `[ERROR]` line. This is stricter than refusing only on that core. QEMU's
+  `[ERROR]` line. This is stricter than refusing only on that core. A
+  secondary CPU can report in late (#1692), after that decision was taken
+  without it. The decision and a CPU's going online are therefore made under
+  one lock: once a user process has been allowed, a CPU that turns out unfit
+  is not put online. It prints `CPU n: unfit for user processes ... it stays
+  offline`, gets no tasks and waits with interrupts masked. A fit one goes
+  online as before, and an unfit one that reports in before any user process
+  goes online and makes every later request refuse. QEMU's
   CPU models describe no hardware, so a QEMU boot warns and goes on. The boot
   prints one `cpu-security:` line per CPU and a summary.
 - **Branch history.** Each of the four vectors entered from EL0 runs the loop
@@ -167,10 +178,17 @@ parts stand on and no boundary by itself: see
   fault saves (the bit cannot be read otherwise on these cores).
 - **Indexes from a task.** `array_index_nospec()` (`kernel/include/nospec.h`:
   compare, `sbc`, `csdb`) masks an index after its bounds check, so a
-  mispredicted check cannot index out of range. The system-call number is
-  masked this way; part (c) uses the same helper for handle indexes. The two
-  indexes a task passes on to the Rust runtime (`SYS_INFER`'s model index,
-  `SYS_TOUCH_BLOCK`'s block id) are bounds-checked there and not masked.
+  mispredicted check cannot index out of range. Every index that comes from a
+  task is masked where it indexes: the system-call number in
+  `syscall_dispatch`; the length-derived indexes into the handlers' stack
+  buffers in `SYS_SEND`, `SYS_RECV` and `SYS_LOG`; and, in the Rust runtime,
+  `SYS_INFER`'s model index in `loader::registry` (`with_entry`) and
+  `SYS_TOUCH_BLOCK`'s block id in `mm::model_mem` (every function there that
+  indexes the block table with a handle), with the same sequence
+  (`runtime/src/nospec.rs`, `index_nospec()`). Part (c) uses the helper for
+  handle indexes. The build reads the instructions back from every ARM64
+  image (`scripts/check-ubench-code.py`,
+  [`testing.md`](testing.md#user-copies-pan-and-speculation-set-up-1673)).
 
 ### The boards' cores and Arm's advisories
 
@@ -182,13 +200,17 @@ Read from the `cpu-security:` boot lines (captures in
 | Pi 5 (pi-5-2) | Cortex-A76, 4 cores | `0x414fd0b1` | r4p1 | 1 | 1 | 2 | 1 |
 | Jetson Orin Nano (jetson-nano-1) | Cortex-A78AE, 6 cores | `0x410fd421` | r0p1 | 1 | 1 | 2 | 1 |
 
-**Source of the comparison.** Arm's own security bulletin pages could not be
-read when this was written (2026-12-26: they are served by script, and the
-fetch returned no text), so the comparison below uses the two public tables
-that track them: Linux v6.15 (`Documentation/arch/arm64/silicon-errata.rst`,
+**Source of the comparison.** Arm's own pages could not be read (two attempts
+on 2026-12-26: the security center returned a restricted listing with no
+advisory, the CPU security bulletin its title only, and the errata notices of
+both cores a 404), so the comparison below uses the two public tables that
+track them: Linux v6.15 (`Documentation/arch/arm64/silicon-errata.rst`,
 `arch/arm64/kernel/cpu_errata.c`, `proton-pack.c`) and Trusted Firmware-A
 v2.13.0 (`lib/cpus/aarch64/cortex_a76.S`, `cortex_a78_ae.S`). An advisory
-newer than those two releases is not covered.
+newer than those two releases is not covered, and neither is an erratum that
+neither project works around. The check against Arm's documents is still
+owed: #1906. The table has a row for every entry the two sources list for
+either core, including those that do not reach the boards' revisions.
 
 | Advisory | Applies to | State in SLM-OS |
 |---|---|---|
@@ -198,6 +220,12 @@ newer than those two releases is not covered.
 | Spectre-BHB (CVE-2022-23960) | both | loop on entry from EL0, 24 and 32 rounds |
 | Cortex-A76 erratum 3324349 (`MSR SSBS` does not synchronise itself) | Pi 5 | not met: the kernel contains no `MSR SSBS`. It changes the bit only by exception entry and exception return, which synchronise by themselves |
 | Cortex-A76 errata 1188873, 1165522, 1286807, 1463225, 1490853 | r3p0 or earlier | not r4p1 |
+| Cortex-A76 erratum 1073348 (TF-A) | r1p0 or earlier | not r4p1 |
+| Cortex-A76 errata 1130799, 1220197 (TF-A) | r2p0 or earlier | not r4p1 |
+| Cortex-A76 errata 1257314, 1262606, 1262888, 1275112 (TF-A) | r3p0 or earlier | not r4p1 |
+| Cortex-A76 errata 1791580, 1868343 (TF-A) | r4p0 or earlier | not r4p1: one revision short of the Pi 5's |
+| Cortex-A76 erratum 1418040 (Linux, listed with 1188873) | r0p0 to r3p1 | not r4p1 |
+| DSU errata 798953, 936184 (TF-A lists them under Cortex-A76) | by the revision of the cluster's shared unit, not the core's | not evaluated: the unit's revision is not read by SLM-OS; both are EL3 workarounds (#1906) |
 | Cortex-A76 errata 1946160 (r3p0 to r4p1), 2743102 (to r4p1) | Pi 5 | errata that TF-A works around at EL3 (register writes at reset, and a `dsb` in its power-down sequence); SLM-OS cannot make or check those, and whether the board's BL31 has them is not known |
 | Cortex-A78AE errata 1941500, 1951502, 2395408 (to r0p1), 2376748 (to r0p2) | Jetson | errata that TF-A works around with EL3 register writes at reset; whether NVIDIA's BL31 applies them is not known |
 | CVE-2024-5660 (hardware page aggregation, Cortex-A78AE to r0p3) | Jetson | concerns stage-2 and granule-protection translation, which SLM-OS does not use (no guests). The workaround is an EL3 write to `CPUECTLR_EL1`; whether NVIDIA's BL31 makes it is not known, and SLM-OS does not read that register (the read can trap to EL3) |

@@ -963,7 +963,14 @@ fn with_entry<T>(index: usize, f: impl FnOnce(&LoadedModelEntry) -> Option<T>) -
     let _g = LOCK.lock_yielding();
     // SAFETY: LOCK held — exclusive access to REGISTRY.
     let reg = unsafe { &*REGISTRY.get() };
-    reg.entries.get(index).filter(|e| e.active).and_then(f)
+    if index >= MAX_MODELS {
+        return None;
+    }
+    // SYS_INFER's model index comes here from a user process: masked after
+    // the check, so a mispredicted check cannot index past the table
+    // (nospec.rs, #1673).
+    let index = crate::nospec::index_nospec(index, MAX_MODELS);
+    Some(&reg.entries[index]).filter(|e| e.active).and_then(f)
 }
 
 /// Get the workspace memory handle for a loaded model.

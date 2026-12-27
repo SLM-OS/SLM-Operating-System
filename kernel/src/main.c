@@ -879,6 +879,8 @@ void kernel_main(void *dtb)
 #if !defined(PLATFORM_X86_64)
     /* Complete the kernel's level-1 table before anything can start a user
      * process; the first user table closes it (#1673, vmm.h). */
+    /* A failure is reported there and kept: vmm_create_user_l1() then makes
+     * no user table, so the boot goes on without user processes. */
     (void)vmm_kernel_l1_prepare();
 #endif
     scheduler_init();

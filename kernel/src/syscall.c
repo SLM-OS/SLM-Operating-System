@@ -44,23 +44,54 @@
 /* Bytes of one SYS_LOG call that are printed; the rest is ignored. */
 #define SYS_LOG_MAX_LEN     256u
 
-/* A page-aligned kernel buffer of at least `bytes`, zeroed; NULL if there is
- * no memory. Freed with sys_buf_free() and the same size. */
-static void *sys_buf_alloc(size_t bytes)
+/*
+ * A page-aligned kernel buffer of at least `bytes`, zeroed, owned by the
+ * task in slot `slot` of its sys_buf (task.h); NULL if there is no memory.
+ * Freed with sys_buf_free() and the same slot.
+ *
+ * The task owns it, not a local of the handler: a handler can be stopped for
+ * good wherever it can be descheduled (rust_infer() sleeps while another
+ * task holds the engine lock, and a kill of the sleeping caller never
+ * returns here), and task_destroy() then frees what the slot holds.
+ * Interrupts are masked from the allocation to the store, and from the
+ * removal to the free, so no point where the task can be stopped has the
+ * pages outside both the slot and the free lists.
+ */
+static void *sys_buf_alloc(struct task *t, unsigned slot, size_t bytes)
 {
-    void *p = pmm_alloc_pages((bytes + PAGE_SIZE - 1) / PAGE_SIZE);
+    const size_t pages = (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
+
+    if (!t || slot >= TASK_SYS_BUFS || t->sys_buf[slot]) {
+        return NULL;
+    }
+    const irq_flags_t flags = irq_save();
+    void *p = pmm_alloc_pages(pages);
+    if (p) {
+        t->sys_buf[slot] = p;
+        t->sys_buf_pages[slot] = (uint32_t)pages;
+    }
+    irq_restore(flags);
 
     if (p) {
-        memset(p, 0, (bytes + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE);
+        memset(p, 0, pages * PAGE_SIZE);
     }
     return p;
 }
 
-static void sys_buf_free(void *p, size_t bytes)
+static void sys_buf_free(struct task *t, unsigned slot)
 {
-    if (p) {
-        pmm_free_pages(p, (bytes + PAGE_SIZE - 1) / PAGE_SIZE);
+    if (!t || slot >= TASK_SYS_BUFS) {
+        return;
     }
+    const irq_flags_t flags = irq_save();
+    void *p = t->sys_buf[slot];
+    const size_t pages = t->sys_buf_pages[slot];
+    t->sys_buf[slot] = NULL;
+    t->sys_buf_pages[slot] = 0;
+    if (p) {
+        pmm_free_pages(p, pages);
+    }
+    irq_restore(flags);
 }
 
 /* ============================================================================
@@ -115,7 +146,10 @@ static int64_t sys_send_handler(struct trap_frame *frame)
     if (len == 0 || len > sizeof(data)) {
         return -1;
     }
-    if (copy_from_user(data, udata, len) != 0 || data[len - 1] != '\0') {
+    /* len - 1 is an index the caller chose: masked after the bounds check
+     * above, like every such index (nospec.h, ADR 0019 section 1). */
+    if (copy_from_user(data, udata, len) != 0 ||
+        data[array_index_nospec((uint64_t)len - 1u, sizeof(data))] != '\0') {
         return -1;
     }
 
@@ -170,8 +204,10 @@ static int64_t sys_recv_handler(struct trap_frame *frame)
 
     /* The message stays in the kernel's mailbox until the acknowledgement
      * below, so `data` is kernel memory that does not change here. */
+    /* The loop's bound is the caller's len; the index is masked to the
+     * mailbox's payload (a message there always has its NUL). */
     uint32_t n = 0;
-    while (n < len - 1 && data[n]) {
+    while (n < len - 1 && data[array_index_nospec(n, SYS_SEND_MAX_LEN)]) {
         n++;
     }
     const char nul = '\0';
@@ -212,8 +248,15 @@ static int64_t sys_infer_handler(struct trap_frame *frame)
         return -1;
     }
 
-    void *in = sys_buf_alloc(in_bytes);
-    void *out = sys_buf_alloc(out_bytes);       /* zeroed: nothing of the kernel's leaves */
+    /* Order, which is also the order of the errors (docs/api/syscalls.md):
+     * the checks above; the two kernel buffers; the copy in (a fault ends
+     * the call here, before any model is looked up); the inference, which
+     * looks the model up, runs it and counts it; the copy out. A fault in
+     * the copy out returns -1 after the inference has run and been counted:
+     * it is not undone. */
+    struct task *t = task_current();
+    void *in = sys_buf_alloc(t, 0, in_bytes);
+    void *out = sys_buf_alloc(t, 1, out_bytes);     /* zeroed: nothing of the kernel's leaves */
     int64_t rc = -1;
     if (in && out && copy_from_user(in, input, in_bytes) == 0) {
         rc = rust_infer(model_idx, (const float *)in, in_len, (float *)out, out_len);
@@ -226,8 +269,8 @@ static int64_t sys_infer_handler(struct trap_frame *frame)
             }
         }
     }
-    sys_buf_free(in, in_bytes);
-    sys_buf_free(out, out_bytes);
+    sys_buf_free(t, 0);
+    sys_buf_free(t, 1);
     return rc;
 }
 
@@ -258,7 +301,7 @@ static int64_t sys_log_handler(struct trap_frame *frame)
 
     /* Print character by character (safe, bounded) */
     for (uint32_t i = 0; i < n; i++) {
-        uart_putc(str[i]);
+        uart_putc(str[array_index_nospec(i, SYS_LOG_MAX_LEN)]);
     }
     return 0;
 }

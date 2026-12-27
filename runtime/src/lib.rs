@@ -25,6 +25,7 @@ use core::panic::PanicInfo;
 
 pub mod kernel_ffi;
 pub mod sync;
+pub mod nospec;
 pub mod try_vec;
 pub mod log;
 pub mod ml;
@@ -892,6 +893,14 @@ pub extern "C" fn rust_run_tests() -> i32 {
             unsafe { kernel_ffi::free_pages(ptr, 4) };
         }
         print_test_result(b"alloc_pages (4 pages)\0", passed);
+        if !passed { failures += 1; }
+    }
+
+    // Test 2b: the index mask of nospec.rs (#1673), on this kernel's own
+    // instructions.
+    {
+        let passed = nospec::self_test() == 0;
+        print_test_result(b"nospec index mask\0", passed);
         if !passed { failures += 1; }
     }
 

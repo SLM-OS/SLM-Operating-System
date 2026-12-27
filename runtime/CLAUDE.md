@@ -191,6 +191,18 @@ let n_elem: usize = shape.iter().map(|&d| d as usize).product();
 let bytes = n_elem * size_of::<f32>();
 ```
 
+### Indexes that come from a user task (#1673)
+
+An index that an EL0 task chose (the model index of `SYS_INFER`, the block id
+of `SYS_TOUCH_BLOCK`) is masked after its bounds check, at the place that
+indexes, with `nospec::index_nospec(idx, len)` (`runtime/src/nospec.rs`: `cmp`,
+`sbc`, `csdb`, as the kernel's `array_index_nospec()`). A plain `if idx >= len`
+or the slice bounds check alone does not hold on a mispredicted path.
+`loader::registry::with_entry` and every `mm::model_mem` function that indexes
+the block table with a handle do this; the build checks the instructions
+(`scripts/check-ubench-code.py`). A new FFI entry point reachable from a
+system call does the same.
+
 ### C-string bounds-before-deref
 
 When converting a `*const c_char` to a slice, bound-check the index

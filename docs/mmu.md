@@ -149,16 +149,24 @@ new entry in the boot L1 table itself would not be, so there is none
   each late mapping of the platform is there: the firmware device tree, every
   boot model's first and last byte, and the PCIe windows (QEMU: the ECAM
   alias; Jetson: the C8 configuration window and the RTL8168 BAR window;
-  Pi 5: the PCIe root complex). A missing one is an `[ERROR]` line.
-- The first `vmm_create_user_l1()` closes the table: the copy and the close
-  are one step under `vmm_lock`. From then on `vmm_ensure_kernel_l2_table()`
+  Pi 5: the PCIe root complex). A missing one, or an entry it could not
+  fill, is an `[ERROR]` line, and the function records that the table is not
+  complete. The boot goes on, without user processes.
+- `vmm_create_user_l1()` makes a table only when the last preparation
+  completed; before one has run, or after one that failed, it prints
+  `vmm_create_user_l1: refused, the kernel level-1 table is ...` and returns
+  an error, which both task constructors pass on.
+- The first `vmm_create_user_l1()` that succeeds closes the table: the copy
+  and the close are one step under `vmm_lock`. From then on `vmm_ensure_kernel_l2_table()`
   on an empty entry panics (`vmm: kernel level-1 slot N filled after the
   first user process`). Mapping into an entry that exists is unaffected.
 
 A boot prints, for example on QEMU,
 `vmm: kernel level-1 table: 35 of 256 slots in use before the first user
-process`. Tests: `test_kernel_l1_is_closed_after_the_first_process`
-(`kernel/tests/test_uaccess.c`).
+process`. Tests: `test_kernel_l1_is_closed_after_the_first_process` and
+`test_no_user_table_after_a_failed_l1_prepare` (`kernel/tests/test_uaccess.c`);
+the panic itself is taken in `make test-user-copies`
+([`testing.md`](testing.md#user-copies-pan-and-speculation-set-up-1673)).
 
 | Address | Constant | Contents |
 |---|---|---|

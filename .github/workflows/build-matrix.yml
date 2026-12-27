@@ -298,6 +298,16 @@ jobs:
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
           python3 scripts/check-el0-preempt-hook.py --require build/kernel-test/slmos.elf
+      # The two user-copy runs `make test` cannot hold (#1673, docs/testing.md
+      # "The two extra runs"): a SLOT_TRACE=ON test kernel, where a copy fault
+      # from EL0 must leave TPIDR_EL0 alone, and a kernel that fills a kernel
+      # level-1 slot after the first user process and must panic. The target
+      # builds its own two test kernels.
+      - name: make test-user-copies
+        if: matrix.id == 'qemu-test-el0-preempt'
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          make test-user-copies TEST_TIMEOUT=600
       # Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
       # boots"): a NET_SSHD=ON NET_SSHD_AUTOSTART=ON kernel booted without
       # seeds must refuse sshd and host-key generation, and booted with
@@ -318,6 +328,7 @@ jobs:
             build/test-output.log
             build/sched-wake-*.log
             build/sshd-jitter-only/*.log
+            build/user-copies-l1-panic.log
           retention-days: 30
 
   # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md

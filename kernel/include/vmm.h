@@ -355,8 +355,12 @@ int vmm_ensure_kernel_l2_table(uint64_t virt);
  *       window, the only one), checks that the platform's late mappings are
  *       in place (firmware DTB, boot models, PCIe windows) and prints the
  *       slots in use. Returns 0, or -1 if a table could not be allocated or
- *       a late mapping is missing; both are reported.
+ *       a late mapping is missing; both are reported, and the result is
+ *       kept.
  *   vmm_create_user_l1()      closes the table when it makes the first copy.
+ *       It makes none, and returns -1, unless the prepare step ran and
+ *       returned 0: an incomplete table is never closed, and that boot has
+ *       no user processes.
  *   afterwards                filling an empty kernel slot panics.
  *
  * Level-2 and level-3 edits below an existing slot stay allowed: those
@@ -374,6 +378,9 @@ uint32_t vmm_kernel_l1_slots_used(void);
 /* If not NULL: called with the slot instead of the panic, and the fill is
  * then refused with -1. For the test of the rule only. */
 extern void (*vmm_test_on_late_l1_fill)(uint64_t l1_idx);
+/* While set, vmm_kernel_l1_prepare() counts one level-2 table as not
+ * allocated, and so fails. For the test of what follows a failure only. */
+extern bool vmm_test_l1_prepare_fail;
 #endif
 
 /*

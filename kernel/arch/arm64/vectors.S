@@ -404,14 +404,17 @@ el1_sync:
      * plausible kernel address (below 64 KB or at/above 2^40), nothing
      * below may touch the stack. Move onto a per-CPU emergency stack,
      * keep the original SP in TPIDR_EL0, and dump the trace rings.
-     * TPIDR_EL1 holds x0 meanwhile. The kernel uses neither register;
-     * TPIDR_EL0 belongs to the user task (#1562), but this exception is
-     * always fatal, so the task never needs the value again.
+     * TPIDR_EL1 holds x0 meanwhile; the kernel does not use it.
+     * TPIDR_EL0 belongs to the user task (#1562): it is written only
+     * once SP is known bad, where the exception is fatal and the task
+     * never needs the value again. An exception with a good SP may
+     * return to the task (a fault in a user copy is fixed up and the
+     * system call returns an error, #1673), so that path leaves it
+     * alone (test_el0_copy_fault_keeps_the_thread_pointer).
      * CPU index = (Aff0 + Aff1) & 3: Aff0 on QEMU virt, Aff1 on Pi 5.
      * Once SP is known bad it doubles as a scratch register. */
     msr     tpidr_el1, x0
     mov     x0, sp
-    msr     tpidr_el0, x0
     cmp     x0, #0x10, lsl #12
     b.lo    .Lst_bad_sp
     lsr     x0, x0, #40
@@ -419,6 +422,8 @@ el1_sync:
     mrs     x0, tpidr_el1
     b       .Lst_sp_ok
 .Lst_bad_sp:
+    mov     x0, sp
+    msr     tpidr_el0, x0
     mrs     x0, mpidr_el1
     and     x0, x0, #0xffff
     mov     sp, x0

@@ -546,7 +546,22 @@ void secondary_init(uint32_t logical_cpu_id)
      * (STLR) orders cpu_data[].online and everything before it ahead of
      * the flag that boot_secondary polls with a load-acquire. From here on
      * tasks may be queued to this CPU; scheduler_start() below finds them. */
+#if !defined(PLATFORM_X86_64)
+    /* A CPU without PAN or with CSV3 = 0 stays out once a user process has
+     * been allowed (#1673): this one reported too late to be counted when
+     * that was decided (#1692). It never goes online, gets no task and
+     * waits here with interrupts masked. */
+    if (!cpu_security_go_online(logical_cpu_id)) {
+        ERROR("CPU %u: unfit for user processes (no PAN or CSV3=0) and one was "
+              "already allowed; it stays offline", logical_cpu_id);
+        __asm__ volatile("msr daifset, #0xf" ::: "memory");
+        for (;;) {
+            __asm__ volatile("wfi");
+        }
+    }
+#else
     smp_set_cpu_online(logical_cpu_id, true);
+#endif
     __atomic_store_n(&cpu_boot_flag[logical_cpu_id], 1, __ATOMIC_RELEASE);
     __asm__ volatile("dsb sy" ::: "memory");
 

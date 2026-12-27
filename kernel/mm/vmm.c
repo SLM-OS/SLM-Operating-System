@@ -129,8 +129,14 @@ static struct {
  * slots; read under vmm_lock where a slot would be filled (vmm.h). */
 static bool vmm_l1_closed;
 
+/* What vmm_kernel_l1_prepare() found, under vmm_lock: 0 not run yet, 1 the
+ * table is complete, -1 it is not. vmm_create_user_l1() makes a user table
+ * only at 1: a copy of an incomplete table would be closed for good. */
+static int vmm_l1_prepared;
+
 #if defined(ENABLE_BOOT_TESTS)
 void (*vmm_test_on_late_l1_fill)(uint64_t l1_idx);
+bool vmm_test_l1_prepare_fail;
 #endif
 
 /*
@@ -760,11 +766,23 @@ int vmm_create_user_l1(uint64_t *out_pa)
      * and in it, or refused afterwards (vmm_ensure_kernel_l2_table
      * panics; ADR 0019 section 1, #1673). */
     irq_flags_t l1_flags = spin_lock_irqsave(&vmm_lock);
-    for (size_t i = 0; i < USER_L1_FIRST; i++) {
-        user_l1[i] = l1_table[i];
+    const int prepared = vmm_l1_prepared;
+    if (prepared == 1) {
+        for (size_t i = 0; i < USER_L1_FIRST; i++) {
+            user_l1[i] = l1_table[i];
+        }
+        vmm_l1_closed = true;
     }
-    vmm_l1_closed = true;
     spin_unlock_irqrestore(&vmm_lock, l1_flags);
+    if (prepared != 1) {
+        /* vmm_kernel_l1_prepare() failed or has not run: the kernel's table
+         * may lack a slot, and the first copy would close it like that. No
+         * user table, so no user process, on this boot. */
+        pmm_free_pages(page, 1);
+        ERROR("vmm_create_user_l1: refused, the kernel level-1 table is %s",
+              prepared == 0 ? "not prepared yet" : "not complete");
+        return -1;
+    }
 
     /* Zero user-region entries — task_create_user (PR-3) populates. */
     for (size_t i = USER_L1_FIRST; i < USER_L1_LIMIT; i++) {
@@ -872,9 +890,20 @@ int vmm_kernel_l1_prepare(void)
     missing += l1_prepare_check("PCIe root complex", PCIE_RC_BASE);
 #endif
 
-    if (failed || missing) {
+#if defined(ENABLE_BOOT_TESTS)
+    if (vmm_test_l1_prepare_fail) {
+        failed++;       /* as if a level-2 table could not be allocated */
+    }
+#endif
+
+    const bool complete = !failed && !missing;
+    irq_flags_t flags = spin_lock_irqsave(&vmm_lock);
+    vmm_l1_prepared = complete ? 1 : -1;
+    spin_unlock_irqrestore(&vmm_lock, flags);
+    if (!complete) {
         ERROR("vmm: kernel level-1 table not complete (%d kbuf slots failed, "
-              "%d late mappings missing)", failed, missing);
+              "%d late mappings missing); user processes are refused", failed,
+              missing);
         return -1;
     }
     return 0;

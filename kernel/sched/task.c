@@ -415,6 +415,10 @@ struct task *task_create_with_priority(const char *name, task_entry_t entry,
     task->user_stack_phys = 0;
     task->user_va_next = 0;
     task->user_asid = 0;
+    for (int i = 0; i < TASK_SYS_BUFS; i++) {
+        task->sys_buf[i] = NULL;
+        task->sys_buf_pages[i] = 0;
+    }
 
     DEBUG_PRINT("Created task '%s' (id=%u, stack=%p-%p, priority=%u)",
                 task->name, task->id, task->stack_base, task->stack_top,
@@ -1067,6 +1071,15 @@ static int task_destroy_impl(struct task *task, bool check_gen,
     uint64_t user_l1_pa = task->user_l1_pa;
     uint64_t user_stack_phys = task->user_stack_phys;
     uint16_t user_asid = task->user_asid;
+    /* Buffers of a system call the task was stopped in (task.h, sys_buf). */
+    void *sys_buf[TASK_SYS_BUFS];
+    uint32_t sys_buf_pages[TASK_SYS_BUFS];
+    for (int i = 0; i < TASK_SYS_BUFS; i++) {
+        sys_buf[i] = task->sys_buf[i];
+        sys_buf_pages[i] = task->sys_buf_pages[i];
+        task->sys_buf[i] = NULL;
+        task->sys_buf_pages[i] = 0;
+    }
 
     /* Clear task slot (marks as free: id == 0) */
     task->id = 0;
@@ -1106,6 +1119,11 @@ static int task_destroy_impl(struct task *task, bool check_gen,
     if (stack) {
         size_t stack_pages = STACK_SIZE / 4096;
         pmm_free_pages(stack, stack_pages);
+    }
+    for (int i = 0; i < TASK_SYS_BUFS; i++) {
+        if (sys_buf[i]) {
+            pmm_free_pages(sys_buf[i], sys_buf_pages[i]);
+        }
     }
 
 #if !defined(PLATFORM_X86_64)

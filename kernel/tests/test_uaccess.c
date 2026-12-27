@@ -22,6 +22,7 @@
 #include "cpu_security.h"
 #include "kbuf.h"
 #include "nospec.h"
+#include "pmm.h"
 #include "sched.h"
 #include "slm_ffi.h"
 #include "slm_runner.h"     /* MSG_ROUTER_MAX_PAYLOAD */
@@ -30,6 +31,7 @@
 #include "string.h"
 #include "syscall.h"
 #include "task.h"
+#include "test_filter.h"
 #include "test_wait.h"
 #include "timer.h"
 #include "trap.h"
@@ -656,14 +658,22 @@ static uint32_t ua_ms_since(uint64_t start)
  * kernel must refuse, through the real vectors, and the careless test
  * handler; each returns an error, the valid call after them works, and the
  * program gets to its report: neither it nor the kernel was stopped. */
-static void test_el0_bad_pointers_return_errors(void)
+/* Runs an EL0 program to its report (r, USER_ABI_REPORT_LEN bytes) and its
+ * end. False if it never reported. */
+static bool ua_run_el0(const char *name, void (*entry)(void *), void *arg, char *r)
 {
-    static uint8_t kernel_bytes[16] = "kernel secret!!";
-    char r[USER_ABI_REPORT_LEN] = { 0 };
-    struct task *t = task_create_user("el0-badptr", user_abi_badptr_main,
-                                      kernel_bytes, TASK_PRIORITY_NORMAL);
-    TEST_ASSERT_NOT_NULL(t);
-    TEST_ASSERT_EQUAL_INT(0, msg_router_subscribe(USER_ABI_TOPIC, UA_REPORT_IDX));
+    memset(r, 0, USER_ABI_REPORT_LEN);
+    struct task *t = task_create_user(name, entry, arg, TASK_PRIORITY_NORMAL);
+    if (!t) {
+        uart_printf("[uaccess] %s: the EL0 task could not be made\n", name);
+        return false;
+    }
+    if (msg_router_subscribe(USER_ABI_TOPIC, UA_REPORT_IDX) != 0) {
+        uart_printf("[uaccess] %s: could not subscribe to the report topic\n", name);
+        t->state = TASK_TERMINATED;
+        task_destroy(t);
+        return false;
+    }
     const uint32_t id = t->id;
     bool reported = false;
     scheduler_add_task(t);
@@ -688,10 +698,190 @@ static void test_el0_bad_pointers_return_errors(void)
         }
         task_sleep_ms(1);
     }
+    return reported;
+}
+
+static void test_el0_bad_pointers_return_errors(void)
+{
+    static uint8_t kernel_bytes[16] = "kernel secret!!";
+    char r[USER_ABI_REPORT_LEN];
+    const bool reported = ua_run_el0("el0-badptr", user_abi_badptr_main, kernel_bytes, r);
     uart_printf("[uaccess] EL0 bad pointers: report '%s', expected '%s'\n", r,
                 USER_ABI_BADPTR_WANT);
     TEST_ASSERT_TRUE_MESSAGE(reported, "the EL0 program never reported");
     TEST_ASSERT_EQUAL_STRING(USER_ABI_BADPTR_WANT, r);
+}
+
+/* Test: a system call that takes a fault in the kernel and returns an error
+ * leaves the caller's thread pointer (TPIDR_EL0) as it was. An EL0 program
+ * sets the register, makes three such calls and reads it after each; the
+ * fault counter shows that the three faults were taken. With SLOT_TRACE=ON
+ * the synchronous vector saved the kernel's stack pointer in TPIDR_EL0 on
+ * every exception from the kernel, which was harmless while all of them were
+ * fatal; `make test-user-copies` runs this test in such a kernel (the
+ * default test kernel does not have the option, so there the test only
+ * shows the plain path). */
+static void test_el0_copy_fault_keeps_the_thread_pointer(void)
+{
+    char r[USER_ABI_REPORT_LEN];
+    const struct uaccess_stats s0 = uaccess_stats_get();
+    const bool reported = ua_run_el0("el0-tls", user_abi_tls_fault_main, NULL, r);
+    const struct ua_delta d = ua_since(s0);
+    uart_printf("[uaccess] EL0 thread pointer: report '%s', expected '%s', "
+                "%lu faults fixed, SLOT_TRACE %s\n", r, USER_ABI_TLS_WANT,
+                (unsigned long)d.fixed,
+#if defined(CONFIG_SLOT_TRACE)
+                "on"
+#else
+                "off"
+#endif
+                );
+    TEST_ASSERT_TRUE_MESSAGE(reported, "the EL0 program never reported");
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(USER_ABI_TLS_WANT, r,
+        "a recovered fault in the kernel changed the caller's TPIDR_EL0");
+    TEST_ASSERT_TRUE_MESSAGE(d.fixed >= USER_ABI_TLS_FAULTS,
+                             "the calls did not take their faults: it proves nothing");
+}
+
+/* ---- SYS_INFER with a model that works ---- */
+
+/* y = MatMul(x, w), x and w one FP32 value each, w = 1.0: the output is the
+ * input (the fixture of test_model_loader.c). */
+static int ua_load_identity_model(void)
+{
+    static const uint8_t onnx[] = {
+        0x3A, 0x4E,                                     /* graph */
+        0x0A, 0x11, 0x0A, 0x01, 'x', 0x0A, 0x01, 'w',   /* node */
+        0x12, 0x01, 'y', 0x22, 0x06, 'M', 'a', 't', 'M', 'u', 'l',
+        0x2A, 0x0F, 0x08, 0x01, 0x08, 0x01, 0x10, 0x01, /* initializer w */
+        0x22, 0x04, 0x00, 0x00, 0x80, 0x3F, 0x42, 0x01, 'w',
+        0x5A, 0x13, 0x0A, 0x01, 'x', 0x12, 0x0E, 0x0A, 0x0C, 0x08, 0x01,
+        0x12, 0x08, 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x01,
+        0x62, 0x13, 0x0A, 0x01, 'y', 0x12, 0x0E, 0x0A, 0x0C, 0x08, 0x01,
+        0x12, 0x08, 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x01,
+    };
+    return rust_model_load("ua_identity", onnx, sizeof(onnx));
+}
+
+/* Test: SYS_INFER's copy out. An EL0 program calls it with a model that
+ * returns its input: the result arrives exact, the call returns the number
+ * of floats made (1) and the rest of the caller's buffer is untouched. An
+ * output that is in the window but not mapped, read-only, or that runs off
+ * its page returns an error, by the fault fixup (three faults counted; the
+ * last one reported at the first byte of the missing page, as a write). All
+ * five calls ran the model and were counted, the three failed ones
+ * included: the error comes from the copy out, after the inference, which
+ * is what docs/api/syscalls.md says. The call after them works. */
+static void test_sys_infer_copies_its_output(void)
+{
+    char r[USER_ABI_REPORT_LEN];
+    RustInferStats before = { 0 }, after = { 0 };
+    const int idx = ua_load_identity_model();
+    TEST_ASSERT_TRUE_MESSAGE(idx >= 0, "the identity model did not load");
+    (void)rust_infer_stats(&before);
+    const struct uaccess_stats s0 = uaccess_stats_get();
+    const bool reported = ua_run_el0("el0-infer", user_abi_infer_main,
+                                     (void *)(uintptr_t)(uint32_t)idx, r);
+    const struct ua_delta d = ua_since(s0);
+    (void)rust_infer_stats(&after);
+    const int unloaded = rust_model_unload((uint32_t)idx);
+    uart_printf("[uaccess] EL0 SYS_INFER: report '%s', expected '%s'; %lu faults fixed, "
+                "last ESR 0x%lx FAR 0x%lx; %lu inferences, %lu errors\n", r,
+                USER_ABI_INFER_WANT, (unsigned long)d.fixed, (unsigned long)d.esr,
+                (unsigned long)d.far,
+                (unsigned long)(after.total_inferences - before.total_inferences),
+                (unsigned long)(after.errors - before.errors));
+    TEST_ASSERT_TRUE_MESSAGE(reported, "the EL0 program never reported");
+    TEST_ASSERT_EQUAL_STRING(USER_ABI_INFER_WANT, r);
+    TEST_ASSERT_EQUAL_UINT64(USER_ABI_INFER_FAULTS, d.fixed);
+    TEST_ASSERT_EQUAL_UINT64(0, d.refused);
+    TEST_ASSERT_EQUAL_HEX32(ESR_EC_DABT_SAME, ESR_EC(d.esr));
+    TEST_ASSERT_EQUAL_HEX32(FSC_TRANSLATION, ESR_FSC_CLASS(d.esr));
+    TEST_ASSERT_TRUE(d.esr & ESR_WNR);
+    UA_EQUAL_MSG(0, d.far & (PAGE_SIZE - 1), "the last fault was not at a page's first byte");
+    UA_EQUAL_MSG(USER_ABI_INFER_CALLS, after.total_inferences - before.total_inferences,
+                 "a call whose copy out faulted did not run the model first");
+    TEST_ASSERT_EQUAL_UINT64(0, after.errors - before.errors);
+    TEST_ASSERT_EQUAL_INT(0, unloaded);
+}
+
+/* Test: a caller killed inside SYS_INFER leaks nothing. The call holds two
+ * kernel buffers while rust_infer() runs, and rust_infer() sleeps while
+ * another task holds the engine lock; a task killed in that sleep never
+ * returns to the handler. A kernel task holds the lock, an EL0 program
+ * makes the call and blocks, the test sees the two buffers recorded in the
+ * task and kills it (task_kill: stopped where it is, no deferral), and the
+ * free page count returns to what it was before the program was made. */
+extern void rust_test_engine_lock_hold(void);
+extern void rust_test_engine_lock_release(void);
+extern void user_infer_smoke_main(void *arg);
+
+static volatile uint32_t ua_engine_locked, ua_engine_let_go, ua_engine_done;
+
+static void ua_engine_holder(void *arg)
+{
+    (void)arg;
+    rust_test_engine_lock_hold();
+    __atomic_store_n(&ua_engine_locked, 1, __ATOMIC_RELEASE);
+    while (!__atomic_load_n(&ua_engine_let_go, __ATOMIC_ACQUIRE)) {
+        task_sleep_ms(1);
+    }
+    rust_test_engine_lock_release();
+    __atomic_store_n(&ua_engine_done, 1, __ATOMIC_RELEASE);
+}
+
+static void test_sys_infer_killed_caller_leaks_nothing(void)
+{
+    ua_engine_locked = ua_engine_let_go = ua_engine_done = 0;
+    struct task *holder = task_create("ua_engine", ua_engine_holder, NULL);
+    TEST_ASSERT_NOT_NULL(holder);
+    scheduler_add_task(holder);
+    const bool locked = test_wait_u32_nonzero("ua_engine", &ua_engine_locked, TEST_WAIT_S(2));
+
+    const size_t free_before = pmm_get_free_pages();
+    struct task *u = locked ? task_create_user("ua-infer-kill", user_infer_smoke_main, NULL,
+                                               TASK_PRIORITY_NORMAL) : NULL;
+    bool held = false;
+    uint32_t held_pages = 0;
+    size_t free_blocked = 0;
+    int kill = -100;
+    if (u) {
+        scheduler_add_task(u);
+        /* Blocked in the lock's sleep with both buffers recorded. */
+        for (uint64_t w = timer_get_count(); !held && ua_ms_since(w) < 2000u;) {
+            held = u->sys_buf[0] && u->sys_buf[1] && u->state == TASK_BLOCKED;
+            if (!held) {
+                task_sleep_ms(1);
+            }
+        }
+        held_pages = u->sys_buf_pages[0] + u->sys_buf_pages[1];
+        free_blocked = pmm_get_free_pages();
+        kill = task_kill(u, u->generation);
+    }
+    size_t free_after = 0;
+    for (uint64_t w = timer_get_count(); ua_ms_since(w) < 2000u;) {
+        free_after = pmm_get_free_pages();
+        if (free_after == free_before) {
+            break;
+        }
+        task_sleep_ms(1);
+    }
+    __atomic_store_n(&ua_engine_let_go, 1, __ATOMIC_RELEASE);
+    const bool done = test_wait_u32_nonzero("ua_engine", &ua_engine_done, TEST_WAIT_S(2));
+
+    uart_printf("[uaccess] SYS_INFER caller killed in the engine lock's wait: %u buffer "
+                "pages held, free pages %lu before, %lu while blocked, %lu after the kill "
+                "(task_kill %d)\n", held_pages, (unsigned long)free_before,
+                (unsigned long)free_blocked, (unsigned long)free_after, kill);
+    TEST_ASSERT_TRUE_MESSAGE(locked, "the holder never took the engine lock");
+    TEST_ASSERT_TRUE(done);
+    TEST_ASSERT_NOT_NULL(u);
+    TEST_ASSERT_TRUE_MESSAGE(held, "the caller never blocked inside SYS_INFER with its buffers");
+    TEST_ASSERT_EQUAL_UINT32(2, held_pages);
+    TEST_ASSERT_TRUE(free_blocked + held_pages <= free_before);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill);
+    UA_EQUAL_MSG(free_before, free_after,
+                 "pages were not freed when a caller was killed inside SYS_INFER");
 }
 
 /* ---- The kernel's level-1 table ---- */
@@ -770,6 +960,36 @@ static void test_kernel_l1_is_closed_after_the_first_process(void)
 #endif
 }
 
+/* Not a test of the default suite: it ends in a panic. `make
+ * test-user-copies` boots a test kernel with only this test named and checks
+ * the console (scripts/test-l1-panic.sh): the line below, then the panic
+ * with the same slot, and nothing of the test or the harness after it.
+ * test_kernel_l1_is_closed_after_the_first_process puts a hook in the
+ * panic's place, so by itself it would also pass if the panic were replaced
+ * by an error return; here no hook is set. */
+static void test_late_l1_fill_panics(void)
+{
+    struct ua u;
+    TEST_ASSERT_TRUE(ua_begin(&u));
+    TEST_ASSERT_TRUE(vmm_kernel_l1_closed());
+    const uint64_t *kernel_l1 = (const uint64_t *)(uintptr_t)vmm_boot_l1_pa();
+    int64_t empty = -1;
+    for (uint32_t i = 0; i < USER_L1_FIRST; i++) {
+        if (kernel_l1[i] == 0) {
+            empty = i;
+        }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(empty >= 0, "no empty kernel slot to try");
+    TEST_ASSERT_NULL(vmm_test_on_late_l1_fill);
+    uart_printf("[uaccess] L1-PANIC-TEST: filling empty kernel slot %ld with no hook; "
+                "the kernel must panic now\n", (long)empty);
+    const int rc = vmm_ensure_kernel_l2_table((uint64_t)empty << 30);
+    uart_printf("[uaccess] L1-PANIC-TEST: RETURNED %d, slot %s: there was no panic\n", rc,
+                kernel_l1[empty] == 0 ? "still empty" : "FILLED");
+    ua_end(&u);
+    TEST_FAIL_MESSAGE("a late level-1 fill returned to its caller");
+}
+
 /* ---- Speculation set-up on every CPU ---- */
 
 struct ua_cpu_seen {
@@ -797,22 +1017,34 @@ static uint64_t ua_live_pstate(void)
     return __atomic_load_n(&uaccess_test_fault_spsr[cpu], __ATOMIC_RELAXED);
 }
 
+/* What the per-CPU task does: only look, or run the set-up again. */
+static volatile bool ua_cpu_reinit;
+
 static void ua_cpu_task(void *arg)
 {
     struct ua_cpu_seen *s = &ua_seen[(uint32_t)(uintptr_t)arg];
     s->ran_on = cpu_id();
 
-    /* Store bypass: as this task found it, then as a firmware that allows it
-     * would leave the CPU, then after the CPU's set-up has run again.
-     * Interrupts stay masked in between: a task switched in here would
-     * inherit the allowed state. */
-    const irq_flags_t flags = irq_save();
-    s->spsr_task = ua_live_pstate();
-    cpu_security_test_allow_store_bypass();
-    s->spsr_allowed = ua_live_pstate();
-    cpu_security_init_this_cpu(s->ran_on);
-    s->spsr_init = ua_live_pstate();
-    irq_restore(flags);
+    if (!ua_cpu_reinit) {
+        /* Look only: the state the CPU's boot left. Nothing here writes a
+         * control register or calls the set-up, so a CPU whose boot skipped
+         * it is seen as it is. (The fault that reads PSTATE returns to the
+         * state it saved.) */
+        s->spsr_task = ua_live_pstate();
+        s->spsr_allowed = s->spsr_init = s->spsr_task;
+    } else {
+        /* Store bypass: as a firmware that allows it would leave the CPU,
+         * then after the CPU's set-up has run again. Interrupts stay masked
+         * in between: a task switched in here would inherit the allowed
+         * state. */
+        const irq_flags_t flags = irq_save();
+        s->spsr_task = ua_live_pstate();
+        cpu_security_test_allow_store_bypass();
+        s->spsr_allowed = ua_live_pstate();
+        cpu_security_init_this_cpu(s->ran_on);
+        s->spsr_init = ua_live_pstate();
+        irq_restore(flags);
+    }
 
     __asm__ volatile("mrs %0, id_aa64pfr0_el1" : "=r"(s->pfr0));
     __asm__ volatile("mrs %0, id_aa64mmfr1_el1" : "=r"(s->mmfr1));
@@ -823,21 +1055,17 @@ static void ua_cpu_task(void *arg)
     __atomic_store_n(&s->done, 1, __ATOMIC_RELEASE);
 }
 
-/* Test: every CPU read its own CSV3 field at boot (the record equals what a
- * task pinned there reads now), runs kernel code with PAN set and SPAN
- * clear, and leaves speculative store bypass off in handlers (DSSBS clear)
- * and in tasks: PSTATE.SSBS is 0 in the task, and the CPU's set-up clears it
- * when a firmware left it set (the test sets it first, as such a firmware
- * would).
- * On a board every core must report CSV3 other than 0; QEMU's CPU model is
- * reported only. The history loop's rounds are the core's. */
-static void test_cpu_security_on_every_cpu(void)
+/* Runs ua_cpu_task on every CPU and waits for all of them. */
+static bool ua_run_on_every_cpu(bool reinit)
 {
+    ua_cpu_reinit = reinit;
     for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
         memset(&ua_seen[cpu], 0, sizeof(ua_seen[cpu]));
         struct task *t = task_create("ua_cpu", ua_cpu_task, (void *)(uintptr_t)cpu);
-        TEST_ASSERT_NOT_NULL(t);
         ua_cpu_tasks[cpu] = t;
+        if (!t) {
+            continue;                           /* counted below as not run */
+        }
         task_set_affinity(t, cpu);
         scheduler_add_task_to_cpu(t, cpu);
     }
@@ -845,6 +1073,10 @@ static void test_cpu_security_on_every_cpu(void)
      * can leave the test: left there it would block that CPU's later tests. */
     bool all_ran = true;
     for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        if (!ua_cpu_tasks[cpu]) {
+            all_ran = false;
+            continue;
+        }
         (void)test_wait_u32_nonzero("ua_cpu", &ua_seen[cpu].done, TEST_WAIT_S(2));
         if (!ua_seen[cpu].done) {
             all_ran = false;
@@ -853,11 +1085,30 @@ static void test_cpu_security_on_every_cpu(void)
         }
         ua_cpu_tasks[cpu] = NULL;
     }
-    TEST_ASSERT_TRUE_MESSAGE(all_ran, "a per-CPU task never ran");
+    return all_ran;
+}
+
+/* Test: every CPU read its own CSV3 field at boot (the record equals what a
+ * task pinned there reads now), runs kernel code with PAN set and SPAN
+ * clear, and leaves speculative store bypass off in handlers (DSSBS clear)
+ * and in tasks (PSTATE.SSBS is 0 in the task).
+ * The records are copied before any per-CPU task runs, and the tasks only
+ * read: the test calls no set-up, so it sees what the boot did on each CPU
+ * and cannot repair a CPU whose boot left the set-up out.
+ * On a board every core must report CSV3 other than 0; QEMU's CPU model is
+ * reported only. The history loop's rounds are the core's. */
+static void test_cpu_security_on_every_cpu(void)
+{
+    static struct cpu_security boot_rec[MAX_CPUS];
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        boot_rec[cpu] = cpu_security_get(cpu);
+    }
+    const uint32_t boot_rounds = spectre_bhb_rounds;
+    TEST_ASSERT_TRUE_MESSAGE(ua_run_on_every_cpu(false), "a per-CPU task never ran");
     uint32_t rounds_max = 0;
     for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
         const struct ua_cpu_seen *s = &ua_seen[cpu];
-        const struct cpu_security rec = cpu_security_get(cpu);
+        const struct cpu_security rec = boot_rec[cpu];
         uart_printf("[uaccess] CPU %u: MIDR 0x%08lx CSV3=%u CSV2=%u PAN=%u SSBS=%u, "
                     "SCTLR.SPAN=%u SCTLR.DSSBS=%u PSTATE.PAN=%u, %u rounds\n",
                     cpu, (unsigned long)rec.midr, rec.csv3, rec.csv2, rec.pan, rec.ssbs,
@@ -876,24 +1127,17 @@ static void test_cpu_security_on_every_cpu(void)
         TEST_ASSERT_TRUE_MESSAGE((s->pan & PSTATE_PAN) != 0, "PSTATE.PAN is clear in a task");
         UA_EQUAL_MSG(0, (s->sctlr >> 44) & 1u,
                                          "SCTLR.DSSBS is set: handlers would allow store bypass");
-        uart_printf("[uaccess] CPU %u: PSTATE.SSBS in a task %u, after a firmware "
-                    "that allows bypass %u, after the CPU's set-up %u\n", cpu,
+        uart_printf("[uaccess] CPU %u: PSTATE.SSBS in a task %u, PSTATE.PAN %u\n", cpu,
                     (unsigned)((s->spsr_task >> 12) & 1u),
-                    (unsigned)((s->spsr_allowed >> 12) & 1u),
-                    (unsigned)((s->spsr_init >> 12) & 1u));
-        TEST_ASSERT_TRUE_MESSAGE(s->spsr_task != UA_NO_FAULT && s->spsr_allowed != UA_NO_FAULT &&
-                                 s->spsr_init != UA_NO_FAULT,
+                    (unsigned)((s->spsr_task >> 22) & 1u));
+        TEST_ASSERT_TRUE_MESSAGE(s->spsr_task != UA_NO_FAULT,
                                  "the copy that reads PSTATE took no fault");
         if (rec.ssbs != 0) {
             UA_EQUAL_MSG(0, s->spsr_task & UA_SPSR_SSBS,
                          "a kernel task runs with speculative store bypass allowed");
-            TEST_ASSERT_TRUE_MESSAGE((s->spsr_allowed & UA_SPSR_SSBS) != 0,
-                                     "the test could not set PSTATE.SSBS: it proves nothing");
-            UA_EQUAL_MSG(0, s->spsr_init & UA_SPSR_SSBS,
-                         "the CPU's set-up left speculative store bypass allowed");
         }
-        TEST_ASSERT_TRUE_MESSAGE((s->spsr_init & PSTATE_PAN) != 0,
-                                 "the CPU's set-up left PSTATE.PAN clear");
+        TEST_ASSERT_TRUE_MESSAGE((s->spsr_task & PSTATE_PAN) != 0,
+                                 "PSTATE.PAN is clear in the state a fault saved");
         const uint32_t part = (uint32_t)(s->midr >> 4) & 0xFFFu;
         const uint32_t want = part == 0xD0Bu ? BHB_ROUNDS_CORTEX_A76 :
                               part == 0xD42u ? BHB_ROUNDS_CORTEX_A78AE : BHB_ROUNDS_MAX;
@@ -903,36 +1147,172 @@ static void test_cpu_security_on_every_cpu(void)
         TEST_ASSERT_TRUE_MESSAGE(rec.csv3 != 0, "a board core reports CSV3 = 0");
 #endif
     }
-    TEST_ASSERT_EQUAL_UINT32(rounds_max, spectre_bhb_rounds);
+    TEST_ASSERT_EQUAL_UINT32(rounds_max, boot_rounds);
     TEST_ASSERT_TRUE(cpu_security_user_allowed());
 }
 
-/* Test: with a core that reports CSV3 = 0 (said by the test switch: no lab
- * core does), no user process is created, by either way of creating one;
- * without it they are again. */
-static void test_no_user_process_when_csv3_is_zero(void)
+/* Test: the CPU's set-up clears PSTATE.SSBS when a firmware left it set.
+ * On each CPU the test sets the bit first, as such a firmware would, checks
+ * that it is set, runs the set-up again and checks that it is clear, with
+ * PAN still set. (This one does call the set-up, so it says nothing about
+ * what the boot did: test_cpu_security_on_every_cpu does.) */
+static void test_cpu_setup_clears_store_bypass(void)
 {
-    static const uint8_t not_an_elf[64] = { 0x7F, 'E', 'L', 'F' };
-    cpu_security_test_csv3_zero = 1;
-    const bool allowed = cpu_security_user_allowed();
-    struct task *t = task_create_user("ua-refused", (task_entry_t)user_smoke_main, NULL,
-                                      TASK_PRIORITY_NORMAL);
-    struct task *e = task_create_user_elf("ua-refused-elf", not_an_elf, sizeof(not_an_elf),
-                                          TASK_PRIORITY_NORMAL);
-    cpu_security_test_csv3_zero = 0;
-    struct task *after = task_create_user("ua-allowed", (task_entry_t)user_smoke_main, NULL,
-                                          TASK_PRIORITY_NORMAL);
-    const bool refused = !t && !e;
-    struct task *made[] = { t, e, after };
-    for (uint32_t i = 0; i < 3; i++) {
+    TEST_ASSERT_TRUE_MESSAGE(ua_run_on_every_cpu(true), "a per-CPU task never ran");
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        const struct ua_cpu_seen *s = &ua_seen[cpu];
+        const struct cpu_security rec = cpu_security_get(cpu);
+        uart_printf("[uaccess] CPU %u: PSTATE.SSBS in a task %u, after a firmware "
+                    "that allows bypass %u, after the CPU's set-up %u\n", cpu,
+                    (unsigned)((s->spsr_task >> 12) & 1u),
+                    (unsigned)((s->spsr_allowed >> 12) & 1u),
+                    (unsigned)((s->spsr_init >> 12) & 1u));
+        TEST_ASSERT_EQUAL_UINT32(cpu, s->ran_on);
+        TEST_ASSERT_TRUE_MESSAGE(s->spsr_task != UA_NO_FAULT && s->spsr_allowed != UA_NO_FAULT &&
+                                 s->spsr_init != UA_NO_FAULT,
+                                 "the copy that reads PSTATE took no fault");
+        if (rec.ssbs != 0) {
+            TEST_ASSERT_TRUE_MESSAGE((s->spsr_allowed & UA_SPSR_SSBS) != 0,
+                                     "the test could not set PSTATE.SSBS: it proves nothing");
+            UA_EQUAL_MSG(0, s->spsr_init & UA_SPSR_SSBS,
+                         "the CPU's set-up left speculative store bypass allowed");
+        }
+        TEST_ASSERT_TRUE_MESSAGE((s->spsr_init & PSTATE_PAN) != 0,
+                                 "the CPU's set-up left PSTATE.PAN clear");
+    }
+}
+
+extern const uint8_t user_hello_elf_start[];
+extern const uint8_t user_hello_elf_end[];
+
+/* Makes a user process each way (the built-in entry and a valid embedded
+ * ELF) and frees them again. Bit 0: the first was made; bit 1: the second. */
+static uint32_t ua_make_both(void)
+{
+    const size_t elf_len = (size_t)(user_hello_elf_end - user_hello_elf_start);
+    struct task *made[2] = {
+        task_create_user("ua-admit", (task_entry_t)user_smoke_main, NULL,
+                         TASK_PRIORITY_NORMAL),
+        task_create_user_elf("ua-admit-elf", user_hello_elf_start, elf_len,
+                             TASK_PRIORITY_NORMAL),
+    };
+    uint32_t got = 0;
+    for (uint32_t i = 0; i < 2; i++) {
         if (made[i]) {
+            got |= 1u << i;
             made[i]->state = TASK_TERMINATED;
             task_destroy(made[i]);
         }
     }
-    TEST_ASSERT_FALSE(allowed);
-    TEST_ASSERT_TRUE_MESSAGE(refused, "a user process was created with CSV3 = 0");
-    TEST_ASSERT_NOT_NULL_MESSAGE(after, "user processes stayed refused");
+    return got;
+}
+
+/* Test: with a core that reports CSV3 = 0, no user process is created, by
+ * either way of creating one; without it both ways work, before and after.
+ * No lab core reports 0, so the test gives the value to the rule: the bit of
+ * cpu_security_test_csv3_zero replaces what the rule reads for that CPU, and
+ * the rule itself (the per-CPU loop in cpu_security.c) decides. Each CPU in
+ * turn is the one that reports it. On QEMU the boards' rule is switched on
+ * for the test; QEMU's own rule, which only warns, is checked too. */
+static void test_no_user_process_when_csv3_is_zero(void)
+{
+    cpu_security_test_strict = 1;
+    const uint32_t before = ua_make_both();
+    uint32_t wrongly_made = 0, wrongly_allowed = 0;
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        cpu_security_test_csv3_zero = 1u << cpu;
+        wrongly_allowed += cpu_security_user_allowed();
+        wrongly_made += ua_make_both() != 0;
+        cpu_security_test_csv3_zero = 0;
+    }
+    const uint32_t after = ua_make_both();
+#if defined(PLATFORM_QEMU_VIRT)
+    cpu_security_test_strict = 0;
+    cpu_security_test_csv3_zero = 1u;
+    const uint32_t qemu_rule = ua_make_both();
+    cpu_security_test_csv3_zero = 0;
+#endif
+    cpu_security_test_strict = 0;
+
+    UA_EQUAL_MSG(3, before, "a user process could not be made before the test");
+    UA_EQUAL_MSG(0, wrongly_allowed, "the rule allowed user processes with CSV3 = 0");
+    UA_EQUAL_MSG(0, wrongly_made, "a user process was created with CSV3 = 0");
+    UA_EQUAL_MSG(3, after, "user processes stayed refused");
+#if defined(PLATFORM_QEMU_VIRT)
+    UA_EQUAL_MSG(3, qemu_rule, "QEMU's rule refused: it only warns");
+#endif
+}
+
+/* Test: a CPU that reports late (#1692). While it has not reported, the rule
+ * does not count it, so a user process may be allowed without it; from then
+ * on such a CPU goes online only if it is fit. The last CPU plays it: the
+ * rule is told that it has not reported and that its CSV3 reads 0.
+ *   - nothing allowed yet: it may go online (and, online, refuses them);
+ *   - a user process allowed while it was away: it may not go online;
+ *   - a fit CPU that is as late may.
+ * The decision is cpu_security_go_online()'s own; the test asks for it
+ * without the CPU going offline or online. */
+static void test_late_unfit_cpu_stays_offline(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU");
+    }
+    const uint32_t late = cpu_count - 1u;
+    cpu_security_test_strict = 1;
+    const bool was = cpu_security_test_set_admitted(false);
+
+    cpu_security_test_csv3_zero = 1u << late;
+    const bool early_may = cpu_security_test_would_go_online(late);
+    const bool refused_while_online = !cpu_security_user_allowed();
+    const uint32_t made_while_online = ua_make_both();
+
+    cpu_security_test_not_yet_online = 1u << late;
+    const bool allowed_without_it = cpu_security_user_allowed();   /* remembered */
+    const uint32_t made_without_it = ua_make_both();
+    const bool late_unfit_may = cpu_security_test_would_go_online(late);
+    cpu_security_test_csv3_zero = 0;
+    const bool late_fit_may = cpu_security_test_would_go_online(late);
+
+    cpu_security_test_not_yet_online = 0;
+    cpu_security_test_strict = 0;
+    (void)cpu_security_test_set_admitted(was);
+
+    TEST_ASSERT_TRUE_MESSAGE(early_may,
+        "an unfit CPU was kept offline before any user process was allowed");
+    TEST_ASSERT_TRUE_MESSAGE(refused_while_online,
+        "user processes were allowed with an unfit CPU online");
+    UA_EQUAL_MSG(0, made_while_online, "a user process was made with an unfit CPU online");
+    TEST_ASSERT_TRUE(allowed_without_it);
+    UA_EQUAL_MSG(3, made_without_it, "no user process without the late CPU");
+    TEST_ASSERT_FALSE_MESSAGE(late_unfit_may,
+        "an unfit CPU that reports late would go online and run user tasks");
+    TEST_ASSERT_TRUE_MESSAGE(late_fit_may, "a fit CPU that reports late was kept offline");
+}
+
+/* Test: when vmm_kernel_l1_prepare() fails (a level-2 table that could not
+ * be allocated, which the test switch stands in for), no user table is made,
+ * so the incomplete kernel table is never closed, and neither way of making
+ * a user process works; after a prepare step that succeeds both do. */
+static void test_no_user_table_after_a_failed_l1_prepare(void)
+{
+    uint64_t pa = 0;
+    vmm_test_l1_prepare_fail = true;
+    const int failed = vmm_kernel_l1_prepare();
+    vmm_test_l1_prepare_fail = false;
+    const size_t free_before = pmm_get_free_pages();
+    const int table = vmm_create_user_l1(&pa);
+    const uint32_t made = ua_make_both();
+    const size_t free_after = pmm_get_free_pages();
+    const int again = vmm_kernel_l1_prepare();
+    const uint32_t made_after = ua_make_both();
+
+    UA_EQUAL_MSG(-1, failed, "the prepare step did not report its failure");
+    UA_EQUAL_MSG(-1, table, "a user table was made from an incomplete kernel table");
+    UA_EQUAL_MSG(0, pa, "the refused call returned a table");
+    UA_EQUAL_MSG(0, made, "a user process was made after a failed prepare step");
+    TEST_ASSERT_EQUAL_UINT64(free_before, free_after);      /* the refusals leak nothing */
+    UA_EQUAL_MSG(0, again, "the prepare step failed without the switch");
+    UA_EQUAL_MSG(3, made_after, "user processes stayed refused");
 }
 
 /* Test: each of the four vectors for exceptions from EL0 clears the branch
@@ -985,10 +1365,21 @@ int test_suite_uaccess(void)
     RUN_TEST(test_sys_recv_keeps_the_message_when_the_copy_faults);
     RUN_TEST(test_direct_user_read_faults_under_pan);
     RUN_TEST(test_el0_bad_pointers_return_errors);
+    RUN_TEST(test_el0_copy_fault_keeps_the_thread_pointer);
+    RUN_TEST(test_sys_infer_copies_its_output);
+    RUN_TEST(test_sys_infer_killed_caller_leaks_nothing);
     RUN_TEST(test_kernel_l1_is_closed_after_the_first_process);
     RUN_TEST(test_cpu_security_on_every_cpu);
+    RUN_TEST(test_cpu_setup_clears_store_bypass);
     RUN_TEST(test_no_user_process_when_csv3_is_zero);
+    RUN_TEST(test_late_unfit_cpu_stays_offline);
+    RUN_TEST(test_no_user_table_after_a_failed_l1_prepare);
     RUN_TEST(test_el0_vectors_clear_the_branch_history);
+    /* Only when named: it ends in a panic (`make test-user-copies`). */
+    if (test_filter_active() &&
+        test_filter_index_of(&g_test_filter, "test_late_l1_fill_panics") >= 0) {
+        RUN_TEST(test_late_l1_fill_panics);
+    }
     return UNITY_END();
 }
 

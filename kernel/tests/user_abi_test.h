@@ -59,7 +59,28 @@ enum user_abi_fault {
 /* 13 refused calls, then a valid one. */
 #define USER_ABI_BADPTR_WANT    "-------------0"
 
+/*
+ * The thread-pointer program (#1673, user_abi_tls_fault_main): three calls
+ * that fault in the kernel and return an error, TPIDR_EL0 kept after each.
+ */
+#define USER_ABI_TLS_VALUE      0x5A5A1234ABCD0000ull
+#define USER_ABI_TLS_FAULTS     3
+#define USER_ABI_TLS_WANT       "-k-k-k"
+
+/*
+ * The inference program (#1673, user_abi_infer_main): a good call, three
+ * whose copy out faults, the good call again.
+ */
+#define USER_ABI_INFER_VALUE    0x40000000u         /* 2.0f */
+#define USER_ABI_INFER_FILL     0xEEEEEEEEu
+#define USER_ABI_INFER_FAULTS   3
+#define USER_ABI_INFER_CALLS    5                   /* all five run the model */
+#define USER_ABI_INFER_WANT     "+vu---+vu"
+#define USER_ABI_INFER_REPORT   10u                 /* the report with its NUL */
+
 void user_abi_badptr_main(void *arg);
+void user_abi_tls_fault_main(void *arg);
+void user_abi_infer_main(void *arg);
 void user_abi_fault_main(void *arg);
 void user_reg_probe_main(void *arg);
 

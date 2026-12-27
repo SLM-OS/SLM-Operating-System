@@ -7,6 +7,7 @@
 #include "cpu_security.h"
 #include "debug.h"
 #include "smp.h"
+#include "spinlock.h"
 #include "uart.h"
 #include "vmm.h"
 #include <stdint.h>
@@ -27,6 +28,8 @@ uint32_t spectre_bhb_rounds = BHB_ROUNDS_MAX;
 
 #if defined(ENABLE_BOOT_TESTS)
 volatile uint32_t cpu_security_test_csv3_zero;
+volatile uint32_t cpu_security_test_not_yet_online;
+volatile uint32_t cpu_security_test_strict;
 #endif
 
 static uint8_t bhb_rounds_for(uint64_t midr)
@@ -164,36 +167,118 @@ struct cpu_security cpu_security_get(uint32_t cpu)
     return s;
 }
 
-/* A CPU that is up and must not run user code: not set up, no PAN, or
- * CSV3 = 0. */
+/*
+ * Admission. cpu_sec_lock orders the two decisions against each other: "may
+ * a user process start" looks at the CPUs that are online, and "may this CPU
+ * go online" looks at whether a user process was ever allowed. Without the
+ * lock a CPU that reports late (#1692: after boot_secondary's 500 ms) could
+ * go online, unfit, between the look and the start, and run a user task.
+ */
+static spinlock_t cpu_sec_lock = SPINLOCK_INIT;
+static bool users_admitted;     /* under cpu_sec_lock; never cleared outside tests */
+
+/* Whether an unfit CPU counts. On a board always. QEMU's CPU models describe
+ * no hardware, so there the report warns and nothing is refused, unless a
+ * test asks for the boards' rule. */
+static bool policy_strict(void)
+{
+#if defined(PLATFORM_QEMU_VIRT)
+#if defined(ENABLE_BOOT_TESTS)
+    return cpu_security_test_strict != 0;
+#else
+    return false;
+#endif
+#else
+    return true;
+#endif
+}
+
+/* A CPU that must not run user code: not set up, no PAN, or CSV3 = 0. */
 static bool cpu_unfit(uint32_t cpu)
 {
     if (!__atomic_load_n(&cpu_sec[cpu].done, __ATOMIC_ACQUIRE)) {
         return true;
     }
-    return cpu_sec[cpu].csv3 == 0 || cpu_sec[cpu].pan == 0;
+    uint8_t csv3 = cpu_sec[cpu].csv3;
+#if defined(ENABLE_BOOT_TESTS)
+    if (cpu_security_test_csv3_zero & (1u << cpu)) {
+        csv3 = 0;       /* the value a core without the guarantee reports */
+    }
+#endif
+    return csv3 == 0 || cpu_sec[cpu].pan == 0;
+}
+
+static bool cpu_counts_as_online(uint32_t cpu)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    if (cpu_security_test_not_yet_online & (1u << cpu)) {
+        return false;   /* as a CPU that has not reported yet */
+    }
+#endif
+    return cpu_is_online(cpu);
+}
+
+/* Under cpu_sec_lock. */
+static bool users_fit_locked(void)
+{
+    if (!policy_strict()) {
+        return true;
+    }
+    for (uint32_t cpu = 0; cpu < cpu_count && cpu < MAX_CPUS; cpu++) {
+        if (cpu_counts_as_online(cpu) && cpu_unfit(cpu)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Under cpu_sec_lock: once a user process was allowed, an unfit CPU stays
+ * out. Before that it may come up; its being online then refuses them. */
+static bool cpu_may_go_online_locked(uint32_t cpu)
+{
+    return !(users_admitted && policy_strict() && cpu < MAX_CPUS && cpu_unfit(cpu));
 }
 
 bool cpu_security_user_allowed(void)
 {
-#if defined(ENABLE_BOOT_TESTS)
-    if (cpu_security_test_csv3_zero) {
-        return false;
+    irq_flags_t flags = spin_lock_irqsave(&cpu_sec_lock);
+    const bool fit = users_fit_locked();
+    if (fit) {
+        users_admitted = true;
     }
-#endif
-    bool fit = true;
-
-    for (uint32_t cpu = 0; cpu < cpu_count && cpu < MAX_CPUS; cpu++) {
-        if (cpu_is_online(cpu) && cpu_unfit(cpu)) {
-            fit = false;
-        }
-    }
-#if defined(PLATFORM_QEMU_VIRT)
-    /* QEMU's CPU models describe no hardware; the report warns instead. */
-    fit = true;
-#endif
+    spin_unlock_irqrestore(&cpu_sec_lock, flags);
     return fit;
 }
+
+bool cpu_security_go_online(uint32_t cpu)
+{
+    irq_flags_t flags = spin_lock_irqsave(&cpu_sec_lock);
+    const bool ok = cpu_may_go_online_locked(cpu);
+    if (ok) {
+        smp_set_cpu_online(cpu, true);
+    }
+    spin_unlock_irqrestore(&cpu_sec_lock, flags);
+    return ok;
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+bool cpu_security_test_would_go_online(uint32_t cpu)
+{
+    irq_flags_t flags = spin_lock_irqsave(&cpu_sec_lock);
+    const bool ok = cpu_may_go_online_locked(cpu);
+    spin_unlock_irqrestore(&cpu_sec_lock, flags);
+    return ok;
+}
+
+bool cpu_security_test_set_admitted(bool admitted)
+{
+    irq_flags_t flags = spin_lock_irqsave(&cpu_sec_lock);
+    const bool was = users_admitted;
+    users_admitted = admitted;
+    spin_unlock_irqrestore(&cpu_sec_lock, flags);
+    return was;
+}
+#endif
 
 void cpu_security_report(void)
 {

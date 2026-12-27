@@ -188,6 +188,29 @@ length of 0 or above the limit, or a pointer the kernel could not use,
 copies, or -2 if the inference engine failed. A model index the registry does
 not have is the engine's error.
 
+**Order of work, which is also the order of the errors:**
+
+1. the lengths, then `output` against the user window (NULL or outside it):
+   -1, nothing done;
+2. the two kernel buffers: -1 if memory is short, nothing done;
+3. the copy of the input: -1 if `input` cannot be read, nothing done, no model
+   looked up;
+4. the inference: it looks the model up, runs it and counts it; -2 if it
+   fails;
+5. the copy of the result to `output`: -1 if the buffer is unmapped, read-only
+   or leaves the task's mapping part of the way.
+
+So a bad `input` wins over a bad model index, and a bad model index wins over
+an `output` that is inside the window but cannot be written. A fault at step 5
+is the one case where a pointer error does not mean "nothing happened": the
+inference has run and stays counted (`infer` statistics), and the floats
+before the faulting page may have been written. The call still returns -1.
+
+The two kernel buffers belong to the calling task while the call runs
+(`struct task`'s `sys_buf[]`), so a task killed inside the call, for example
+while it sleeps on the engine's lock, gives them back when its slot is
+destroyed (`test_sys_infer_killed_caller_leaks_nothing`).
+
 ### SYS_SLEEP (5)
 
 ```c
@@ -327,8 +350,8 @@ kernel memory with these routines, once, and checks the copy; results go back
 the same way. A routine first checks that the whole range lies in the user
 window (`0x4000000000` to `0x8000000000`), then reads or writes it with the
 unprivileged instructions `LDTR` / `STTR`, which the CPU checks with the
-calling task's own EL0 permissions. A call therefore returns -1, and does
-nothing else, when a pointer is:
+calling task's own EL0 permissions. A call therefore returns -1 when a pointer
+is:
 
 1. NULL, or anywhere else outside the user window: every kernel address is
    outside it;
@@ -336,6 +359,12 @@ nothing else, when a pointer is:
 3. read-only for the task where the kernel has to write;
 4. the start of a range that leaves the task's mapping part of the way
    (the bytes before that point may have been copied).
+
+What the call has done by then depends on where the failing copy sits in the
+handler. A copy in comes first, so a call that fails there has done nothing
+else. A copy out comes last: `SYS_RECV` leaves the message in the queue when
+its copy out fails, and `SYS_INFER` has already run the model
+([SYS_INFER](#sys_infer-4) lists its order).
 
 A fault inside a copy is not a kernel fault: `user_copy_fixup()` finds the
 faulting instruction in the copy routines' exception table, the routine
