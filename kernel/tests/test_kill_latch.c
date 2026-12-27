@@ -1194,8 +1194,10 @@ static void test_echo_killed_during_send(void)
 
 static bool eh_in;              /* the first sender is in the hook */
 static bool eh_go;              /* it may go on */
-static bool eb_sent;
-static int eb_rc;               /* before eb_sent */
+static bool ea_sent, eb_sent;
+static int ea_rc, eb_rc;        /* before ea_sent, eb_sent */
+
+extern int component_send_echo(const char *message);
 
 static void eh_hook(void)
 {
@@ -1206,11 +1208,28 @@ static void eh_hook(void)
     }
 }
 
+/* Not through the shell, which runs one `component send` at a time. */
+static void ea_sender(void *arg)
+{
+    (void)arg;
+    ea_rc = component_send_echo("first");
+    __atomic_store_n(&ea_sent, true, __ATOMIC_RELEASE);
+}
+
 static void eb_sender(void *arg)
 {
     (void)arg;
-    eb_rc = shell_execute("component send second");
+    eb_rc = component_send_echo("second");
     __atomic_store_n(&eb_sent, true, __ATOMIC_RELEASE);
+}
+
+/* Asleep, so that the echo task (IDLE) can run: test_wait_flag() yields. */
+static bool sleep_until(const bool *flag, uint32_t limit_ms)
+{
+    for (uint32_t ms = 0; ms < limit_ms && !__atomic_load_n(flag, __ATOMIC_ACQUIRE); ms += 10u) {
+        task_sleep_ms(10);
+    }
+    return __atomic_load_n(flag, __ATOMIC_ACQUIRE);
 }
 
 /* A sender held up while the echo task is killed and started again, and
@@ -1223,14 +1242,14 @@ static void test_echo_restart_during_send(void)
         TEST_IGNORE_MESSAGE("needs two CPUs");
     }
     uint32_t gen;
-    __atomic_store_n(&es_sent, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&ea_sent, false, __ATOMIC_RELEASE);
     __atomic_store_n(&eb_sent, false, __ATOMIC_RELEASE);
     __atomic_store_n(&eh_in, false, __ATOMIC_RELEASE);
     __atomic_store_n(&eh_go, false, __ATOMIC_RELEASE);
     TEST_ASSERT_TRUE(component_run("echo") >= 0);
     component_echo_send_hook_for_test(eh_hook);
-    TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_sender", es_sender, &gen));
-    TEST_ASSERT_TRUE(test_wait_flag("first sender", &eh_in, TEST_WAIT_S(3)) >= 0);
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_sender", ea_sender, &gen));
+    TEST_ASSERT_TRUE(sleep_until(&eh_in, 3000u));
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_named("echo"));
     task_sleep_ms(20);
     TEST_ASSERT_TRUE(component_run("echo") >= 0);
@@ -1243,12 +1262,12 @@ static void test_echo_restart_during_send(void)
     const bool waits = component_echo_unread_for_test();
     __atomic_store_n(&eh_go, true, __ATOMIC_RELEASE);
     timer_busy_wait_us(50000u);     /* the first sender comes to the mailbox */
-    const bool a = test_wait_flag("first send", &es_sent, TEST_WAIT_S(6)) >= 0;
-    const bool b = test_wait_flag("second send", &eb_sent, TEST_WAIT_S(6)) >= 0;
+    const bool a = sleep_until(&ea_sent, 6000u);
+    const bool b = sleep_until(&eb_sent, 6000u);
     TEST_ASSERT_TRUE_MESSAGE(waits, "the second message was not sent");
     TEST_ASSERT_TRUE(a && b);
     EXPECT_EQUAL(0, eb_rc, "a sender for a killed echo task took another's message away (#1871)");
-    TEST_ASSERT_EQUAL_INT(0, es_rc);
+    TEST_ASSERT_EQUAL_INT(0, ea_rc);
     EXPECT_EQUAL(before + 2u, component_echo_count_for_test(),
                  "one message overwrote another (#1871)");
 }
