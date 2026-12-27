@@ -113,6 +113,7 @@ static void session_reset_defaults(struct shell_session *s)
      * shell_read_command refills on first read (#597). */
     s->read_prefetch_pos = 0;
     s->read_prefetch_len = 0;
+    s->read_after_cr = false;
 
     s->task_token = 0;
 }
@@ -192,6 +193,14 @@ struct shell_session *shell_session_current(void)
         shell_session_init();
     }
     return &console_session;
+}
+
+bool shell_session_is_mine(const struct shell_session *s)
+{
+    struct task *t = task_current();
+    uint32_t idx = shell_session_task_slot(t);
+    return idx < MAX_TASKS && s->owner_task == t &&
+           sessions_by_task[idx] == s && sessions_gen[idx] == t->generation;
 }
 
 bool shell_session_closed(void)

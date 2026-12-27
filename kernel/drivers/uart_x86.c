@@ -9,7 +9,11 @@
 
 #if defined(UART_TYPE_16550)
 
+#include <stdbool.h>
 #include <stdint.h>
+#include "cpuid.h"
+#include "input_wait.h"
+#include "sched.h"
 
 /* I/O port access */
 static inline void outb(uint16_t port, uint8_t val)
@@ -77,13 +81,29 @@ void uart_putc(char c)
     outb(base + UART_THR, c);
 }
 
+/*
+ * Receive a single character, waiting until there is one.
+ *
+ * In a virtual machine the wait yields for a short grace, then sleeps a tick
+ * at a time (input_wait.h), so a guest at a quiet prompt does not keep a host
+ * core busy; QEMU holds input back while the FIFO is full. A real 16550 does
+ * not: its 16 bytes fill in 1.4 ms at 115200 baud and a sleep can last 18 ms,
+ * so on hardware the wait only yields.
+ */
 char uart_getc(void)
 {
     uint16_t base = (uint16_t)UART_BASE;
-    extern void yield(void);
 
-    while ((inb(base + UART_LSR) & LSR_DR) == 0) {
-        yield();  /* Let other tasks run while waiting for input */
+    if ((inb(base + UART_LSR) & LSR_DR) == 0) {
+        const bool may_sleep = x86_in_virtual_machine();
+        struct input_wait wait = INPUT_WAIT_INIT;
+        do {
+            if (may_sleep) {
+                input_wait_pause(&wait);
+            } else {
+                yield();
+            }
+        } while ((inb(base + UART_LSR) & LSR_DR) == 0);
     }
     return (char)inb(base + UART_RBR);
 }

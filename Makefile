@@ -324,6 +324,22 @@ else
     RUNTIME_BUILD_DIR := runtime/target/aarch64-unknown-none
 endif
 
+# How QEMU runs x86-64 guests: tcg (emulation, what CI uses) or kvm (the host
+# CPU's virtualization; needs an x86-64 Linux host and access to /dev/kvm).
+# ARM64 guests always use tcg. docs/building.md "KVM for x86-64 guests".
+X86_ACCEL ?= tcg
+ifeq ($(filter tcg kvm,$(X86_ACCEL)),)
+    $(error X86_ACCEL must be tcg or kvm (got '$(X86_ACCEL)'))
+endif
+# QEMU_ACCEL is empty for tcg, QEMU's default; the _sched-wake-run guests also
+# cap its translation cache.
+QEMU_ACCEL :=
+QEMU_ACCEL_SW := -accel tcg,tb-size=128
+ifeq ($(PLATFORM)-$(X86_ACCEL),X86_64-kvm)
+    QEMU_ACCEL := -accel kvm
+    QEMU_ACCEL_SW := -accel kvm
+endif
+
 # Tools - detect OS and use appropriate paths
 ifeq ($(OS),Windows_NT)
     CMAKE := "C:/Program Files/CMake/bin/cmake.exe"
@@ -1722,7 +1738,7 @@ rebuild: clean all
 KERNEL_ISO := $(KERNEL_BUILD_DIR)/slmos.iso
 
 # Common QEMU arguments
-QEMU_COMMON := -machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) -m $(QEMU_MEMORY) -nographic
+QEMU_COMMON := -machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) -m $(QEMU_MEMORY) -nographic $(QEMU_ACCEL)
 
 # Networking: add VirtIO-Net device for platforms with driver support.
 #
@@ -2358,9 +2374,11 @@ ifeq ($(PLATFORM),X86_64)
 		-smp cores=$(QEMU_CORES) \
 		-m $(QEMU_TEST_MEMORY) \
 		-nographic \
+		$(QEMU_ACCEL) \
 		$(QEMU_TEST_NET) \
 		-device isa-debug-exit,iobase=0x501,iosize=2 \
 		-cdrom $(KERNEL_TEST_ISO) \
+		< /dev/null \
 		> $(TEST_OUTPUT) 2>&1; \
 	bash scripts/test-verdict.sh $$? 1 $(TEST_OUTPUT) $(TEST_TIMEOUT)
 else
@@ -2375,6 +2393,7 @@ else
 		$(QEMU_PCIE_TEST) \
 		-semihosting \
 		-kernel $(KERNEL_TEST_ELF) \
+		< /dev/null \
 		> $(TEST_OUTPUT) 2>&1; \
 	bash scripts/test-verdict.sh $$? 0 $(TEST_OUTPUT) $(TEST_TIMEOUT)
 ifeq ($(PLATFORM)$(filter ON,$(STEAL_RACES)),QEMU_VIRT)
@@ -2456,8 +2475,8 @@ endif
 	$(QEMU_GUARD) timeout $(SCHED_WAKE_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) \
 		-m $(QEMU_TEST_MEMORY) -nographic \
-		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
-		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
+		$(QEMU_ACCEL_SW) -nic none $(SW_QEMU_ARGS) \
+		$(SW_BOOT) < /dev/null > $(SW_LOG) 2>&1; rc=$$?; \
 	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-own\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|x86-highbar\|\[AP-START\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
 	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
 	   grep -aq "\[FILTER\].*\(\[FAIL\]\|ignored=[1-9]\)" $(SW_LOG); then \
@@ -2465,8 +2484,9 @@ endif
 	fi; \
 	echo "[PASS] $(or $(SW_TARGET),test-sched-wake) $(SW_NAME) ($(SW_LOG))"
 
-# #1553: the page allocator must hold only usable RAM. Boots the memory-map
-# test alone in two guests with a hole between the kernel and the end of RAM:
+# #1553, #1574: the page allocator must hold only usable RAM, and refuse a free
+# of anything else. Boots the memory-map tests alone in two guests with a hole
+# between the kernel and the end of RAM:
 #   split  1 GB, of which 512 MB sits above the 4 GB device window
 #          (max-ram-below-4g); needs no more host memory than `make test`
 #   8g     8 GB, the usual PC layout (2 GB below the window, 6 GB above).
@@ -2478,7 +2498,7 @@ endif
 # running it.
 # An unfiltered `make test PLATFORM=X86_64` runs it first: its own guest is the
 # plain 1 GB one, which has no such hole, so there the test cannot fail.
-X86_MEMMAP_TESTS := test_pmm_free_memory_is_usable_ram
+X86_MEMMAP_TESTS := test_pmm_free_memory_is_usable_ram,test_free_in_memory_hole_rejected
 X86_HIGHBAR_TESTS := test_vmm_map_region_high,test_vmm_map_region_refuses,test_net_init_live,test_net_dhcp_binds,test_net_pci_high_bar_mapped,test_pci_map_large_high_bar
 # romfile= : no option ROM, which a CI runner may not have installed.
 X86_HIGHBAR_QEMU := -device virtio-net-pci,netdev=net0,romfile= -netdev user,id=net0 \
@@ -2560,6 +2580,7 @@ else
 		-nographic \
 		-semihosting \
 		-kernel $(KERNEL_TEST_ELF) \
+		< /dev/null \
 		> $(TASK_CURRENT_RI_LOG) 2>&1; rc=$$?; \
 	grep -aF "[FILTER] [" $(TASK_CURRENT_RI_LOG); \
 	bash scripts/test-verdict.sh $$rc 0 $(TASK_CURRENT_RI_LOG) $(TASK_CURRENT_RI_TIMEOUT)
@@ -2603,6 +2624,7 @@ info:
 	@echo "Kernel binary:  $(KERNEL_BIN)"
 	@echo "QEMU machine:   $(QEMU_MACHINE)"
 	@echo "QEMU CPU:       $(QEMU_CPU)"
+	@echo "QEMU accel:     $(if $(QEMU_ACCEL),$(X86_ACCEL),tcg)"
 	@echo "QEMU memory:    $(QEMU_MEMORY)"
 	@echo "QEMU cores:     $(QEMU_CORES)"
 
@@ -2720,5 +2742,6 @@ help:
 	@echo "  make BUILD_TYPE=Debug   Build everything (Debug)"
 	@echo "  make shell              Build and run interactive shell"
 	@echo "  make test               Run all tests"
+	@echo "  make test PLATFORM=X86_64 X86_ACCEL=kvm  Run the x86-64 tests with KVM (default: tcg)"
 	@echo "  make debug              Start QEMU with GDB server"
 	@echo "  make gdb                Connect to QEMU (run in 2nd terminal)"
