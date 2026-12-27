@@ -441,6 +441,7 @@ enum sv_how {
     SV_OFF_LOCKED,      /* holding its own run-queue lock */
     SV_OFF_WAIT_LOCKED, /* holding its task's wait_lock */
     SV_OFF_MUTEX,       /* its task holding sv_lost_mutex */
+    SV_OFF_NESTED,      /* as SV_OFF_LOCKED, after a fault inside its dump */
 };
 static pi_mutex_t sv_lost_mutex = PI_MUTEX_INIT;
 
@@ -460,6 +461,9 @@ static void sv_stop_cpu(enum sv_how how)
         (void)task_wait_lock_inspect(task_current());
     } else if (how == SV_OFF_MUTEX) {
         (void)pi_mutex_trylock(&sv_lost_mutex);
+    } else if (how == SV_OFF_NESTED) {
+        cpu_par_cpu_lost_unread();
+        sched_test_take_own_rq_lock();
     }
     psci_cpu_off();
 }
@@ -901,6 +905,63 @@ static void test_death_with_the_queue_locked(void)
     TEST_ASSERT_EQUAL_INT(0, back);
     TEST_ASSERT_TRUE(spawned);
     TEST_ASSERT_EQUAL_INT(SV_TASKS, alive);
+}
+
+/*
+ * A CPU that went wrong inside its fault dump recorded only the slot of its
+ * task (#1866). It halts and is not off, but if PSCI says OFF it is retired
+ * all the same (here it is off), and the slot is reused. The new task there is
+ * not the lost one. The run-queue lock is only the short way to a retirement.
+ */
+static void test_retired_cpu_does_not_name_a_reused_slot(void)
+{
+    if (cpu_count < 3) {
+        TEST_IGNORE_MESSAGE("needs two secondary CPUs");
+    }
+    const uint32_t cpu = SV_CPU;
+    cpu_supervisor_forget_faults_for_test(cpu);
+
+    struct task *dying = sv_spawn_dying_task(cpu, SV_OFF_NESTED);
+    TEST_ASSERT_NOT_NULL(dying);
+    const uint32_t gen = dying->generation;
+    const int state = sv_turn_off(cpu);
+    const bool lost = !task_is_over(dying, gen) && cpu_par_never_runs_for_test(dying);
+
+    const int rc = cpu_supervisor_resurrect(cpu);
+    const bool over = task_is_over(dying, gen);
+    const int freed = task_destroy_gen(dying, gen);
+
+    /* Take free slots until the lost task's comes up. */
+    static struct task *fill[MAX_TASKS];
+    uint32_t n = 0;
+    bool reused = false;
+    while (n < MAX_TASKS && !reused) {
+        fill[n] = task_create("sv_reuse", sv_where_task, NULL);
+        if (fill[n] == NULL) {
+            break;
+        }
+        reused = fill[n++] == dying;
+    }
+    const bool mistaken = reused && cpu_par_never_runs_for_test(dying);
+    while (n > 0) {
+        scheduler_terminate_task(fill[--n]);
+        task_destroy(fill[n]);
+    }
+
+    cpu_supervisor_forget_faults_for_test(cpu);
+    const int back = cpu_supervisor_resurrect(cpu);
+
+    uart_printf("[SV] nested: psci %d lost=%u rc=%d over=%u freed=%d reused=%u "
+                "mistaken=%u back=%d\n", state, lost ? 1u : 0u, rc, over ? 1u : 0u,
+                freed, reused ? 1u : 0u, mistaken ? 1u : 0u, back);
+    TEST_ASSERT_EQUAL_INT(PSCI_AFF_OFF, state);
+    TEST_ASSERT_TRUE(lost);
+    TEST_ASSERT_EQUAL_INT(-5, rc);
+    TEST_ASSERT_TRUE(over);
+    TEST_ASSERT_EQUAL_INT(1, freed);
+    TEST_ASSERT_TRUE(reused);
+    TEST_ASSERT_FALSE_MESSAGE(mistaken, "a live task counts as the lost one");
+    TEST_ASSERT_EQUAL_INT(0, back);
 }
 
 /* The supervisor's look at the CPUs, later than task_destroy() waits. */
@@ -1379,6 +1440,7 @@ int test_suite_cpu_supervisor(void)
     RUN_TEST(test_cpu_that_is_off_gets_no_tasks);
     RUN_TEST(test_death_settles_the_tasks);
     RUN_TEST(test_death_with_the_queue_locked);
+    RUN_TEST(test_retired_cpu_does_not_name_a_reused_slot);
     RUN_TEST(test_kill_of_a_task_whose_cpu_just_died);
     RUN_TEST(test_death_with_the_wait_lock_held);
     RUN_TEST(test_death_of_a_mutex_owner_keeps_its_slot);

@@ -90,6 +90,12 @@ bool cpu_par_stop_dead_loop(uint32_t wait_ms);
  * left, by fault_dump_end(), which every fatal exception and panic() ends
  * with. */
 void cpu_par_cpu_lost(void);
+/* The same for a CPU that faulted inside its dump (fault_dump_nested_halt,
+ * #1866): reads no task slot, because reading one may be what faulted. */
+void cpu_par_cpu_lost_unread(void);
+/* The task `cpu` was running is about to be ended, after which its slot may be
+ * reused (sched_settle_dead_cpu, sched.h). Called right before that. */
+void cpu_par_cpu_settling(uint32_t cpu);
 /* `cpu` was restarted: it may have a worker again. Only after the task it was
  * running was ended (sched_settle_dead_cpu, sched.h). */
 void cpu_par_cpu_back(uint32_t cpu);
@@ -147,6 +153,8 @@ void cpu_par_hold_for_test(enum cpu_par_hold point);
 bool cpu_par_held_for_test(void);
 /* Whether that worker sleeps, or is about to. */
 bool cpu_par_asleep_for_test(uint32_t cpu);
+/* Whether an owner would stop waiting for this task. */
+bool cpu_par_never_runs_for_test(const struct task *t);
 size_t cpu_par_percpu_layout(const struct percpu_layout_ent **tab);
 #endif
 

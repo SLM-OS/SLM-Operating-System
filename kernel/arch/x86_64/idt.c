@@ -223,8 +223,14 @@ void exception_handler(struct interrupt_frame *frame)
         }
 
         /* One dump at a time, every line tagged with this CPU; the
-         * dumping CPU's uart_puts skips the UART lock (fault_dump.h). */
-        (void)fault_dump_begin();
+         * dumping CPU's uart_puts skips the UART lock (fault_dump.h). An
+         * exception inside this CPU's own dump gets one line and no new
+         * dump. */
+        if (fault_dump_begin() == FAULT_DUMP_NESTED) {
+            uint64_t nested_cr2;
+            __asm__ volatile("mov %%cr2, %0" : "=r"(nested_cr2));
+            fault_dump_nested_halt("exception", frame->rip, vec, nested_cr2);
+        }
 
         serial_puts("\n*** EXCEPTION: ");
         if (vec < sizeof(exception_names) / sizeof(exception_names[0])) {
