@@ -23,16 +23,21 @@
 #              longer log in and the fingerprint has changed
 #   missing-1  no \slmos\ssh: said by the stub and by sshd, a key for this
 #   missing-2  boot only; the two boots have different fingerprints and
-#              each boot log says the fingerprint changes at every boot
+#              each boot log says the fingerprint changes at every boot.
+#              missing-2 has a second disk whose \slmos\ssh holds the good
+#              key and users: the image was not loaded from it, so they
+#              are not read (no stored key, nobody can log in)
 #   damaged    one byte of the key changed, the user file cut short: both
 #              refused with the file's name and the reason; no listener, no
 #              new key until `sshd regenerate-host-key` is typed
 #   oversized  both files larger than their bounds: refused by the stub
 #   bad-users  a good key, a user file with one byte changed: sshd runs
 #              with the file's key, nobody can log in
+#   partial    both files good and the install marker \slmos\ssh\installing
+#              beside them: neither is read, both refused, no listener
 #
-# A read error from the firmware, a second volume, short reads and the
-# rest that only a fake firmware can do on demand are in
+# A read error from the firmware, a boot volume that will not open, short
+# reads and the rest that only a fake firmware can do on demand are in
 # kernel/tests/test_boot_ssh.c.
 #
 # A login that must fail is checked by what the client saw, not by what is
@@ -263,9 +268,20 @@ require good-2 "ls: /mnt/files/etc: Failed to read directory"
 require good-2 "cat: /mnt/files/etc/ssh/host_ed25519_key: Read error" tester.out
 
 # --- missing: no \slmos\ssh. Two boots, two fingerprints, both said.
+# The second boot has a second disk whose \slmos\ssh holds the good key
+# and users (#1400 review round 3, C2: what `--ssh-state-clear` leaves when
+# an SD card or a stick with files is in the board). The image was not
+# loaded from that volume, so nothing changes: no stored key, no users.
 for n in 1 2; do
-    run_case "missing-$n" 'keyscan; login tester "$PW" login.out' PW="$PW" SHELL_CMDS="sshd fingerprint"
-    require "missing-$n" "\[slmos\] ssh: no .slmos.ssh on any volume"
+    other=""
+    [ "$n" = 1 ] || other="$GOOD"
+    run_case "missing-$n" 'keyscan; login tester "$PW" login.out' PW="$PW" SHELL_CMDS="sshd fingerprint" \
+        OTHER_SSH_FILES="$other"
+    [ "$n" = 1 ] || [ -s "$WORK/missing-$n/other.img" ] || fail "missing-$n: the second volume was not made"
+    require "missing-$n" "\[slmos\] ssh: no .slmos.ssh on the boot volume"
+    refuse  "missing-$n" "\[slmos\] ssh host key: read"
+    refuse  "missing-$n" "from the boot partition \("
+    [ "$(cat "$WORK/missing-$n/keyscan.fp")" != "$FP" ] || fail "missing-$n: sshd has the key of a volume the image was not loaded from"
     require "missing-$n" "\[SSHD\] host key: none on the boot partition .*the fingerprint changes at every boot"
     require "missing-$n" "\[SSHD\] users: none on the boot partition"
     require "missing-$n" "\[SSHD\] host key: .*for THIS BOOT ONLY"
@@ -326,5 +342,19 @@ require bad-users "\[SSHD\] autostart: listening on port"
 [ "$(cat "$WORK/bad-users/keyscan.fp")" = "$FP" ] || fail "bad-users: fingerprint differs from the file's"
 rejected bad-users tester.out
 
+# --- partial: both files good, and the install marker beside them (what
+# an install that did not finish leaves): neither is read, both refused.
+mkdir -p "$WORK/partial-files"
+printf 'an install did not finish\n' > "$WORK/partial-files/installing"
+run_case partial 'true' \
+    SSH_FILES="$(pair "$S")"$'\n'"$WORK/partial-files/installing" SHELL_CMDS="sshd status"
+require partial "\[slmos\] ssh: ! .slmos.ssh.installing is there: an install of the host key and user file was not finished; neither is read, both refused"
+require partial "\[SSHD\] host key: .*REFUSED: an install of the host key and user file was not finished"
+require partial "\[SSHD\] users: .*REFUSED: an install of the host key and user file was not finished"
+refuse  partial "\[slmos\] ssh host key: read"
+refuse  partial "from the boot partition \("
+refuse  partial "listening on port"
+refuse  partial "THIS BOOT ONLY"
+
 passed=1
-echo "test-qemu-uefi-ssh: PASS (delivered and used on both relocation paths with the loaded copy zeroed, run-time changes, missing, damaged, truncated, oversized, bad user file)"
+echo "test-qemu-uefi-ssh: PASS (delivered and used on both relocation paths with the loaded copy zeroed, run-time changes, missing with valid files on another volume, damaged, truncated, oversized, bad user file, unfinished install)"

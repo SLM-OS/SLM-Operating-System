@@ -46,6 +46,11 @@
 #   SSH_FILES=$'a\nb'       files to put in \\slmos\\ssh on the ESP (sshd's
 #                           host key and user file, #1400), one path per
 #                           line, as for MODEL_FILES.
+#   OTHER_SSH_FILES=$'a\nb' the same kind of list, put in \\slmos\\ssh on a
+#                           second FAT volume (a second disk, with no boot
+#                           image): files the stub must never read, since
+#                           the image was not loaded from that volume
+#                           (#1400 review round 3).
 #   QEMU_SSH_FWD=port       add a virtio-net device on QEMU's user network
 #                           with 127.0.0.1:<port> forwarded to the guest's
 #                           port 2222 (sshd's default port).
@@ -151,6 +156,21 @@ if [ -n "${SSH_FILES:-}" ]; then
     mmd -i "$ESP" ::/slmos/ssh
     esp_put_list /slmos/ssh "$SSH_FILES"
 fi
+# A second volume that is not the boot volume. Listed before the boot
+# disk on QEMU's command line; the firmware boots the only disk that has
+# \EFI\BOOT\BOOTAA64.EFI, whichever it finds first.
+OTHER_DISK=()
+if [ -n "${OTHER_SSH_FILES:-}" ]; then
+    OTHER="$OUT_DIR/other.img"
+    rm -f "$OTHER"
+    mformat -C -i "$OTHER" -T 131072 -h 64 -s 32 -F ::
+    mmd -i "$OTHER" ::/slmos ::/slmos/ssh
+    BOOT_ESP="$ESP"
+    ESP="$OTHER"
+    esp_put_list /slmos/ssh "$OTHER_SSH_FILES"
+    ESP="$BOOT_ESP"
+    OTHER_DISK=(-drive "if=virtio,format=raw,file=$OTHER")
+fi
 if [ -n "${ESP_HOOK:-}" ]; then
     "$ESP_HOOK" "$ESP"
 fi
@@ -188,7 +208,8 @@ systemd-run --user --scope -q -p MemoryMax=3G -p CPUQuota=200% \
         -nographic -accel tcg,tb-size=128 -no-reboot \
         -drive if=pflash,format=raw,readonly=on,file="$FW_CODE" \
         -drive if=pflash,format=raw,file="$VARS" \
-        "${DISK[@]}" ${RNG[@]+"${RNG[@]}"} ${NET[@]+"${NET[@]}"} \
+        ${OTHER_DISK[@]+"${OTHER_DISK[@]}"} "${DISK[@]}" \
+        ${RNG[@]+"${RNG[@]}"} ${NET[@]+"${NET[@]}"} \
     >"$LOG" 2>&1 <&9 &
 QEMU_PID=$!
 set -e

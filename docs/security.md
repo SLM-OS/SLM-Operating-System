@@ -754,8 +754,11 @@ boards; protecting them at rest is #1817.
 
 **What the files hold.** The key file holds the Ed25519 seed (the private
 key) and the public key. The user file holds, per user, the name, a
-16-byte salt and a scrypt hash (N=2^15, r=8, p=1) of the password. No
-password is stored.
+16-byte salt and a scrypt hash of the password, with its cost on the line.
+The tools write N=2^15, r=8, p=1. The boot accepts `N` from 1 to 15 (a
+lower value is a weaker hash; it exists for the tests, and whoever can
+write the file can do more than weaken a hash, below) and only `r=8`,
+`p=1`. No password is stored.
 
 **Someone with the drive** (the NVMe module out of the board, or the board
 booted into anything that reads it) can:
@@ -832,9 +835,13 @@ user list, of one parsed entry (salt and hash) and of a derived hash that
 `passwd_any_users()`, `passwd_verify()`, `adduser`, `passwd` and `deluser`
 make. Each of those functions has one exit that wipes, and the wipe is
 `secure_zero()`, which the compiler cannot drop. Test kernels count the
-wipes and the non-zero bytes they cleared (`wipe_witness.h`), so a path
-that stops wiping fails `test_users_stack_copies_are_wiped_on_every_path`
-or `test_envelope_wipes_its_hash_context`.
+wipes and, reading each area back after its wipe, the bytes that are
+still not zero (`wipe_witness.h`; `wipe_witness_note()` in
+`kernel/src/string.c` does the read-back, and a test requires that count
+not to grow). A path that skips a wipe changes the number of wipes, and a
+wipe that does not clear its area changes the byte count; either fails
+`test_users_stack_copies_are_wiped_on_every_path` or
+`test_envelope_wipes_its_hash_context`.
 
 What remains: the canonical copy. The host key (seed and public key) and
 the user list with its hashes stay in kernel memory for the whole boot,
@@ -848,12 +855,21 @@ matter, tracked in #1904.
 kind, or whose SHA-256 does not match is refused with its name and the
 reason in the boot log; so is a key whose public half does not belong to
 its seed, and a user file with any unusable line (the scrypt cost must be
-spelled exactly `N=<n>,r=8,p=1`). A file is also refused when the firmware
-failed before the stub could tell whether it is there (the volume list
-could not be read, a volume would not open, or a volume's device path
-could not be read, so the order of the volumes is unknown): the stub prints the
-firmware's error, and the kernel treats both files as refused, not as
-absent. A refused file is neither
+spelled exactly `N=<n>,r=8,p=1`, `<n>` from 1 to 15 with no leading zero;
+`N=015`, `r=08` and `p=01` are refused, by the kernel's `parse_cost_field()`
+and by `COST_RE` in `scripts/slmos-ssh-state.py` alike). The files are read
+only from the volume the image was loaded from; a `\slmos\ssh` on any
+other volume is never read, so a card or drive added to the board cannot
+supply a key or users, and removing the files from the boot volume
+(`--ssh-state-clear`) leaves the board with none. A file is also refused
+when the firmware failed before the stub could tell whether it is there
+(the loaded-image protocol, the boot device's file system or its root
+directory could not be opened, or the directory or file is there and
+cannot be opened or read): the stub prints the firmware's error, and the
+kernel treats both files as refused, not as absent. Both are refused, and
+neither is read, when the install marker `\slmos\ssh\installing` is there:
+an install that did not finish may have left a new key beside an old user
+file. A refused file is neither
 replaced nor partly used: with a refused key sshd does not start (no new
 key appears behind the operator's back, which a client could not tell from
 an impostor), and with a refused user file nobody can log in. This protects

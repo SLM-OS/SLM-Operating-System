@@ -84,7 +84,11 @@ const char *boot_ssh_verdict_str(uint32_t verdict)
     case BOOT_SSH_V_CONTENT:     return "its content failed the check";
     case BOOT_SSH_V_UNDETERMINED:
         return "the firmware could not say whether it is there";
-    default:                     return "unknown reason";
+    case BOOT_SSH_V_PARTIAL:
+        return "an install of the host key and user file was not finished "
+               "(\\slmos\\ssh\\" BOOT_SSH_INSTALL_MARKER " is there), so "
+               "the two files may not belong together";
+    default:                    return "unknown reason";
     }
 }
 
@@ -252,6 +256,8 @@ enum boot_ssh_take boot_ssh_take(struct boot_ssh_record *rec, uint32_t kind,
         return refuse(f, data, data_cap, BOOT_SSH_V_TOO_BIG, verdict);
     case BOOT_SSH_UNDETERMINED:
         return refuse(f, data, data_cap, BOOT_SSH_V_UNDETERMINED, verdict);
+    case BOOT_SSH_PARTIAL:
+        return refuse(f, data, data_cap, BOOT_SSH_V_PARTIAL, verdict);
     case BOOT_SSH_READ:
         break;
     default:

@@ -176,7 +176,7 @@ later, and the stale directory entry later cross-linked with `SLMOS.efi`.
 | `--clear-prev <ip>` | Deletes `SLMOS.efi.prev` and the marker, after a deliberate keep |
 | `--bootnext <ip>` / `--clear-bootnext <ip>` | BootNext to "SLM-OS NVMe" and reboot, or delete a pending BootNext. No ESP write |
 | `--put <ip> <file> <esp-path>` / `--rm <ip> <esp-path>` | Any other ESP write or delete, with the same transaction. `--put` creates directories; `--rm` removes one empty parent directory |
-| `--ssh-state <ip> <dir>` / `--ssh-state-clear <ip>` | Make `\slmos\ssh` hold the `host_ed25519_key` and `passwd` of `<dir>` (made by `scripts/slmos-ssh-state.py`), or remove both (#1400). Same transaction; no BootNext, no reboot. Each file is checked on the host first with the boot's own rules (header, SHA-256, user lines, and that the key's public half belongs to its seed) and a file the boot would refuse is not copied (exit 7). The check and the upload use a private snapshot of the two files taken when the script starts, every staged file's sha256 is compared with it on the board before the ESP is mounted for writing (`STAGING_MISMATCH`, exit 8: nothing on the ESP changed; the same comparison covers a deployed image and `--put`), and each file is written as `<name>.new`, read back from a fresh mount and only then renamed over the file in use. Each of the two names in `<dir>` must be a readable regular file or absent: anything else (a directory, a dangling link, an unreadable file) is a usage error, exit 2, before the board is contacted; a file `<dir>` lacks is removed from the ESP. Staged in a private `mktemp -d` directory in the board's `/dev/shm` and deleted by the script on the board and again from the host on every exit; if the board cannot be reached for that, the script prints `WARNING: STAGED_COPIES_LEFT` with the directory's name and exits non-zero. `--check` lists the directory: size, sha256 prefix, the key's public fingerprint, the user names, no contents; a file whose header checksum does not match is marked `SHA-256 mismatch (damaged): the boot will refuse it`. `SSH_STATE_UNCHECKED=1` copies a file the host check refuses: only for testing the boot's refusal on a board |
+| `--ssh-state <ip> <dir>` / `--ssh-state-clear <ip>` | Make `\slmos\ssh` hold the `host_ed25519_key` and `passwd` of `<dir>` (made by `scripts/slmos-ssh-state.py`), or remove both (#1400). Same transaction; no BootNext, no reboot. Each file is checked on the host first with the boot's own rules (header, SHA-256, user lines, and that the key's public half belongs to its seed) and a file the boot would refuse is not copied (exit 7). The check and the upload use a private snapshot of the two files taken when the script starts, every staged file's sha256 is compared with it on the board before the ESP is mounted for writing (`STAGING_MISMATCH`, exit 8: nothing on the ESP changed; the same comparison covers a deployed image and `--put`), and the two files are installed as a pair behind an install marker (temporaries read back, marker, renames, marker removed: [What an interrupted install leaves](#what-an-interrupted-install-leaves); `PARTIAL_INSTALL`, exit 9, when a run stops after the marker; `SSH_STATE_BAD_ESP`, exit 10, when a directory is in the way). `--put` and `--rm` refuse a path in `slmos/ssh`. Each of the two names in `<dir>` must be a readable regular file or absent: anything else (a directory, a dangling link, an unreadable file) is a usage error, exit 2, before the board is contacted; a file `<dir>` lacks is removed from the ESP. Staged in a private `mktemp -d` directory in the board's `/dev/shm` and deleted by the script on the board and again from the host on every exit; if the board cannot be reached for that, the script prints `WARNING: STAGED_COPIES_LEFT` with the directory's name and exits non-zero. `--check` lists the directory: size, sha256 prefix, the key's public fingerprint, the user names, no contents; a file whose header checksum does not match is marked `SHA-256 mismatch (damaged): the boot will refuse it`. `SSH_STATE_UNCHECKED=1` copies a file the host check refuses: only for testing the boot's refusal on a board |
 
 `PREV` controls an existing backup in a replacing deploy: `refuse` (default)
 stops with `PREV_EXISTS`; `replace` makes the current image the new backup;
@@ -194,6 +194,10 @@ Exit status:
 | 5 | `ESP_NOT_PRESENT` ("ESP device not present"): the ESP device node was not there 30 s after SSH answered. Nothing read or written; not a FAT error | Right after SD Linux boots, SSH can answer before udev has probed the NVMe (#1328; the link appeared about 6 s later). Rerun the same command once after 10 s. A second exit 5 means the disk or its partition table is missing: stop and report it |
 | 6 | `NOT_PE`: `jetson-uefi-deploy: NOT_PE: <file> is not a PE image (<reason>); nothing was copied`. The image (or an `.efi` given to `--put`) has no MZ header or no PE signature; refused on the host before any SSH | Fix the build or the path (`build/kernel/slmos.bin` from a Jetson build, not the ELF or a Pi 5 image) |
 | 7 | `SSH_STATE_REFUSED` (`--ssh-state`): a file in the directory would be refused at boot. Refused on the host before any SSH; nothing copied | `scripts/slmos-ssh-state.py check <file>` names the reason; make the file again with that tool |
+| 8 | `STAGING_MISMATCH`: a file staged on the board (the image, a `--put` file, a `--ssh-state` file) does not have the sha256 of the file the host checked. The ESP was not mounted for writing | Run the command again; a second mismatch points at the link or the board's RAM, so stop and report it |
+| 9 | `PARTIAL_INSTALL` (`--ssh-state`, `--ssh-state-clear`): the install stopped after its marker was written. The script lists the five names in `slmos/ssh` with their hashes. While the marker is there a boot refuses both files and does not start sshd | Run `--ssh-state <ip> <dir>` again, or `--ssh-state-clear <ip>`; `--check <ip>` shows the state ([What an interrupted install leaves](#what-an-interrupted-install-leaves)) |
+| 10 | `SSH_STATE_BAD_ESP`: a directory (or other non-file) is under one of the install's names in `slmos/ssh`, or `slmos` / `slmos/ssh` is not a directory. Nothing changed | Look with `--check <ip>`; such an entry was not made by this script, so stop and ask before removing it |
+| 11 | `SSH_STATE_TEST_CUT` stopped the install on purpose (testing only). Nothing tidied | Finish with `--ssh-state` or `--ssh-state-clear` |
 
 `make test` runs `scripts/tests/test-jetson-uefi-deploy.sh`, which checks the
 transaction order and the failure paths (dirty FAT before or after, a lost
@@ -360,7 +364,72 @@ again. The boot lines, the file format and the refusals are in
 [`ssh.md`](../ssh.md#the-host-key-and-users-on-a-jetson); who can read or
 replace the files is in
 [`security.md`](../security.md#ssh-host-key-and-user-file-on-the-jetson).
-`--ssh-state-clear <ip>` removes both files.
+`--ssh-state-clear <ip>` removes both files, any temporary file and the
+install marker.
+
+The stub reads these files only from the volume the image was loaded from,
+which for every Jetson boot entry ("SLM-OS NVMe", "SLM-OS Direct",
+"SLM-OS Session") is the NVMe ESP. A `\slmos\ssh` on any other volume (an
+SD card, a USB drive) is never read.
+
+### What an interrupted install leaves
+
+The two files are a pair and are installed as one. Names in `slmos/ssh`:
+`K` = `host_ed25519_key`, `P` = `passwd`, `K.new` and `P.new` (temporary
+files, never read by a boot), and `M` = `installing`, the install marker.
+A boot that finds `M` reads neither file, refuses both and does not start
+sshd. The steps (the same list is the comment at `ssh_state_install` in
+the script):
+
+| Step | What it does |
+|---|---|
+| S0 | Preflight on a read-only mount: `slmos` and `slmos/ssh` are directories or absent, the five names regular files or absent |
+| S1 | Write each new file as `<name>.new`, flush, `fsck`, read back from a fresh read-only mount, compare with the hash of the file the host checked |
+| S2 | Write `M`, flush, `fsck`, see it on a fresh mount |
+| S3 | `mv -fT <name>.new <name>` for each new file, delete a file `<dir>` lacks and any leftover `.new`; flush, `fsck`, check every hash and absence on a fresh mount, `M` still there |
+| S4 | Delete `M` (`--ssh-state-clear`: and the directory); flush, `fsck`, check on a fresh mount |
+
+"Fails" below is an error the script sees, after which its exit handler
+runs; "cut" is a power cut or a lost board, where nothing more runs.
+
+| Stops in | On the ESP afterwards | Script says | The next boot |
+|---|---|---|---|
+| S0 | Unchanged | `SSH_STATE_BAD_ESP`, exit 10 | As before |
+| S1, fails | Old `K`, `P`; the run's `.new` files removed | exit 1, "stopped before any file in use was changed" | As before |
+| S1, fails and the removal fails too | Old `K`, `P`, a `.new` file | `SSH_STATE_LEFTOVER`, exit 1 | As before (`.new` is not read) |
+| S1, cut | Old `K`, `P`, perhaps `.new` files | nothing | As before |
+| S2, fails | Old `K`, `P`; `M` and the `.new` files removed | exit 1, "stopped before any file in use was changed" | As before |
+| S2, fails and `M` cannot be removed | Old `K`, `P`, `M`, perhaps `.new` | `PARTIAL_INSTALL`, exit 9 | Both refused, sshd not started |
+| S2, cut | Old `K`, `P`, the `.new` files, perhaps `M` | nothing | With `M`: both refused. Without: as before |
+| S3, fails or cut | Any mix of old and new `K`, `P` (for example the new key and the old user file after a failed second rename), perhaps a `.new`, and `M`. Nothing is tidied | `PARTIAL_INSTALL`, exit 9, with the five names and their hashes | Both refused, sshd not started |
+| S4, fails or cut | New `K`, `P`, perhaps `M` | `PARTIAL_INSTALL`, exit 9 | With `M`: both refused. Without: the new pair |
+| Done | New `K`, `P` (or neither), no `.new`, no `M` | exit 0 | The new pair |
+
+So a boot never uses one old and one new file: the pair is mixed only
+during S3, and `M` is on the drive (flushed, and seen on a fresh mount)
+before S3 starts and removed only after S3's result was checked. The
+states with `M` end by running `--ssh-state <ip> <dir>` again (it finds
+`M`, goes through the same steps and removes it at its own S4; if that run
+fails before S4 it leaves the earlier `M`), or `--ssh-state-clear <ip>`.
+`--check <ip>` reports both leftovers on a line of their own:
+`esp: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there ...` and
+`esp: WARNING SSH_STATE_LEFTOVER: <names> ...`, and still exits 0.
+`--put` and `--rm` refuse a path in `slmos/ssh` (FAT names ignore case), so
+the files change only through these steps.
+
+`SSH_STATE_TEST_CUT=temp|marker|change1|changes` (testing only) stops an
+install after S1, after S2, after the first change of S3 or after its last
+one the way a cut would, with the drive flushed and nothing tidied (exit
+11). The shim tests use it, and so did the board run that booted an
+unfinished install
+([evidence](../evidence/1400-ssh-persist/README.md)).
+
+The rename in S3 replaces a file that is there. That was checked on the
+NVMe ESP itself (vfat on the board's SD Linux), not only against the test
+shims: a run that replaces an installed pair prints, for each file,
+`renamed over the file in use: was <old sha256>, now <new sha256>` from a
+fresh mount after the drive cache was flushed
+([evidence](../evidence/1400-ssh-persist/README.md)).
 
 The files are a board change like any other ESP write: an agent records
 them with `record_change`, and its release statement says whether they

@@ -7,31 +7,44 @@
  *   \slmos\ssh\host_ed25519_key
  *   \slmos\ssh\passwd
  *
- * from the first volume that has a \slmos\ssh directory (NVMe volumes
- * first, as for models) and leaves the bytes in slmos_boot_ssh
- * (boot_ssh.h). It keeps a file only when the whole of it fits the bound
- * for its kind; it does not look inside. The kernel checks the envelope
- * and the content (boot_ssh_take(), host_key.c, passwd.c).
+ * from the boot volume, the one the firmware loaded this image from, and
+ * leaves the bytes in slmos_boot_ssh (boot_ssh.h). It keeps a file only
+ * when the whole of it fits the bound for its kind; it does not look
+ * inside. The kernel checks the envelope and the content
+ * (boot_ssh_take(), host_key.c, passwd.c).
+ *
+ * The boot volume is found without a search: the image handle's
+ * EFI_LOADED_IMAGE_PROTOCOL names the device handle the image came from,
+ * and that handle's EFI_SIMPLE_FILE_SYSTEM_PROTOCOL is the volume. That
+ * is five firmware calls in a fixed order before a file is read:
+ *
+ *   1. HandleProtocol(image, loaded image)   fails -> undetermined
+ *   2. HandleProtocol(device, file system)   fails -> undetermined
+ *   3. OpenVolume                            fails -> undetermined
+ *   4. Open \slmos\ssh    EFI_NOT_FOUND -> both files absent
+ *                         any other failure -> both files read error
+ *   5. Open \slmos\ssh\installing (the install marker, boot_ssh.h)
+ *                         EFI_NOT_FOUND -> go on to the two files
+ *                         it is there -> both files BOOT_SSH_PARTIAL,
+ *                                        neither read
+ *                         any other failure -> both files read error
  *
  * Rules:
  *   - Nothing here can stop the boot. A file that cannot be read is
  *     recorded as BOOT_SSH_READ_ERROR, and the kernel refuses it.
- *   - "Absent" is recorded only when the firmware said so: no volume, or
- *     every volume opened and none has the directory, or the directory
- *     has no such file. A firmware call that fails before that is known
- *     (LocateHandleBuffer, HandleProtocol, OpenVolume) records both files
- *     as BOOT_SSH_UNDETERMINED with its status, and the kernel refuses
- *     them: sshd stays down instead of running with a generated key.
- *   - Each volume is ranked once (NVMe or not), from one device-path
- *     lookup. A lookup that fails is not "not NVMe": the order of the
- *     volumes is then unknown, and both files are BOOT_SSH_UNDETERMINED
- *     (#1400 review C1; the model reader's two lookups are #1905).
- *   - The first volume with the directory decides. A second copy on
- *     another volume is never a fallback for a file the first one could
- *     not deliver, nor for a volume that would not open: that would
- *     replace the board's key with another key.
+ *   - No other volume is ever opened: no LocateHandleBuffer, no ranking
+ *     of volumes, no second choice. The files on the boot volume are the
+ *     board's; a copy on an SD card or a USB stick is another machine's
+ *     key and users (#1400 review round 3, C1, C2, C5). So the result
+ *     does not depend on which volumes the firmware has connected, nor on
+ *     efi_models_load() having run.
+ *   - "Absent" is recorded only when the firmware said EFI_NOT_FOUND for
+ *     the directory or the file on the boot volume. A step that fails
+ *     before that is known (1 to 3 above, a NULL interface or device
+ *     handle included) records both files as BOOT_SSH_UNDETERMINED with
+ *     its status, and the kernel refuses them: sshd stays down instead of
+ *     running with a generated key.
  *   - No page or pool allocation: the record is in the image's .data.
- *   - Runs after efi_models_load(), which connects the block devices.
  *
  * This code runs from wherever UEFI loaded the image, before the
  * relocation: no absolute addresses (no static tables of pointers), and
@@ -178,50 +191,115 @@ static void efi_ssh_undetermined(efi_system_table_t *st,
                   u"there: both refused\r\n");
 }
 
-/*
- * Look for \slmos\ssh on one volume. Returns true when this volume has
- * decided both files: the directory is there, or the firmware failed
- * before that could be known (the volume or the directory would not
- * open). Returns false only when the volume opened and has no such
- * directory.
- */
-static bool efi_ssh_scan_volume(efi_system_table_t *st, efi_handle_t handle,
-                                struct boot_ssh_record *rec)
+void efi_ssh_load(efi_handle_t image, efi_system_table_t *st,
+                  struct boot_ssh_record *rec)
 {
+    efi_guid_t li_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
     efi_guid_t sfs_guid = EFI_SIMPLE_FILE_SYSTEM_GUID;
+    efi_loaded_image_protocol_t *li = NULL;
     efi_simple_file_system_protocol_t *sfs = NULL;
     efi_file_protocol_t *root = NULL;
     efi_file_protocol_t *dir = NULL;
     efi_boot_services_t *bs = st->boot_services;
     efi_status_t status;
 
-    /* A volume that will not open may be the one with the files: it is
-     * never skipped in favour of a later one. */
-    status = bs->handle_protocol(handle, &sfs_guid, (void **)&sfs);
+    /* Where this record is in the loaded image, for kernel_main's check
+     * that nothing of the files is left there after the relocation. */
+    if (rec == &slmos_boot_ssh) {
+        slmos_boot_ssh_loaded_at = (uint64_t)(uintptr_t)rec;
+    }
+
+    /* From here on the kernel knows the stub ran. Both files start as
+     * undetermined: only the directory or file lookup below can make one
+     * "absent". */
+    efi_ssh_zero(rec->key_data, sizeof(rec->key_data));
+    efi_ssh_zero(rec->passwd_data, sizeof(rec->passwd_data));
+    efi_ssh_set(&rec->key, BOOT_SSH_UNDETERMINED, 0, EFI_DEVICE_ERROR);
+    efi_ssh_set(&rec->passwd, BOOT_SSH_UNDETERMINED, 0, EFI_DEVICE_ERROR);
+
+    /* 1. Which device was this image loaded from? */
+    status = bs->handle_protocol(image, &li_guid, (void **)&li);
+    if (status != EFI_SUCCESS || li == NULL) {
+        efi_ssh_undetermined(st, rec, u"HandleProtocol (loaded image)", status);
+        return;
+    }
+    if (li->device_handle == NULL) {
+        /* An image started from memory has no boot volume to ask. */
+        efi_ssh_undetermined(st, rec, u"the loaded image's device handle",
+                             EFI_NOT_FOUND);
+        return;
+    }
+    /* 2. and 3. That device's file system: the boot volume. */
+    status = bs->handle_protocol(li->device_handle, &sfs_guid, (void **)&sfs);
     if (status != EFI_SUCCESS || sfs == NULL) {
-        efi_ssh_undetermined(st, rec, u"HandleProtocol on a volume", status);
-        return true;
+        efi_ssh_undetermined(st, rec, u"HandleProtocol (boot volume)", status);
+        return;
     }
     status = sfs->open_volume(sfs, &root);
     if (status != EFI_SUCCESS || root == NULL) {
-        efi_ssh_undetermined(st, rec, u"OpenVolume", status);
-        return true;
+        efi_ssh_undetermined(st, rec, u"OpenVolume on the boot volume", status);
+        return;
     }
+    /* 4. The directory. Only EFI_NOT_FOUND here means "no files". */
     status = root->open(root, &dir, u"\\slmos\\ssh", EFI_FILE_MODE_READ, 0);
     if (status == EFI_NOT_FOUND) {
         root->close(root);
-        return false;
+        efi_ssh_set(&rec->key, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND);
+        efi_ssh_set(&rec->passwd, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND);
+        efi_print(st, u"[slmos] ssh: no \\slmos\\ssh on the boot volume; no "
+                      u"host key or user file (other volumes are not read)\r\n");
+        return;
     }
     if (status != EFI_SUCCESS || dir == NULL) {
         /* The directory may be there: its files must not be taken for
          * absent, or a key would be generated in place of the stored one. */
         root->close(root);
+        if (status == EFI_SUCCESS) {
+            status = EFI_DEVICE_ERROR;      /* success with no handle */
+        }
         efi_ssh_set(&rec->key, BOOT_SSH_READ_ERROR, 0, status);
         efi_ssh_set(&rec->passwd, BOOT_SSH_READ_ERROR, 0, status);
         efi_print(st, u"[slmos] ssh: ! cannot open \\slmos\\ssh, error ");
         efi_ssh_print_hex(st, status);
         efi_print(st, u"; host key and user file refused\r\n");
-        return true;
+        return;
+    }
+
+    /*
+     * 5. The install marker (BOOT_SSH_INSTALL_MARKER, boot_ssh.h), before
+     * either file is read. scripts/jetson-uefi-deploy.sh creates it before
+     * it changes a file here and deletes it after the last change is on
+     * the drive; a run that stopped in between can leave one new and one
+     * old file, each whole and valid. Only EFI_NOT_FOUND means "no install
+     * in progress". The marker there: neither file is read, both are
+     * BOOT_SSH_PARTIAL. Any other answer: whether an install was
+     * interrupted is unknown, both are read errors. The kernel refuses
+     * both either way (#1400 review round 3, C4).
+     */
+    efi_file_protocol_t *mark = NULL;
+    status = dir->open(dir, &mark, u"installing", EFI_FILE_MODE_READ, 0);
+    if (status != EFI_NOT_FOUND) {
+        if (status == EFI_SUCCESS && mark != NULL) {
+            mark->close(mark);
+            efi_ssh_set(&rec->key, BOOT_SSH_PARTIAL, 0, EFI_SUCCESS);
+            efi_ssh_set(&rec->passwd, BOOT_SSH_PARTIAL, 0, EFI_SUCCESS);
+            efi_print(st, u"[slmos] ssh: ! \\slmos\\ssh\\installing is there: "
+                          u"an install of the host key and user file was not "
+                          u"finished; neither is read, both refused\r\n");
+        } else {
+            if (status == EFI_SUCCESS) {
+                status = EFI_DEVICE_ERROR;  /* success with no handle */
+            }
+            efi_ssh_set(&rec->key, BOOT_SSH_READ_ERROR, 0, status);
+            efi_ssh_set(&rec->passwd, BOOT_SSH_READ_ERROR, 0, status);
+            efi_print(st, u"[slmos] ssh: ! cannot tell whether "
+                          u"\\slmos\\ssh\\installing is there, error ");
+            efi_ssh_print_hex(st, status);
+            efi_print(st, u"; host key and user file refused\r\n");
+        }
+        dir->close(dir);
+        root->close(root);
+        return;
     }
 
     efi_ssh_read_file(st, dir, u"host_ed25519_key", u"host key", &rec->key,
@@ -230,84 +308,4 @@ static bool efi_ssh_scan_volume(efi_system_table_t *st, efi_handle_t handle,
                       rec->passwd_data, BOOT_SSH_PASSWD_FILE_MAX);
     dir->close(dir);
     root->close(root);
-    return true;
-}
-
-void efi_ssh_load(efi_system_table_t *sys_table, struct boot_ssh_record *rec)
-{
-    efi_guid_t sfs_guid = EFI_SIMPLE_FILE_SYSTEM_GUID;
-    efi_boot_services_t *bs = sys_table->boot_services;
-    efi_handle_t *handles = NULL;
-    uint64_t count = 0;
-
-    /* Where this record is in the loaded image, for kernel_main's check
-     * that nothing of the files is left there after the relocation. */
-    if (rec == &slmos_boot_ssh) {
-        slmos_boot_ssh_loaded_at = (uint64_t)(uintptr_t)rec;
-    }
-
-    /* From here on the kernel knows the stub ran: no file is "absent". */
-    efi_ssh_zero(rec->key_data, sizeof(rec->key_data));
-    efi_ssh_zero(rec->passwd_data, sizeof(rec->passwd_data));
-    efi_ssh_set(&rec->key, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND);
-    efi_ssh_set(&rec->passwd, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND);
-
-    /* EFI_NOT_FOUND is the firmware's "no volume has a file system": the
-     * files are absent. Any other failure leaves that unknown. */
-    efi_status_t status = bs->locate_handle_buffer(EFI_LOCATE_BY_PROTOCOL,
-                                                   &sfs_guid, NULL, &count,
-                                                   &handles);
-    if (status == EFI_NOT_FOUND) {
-        efi_print(sys_table, u"[slmos] ssh: no volumes; no host key or user "
-                             u"file from the boot partition\r\n");
-        return;
-    }
-    if (status != EFI_SUCCESS || handles == NULL) {
-        efi_ssh_undetermined(sys_table, rec, u"LocateHandleBuffer", status);
-        return;
-    }
-    /*
-     * Order the list NVMe first, asking each volume's device path exactly
-     * once (review round 2, C1: asking again on a second pass let a lookup
-     * that failed once hide a volume from both passes). The list is pool
-     * memory this function owns until free_pool, so it is reordered in
-     * place: handles[0..n_nvme) are the NVMe volumes in the firmware's
-     * order, the rest follow in the firmware's order. Nothing is
-     * allocated and nothing is sized by `count`.
-     *
-     * A lookup that fails (other than the firmware's "no device path on
-     * this handle") leaves the order unknown: that volume could be the
-     * NVMe one, and scanning the others first could take another volume's
-     * key. Both files are undetermined, and no volume is opened.
-     */
-    uint64_t n_nvme = 0;
-    for (uint64_t i = 0; i < count; i++) {
-        efi_status_t rank_status = EFI_SUCCESS;
-        int rank = efi_model_volume_rank_checked(bs, handles[i], &rank_status);
-        if (rank < 0) {
-            efi_ssh_undetermined(sys_table, rec,
-                                 u"HandleProtocol (device path) on a volume",
-                                 rank_status);
-            bs->free_pool(handles);
-            return;
-        }
-        if (rank == 0) {
-            efi_handle_t h = handles[i];
-            for (uint64_t j = i; j > n_nvme; j--) {
-                handles[j] = handles[j - 1u];
-            }
-            handles[n_nvme++] = h;
-        }
-    }
-    /* Every handle is visited: no limit that could leave the volume with
-     * the files unseen. */
-    bool found = false;
-    for (uint64_t i = 0; i < count && !found; i++) {
-        found = efi_ssh_scan_volume(sys_table, handles[i], rec);
-    }
-    bs->free_pool(handles);
-    if (!found) {
-        efi_print(sys_table, u"[slmos] ssh: no \\slmos\\ssh on any volume; no "
-                             u"host key or user file from the boot partition\r\n");
-    }
 }

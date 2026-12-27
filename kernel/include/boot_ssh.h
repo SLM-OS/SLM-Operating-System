@@ -101,10 +101,24 @@ enum boot_ssh_status {
     /* boot_ssh_take() refused it (`verdict` says why) and zeroed it. */
     BOOT_SSH_REFUSED    = 7,
     /* The firmware failed before the stub could tell whether the file is
-     * there (no volume list, a volume that would not open): `efi_status`
+     * there (the boot volume could not be found or opened): `efi_status`
      * has the firmware's status. Not "absent": the kernel refuses it. */
     BOOT_SSH_UNDETERMINED = 8,
+    /* \slmos\ssh holds the install marker (BOOT_SSH_INSTALL_MARKER): a
+     * replacement of the two files was started and not finished, so they
+     * may be one old and one new file. Neither was read; the kernel
+     * refuses both. */
+    BOOT_SSH_PARTIAL    = 9,
 };
+
+/*
+ * The install marker: scripts/jetson-uefi-deploy.sh creates this file in
+ * \slmos\ssh before it changes either file there and deletes it after
+ * the last change has been read back from the drive. While it exists the
+ * stub reads neither file (efi_ssh.c spells the same name in UTF-16;
+ * scripts/tests/test-jetson-uefi-deploy.sh checks the three agree).
+ */
+#define BOOT_SSH_INSTALL_MARKER "installing"
 
 struct boot_ssh_file {
     uint32_t status;        /* enum boot_ssh_status */
@@ -145,6 +159,7 @@ enum boot_ssh_verdict {
     BOOT_SSH_V_CHECKSUM,    /* SHA-256 mismatch */
     BOOT_SSH_V_CONTENT,     /* the consumer's own check of the payload */
     BOOT_SSH_V_UNDETERMINED,/* the firmware could not say whether it exists */
+    BOOT_SSH_V_PARTIAL,     /* an install of the two files was not finished */
 };
 
 /* A short phrase for the boot log. Never NULL. */

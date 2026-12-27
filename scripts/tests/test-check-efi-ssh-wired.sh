@@ -24,8 +24,8 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
     efi_models_load(sys_table, &model_cfg, &slmos_boot_models, &model_stats);
 
 #if defined(NET_SSHD)
-    /* efi_ssh_load(sys_table, &slmos_boot_ssh); in a comment is not a call */
-    efi_ssh_load(sys_table, &slmos_boot_ssh);
+    /* efi_ssh_load(handle, sys_table, &slmos_boot_ssh); in a comment is not a call */
+    efi_ssh_load(handle, sys_table, &slmos_boot_ssh);
 #endif
 
     status = efi_exit_boot(handle);
@@ -58,7 +58,11 @@ mutate "call removed" "called 0 times" '/^    efi_ssh_load\(/d'
 mutate "call commented out" "called 0 times" 's|^    (efi_ssh_load\(.*;)$|    /* \1 */|'
 mutate "call in a string" "called 0 times" 's|^    (efi_ssh_load\(.*;)$|    efi_print(sys_table, "\1");|'
 mutate "call twice" "called 2 times" 's|^    (efi_ssh_load\(.*;)$|    \1\n    \1|'
-mutate "another record" "is not .efi_ssh_load\(sys_table, &slmos_boot_ssh\)" 's|&slmos_boot_ssh\);$|\&scratch);|'
+mutate "another record" "is not .efi_ssh_load\(handle, sys_table, &slmos_boot_ssh\)" 's|&slmos_boot_ssh\);$|\&scratch);|'
+# The image handle decides which volume is read (#1400 review round 3).
+mutate "without the image handle" "is not .efi_ssh_load\(handle, sys_table, &slmos_boot_ssh\)" 's|^    efi_ssh_load\(handle, |    efi_ssh_load(|'
+mutate "another handle" "is not .efi_ssh_load\(handle, sys_table, &slmos_boot_ssh\)" 's|^    efi_ssh_load\(handle, |    efi_ssh_load(device, |'
+mutate "handle is not the entry parameter" "first parameter is not" 's|^void \*efi_stub_entry\(efi_handle_t handle,|void *efi_stub_entry(efi_handle_t image,|'
 mutate "under #if 0" "conditions open at the call" 's|^#if defined\(NET_SSHD\)$|#if 0|'
 mutate "under a second condition" "conditions open at the call" 's|^#if defined\(NET_SSHD\)$|#if defined(NET_SSHD)\n#if defined(NEVER_SET)|; s|^#endif$|#endif\n#endif|'
 mutate "in the #else branch" "#else branch" 's|^#if defined\(NET_SSHD\)$|#if !defined(NET_SSHD)\n#else|'
@@ -67,7 +71,7 @@ mutate "under if (0)" "nested block" 's|^    (efi_ssh_load\(.*;)$|    if (0) {\n
 mutate "under if without braces" "not a statement of its own" 's|^    (efi_ssh_load\(.*;)$|    if (0)\n    \1|'
 mutate "after ExitBootServices" "after efi_models_load\(\) and before" 's|^    status = efi_exit_boot\(handle\);$||; s|^#if defined\(NET_SSHD\)$|    status = efi_exit_boot(handle);\n#if defined(NET_SSHD)|'
 mutate "before the models" "after efi_models_load\(\) and before" 's|^    efi_models_load\(.*$||; s|^    status = efi_exit_boot\(handle\);$|    efi_models_load(sys_table);\n    status = efi_exit_boot(handle);|'
-mutate "in another function" "not in efi_stub_entry" 's|^    (efi_ssh_load\(.*;)$||; s|^static efi_status_t efi_exit_boot\(efi_handle_t handle\) \{ return 0; \}$|static void other(void)\n{\n#if defined(NET_SSHD)\n    efi_ssh_load(sys_table, \&slmos_boot_ssh);\n#endif\n}|'
+mutate "in another function" "not in efi_stub_entry" 's|^    (efi_ssh_load\(.*;)$||; s|^static efi_status_t efi_exit_boot\(efi_handle_t handle\) \{ return 0; \}$|static void other(void)\n{\n#if defined(NET_SSHD)\n    efi_ssh_load(handle, sys_table, \&slmos_boot_ssh);\n#endif\n}|'
 
 # The source file must be built.
 cat > "$WORK/efi_stub.c" <<<"$GOOD"

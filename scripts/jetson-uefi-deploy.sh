@@ -49,16 +49,36 @@
 # unchecked. On the board each staged copy is compared with the hash of
 # the checked file before the ESP is mounted for writing
 # (STAGING_MISMATCH, exit 8: the ESP is as it was; this comparison is
-# made for a staged image and a --put file too). A replacement is
-# written as <name>.new, flushed and read back from a fresh mount, and
-# only then renamed over the file in use; a file <dir> lacks is deleted
-# after that. A failed or lost write therefore leaves the files in use
-# as they were. The copies are staged in a new root-only directory under the
+# made for a staged image and a --put file too). The two files are
+# installed as a pair, in the steps written out at ssh_state_install
+# below (and in docs/deploy/jetson-uefi-direct.md, "What an interrupted
+# install leaves"): each new file is written as <name>.new, flushed and
+# read back from a fresh mount; then the install marker
+# slmos/ssh/installing is written and flushed; then the .new files are
+# renamed over the files in use (mv -fT) and a file <dir> lacks is
+# deleted; then the marker is removed. What that promises:
+#   - a run that fails before the marker is written leaves the files in
+#     use as they were, and removes the temporary files it wrote on every
+#     exit (if that removal fails too: SSH_STATE_LEFTOVER, and the boot
+#     never reads a .new file);
+#   - a run that fails or is cut off later leaves the marker, and a boot
+#     that finds the marker reads neither file, refuses both and does
+#     not start sshd, so one old and one new file are never used
+#     together. That run ends PARTIAL_INSTALL (exit 9) and lists what is
+#     on the ESP; --check reports the marker and a leftover .new file;
+#     rerunning --ssh-state (or --ssh-state-clear) finishes the install;
+#   - before the first change every name the install uses is checked:
+#     a directory where a file belongs (or a file where a directory
+#     belongs) stops the run with SSH_STATE_BAD_ESP (exit 10), nothing
+#     changed.
+# --put and --rm refuse a path in slmos/ssh, so the pair changes only
+# this way. The copies are staged in a new root-only directory under the
 # board's /dev/shm (RAM, not the SD card), deleted by the remote script
 # on every exit and once more by this script when it ends; if the board
 # cannot be reached for that, the run fails with STAGED_COPIES_LEFT and
 # names the directory. --ssh-state-clear removes
-# both files: the next boot then makes a host key for that boot only
+# both files, the temporary names and the marker, through the same
+# steps: the next boot then makes a host key for that boot only
 # and has no users. Neither mode
 # sets BootNext or reboots. These files hold a private key and password
 # hashes: who can read or replace them is in docs/security.md.
@@ -147,6 +167,11 @@
 # refused at boot; nothing copied),
 # 8 = STAGING_MISMATCH (a copy that reached the board is not the file
 # the host hashed; the ESP was not mounted for writing),
+# 9 = PARTIAL_INSTALL (--ssh-state, --ssh-state-clear: the install
+# stopped after its marker was written; the boot refuses both files
+# until an install finishes), 10 = SSH_STATE_BAD_ESP (a directory or
+# other non-file under one of the install's names; nothing changed),
+# 11 = SSH_STATE_TEST_CUT stopped the install on purpose (testing),
 # 2 = usage (including --no-reboot outside --session, or with
 # BOOT=none; no board IP; an option after the board IP; surplus or
 # missing arguments), 1 = anything else (fsck, checksum, ssh, missing entry).
@@ -295,15 +320,28 @@ check_esp_path() {
         ""|/*|*..*|*:*) die "bad ESP path '$1' (relative, no '..' or ':')" ;;
     esac
 }
+# --put and --rm stay out of \slmos\ssh (FAT names ignore case): sshd's
+# two files change only as a pair, through --ssh-state and
+# --ssh-state-clear, which bracket the change with the install marker the
+# boot looks for (#1400 review round 3, C4).
+check_not_ssh_state() {
+    local p="${1,,}"
+    while [[ "$p" == *//* ]]; do p="${p//\/\//\/}"; done
+    p="${p#./}"; p="${p%/}"
+    case "$p" in
+        slmos/ssh|slmos/ssh/*|slmos)
+            die "'$1' is in sshd's state directory on the ESP: use --ssh-state <dir> or --ssh-state-clear (the host key and user file are installed as a pair; nothing on the board was changed)" ;;
+    esac
+}
 
 D=EFI/SLMOS
 # Remote operations, applied in order; the remote side records what each
 # path must hold afterwards and checks it from a fresh mount:
 #   cp:<remote tmp>:<esp path>:<sha256>   copy
-#   new:<remote tmp>:<esp path>:<sha256>  replace: written as <esp path>.new,
-#                                         flushed and read back from a fresh
-#                                         mount first, then renamed over
-#                                         <esp path> (--ssh-state)
+#   new:<remote tmp>:<esp path>:<sha256>  one file of sshd's pair (--ssh-state;
+#                                         with that mode's rm: items it is
+#                                         run by ssh_state_install, not by
+#                                         the generic loop)
 #   rm:<esp path>                         delete (absent is fine)
 #   mv:<from>:<to>                        rename; <from> must exist
 #   bak:<file>:<backup>:<policy>          rename <file> to <backup> (policy above)
@@ -360,6 +398,7 @@ case "$MODE" in
         SRC="$2" DST="$3"
         [ -f "$SRC" ] || die "$SRC not found"
         check_esp_path "$DST"
+        check_not_ssh_state "$DST"
         case "$DST" in *.efi|*.EFI) check_pe "$SRC" ;; esac
         UPLOAD=("$SRC" "$RTMP/slmos-esp-put.bin")
         OPS=("cp:$RTMP/slmos-esp-put.bin:$DST:$(sha256sum "$SRC" | cut -d' ' -f1)")
@@ -367,6 +406,7 @@ case "$MODE" in
     rm)
         DST="$2"
         check_esp_path "$DST"
+        check_not_ssh_state "$DST"
         OPS=("rm:$DST")
         ;;
     ssh-state)
@@ -445,6 +485,8 @@ case "$MODE" in
         done
         ;;
     ssh-state-clear)
+        # The remote side also removes the temporary names and the
+        # install marker (ssh_state_install).
         OPS=("rm:$SSH_DIR/host_ed25519_key" "rm:$SSH_DIR/passwd")
         ;;
     check)
@@ -454,6 +496,21 @@ case "$MODE" in
             || { echo "--check: sha256 must be 16 to 64 hex digits (a prefix is compared as a prefix)" >&2; exit 2; }
         OPS=("check:$D/SLMOS.efi:$want")
         ;;
+esac
+
+# SSH_STATE_TEST_CUT=<point> (testing only; --ssh-state and
+# --ssh-state-clear): stop the install at that point the way a power cut
+# would, with nothing tidied on the ESP (the ESP is unmounted and flushed
+# first, so the board is left clean), exit 11. Points: temp, marker,
+# change1, changes (ssh_state_install's steps S1, S2, S3 after the first
+# change, S3 after the last). It is how the shim tests and a board run
+# make each interrupted state.
+case "${SSH_STATE_TEST_CUT:-}" in
+    "") ;;
+    temp|marker|change1|changes)
+        case "$MODE" in ssh-state|ssh-state-clear) ;;
+            *) die "SSH_STATE_TEST_CUT goes with --ssh-state and --ssh-state-clear only" ;; esac ;;
+    *) die "SSH_STATE_TEST_CUT must be temp, marker, change1 or changes" ;;
 esac
 
 # The board may still be coming back from a power cycle: wait for its
@@ -523,9 +580,9 @@ done
 # one (the entry labels contain spaces).
 AFTER=reboot   # what follows BootNext on the board
 [ "$NO_REBOOT" = 0 ] || AFTER=poweroff
-"${SSH[@]}" "bash -s -- $(printf '%q ' "$ESP_DEV" "$ESP_WAIT_SECS" "$MODE" "$ENTRY" "$ENTRY_CREATE" "$ENTRY_DELETE" "$AFTER" "${OPS[@]}")" <<'REMOTE'
+"${SSH[@]}" "bash -s -- $(printf '%q ' "$ESP_DEV" "$ESP_WAIT_SECS" "$MODE" "$ENTRY" "$ENTRY_CREATE" "$ENTRY_DELETE" "$AFTER" "${SSH_STATE_TEST_CUT:-none}" "${OPS[@]}")" <<'REMOTE'
 set -euo pipefail
-esp_dev="$1"; esp_wait="$2"; mode="$3"; entry="$4"; entry_create="$5"; entry_delete="$6"; after="$7"; shift 7
+esp_dev="$1"; esp_wait="$2"; mode="$3"; entry="$4"; entry_create="$5"; entry_delete="$6"; after="$7"; ssh_cut="$8"; shift 8
 drop="${JUD_DROP_CACHES:-/proc/sys/vm/drop_caches}"
 tick="${JUD_ESP_TICK:-1}"            # one step of the ESP wait, in seconds
 reboot_delay="${JUD_REBOOT_DELAY:-1}"
@@ -539,7 +596,7 @@ reboot_delay="${JUD_REBOOT_DELAY:-1}"
 staged_secret=()
 for op in "$@"; do
     IFS=: read -r kind a b _ <<< "$op"
-    case "$kind:$b" in cp:slmos/ssh/*|new:slmos/ssh/*) staged_secret+=("$a") ;; esac
+    case "$kind:$b" in new:slmos/ssh/*) staged_secret+=("$a") ;; esac
 done
 unstage() {
     local f
@@ -699,7 +756,7 @@ if [ "$mode" = check ]; then
         fi
         lines=$(tail -c +49 "$f" | LC_ALL=C grep -acv -e '^$' -e '^#' || true)
         bad=$(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' \
-              | LC_ALL=C grep -acvE '^[^:]{1,32}:\$scrypt\$N=[0-9]{1,3},r=[0-9]{1,3},p=[0-9]{1,3}\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}(:.*)?$' || true)
+              | LC_ALL=C grep -acvE '^[^:]{1,32}:\$scrypt\$N=(0|[1-9][0-9]{0,2}),r=(0|[1-9][0-9]{0,2}),p=(0|[1-9][0-9]{0,2})\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}(:.*)?$' || true)
         if [ "$bad" -ne 0 ]; then
             note="$bad of $lines line(s) are not user lines: the boot will refuse it; no names shown"; return
         fi
@@ -722,16 +779,35 @@ if [ "$mode" = check ]; then
         # names are not (scripts/slmos-ssh-state.py check does both).
         note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ' || true) (line shape checked; cost values and repeated names are not checked here)"
     }
-    ssh_seen=0
+    ssh_seen=0; ssh_marker=0; ssh_left=""
     for f in "$mnt"/slmos/ssh/*; do
         [ -e "$f" ] || continue
         ssh_seen=1
         n=${f##*/}; note=""
-        if [ -f "$f" ]; then ssh_note "$f" "$n"; size=$(wc -c < "$f"); sum16=$(sha256sum "$f" | cut -c1-16)
-        else note="not a regular file: the boot will refuse it"; size=-; sum16=-; fi
+        # FAT names ignore case: the boot finds HOST_ED25519_KEY too.
+        if [ -f "$f" ]; then
+            case "${n,,}" in
+                installing)
+                    ssh_marker=1
+                    note="INSTALL MARKER: an install of the host key and user file did not finish; the boot reads neither file, refuses both and does not start sshd" ;;
+                host_ed25519_key.new|passwd.new)
+                    ssh_left="$ssh_left $n"
+                    note="temporary file of an install that did not finish; the boot never reads it" ;;
+                *) ssh_note "$f" "${n,,}" ;;
+            esac
+            size=$(wc -c < "$f"); sum16=$(sha256sum "$f" | cut -c1-16)
+        else
+            case "${n,,}" in installing) ssh_marker=1 ;; esac
+            note="not a regular file: the boot will refuse it"; size=-; sum16=-
+        fi
         printf 'esp:   slmos/ssh/%-18s %6s  %s  %s\n' "$n" "$size" "$sum16" "$note"
     done
     [ "$ssh_seen" = 1 ] || echo "esp:   slmos/ssh: none (a NET_SSHD boot makes a host key for that boot only and has no users)"
+    if [ "$ssh_marker" = 1 ]; then
+        echo "esp: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there, so the host key and user file above may not belong together: the next boot refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear"
+    elif [ -n "$ssh_left" ]; then
+        echo "esp: WARNING SSH_STATE_LEFTOVER:$ssh_left left by an install that stopped before it changed the files in use; the boot ignores it, and the next --ssh-state or --ssh-state-clear removes it"
+    fi
     umount "$mnt"
     efibootmgr | grep -E '^Boot(Current|Next|Order)' | sed 's/^/efi: /' || true
     efibootmgr | grep -E 'SLM-OS' | sed 's/\t.*//; s/^/efi: /' || true
@@ -759,50 +835,338 @@ for op in "$@"; do
     esac
 done
 
-# `new` operations, first half (review round 2, C2): each replacement is
-# written beside the file in use, as <name>.new, pushed to the drive and
-# read back from a fresh read-only mount. Only when every one of them
-# holds what the host checked does the loop below rename them over the
-# files in use and run the deletions. A write that failed or was lost
-# therefore leaves the files in use as they were.
-new_paths=()
-for op in "$@"; do
-    IFS=: read -r kind a b c <<< "$op"
-    [ "$kind" != new ] || new_paths+=("$b")
-done
-if [ "${#new_paths[@]}" -gt 0 ]; then
-    mount "$esp_dev" "$mnt"
-    for op in "$@"; do
-        IFS=: read -r kind a b c <<< "$op"
-        [ "$kind" = new ] || continue
-        mkdir -p "$mnt/$(dirname "$b")"
-        rm -f "$mnt/$b.new"
-        cp "$a" "$mnt/$b.new"
+# sshd's host key and user file (#1400): --ssh-state and --ssh-state-clear.
+#
+# The two files are a pair (a user file is made beside one host key), and
+# the boot reads both, so they change as one install. Names, all in
+# slmos/ssh on the ESP:
+#   K      host_ed25519_key    } the two files the boot reads
+#   P      passwd              }
+#   K.new, P.new               temporaries; the boot never reads them
+#   M      installing          the install marker (BOOT_SSH_INSTALL_MARKER,
+#                              kernel/include/boot_ssh.h): while it is
+#                              there the boot reads neither file, refuses
+#                              both and does not start sshd
+#
+# The steps. After each: what is on the ESP if the run fails there, and
+# what the next boot does with it. "Fails" is an error this script sees
+# (its exit handler then runs); "killed" is a power cut or a lost board,
+# where nothing more runs.
+#
+#   S0 preflight, read-only mount. slmos and slmos/ssh are directories or
+#      absent; K, P, K.new, P.new, M are regular files or absent. Anything
+#      else: SSH_STATE_BAD_ESP, exit 10, nothing changed.
+#   S1 (--ssh-state) write each new file as <name>.new, flush, fsck, read
+#      it back from a fresh read-only mount and compare with the hash of
+#      the file the host checked.
+#        fails:  the handler removes this run's .new files. On the ESP:
+#                what was there before. Boot: as before. Exit 1.
+#        killed, or the removal fails: as before, plus perhaps a .new
+#                file. Boot: as before (.new is never read). --check
+#                reports the leftover; the next install removes it.
+#   S2 create M, flush, fsck, see it on a fresh mount.
+#        fails:  the handler removes M (first) and the .new files. On the
+#                ESP: what was there before. Boot: as before. Exit 1; if
+#                M cannot be removed, PARTIAL_INSTALL, exit 9.
+#        killed: as before, plus .new files, plus perhaps M. Boot: with M
+#                both files are refused and sshd is not started; without
+#                M, as before.
+#   S3 the changes: mv -fT <name>.new <name> for each new file, rm for a
+#      file the install removes, rm for a leftover .new; flush, fsck,
+#      check every hash and absence from a fresh mount, M still there.
+#        fails or killed: any mix of old and new K and P, and M. Nothing
+#                is tidied. Boot: both refused, sshd not started.
+#                PARTIAL_INSTALL, exit 9, with the five names listed.
+#   S4 commit: rm M (--ssh-state-clear: rmdir slmos/ssh too), flush, fsck,
+#      check from a fresh mount.
+#        fails or killed: the new K and P, and perhaps M. Boot: with M
+#                both refused; without M the new pair is read.
+#                PARTIAL_INSTALL, exit 9, with the five names listed.
+#   done: the new K and P (or neither), no .new, no M. Exit 0.
+#
+# At no step can a boot read one old and one new file: the pair is mixed
+# only between the first change of S3 and the end of S3, and M is on the
+# drive (flushed and seen on a fresh mount) before S3 starts and is
+# removed only after S3's result has been checked.
+#
+# A run that finds M already there (an earlier install that did not
+# finish) is the way out of that state: it goes through the same steps,
+# does not count M as its own, and so leaves M in place if it fails
+# before S4. --ssh-state-clear goes through S0, S2, S3 and S4 with
+# nothing to write.
+ssh_d=slmos/ssh
+ssh_mark=$ssh_d/installing
+ssh_five=(host_ed25519_key passwd host_ed25519_key.new passwd.new installing)
+ssh_phase=none      # none, temp (S1), marker (S2), change (S3), commit (S4), cut, done
+ssh_tmp=()          # the .new files this run wrote (ESP paths)
+ssh_mark_made=0     # 1 once this run started to create M
+ssh_dirs_made=()    # directories this run made, innermost first
+
+ssh_state_list() {  # the five names, from the mount at $mnt
+    local n p
+    for n in "${ssh_five[@]}"; do
+        p="$mnt/$ssh_d/$n"
+        if [ ! -e "$p" ] && [ ! -L "$p" ]; then printf '  %s/%-21s absent\n' "$ssh_d" "$n"
+        elif [ -f "$p" ] && [ ! -L "$p" ]; then printf '  %s/%-21s sha256=%s\n' "$ssh_d" "$n" "$(sha256sum "$p" | cut -c1-16)"
+        else printf '  %s/%-21s not a regular file\n' "$ssh_d" "$n"; fi
     done
+}
+
+# S1 and S2 failed before any file in use changed: take this run's marker
+# (first, so a cut here leaves only temporaries the boot never reads) and
+# its temporaries off again, and see from a fresh mount that they went.
+ssh_state_tidy() {
+    local p left=0
+    mount "$esp_dev" "$mnt" || return 1
+    if [ "$ssh_mark_made" = 1 ]; then rm -f "$mnt/$ssh_mark" || left=1; fi
+    for p in "${ssh_tmp[@]+"${ssh_tmp[@]}"}"; do rm -f "$mnt/$p" || left=1; done
+    for p in "${ssh_dirs_made[@]+"${ssh_dirs_made[@]}"}"; do rmdir "$mnt/$p" 2>/dev/null || true; done
     sync
-    umount "$mnt"
+    umount "$mnt" || return 1
+    flush_esp || return 1
+    fsck.vfat -n "$esp_dev" >/dev/null 2>&1 || return 1
+    mount -o ro "$esp_dev" "$mnt" || return 1
+    if [ "$ssh_mark_made" = 1 ] && [ -e "$mnt/$ssh_mark" ]; then left=1; fi
+    for p in "${ssh_tmp[@]+"${ssh_tmp[@]}"}"; do [ ! -e "$mnt/$p" ] || left=1; done
+    umount "$mnt" || return 1
+    return "$left"
+}
+
+# Every exit of an install comes through here (HUP, PIPE and TERM become
+# an exit above).
+ssh_state_exit() {
+    local rc=$? listed=0 mark=unknown step="$ssh_phase"
+    set +e
+    trap - EXIT
+    umount "$mnt" 2>/dev/null
+    case "$ssh_phase" in
+        temp|marker)
+            if ssh_state_tidy; then
+                echo "ssh-state: the install stopped before any file in use was changed; the temporary files this run wrote (and its install marker, if it had made one) were removed and seen gone on a fresh mount. The next boot does what it would have done before this run" >&2
+                ssh_phase=tidied
+            fi ;;
+    esac
+    if [ "$ssh_phase" != none ] && [ "$ssh_phase" != done ]; then
+        if mount -o ro "$esp_dev" "$mnt" 2>/dev/null; then
+            listed=1
+            echo "ssh-state: on the ESP now (fresh read-only mount):" >&2
+            ssh_state_list >&2
+            if [ -e "$mnt/$ssh_mark" ]; then mark=present; else mark=absent; fi
+            umount "$mnt" 2>/dev/null
+        else
+            echo "ssh-state: the ESP could not be mounted to list what is on it; run --check" >&2
+        fi
+    fi
+    case "$ssh_phase:$mark" in
+        temp:absent|marker:absent)
+            echo "SSH_STATE_LEFTOVER: the install stopped before any file in use was changed, but a temporary file could not be removed (listed above). The boot never reads a .new file: the next boot does what it would have done before this run. The next --ssh-state or --ssh-state-clear removes it" >&2 ;;
+        tidied:absent) ;;
+        tidied:*|temp:*|marker:*|change:*|commit:present|commit:unknown)
+            # tidied with the marker there: an earlier install's marker,
+            # which this run did not make and so did not remove.
+            echo "PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step ${step}). The install marker $ssh_mark is ${mark} on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear" >&2
+            rc=9 ;;
+        commit:absent)
+            echo "PARTIAL_INSTALL: the install marker is gone and the files listed above are what the next boot reads, but the last check after removing the marker failed (step commit). Run --check; if it shows the pair asked for, the install is complete" >&2
+            rc=9 ;;
+        cut:*)
+            [ "$listed" = 0 ] || echo "ssh-state: (test cut: nothing was tidied; marker $mark)" >&2 ;;
+    esac
+    rmdir "$mnt" 2>/dev/null
+    unstage
+    exit "$rc"
+}
+
+# SSH_STATE_TEST_CUT: stop the way a power cut would, with the drive
+# flushed so the board is left clean. Nothing is tidied.
+ssh_cut_here() {
+    [ "$ssh_cut" = "$1" ] || return 0
+    sync
+    umount "$mnt" 2>/dev/null || true
     flush_esp
-    fsck_or_die "AFTER the temporary files were written (the files in use were not replaced; ${new_paths[*]/%/.new} may be left on the ESP)"
-    mount -o ro "$esp_dev" "$mnt"
-    bad=""
+    echo "SSH_STATE_TEST_CUT=$1: stopping here as a power cut would (testing only); nothing is tidied" >&2
+    ssh_phase=cut
+    exit 11
+}
+
+ssh_state_install() {
+    local op kind a b c n p i got bad="" first=1 had_dir=0
+    local -a news=() news_src=() news_sum=() rms=()
+    local -A old=()
     for op in "$@"; do
         IFS=: read -r kind a b c <<< "$op"
-        [ "$kind" = new ] || continue
-        got=$(sha "$b.new")
-        [ "$got" = "$c" ] || bad="$bad $b.new (${got:0:16}, expected ${c:0:16})"
+        case "$kind" in
+            new) news+=("$b"); news_src+=("$a"); news_sum+=("$c") ;;
+            rm) rms+=("$a") ;;
+        esac
     done
+    trap ssh_state_exit EXIT
+
+    # S0: preflight. Nothing is changed while anything is in the way.
+    mount -o ro "$esp_dev" "$mnt"
+    for p in slmos "$ssh_d"; do
+        if [ -e "$mnt/$p" ] || [ -L "$mnt/$p" ]; then
+            if [ ! -d "$mnt/$p" ] || [ -L "$mnt/$p" ]; then bad="$bad $p (not a directory)"; fi
+        fi
+    done
+    for n in "${ssh_five[@]}"; do
+        p="$mnt/$ssh_d/$n"
+        if [ -e "$p" ] || [ -L "$p" ]; then
+            if [ ! -f "$p" ] || [ -L "$p" ]; then bad="$bad $ssh_d/$n (not a regular file)"; fi
+        fi
+    done
+    [ ! -d "$mnt/$ssh_d" ] || had_dir=1
+    if [ -z "$bad" ]; then
+        for p in "${news[@]+"${news[@]}"}" "${rms[@]+"${rms[@]}"}"; do old[$p]=$(sha "$p"); done
+    fi
     umount "$mnt"
     if [ -n "$bad" ]; then
-        # Take the temporary files off again; the files in use stay.
+        echo "SSH_STATE_BAD_ESP: in the way on the ESP:$bad. The install needs slmos and $ssh_d to be directories (or absent) and its five names in $ssh_d to be regular files (or absent). Nothing on the ESP was changed" >&2
+        exit 10
+    fi
+    if [ "${#news[@]}" -eq 0 ] && [ "$had_dir" = 0 ]; then
+        echo "esp: $ssh_d absent: no host key, user file, temporary file or install marker to remove"
+        ssh_phase=done
+        return 0
+    fi
+
+    # S1: the temporaries.
+    ssh_phase=temp
+    if [ "${#news[@]}" -gt 0 ]; then
         mount "$esp_dev" "$mnt"
-        for b in "${new_paths[@]}"; do rm -f "$mnt/$b.new"; done
+        if [ ! -d "$mnt/slmos" ]; then ssh_dirs_made=(slmos); mkdir "$mnt/slmos"; fi
+        if [ ! -d "$mnt/$ssh_d" ]; then ssh_dirs_made=("$ssh_d" "${ssh_dirs_made[@]+"${ssh_dirs_made[@]}"}"); mkdir "$mnt/$ssh_d"; fi
+        for ((i = 0; i < ${#news[@]}; i++)); do
+            ssh_tmp+=("${news[i]}.new")
+            rm -f "$mnt/${news[i]}.new"
+            cp "${news_src[i]}" "$mnt/${news[i]}.new"
+        done
         sync
         umount "$mnt"
         flush_esp
-        echo "checksum mismatch on ESP for the temporary file(s)$bad (fresh mount). They were deleted; the files in use were not replaced" >&2
+        fsck_or_die "AFTER the temporary files were written (step S1; the files in use were not changed)"
+        mount -o ro "$esp_dev" "$mnt"
+        for ((i = 0; i < ${#news[@]}; i++)); do
+            got=$(sha "${news[i]}.new")
+            [ "$got" = "${news_sum[i]}" ] || bad="$bad ${news[i]}.new (${got:0:16}, expected ${news_sum[i]:0:16})"
+        done
+        umount "$mnt"
+        if [ -n "$bad" ]; then
+            echo "checksum mismatch on ESP for the temporary file(s)$bad (fresh mount, step S1). The files in use were not changed" >&2
+            exit 1
+        fi
+        echo "esp: ${news[*]/%/.new} written and read back (fresh mount, caches dropped)"
+    fi
+    ssh_cut_here temp
+
+    # S2: the marker, on the drive before the first change.
+    ssh_phase=marker
+    mount "$esp_dev" "$mnt"
+    if [ ! -e "$mnt/$ssh_mark" ]; then
+        ssh_mark_made=1
+        printf 'jetson-uefi-deploy.sh: an install of the host key and user file is in progress or did not finish\n' > "$mnt/$ssh_mark"
+    else
+        echo "esp: $ssh_mark was already there (an earlier install did not finish); finishing with this one"
+    fi
+    sync
+    umount "$mnt"
+    flush_esp
+    fsck_or_die "AFTER the install marker was written (step S2; the files in use were not changed)"
+    mount -o ro "$esp_dev" "$mnt"
+    [ -f "$mnt/$ssh_mark" ] || bad=" $ssh_mark (absent)"
+    for ((i = 0; i < ${#news[@]}; i++)); do
+        got=$(sha "${news[i]}.new")
+        [ "$got" = "${news_sum[i]}" ] || bad="$bad ${news[i]}.new (${got:0:16}, expected ${news_sum[i]:0:16})"
+    done
+    umount "$mnt"
+    if [ -n "$bad" ]; then
+        echo "the ESP does not hold what step S2 needs before the files in use may change:$bad (fresh mount). The files in use were not changed" >&2
         exit 1
     fi
-    echo "esp: ${new_paths[*]/%/.new} written and read back (fresh mount, caches dropped); renaming"
+    echo "esp: $ssh_mark on the drive (fresh mount, caches dropped); changing the files"
+    ssh_cut_here marker
+
+    # S3: the changes. From here nothing is tidied on a failure.
+    ssh_phase=change
+    mount "$esp_dev" "$mnt"
+    for ((i = 0; i < ${#news[@]}; i++)); do
+        # -T: never into a directory of that name (S0 saw there is none).
+        mv -fT "$mnt/${news[i]}.new" "$mnt/${news[i]}"
+        if [ "$first" = 1 ]; then first=0; ssh_cut_here change1; fi
+    done
+    for p in "${rms[@]+"${rms[@]}"}"; do
+        rm -f "$mnt/$p"
+        if [ "$first" = 1 ]; then first=0; ssh_cut_here change1; fi
+    done
+    for n in host_ed25519_key.new passwd.new; do
+        rm -f "$mnt/$ssh_d/$n"   # a leftover of an earlier run
+    done
+    ssh_cut_here changes
+    sync
+    umount "$mnt"
+    flush_esp
+    fsck_or_die "AFTER the files were changed (step S3)"
+    mount -o ro "$esp_dev" "$mnt"
+    for ((i = 0; i < ${#news[@]}; i++)); do
+        got=$(sha "${news[i]}")
+        [ "$got" = "${news_sum[i]}" ] || bad="$bad ${news[i]} (${got:0:16}, expected ${news_sum[i]:0:16})"
+    done
+    for p in "${rms[@]+"${rms[@]}"}" "$ssh_d/host_ed25519_key.new" "$ssh_d/passwd.new"; do
+        [ ! -e "$mnt/$p" ] || bad="$bad $p (still there)"
+    done
+    [ -f "$mnt/$ssh_mark" ] || bad="$bad $ssh_mark (gone before the commit)"
+    umount "$mnt"
+    if [ -n "$bad" ]; then
+        echo "the ESP does not hold what step S3 wrote:$bad (fresh mount)" >&2
+        exit 1
+    fi
+
+    # S4: commit.
+    ssh_phase=commit
+    mount "$esp_dev" "$mnt"
+    rm -f "$mnt/$ssh_mark"
+    if [ "${#news[@]}" -eq 0 ]; then
+        rmdir "$mnt/$ssh_d" 2>/dev/null || echo "esp: $ssh_d kept: it holds other files"
+    fi
+    sync
+    umount "$mnt"
+    flush_esp
+    fsck_or_die "AFTER the install marker was removed (step S4)"
+    mount -o ro "$esp_dev" "$mnt"
+    [ ! -e "$mnt/$ssh_mark" ] || bad=" $ssh_mark (still there)"
+    for ((i = 0; i < ${#news[@]}; i++)); do
+        got=$(sha "${news[i]}")
+        [ "$got" = "${news_sum[i]}" ] || bad="$bad ${news[i]} (${got:0:16}, expected ${news_sum[i]:0:16})"
+    done
+    for p in "${rms[@]+"${rms[@]}"}" "$ssh_d/host_ed25519_key.new" "$ssh_d/passwd.new"; do
+        [ ! -e "$mnt/$p" ] || bad="$bad $p (still there)"
+    done
+    if [ -n "$bad" ]; then
+        umount "$mnt"
+        echo "the ESP does not hold what step S4 left:$bad (fresh mount)" >&2
+        exit 1
+    fi
+    for ((i = 0; i < ${#news[@]}; i++)); do
+        p=${news[i]}
+        echo "esp: $p sha256=${news_sum[i]:0:16} (fresh mount, caches dropped)"
+        if [ "${old[$p]}" = absent ]; then echo "esp: $p is new (there was none)"
+        elif [ "${old[$p]}" = "${news_sum[i]}" ]; then echo "esp: $p renamed over a file with the same contents (${old[$p]:0:16})"
+        else echo "esp: $p renamed over the file in use: was ${old[$p]:0:16}, now ${news_sum[i]:0:16}"; fi
+    done
+    for p in "${rms[@]+"${rms[@]}"}"; do
+        if [ "${old[$p]}" = absent ]; then echo "esp: $p absent (fresh mount, caches dropped; there was none)"
+        else echo "esp: $p absent (fresh mount, caches dropped; removed, was ${old[$p]:0:16})"; fi
+    done
+    echo "esp: no temporary file and no install marker in $ssh_d (fresh mount, caches dropped)"
+    umount "$mnt"
+    ssh_phase=done
+}
+
+if [ "$mode" = ssh-state ] || [ "$mode" = ssh-state-clear ]; then
+    ssh_state_install "$@"
+    echo "esp: fsck clean before and after; drive cache flushed"
+    echo "done: no BootNext, no reboot; safe to power-cycle"
+    exit 0
 fi
 
 declare -A expect
@@ -813,7 +1177,6 @@ for op in "$@"; do
     IFS=: read -r kind a b c <<< "$op"
     case "$kind" in
         cp) mkdir -p "$mnt/$(dirname "$b")"; cp "$a" "$mnt/$b"; want_path "$b" "$c" ;;
-        new) mv -f "$mnt/$b.new" "$mnt/$b"; want_path "$b" "$c"; want_path "$b.new" absent ;;
         rm) rm -f "$mnt/$a"; rmdir "$mnt/$(dirname "$a")" 2>/dev/null || true; want_path "$a" absent ;;
         mv) s=$(sha "$a"); [ "$s" != absent ] || { echo "esp: $a missing, cannot rename" >&2; exit 1; }
             mv "$mnt/$a" "$mnt/$b"; want_path "$b" "$s"; want_path "$a" absent ;;

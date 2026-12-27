@@ -85,10 +85,12 @@ MAX_LINE = MAX_USERNAME + 256   # MAX_LINE_LEN in passwd.c
 
 # The cost part of a line, exactly as parse_line() in passwd.c takes it and
 # format_line() writes it: each field once, in this order, one comma
-# between them, 1 to 3 decimal digits (PASSWD_COST_DIGITS_MAX), nothing
-# else. One grammar on both sides (#1400 review C5): a file this tool
-# passes is one the kernel takes, and the reverse.
-COST_RE = re.compile(r"N=([0-9]{1,3}),r=([0-9]{1,3}),p=([0-9]{1,3})")
+# between them, each number in its one decimal spelling (1 to 3 digits,
+# PASSWD_COST_DIGITS_MAX, no leading zero), nothing else. One grammar on
+# both sides (#1400 review C5; no leading zero: round 3, C6): a file this
+# tool passes is one the kernel takes, and the reverse.
+_COST_NUM = r"(0|[1-9][0-9]{0,2})"
+COST_RE = re.compile(r"N=%s,r=%s,p=%s" % (_COST_NUM, _COST_NUM, _COST_NUM))
 
 # Ed25519 (RFC 8032), only as far as "public key of a seed": the kernel
 # refuses a host key whose public half does not belong to its private half

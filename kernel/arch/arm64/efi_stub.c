@@ -752,13 +752,14 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
 
 #if defined(NET_SSHD)
     /*
-     * #1400: the SSH host key and user file, from \slmos\ssh on the boot
-     * partition into slmos_boot_ssh (.data, no allocation). Only images
+     * #1400: the SSH host key and user file, from \slmos\ssh on the volume
+     * this image was loaded from (found through `handle`, never another
+     * volume) into slmos_boot_ssh (.data, no allocation). Only images
      * with sshd read them. Before the map is read again below, like the
      * models, in case the firmware's file driver allocated for the reads.
      * Nothing in it can stop the boot (efi_ssh.c).
      */
-    efi_ssh_load(sys_table, &slmos_boot_ssh);
+    efi_ssh_load(handle, sys_table, &slmos_boot_ssh);
 #endif
 
     bs->free_pool(map);

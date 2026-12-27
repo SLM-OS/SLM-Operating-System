@@ -2,7 +2,7 @@
 """check-efi-ssh-wired.py - the EFI stub really reads the SSH files (#1400).
 
 sshd's host key and user file reach a UEFI-direct kernel only through one
-call in the stub: efi_ssh_load(sys_table, &slmos_boot_ssh) in
+call in the stub: efi_ssh_load(handle, sys_table, &slmos_boot_ssh) in
 efi_stub_entry() (kernel/arch/arm64/efi_stub.c). kernel/tests/test_boot_ssh.c
 calls efi_ssh_load() itself against a fake firmware, so with the stub's own
 call removed every QEMU test still passes and a board would make a new host
@@ -10,9 +10,11 @@ key at every boot. The end-to-end test that would notice, `make
 test-qemu-uefi`, needs UEFI firmware and is not run by CI. This check is.
 
 Source rules (efi_stub.c):
-  - efi_ssh_load(sys_table, &slmos_boot_ssh); appears exactly once, as a
+  - efi_ssh_load(handle, sys_table, &slmos_boot_ssh); appears exactly once, as a
     statement of its own at the top level of efi_stub_entry()'s body (not
-    under an if, a loop or another block);
+    under an if, a loop or another block); `handle` is that function's
+    first parameter, the image handle, through which the reader finds the
+    volume the image was loaded from (it reads no other);
   - the only preprocessor condition around it is `#if defined(NET_SSHD)`
     (no `#if 0`, no #else branch, no second condition);
   - it comes after the efi_models_load(...) call and before the
@@ -37,7 +39,10 @@ OBJDUMP = "aarch64-none-elf-objdump"
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 STRING = re.compile(r'"(?:\\.|[^"\\])*"')
 CALL = re.compile(r"\befi_ssh_load\s*\(")
-EXACT = re.compile(r"\befi_ssh_load\s*\(\s*sys_table\s*,\s*&\s*slmos_boot_ssh\s*\)\s*;")
+# `handle` is efi_stub_entry()'s image handle: the stub finds the boot
+# volume through it and reads no other volume.
+EXACT = re.compile(r"\befi_ssh_load\s*\(\s*handle\s*,\s*sys_table\s*,\s*&\s*slmos_boot_ssh\s*\)\s*;")
+ENTRY_HANDLE = re.compile(r"\befi_stub_entry\s*\(\s*efi_handle_t\s+handle\s*,")
 ENTRY = re.compile(r"\bvoid\s*\*\s*efi_stub_entry\s*\([^)]*\)\s*\{")
 SSH_IF = re.compile(r"^#\s*if\s+defined\s*\(\s*NET_SSHD\s*\)\s*$|^#\s*ifdef\s+NET_SSHD\s*$")
 
@@ -62,6 +67,10 @@ def check_source(path):
     entry = ENTRY.search(text)
     if not entry:
         fail("%s: no efi_stub_entry() definition" % path)
+    if not ENTRY_HANDLE.search(entry.group(0)):
+        fail("%s: efi_stub_entry()'s first parameter is not `efi_handle_t "
+             "handle` (the image handle the SSH reader finds the boot volume "
+             "through)" % path)
     # The function body: from its opening brace to the matching one.
     depth = 0
     end = None
@@ -84,7 +93,7 @@ def check_source(path):
     if not (entry.end() <= at < end):
         fail("%s: the efi_ssh_load() call is not in efi_stub_entry()" % path)
     if not EXACT.match(text, at):
-        fail("%s: the call is not `efi_ssh_load(sys_table, &slmos_boot_ssh);`" % path)
+        fail("%s: the call is not `efi_ssh_load(handle, sys_table, &slmos_boot_ssh);`" % path)
 
     # Top level of the body, and a statement of its own.
     body_before = text[entry.end():at]

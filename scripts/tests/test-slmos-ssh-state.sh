@@ -200,6 +200,19 @@ cost_case c-miss   "a missing cost field"             'N=4,r=8'
 cost_case c-nodig  "a cost field without digits"      'N=,r=8,p=1'
 cost_case c-long   "a cost of more than 3 digits"     'N=0004,r=8,p=1'
 cost_case c-pwrap  "a p that wraps to 1 in 32 bits"   'N=4,r=8,p=4294967297'
+# Review round 3, C6: one spelling per value, no leading zero.
+cost_case c-n04    "N with a leading zero"            'N=04,r=8,p=1'
+cost_case c-n015   "N with a leading zero"            'N=015,r=8,p=1'
+cost_case c-r08    "r with a leading zero"            'N=15,r=08,p=1'
+cost_case c-r008   "r with leading zeroes"            'N=15,r=008,p=1'
+cost_case c-p01    "p with a leading zero"            'N=15,r=8,p=01'
+cost_case c-p001   "p with leading zeroes"            'N=15,r=8,p=001'
+cost_case c-n00    "N spelled 00"                     'N=00,r=8,p=1'
+# In the one spelling, but not a cost the kernel runs.
+cost_case c-n0     "N=0"                              'N=0,r=8,p=1'
+cost_case c-n16    "N above the kernel's bound"       'N=16,r=8,p=1'
+cost_case c-r1     "r other than 8"                   'N=15,r=1,p=1'
+cost_case c-p2     "p other than 1"                   'N=15,r=8,p=2'
 f=$(mk c-ok passwd); envelope "$f" "${GOLDEN_LINE/N=4/N=15}"'\n'
 if tool check "$f" > "$T/out" 2>&1 && grep -q "1 user(s): tester" "$T/out"; then ok "check accepts the one spelling at the highest cost (N=15,r=8,p=1)"
 else fail "N=15,r=8,p=1 refused"; cat "$T/out"; fi

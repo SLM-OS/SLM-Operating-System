@@ -569,9 +569,12 @@ static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
 #define PASSWD_COST_DIGITS_MAX  3
 
 /*
- * One cost field, "<key>=<1 to 3 decimal digits><term>". Advances *pp past
- * the terminator. Nothing else is accepted: no sign, no space, no missing
- * separator.
+ * One cost field, "<key>=<number><term>", the number in its one decimal
+ * spelling: 1 to 3 digits with no leading zero ("0" itself is spelled so,
+ * and the range check refuses it). Advances *pp past the terminator.
+ * Nothing else is accepted: no sign, no space, no missing separator. With
+ * one spelling per value, a line has one text form (#1400 review round 3,
+ * C6: "N=015" and "r=008" were taken).
  */
 static bool parse_cost_field(char **pp, char key, char term, int *out)
 {
@@ -587,6 +590,7 @@ static bool parse_cost_field(char **pp, char key, char term, int *out)
         p++;
     }
     if (digits == 0 || *p != term) return false;
+    if (digits > 1 && (*pp)[2] == '0') return false;    /* leading zero */
     *pp = p + 1;
     *out = v;
     return true;

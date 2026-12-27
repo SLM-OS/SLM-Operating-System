@@ -12,10 +12,13 @@
  *   record     boot_ssh_take(): every status the stub can leave, a length
  *              larger than the array, a caller buffer that is too small;
  *              the record's bytes are zeroed whatever the outcome.
- *   stub       efi_ssh_load() against a fake firmware: both files, NVMe
- *              before SD, no directory, one file missing, a read error,
- *              a file one byte over its bound, short reads, and no
- *              fallback to another volume for a file that failed.
+ *   stub       efi_ssh_load() against a fake firmware: both files from the
+ *              volume the image was loaded from, no directory, one file
+ *              missing, a read error, a file one byte over its bound,
+ *              short reads; every failure status at each of the four
+ *              steps that find the boot volume and its directory; and
+ *              that no other volume is opened, whatever it holds, and
+ *              the firmware is never asked for a list of volumes.
  *   stores     (NET_SSHD) host_key.c and passwd.c on a boot with a record:
  *              the key and the users are used, nothing is written to
  *              /mnt/files, a missing key gives one key for the whole boot
@@ -622,7 +625,16 @@ static void test_live_record_is_the_boots_and_in_data(void)
 /* Stub: efi_ssh_load() against a fake firmware                        */
 /* ------------------------------------------------------------------ */
 
-#define FAKE_VOLS       40      /* more than the 32 the stub once stopped at */
+/*
+ * The fake has an image handle, whose loaded-image protocol names the
+ * volume the image was "loaded from" (fw.boot, the first volume added
+ * unless a test says otherwise), and any number of other volumes. The
+ * stub may ask the image handle for its loaded-image protocol and the
+ * boot volume for its file system, and nothing else: LocateHandleBuffer,
+ * ConnectController, a device-path lookup and any call on another volume
+ * are counted, and assert_tidy() fails on each.
+ */
+#define FAKE_VOLS       40
 #define FAKE_HANDLES    16
 #define NO_FAULT        UINT64_MAX
 
@@ -639,16 +651,17 @@ struct fake_volume {
     bool nvme;
     bool has_dir;
     efi_status_t dir_error;     /* returned by Open of \slmos\ssh */
+    bool dir_null;              /* that Open succeeds with no handle */
     efi_status_t sfs_error;     /* returned by HandleProtocol(file system) */
     bool sfs_null;              /* HandleProtocol succeeds with no protocol */
     efi_status_t volume_error;  /* returned by OpenVolume */
-    efi_status_t dp_error;      /* returned by HandleProtocol(device path) */
-    uint32_t dp_error_calls;    /* ...for this many calls, then it works;
-                                 * 0 with dp_error set: every call */
-    bool dp_null;               /* HandleProtocol succeeds with no path */
-    uint32_t dp_lookups;        /* HandleProtocol(device path) calls made */
+    bool volume_null;           /* OpenVolume succeeds with no root */
+    uint32_t sfs_lookups;       /* HandleProtocol(file system) calls made */
+    uint32_t opens;             /* OpenVolume calls made */
     struct fake_file key;
     struct fake_file passwd;
+    struct fake_file marker;    /* \slmos\ssh\installing */
+    bool marker_null;           /* its Open succeeds with no handle */
 };
 
 struct fake_handle {
@@ -663,15 +676,23 @@ static struct {
     struct fake_volume vols[FAKE_VOLS];
     uint32_t n_vols;
     struct fake_handle handles[FAKE_HANDLES];
-    efi_handle_t list[FAKE_VOLS];
-    int32_t pools_out;
+    struct fake_volume *boot;   /* the volume the image was loaded from */
+    efi_loaded_image_protocol_t li;
+    efi_status_t li_error;      /* returned by HandleProtocol(loaded image) */
+    bool li_null;               /* ...which succeeds with no protocol */
+    bool li_no_device;          /* the protocol's DeviceHandle is NULL */
+    uint32_t li_lookups;        /* HandleProtocol(loaded image) calls made */
     uint32_t key_opens;
+    uint32_t pw_opens;
+    uint32_t marker_opens;
     uint32_t bad;
-    bool no_handles;
-    efi_status_t locate_error;  /* returned by LocateHandleBuffer */
-    bool locate_null;           /* LocateHandleBuffer succeeds with no list */
     uint32_t volumes_opened;
+    uint32_t forbidden;         /* calls the stub must never make */
 } fw;
+
+/* The image handle: any address that is not a volume. */
+static uint8_t fake_image_tag;
+#define FAKE_IMAGE  ((efi_handle_t)&fake_image_tag)
 
 static efi_simple_file_system_protocol_t fake_sfs[FAKE_VOLS];
 static efi_boot_services_t fake_bs;
@@ -704,7 +725,8 @@ static efi_status_t fake_read(efi_file_protocol_t *self, uint64_t *size, void *b
     struct fake_handle *h = (struct fake_handle *)self;
     struct fake_file *f = h->what == 2 ? &h->vol->key : &h->vol->passwd;
 
-    if (h->what < 2 || !h->open) {
+    /* Only the two files are read: never a directory, never the marker. */
+    if ((h->what != 2 && h->what != 3) || !h->open) {
         fw.bad++;
         return EFI_DEVICE_ERROR;
     }
@@ -759,11 +781,22 @@ static efi_status_t fake_open(efi_file_protocol_t *self, efi_file_protocol_t **o
         if (!h->vol->has_dir) {
             return EFI_NOT_FOUND;
         }
+        if (h->vol->dir_null) {
+            *out = NULL;
+            return EFI_SUCCESS;
+        }
         *out = &fake_new_handle(h->vol, 1)->p;
         return EFI_SUCCESS;
     }
     static const uint16_t key_name[] = u"host_ed25519_key";
     static const uint16_t pw_name[] = u"passwd";
+    /* The install marker's name as the kernel header and the deploy
+     * script spell it, widened: the stub's own u"..." must match. */
+    static const char mark_name8[] = BOOT_SSH_INSTALL_MARKER;
+    uint16_t mark_name[sizeof(mark_name8)];
+    for (size_t i = 0; i < sizeof(mark_name8); i++) {
+        mark_name[i] = (uint16_t)(uint8_t)mark_name8[i];
+    }
     struct fake_file *f = NULL;
     int what = 0;
     if (h->what == 1 && wide_eq(name, key_name)) {
@@ -773,12 +806,25 @@ static efi_status_t fake_open(efi_file_protocol_t *self, efi_file_protocol_t **o
     } else if (h->what == 1 && wide_eq(name, pw_name)) {
         f = &h->vol->passwd;
         what = 3;
+        fw.pw_opens++;
+    } else if (h->what == 1 && wide_eq(name, mark_name)) {
+        f = &h->vol->marker;
+        what = 4;
+        fw.marker_opens++;
+        /* The marker is asked about before either file is opened. */
+        if (fw.key_opens != 0 || fw.pw_opens != 0) {
+            fw.bad++;
+        }
     }
     if (f == NULL || !f->present) {
         return EFI_NOT_FOUND;
     }
     if (f->open_error != EFI_SUCCESS) {
         return f->open_error;
+    }
+    if (what == 4 && h->vol->marker_null) {
+        *out = NULL;
+        return EFI_SUCCESS;
     }
     *out = &fake_new_handle(h->vol, what)->p;
     return EFI_SUCCESS;
@@ -788,91 +834,102 @@ static efi_status_t fake_open_volume(efi_simple_file_system_protocol_t *self,
                                      efi_file_protocol_t **root)
 {
     struct fake_volume *v = &fw.vols[self - fake_sfs];
+    v->opens++;
     if (v->volume_error != EFI_SUCCESS) {
         return v->volume_error;
+    }
+    if (v->volume_null) {
+        *root = NULL;
+        return EFI_SUCCESS;
     }
     fw.volumes_opened++;
     *root = &fake_new_handle(v, 0)->p;
     return EFI_SUCCESS;
 }
 
-static const efi_device_path_t dp_nvme[2] = {
-    { EFI_DP_TYPE_MESSAGING, EFI_DP_MSG_NVME, { 4, 0 } },
-    { EFI_DP_TYPE_END, 0xFF, { 4, 0 } },
-};
-static const efi_device_path_t dp_sd[2] = {
-    { EFI_DP_TYPE_MESSAGING, 26, { 4, 0 } },
-    { EFI_DP_TYPE_END, 0xFF, { 4, 0 } },
-};
 #define SFS_DATA1   0x964e5b22U
-#define DP_DATA1    0x09576e91U
+#define LI_DATA1    0x5b1b31a1U
 
 static efi_status_t fake_handle_protocol(efi_handle_t handle,
                                          const efi_guid_t *guid, void **out)
 {
-    struct fake_volume *v = (struct fake_volume *)handle;
-    uint32_t idx = (uint32_t)(v - fw.vols);
-    if (idx >= fw.n_vols) {
-        fw.bad++;
-        return EFI_NOT_FOUND;
-    }
-    if (guid->data1 == SFS_DATA1) {
-        if (v->sfs_error != EFI_SUCCESS) {
-            return v->sfs_error;
+    static const efi_guid_t li_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
+    static const efi_guid_t sfs_guid = EFI_SIMPLE_FILE_SYSTEM_GUID;
+
+    if (handle == FAKE_IMAGE) {
+        /* The whole GUID: a wrong byte in the stub's copy fails here. */
+        if (memcmp(guid, &li_guid, sizeof(li_guid)) != 0) {
+            fw.forbidden++;
+            return EFI_UNSUPPORTED;
         }
-        *out = v->sfs_null ? NULL : (void *)&fake_sfs[idx];
-        return EFI_SUCCESS;
-    }
-    if (guid->data1 == DP_DATA1) {
-        v->dp_lookups++;
-        if (v->dp_error != EFI_SUCCESS &&
-            (v->dp_error_calls == 0 || v->dp_lookups <= v->dp_error_calls)) {
-            return v->dp_error;
+        fw.li_lookups++;
+        if (fw.li_error != EFI_SUCCESS) {
+            return fw.li_error;
         }
-        if (v->dp_null) {
+        if (fw.li_null) {
             *out = NULL;
             return EFI_SUCCESS;
         }
-        *out = (void *)(v->nvme ? dp_nvme : dp_sd);
+        memset(&fw.li, 0, sizeof(fw.li));
+        fw.li.revision = 0x1000;
+        fw.li.parent_handle = &fw.li;       /* not a volume */
+        fw.li.system_table = &fake_st;
+        fw.li.device_handle = fw.li_no_device ? NULL : (efi_handle_t)fw.boot;
+        *out = &fw.li;
         return EFI_SUCCESS;
     }
-    return EFI_NOT_FOUND;
+    struct fake_volume *v = (struct fake_volume *)handle;
+    uint32_t idx = (uint32_t)(v - fw.vols);
+    if (handle == NULL || idx >= fw.n_vols) {
+        fw.bad++;
+        return EFI_NOT_FOUND;
+    }
+    if (memcmp(guid, &sfs_guid, sizeof(sfs_guid)) != 0) {
+        fw.forbidden++;         /* a device path, block I/O, anything else */
+        return EFI_UNSUPPORTED;
+    }
+    v->sfs_lookups++;
+    if (v->sfs_error != EFI_SUCCESS) {
+        return v->sfs_error;
+    }
+    *out = v->sfs_null ? NULL : (void *)&fake_sfs[idx];
+    return EFI_SUCCESS;
 }
 
+/*
+ * The stub must not look for volumes. These answer the way the firmware
+ * did in review round 3, C1 (out of resources), so a stub that did call
+ * them would also get the wrong result, not just a count.
+ */
 static efi_status_t fake_locate_handle_buffer(uint32_t search,
                                               const efi_guid_t *guid, void *key,
                                               uint64_t *n, efi_handle_t **out)
 {
+    (void)search;
+    (void)guid;
     (void)key;
-    if (search != EFI_LOCATE_BY_PROTOCOL || guid->data1 != SFS_DATA1) {
-        fw.bad++;
-    }
-    if (fw.no_handles) {
-        return EFI_NOT_FOUND;
-    }
-    if (fw.locate_error != EFI_SUCCESS) {
-        return fw.locate_error;
-    }
-    if (fw.locate_null) {
-        *n = fw.n_vols;
-        *out = NULL;
-        return EFI_SUCCESS;
-    }
-    for (uint32_t i = 0; i < fw.n_vols; i++) {
-        fw.list[i] = &fw.vols[i];
-    }
-    fw.pools_out++;
-    *n = fw.n_vols;
-    *out = fw.list;
-    return EFI_SUCCESS;
+    (void)n;
+    (void)out;
+    fw.forbidden++;
+    return EFI_OUT_OF_RESOURCES;
+}
+
+static efi_status_t fake_connect_controller(efi_handle_t controller,
+                                            efi_handle_t *driver_image,
+                                            void *remaining_path, bool recursive)
+{
+    (void)controller;
+    (void)driver_image;
+    (void)remaining_path;
+    (void)recursive;
+    fw.forbidden++;
+    return EFI_OUT_OF_RESOURCES;
 }
 
 static efi_status_t fake_free_pool(void *buf)
 {
-    if (buf != fw.list) {
-        fw.bad++;
-    }
-    fw.pools_out--;
+    (void)buf;
+    fw.forbidden++;             /* the stub allocates nothing */
     return EFI_SUCCESS;
 }
 
@@ -882,6 +939,7 @@ static void fw_reset(void)
     fake_bs = (efi_boot_services_t){
         .free_pool = fake_free_pool,
         .handle_protocol = fake_handle_protocol,
+        .connect_controller = fake_connect_controller,
         .locate_handle_buffer = fake_locate_handle_buffer,
     };
     fake_st = (efi_system_table_t){ .boot_services = &fake_bs };
@@ -899,6 +957,28 @@ static struct fake_volume *add_volume(bool nvme, bool has_dir)
     struct fake_volume *v = &fw.vols[fw.n_vols++];
     v->nvme = nvme;
     v->has_dir = has_dir;
+    if (fw.boot == NULL) {
+        fw.boot = v;            /* the first one, unless the test moves it */
+    }
+    return v;
+}
+
+static void set_file(struct fake_file *f, const uint8_t *data, uint64_t size);
+
+/* A volume that is not the boot volume, holding a whole, valid key and
+ * user file: files the stub must never read. */
+static uint8_t g_other_key[BOOT_SSH_KEY_FILE_MAX];
+static uint8_t g_other_pw[BOOT_SSH_PASSWD_FILE_MAX];
+
+static struct fake_volume *add_other_volume_with_files(bool nvme)
+{
+    struct fake_volume *boot = fw.boot;
+    struct fake_volume *v = add_volume(nvme, true);
+    size_t kn = make_key_file(g_other_key);
+    size_t pn = make_passwd_file(g_other_pw, GOLDEN_LINE);
+    set_file(&v->key, g_other_key, kn);
+    set_file(&v->passwd, g_other_pw, pn);
+    fw.boot = boot;             /* NULL stays NULL: the caller sets it */
     return v;
 }
 
@@ -911,9 +991,21 @@ static void set_file(struct fake_file *f, const uint8_t *data, uint64_t size)
 static void assert_tidy(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0, fw.bad);
-    TEST_ASSERT_EQUAL_INT32(0, fw.pools_out);
     for (uint32_t i = 0; i < FAKE_HANDLES; i++) {
         TEST_ASSERT_FALSE(fw.handles[i].open);
+    }
+    /* No search for volumes, no device path, no allocation; the image
+     * handle asked once; and no volume but the boot volume touched. */
+    TEST_ASSERT_EQUAL_UINT32(0, fw.forbidden);
+    TEST_ASSERT_EQUAL_UINT32(1, fw.li_lookups);
+    for (uint32_t i = 0; i < fw.n_vols; i++) {
+        if (&fw.vols[i] != fw.boot) {
+            TEST_ASSERT_EQUAL_UINT32(0, fw.vols[i].sfs_lookups);
+            TEST_ASSERT_EQUAL_UINT32(0, fw.vols[i].opens);
+        } else {
+            TEST_ASSERT_TRUE(fw.vols[i].sfs_lookups <= 1u);
+            TEST_ASSERT_TRUE(fw.vols[i].opens <= 1u);
+        }
     }
 }
 
@@ -926,7 +1018,7 @@ static void test_stub_delivers_both_files(void)
     set_file(&v->key, g_file, kn);
     set_file(&v->passwd, g_file2, pn);
 
-    efi_ssh_load(&fake_st, &g_rec);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
     TEST_ASSERT_EQUAL_UINT32(kn, g_rec.key.len);
     TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.key_data, g_file, kn));
@@ -954,7 +1046,7 @@ static void test_stub_reads_in_short_pieces(void)
     struct fake_volume *v = add_volume(true, true);
     set_file(&v->passwd, g_file2, pn);
     v->passwd.chunk = 7;
-    efi_ssh_load(&fake_st, &g_rec);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.passwd.status);
     TEST_ASSERT_EQUAL_UINT32(pn, g_rec.passwd.len);
     TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.passwd_data, g_file2, pn));
@@ -962,26 +1054,24 @@ static void test_stub_reads_in_short_pieces(void)
     assert_tidy();
 }
 
-static void test_stub_no_volume_or_no_directory_is_absent(void)
+static void test_stub_no_directory_is_absent(void)
 {
-    /* No volumes at all. */
-    fw_reset();
-    fw.no_handles = true;
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.key.status);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
-    TEST_ASSERT_TRUE(all_zero(g_rec.key_data, sizeof(g_rec.key_data)));
-    assert_tidy();
-
-    /* Volumes without \slmos\ssh. "Absent", never "the stub did not run". */
-    fw_reset();
-    add_volume(true, false);
-    add_volume(false, false);
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.key.status);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
-    TEST_ASSERT_TRUE(all_zero(g_rec.passwd_data, sizeof(g_rec.passwd_data)));
-    assert_tidy();
+    /* The boot volume opens and has no \slmos\ssh: "absent" with the
+     * firmware's EFI_NOT_FOUND, never "the stub did not run", whatever
+     * the medium. */
+    for (int nvme = 0; nvme < 2; nvme++) {
+        fw_reset();
+        add_volume(nvme != 0, false);
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.key.status);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
+        TEST_ASSERT_TRUE(g_rec.key.efi_status == EFI_NOT_FOUND);
+        TEST_ASSERT_TRUE(g_rec.passwd.efi_status == EFI_NOT_FOUND);
+        TEST_ASSERT_TRUE(all_zero(g_rec.key_data, sizeof(g_rec.key_data)));
+        TEST_ASSERT_TRUE(all_zero(g_rec.passwd_data, sizeof(g_rec.passwd_data)));
+        TEST_ASSERT_EQUAL_UINT32(1, fw.volumes_opened);
+        assert_tidy();
+    }
 }
 
 static void test_stub_one_file_missing(void)
@@ -990,27 +1080,82 @@ static void test_stub_one_file_missing(void)
     size_t pn = make_passwd_file(g_file2, GOLDEN_LINE);
     struct fake_volume *v = add_volume(true, true);
     set_file(&v->passwd, g_file2, pn);
-    efi_ssh_load(&fake_st, &g_rec);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.key.status);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.passwd.status);
     assert_tidy();
 }
 
-static void test_stub_prefers_nvme(void)
+/*
+ * Review round 3, C1 and C5: the files come from the volume the image
+ * was loaded from, whatever its medium and wherever the firmware would
+ * list it; a second volume with valid files is never opened.
+ */
+static void test_stub_reads_only_the_boot_volume(void)
+{
+    static uint8_t mine[BOOT_SSH_KEY_FILE_MAX];
+    memset(mine, 0x33, sizeof(mine));       /* not the other volume's key */
+
+    /* boot_nvme: the boot volume's medium; the other volume is the other
+     * medium. boot_first: which of the two the firmware has first. */
+    for (int boot_nvme = 0; boot_nvme < 2; boot_nvme++) {
+        for (int boot_first = 0; boot_first < 2; boot_first++) {
+            fw_reset();
+            struct fake_volume *boot = NULL;
+            if (boot_first == 0) {
+                add_other_volume_with_files(boot_nvme == 0);
+            }
+            fw.boot = boot = add_volume(boot_nvme != 0, true);
+            set_file(&boot->key, mine, sizeof(mine));
+            if (boot_first != 0) {
+                add_other_volume_with_files(boot_nvme == 0);
+            }
+            efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+            TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
+            TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.key_data, mine, sizeof(mine)));
+            /* The boot volume has no user file: absent, not the other
+             * volume's. */
+            TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
+            TEST_ASSERT_TRUE(all_zero(g_rec.passwd_data,
+                                      sizeof(g_rec.passwd_data)));
+            TEST_ASSERT_EQUAL_UINT32(1, fw.key_opens);
+            TEST_ASSERT_EQUAL_UINT32(1, fw.volumes_opened);
+            assert_tidy();
+        }
+    }
+}
+
+/*
+ * Review round 3, C2: after `--ssh-state-clear` the boot volume has no
+ * \slmos\ssh. The boot must then have no stored key and no users, even
+ * with whole, valid files on other volumes.
+ */
+static void test_stub_clear_then_boot_reads_no_other_volume(void)
 {
     fw_reset();
-    size_t kn = make_key_file(g_file);
-    static uint8_t other[BOOT_SSH_KEY_FILE_MAX];
-    memset(other, 0x33, sizeof(other));
-    struct fake_volume *sd = add_volume(false, true);
-    set_file(&sd->key, other, sizeof(other));
-    struct fake_volume *nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
-    TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.key_data, g_file, kn));
-    TEST_ASSERT_EQUAL_UINT32(1, fw.key_opens);      /* the SD copy unread */
+    add_other_volume_with_files(false);     /* an SD card */
+    struct fake_volume *boot = add_volume(true, false);
+    fw.boot = boot;
+    add_other_volume_with_files(true);      /* a second NVMe volume */
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.key.status);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
+    TEST_ASSERT_TRUE(all_zero(g_rec.key_data, sizeof(g_rec.key_data)));
+    TEST_ASSERT_TRUE(all_zero(g_rec.passwd_data, sizeof(g_rec.passwd_data)));
+    TEST_ASSERT_EQUAL_UINT32(0, fw.key_opens);
+    TEST_ASSERT_EQUAL_UINT32(1, fw.volumes_opened);
+    TEST_ASSERT_EQUAL_UINT32(1, boot->opens);
     assert_tidy();
+
+    /* The kernel side: "no file", so a key for this boot and no users. */
+    uint8_t out[64];
+    size_t len = 99;
+    TEST_ASSERT_EQUAL_INT(BOOT_SSH_TAKE_ABSENT,
+        boot_ssh_take(&g_rec, BOOT_SSH_KIND_HOST_KEY, out, sizeof(out), &len,
+                      NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(BOOT_SSH_TAKE_ABSENT,
+        boot_ssh_take(&g_rec, BOOT_SSH_KIND_PASSWD, g_file, sizeof(g_file),
+                      &len, NULL, NULL));
 }
 
 static void test_stub_read_error_is_recorded_and_wiped(void)
@@ -1023,7 +1168,7 @@ static void test_stub_read_error_is_recorded_and_wiped(void)
     v->key.chunk = 40;
     v->key.read_error_at = 60;      /* the second Read fails */
     set_file(&v->passwd, g_file2, pn);
-    efi_ssh_load(&fake_st, &g_rec);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.key.status);
     TEST_ASSERT_TRUE(g_rec.key.efi_status == EFI_DEVICE_ERROR);
     TEST_ASSERT_EQUAL_UINT32(0, g_rec.key.len);
@@ -1039,7 +1184,7 @@ static void test_stub_read_error_is_recorded_and_wiped(void)
     v = add_volume(true, true);
     set_file(&v->key, g_file, kn);
     v->key.open_error = EFI_DEVICE_ERROR;
-    efi_ssh_load(&fake_st, &g_rec);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.key.status);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
     assert_tidy();
@@ -1047,28 +1192,93 @@ static void test_stub_read_error_is_recorded_and_wiped(void)
 
 static void test_stub_no_fallback_to_another_volume(void)
 {
+    /* The boot volume's key cannot be read; readable copies of both files
+     * are on another volume. They are not used. */
     fw_reset();
     size_t kn = make_key_file(g_file);
-    struct fake_volume *nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    nvme->key.read_error_at = 0;
-    struct fake_volume *sd = add_volume(false, true);
-    set_file(&sd->key, g_file, kn);     /* a readable copy elsewhere */
-    efi_ssh_load(&fake_st, &g_rec);
+    struct fake_volume *boot = add_volume(true, true);
+    set_file(&boot->key, g_file, kn);
+    boot->key.read_error_at = 0;
+    add_other_volume_with_files(false);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.key.status);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
     TEST_ASSERT_EQUAL_UINT32(1, fw.key_opens);
     assert_tidy();
 
-    /* A directory that cannot be opened is not "no directory". */
+    /* The boot volume's files are both over their bounds. */
+    static uint8_t big[BOOT_SSH_PASSWD_FILE_MAX + 1u];
+    memset(big, 0x66, sizeof(big));
     fw_reset();
-    nvme = add_volume(true, true);
-    nvme->dir_error = EFI_DEVICE_ERROR;
-    sd = add_volume(false, true);
-    set_file(&sd->key, g_file, kn);
-    efi_ssh_load(&fake_st, &g_rec);
+    boot = add_volume(false, true);
+    set_file(&boot->key, big, BOOT_SSH_KEY_FILE_MAX + 1u);
+    set_file(&boot->passwd, big, sizeof(big));
+    add_other_volume_with_files(true);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_TOO_BIG, g_rec.key.status);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_TOO_BIG, g_rec.passwd.status);
+    assert_tidy();
+}
+
+/* Statuses a firmware call can fail with. EFI_NOT_FOUND is among them on
+ * purpose: only at the directory and file lookups does it mean "absent". */
+static const efi_status_t k_fail[] = {
+    EFI_LOAD_ERROR, EFI_UNSUPPORTED, EFI_DEVICE_ERROR, EFI_OUT_OF_RESOURCES,
+    EFI_NOT_FOUND,
+};
+#define N_FAIL  (sizeof(k_fail) / sizeof(k_fail[0]))
+
+/* Step 4 and the file lookups: a failure other than EFI_NOT_FOUND is a
+ * read error, never "absent", and no other volume stands in. */
+static void test_stub_directory_or_file_failure_is_refused(void)
+{
+    size_t kn = make_key_file(g_file);
+    size_t pn = make_passwd_file(g_file2, GOLDEN_LINE);
+
+    for (size_t i = 0; i < N_FAIL; i++) {
+        if (k_fail[i] == EFI_NOT_FOUND) {
+            continue;       /* test_stub_no_directory_is_absent */
+        }
+        /* The directory. */
+        fw_reset();
+        struct fake_volume *boot = add_volume(true, true);
+        set_file(&boot->key, g_file, kn);
+        boot->dir_error = k_fail[i];
+        add_other_volume_with_files(false);
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.key.status);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.passwd.status);
+        TEST_ASSERT_TRUE(g_rec.key.efi_status == k_fail[i]);
+        TEST_ASSERT_TRUE(g_rec.passwd.efi_status == k_fail[i]);
+        TEST_ASSERT_EQUAL_UINT32(0, fw.key_opens);
+        assert_tidy();
+        take_refused(BOOT_SSH_KIND_HOST_KEY, BOOT_SSH_V_READ_ERROR);
+        take_refused(BOOT_SSH_KIND_PASSWD, BOOT_SSH_V_READ_ERROR);
+
+        /* One file's Open; the other file is still read. */
+        fw_reset();
+        boot = add_volume(true, true);
+        set_file(&boot->key, g_file, kn);
+        set_file(&boot->passwd, g_file2, pn);
+        boot->passwd.open_error = k_fail[i];
+        add_other_volume_with_files(false);
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.passwd.status);
+        TEST_ASSERT_TRUE(g_rec.passwd.efi_status == k_fail[i]);
+        assert_tidy();
+    }
+
+    /* The directory's Open succeeds and hands back no handle: a failure,
+     * not dereferenced. */
+    fw_reset();
+    struct fake_volume *boot = add_volume(true, true);
+    set_file(&boot->key, g_file, kn);
+    boot->dir_null = true;
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.key.status);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.passwd.status);
-    TEST_ASSERT_EQUAL_UINT32(0, fw.key_opens);
+    TEST_ASSERT_TRUE(g_rec.key.efi_status == EFI_DEVICE_ERROR);
     assert_tidy();
 }
 
@@ -1100,246 +1310,211 @@ static void assert_undetermined(efi_status_t want)
     take_refused(BOOT_SSH_KIND_PASSWD, BOOT_SSH_V_UNDETERMINED);
 }
 
-static void test_stub_locate_failure_is_not_absent(void)
+/* A boot volume with both files, and another volume with both files: the
+ * fixture for every "undetermined" case. Neither may be read. */
+static struct fake_volume *boot_and_other_with_files(void)
 {
     size_t kn = make_key_file(g_file);
-
-    /* LocateHandleBuffer fails for a reason other than "no volumes". */
+    size_t pn = make_passwd_file(g_file2, GOLDEN_LINE);
     fw_reset();
-    struct fake_volume *v = add_volume(true, true);
-    set_file(&v->key, g_file, kn);
-    fw.locate_error = EFI_DEVICE_ERROR;
-    efi_ssh_load(&fake_st, &g_rec);
+    struct fake_volume *boot = add_volume(true, true);
+    set_file(&boot->key, g_file, kn);
+    set_file(&boot->passwd, g_file2, pn);
+    add_other_volume_with_files(false);
+    return boot;
+}
+
+/* Step 1: the image handle's loaded-image protocol. */
+static void test_stub_loaded_image_failure_is_not_absent(void)
+{
+    /* Every failure status, EFI_NOT_FOUND included: the firmware not
+     * finding the protocol says nothing about the files. */
+    for (size_t i = 0; i < N_FAIL; i++) {
+        boot_and_other_with_files();
+        fw.li_error = k_fail[i];
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
+        TEST_ASSERT_EQUAL_UINT32(0, fw.boot->sfs_lookups);
+        assert_undetermined(k_fail[i]);
+    }
+
+    /* Success with no protocol is a failure too, and is not dereferenced. */
+    boot_and_other_with_files();
+    fw.li_null = true;
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(0, fw.boot->sfs_lookups);
     assert_undetermined(EFI_DEVICE_ERROR);
 
-    fw_reset();
-    v = add_volume(true, true);
-    set_file(&v->key, g_file, kn);
-    fw.locate_error = EFI_OUT_OF_RESOURCES;
-    efi_ssh_load(&fake_st, &g_rec);
-    assert_undetermined(EFI_OUT_OF_RESOURCES);
+    /* An image with no device handle (started from memory) has no boot
+     * volume: undetermined, and HandleProtocol is not called on NULL. */
+    boot_and_other_with_files();
+    fw.li_no_device = true;
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(0, fw.boot->sfs_lookups);
+    assert_undetermined(EFI_NOT_FOUND);
+}
 
-    /* Success with no list is a failure too, and is not dereferenced. */
-    fw_reset();
-    v = add_volume(true, true);
-    set_file(&v->key, g_file, kn);
-    fw.locate_null = true;
-    efi_ssh_load(&fake_st, &g_rec);
+/* Steps 2 and 3: the boot volume's file system and its root. */
+static void test_stub_boot_volume_failure_is_not_absent(void)
+{
+    struct fake_volume *boot;
+
+    for (size_t i = 0; i < N_FAIL; i++) {
+        /* HandleProtocol(file system) on the boot volume. EFI_UNSUPPORTED
+         * is "this device has no file system" (a network boot): still not
+         * "absent". */
+        boot = boot_and_other_with_files();
+        boot->sfs_error = k_fail[i];
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(0, boot->opens);
+        assert_undetermined(k_fail[i]);
+
+        /* OpenVolume. */
+        boot = boot_and_other_with_files();
+        boot->volume_error = k_fail[i];
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(1, boot->opens);
+        TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
+        assert_undetermined(k_fail[i]);
+    }
+
+    /* Each succeeding with nothing handed back. */
+    boot = boot_and_other_with_files();
+    boot->sfs_null = true;
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(0, boot->opens);
+    assert_undetermined(EFI_DEVICE_ERROR);
+
+    boot = boot_and_other_with_files();
+    boot->volume_null = true;
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     assert_undetermined(EFI_DEVICE_ERROR);
 }
 
-static void test_stub_volume_that_will_not_open_is_not_skipped(void)
+/*
+ * Review round 3, C4: what an install that stopped half way leaves. The
+ * deploy script's marker is in \slmos\ssh from before its first change
+ * to after its last; with it there the two files may be one old and one
+ * new, each whole and valid. The stub reads neither and the kernel
+ * refuses both.
+ */
+static void test_stub_install_marker_refuses_both(void)
 {
+    static const uint8_t nothing[1] = { 0 };
     size_t kn = make_key_file(g_file);
+    size_t pn = make_passwd_file(g_file2, GOLDEN_LINE);
+    struct fake_volume *boot;
 
-    /* HandleProtocol fails on the NVMe volume; an SD volume has a
-     * readable key. The SD copy is not used. */
-    fw_reset();
-    struct fake_volume *nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    nvme->sfs_error = EFI_DEVICE_ERROR;
-    struct fake_volume *sd = add_volume(false, true);
-    set_file(&sd->key, g_file, kn);
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
-    assert_undetermined(EFI_DEVICE_ERROR);
+    /* Both files whole and valid, and the marker (empty, as the script
+     * makes it, or with bytes in it): neither file is even opened. */
+    for (uint64_t size = 0; size < 2; size++) {
+        boot = boot_and_other_with_files();
+        set_file(&boot->marker, nothing, size);
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_PARTIAL, g_rec.key.status);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_PARTIAL, g_rec.passwd.status);
+        TEST_ASSERT_EQUAL_UINT32(0, g_rec.key.len);
+        TEST_ASSERT_EQUAL_UINT32(0, g_rec.passwd.len);
+        TEST_ASSERT_TRUE(all_zero(g_rec.key_data, sizeof(g_rec.key_data)));
+        TEST_ASSERT_TRUE(all_zero(g_rec.passwd_data, sizeof(g_rec.passwd_data)));
+        TEST_ASSERT_EQUAL_UINT32(1, fw.marker_opens);
+        TEST_ASSERT_EQUAL_UINT32(0, fw.key_opens);
+        TEST_ASSERT_EQUAL_UINT32(0, fw.pw_opens);
+        assert_tidy();
+        take_refused(BOOT_SSH_KIND_HOST_KEY, BOOT_SSH_V_PARTIAL);
+        take_refused(BOOT_SSH_KIND_PASSWD, BOOT_SSH_V_PARTIAL);
+    }
 
-    /* HandleProtocol succeeds and hands back no protocol. */
-    fw_reset();
-    nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    nvme->sfs_null = true;
-    sd = add_volume(false, true);
-    set_file(&sd->key, g_file, kn);
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
-    assert_undetermined(EFI_DEVICE_ERROR);
+    /* The mixed pairs themselves: only the key, or only the user file,
+     * beside the marker. Still both refused, not one used and one
+     * "absent". */
+    for (int only_key = 0; only_key < 2; only_key++) {
+        fw_reset();
+        boot = add_volume(true, true);
+        if (only_key != 0) {
+            set_file(&boot->key, g_file, kn);
+        } else {
+            set_file(&boot->passwd, g_file2, pn);
+        }
+        set_file(&boot->marker, nothing, 0);
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_PARTIAL, g_rec.key.status);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_PARTIAL, g_rec.passwd.status);
+        TEST_ASSERT_EQUAL_UINT32(0, fw.key_opens + fw.pw_opens);
+        assert_tidy();
+    }
 
-    /* OpenVolume fails on the NVMe volume. */
-    fw_reset();
-    nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    nvme->volume_error = EFI_OUT_OF_RESOURCES;
-    sd = add_volume(false, true);
-    set_file(&sd->key, g_file, kn);
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
-    assert_undetermined(EFI_OUT_OF_RESOURCES);
+    /* Whether the marker is there cannot be told: both refused as read
+     * errors with the firmware's status, neither file opened. */
+    for (size_t i = 0; i < N_FAIL; i++) {
+        if (k_fail[i] == EFI_NOT_FOUND) {
+            continue;       /* "no marker": every other stub test */
+        }
+        boot = boot_and_other_with_files();
+        set_file(&boot->marker, nothing, 0);
+        boot->marker.open_error = k_fail[i];
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.key.status);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.passwd.status);
+        TEST_ASSERT_TRUE(g_rec.key.efi_status == k_fail[i]);
+        TEST_ASSERT_TRUE(g_rec.passwd.efi_status == k_fail[i]);
+        TEST_ASSERT_EQUAL_UINT32(0, fw.key_opens + fw.pw_opens);
+        assert_tidy();
+    }
+    boot = boot_and_other_with_files();
+    set_file(&boot->marker, nothing, 0);
+    boot->marker_null = true;
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.key.status);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.passwd.status);
+    TEST_ASSERT_TRUE(g_rec.key.efi_status == EFI_DEVICE_ERROR);
+    TEST_ASSERT_EQUAL_UINT32(0, fw.key_opens + fw.pw_opens);
+    assert_tidy();
 
-    /* The failing volume comes after one without the directory: still not
-     * "absent", whichever volume it is. */
-    fw_reset();
-    add_volume(true, false);
-    sd = add_volume(false, true);
-    set_file(&sd->key, g_file, kn);
-    sd->volume_error = EFI_DEVICE_ERROR;
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(1, fw.volumes_opened);
-    assert_undetermined(EFI_DEVICE_ERROR);
-
-    /* A volume that would fail is not touched once an earlier one has the
-     * directory: the files it decided stand. */
-    fw_reset();
-    nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    sd = add_volume(false, true);
-    sd->volume_error = EFI_DEVICE_ERROR;
-    efi_ssh_load(&fake_st, &g_rec);
+    /* Without the marker every other stub test asks for it once, before
+     * the files; checked here once. */
+    boot = boot_and_other_with_files();
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
-    TEST_ASSERT_EQUAL_UINT32(1, fw.volumes_opened);
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.passwd.status);
+    TEST_ASSERT_EQUAL_UINT32(1, fw.marker_opens);
     assert_tidy();
 }
 
-static void test_stub_visits_every_volume(void)
+/*
+ * Review round 3, C1: the result does not depend on finding or
+ * connecting volumes. The fake's LocateHandleBuffer and ConnectController
+ * fail with EFI_OUT_OF_RESOURCES (the reviewed failure) and count their
+ * calls; assert_tidy() requires none. The boot volume is the last of 40,
+ * past any limit a search could have.
+ */
+static void test_stub_never_searches_for_volumes(void)
 {
-    /* The only directory is on the last of 40 volumes: no handle limit
-     * drops it (the stub once stopped at 32). */
-    fw_reset();
     size_t kn = make_key_file(g_file);
+    size_t pn = make_passwd_file(g_file2, GOLDEN_LINE);
+
+    fw_reset();
     for (uint32_t i = 0; i < FAKE_VOLS - 1u; i++) {
-        add_volume(false, false);
+        if (i % 2u == 0) {
+            add_other_volume_with_files(i % 4u == 0);
+        } else {
+            struct fake_volume *boot = fw.boot;
+            add_volume(true, false);
+            fw.boot = boot;
+        }
     }
     struct fake_volume *last = add_volume(false, true);
+    fw.boot = last;
     set_file(&last->key, g_file, kn);
-    efi_ssh_load(&fake_st, &g_rec);
+    set_file(&last->passwd, g_file2, pn);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
     TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.key_data, g_file, kn));
-    TEST_ASSERT_EQUAL_UINT32(FAKE_VOLS, fw.volumes_opened);
-    assert_tidy();
-
-    /* And 40 volumes without it are all asked before "absent". */
-    fw_reset();
-    for (uint32_t i = 0; i < FAKE_VOLS; i++) {
-        add_volume(i == 7u, false);
-    }
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.key.status);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_ABSENT, g_rec.passwd.status);
-    TEST_ASSERT_EQUAL_UINT32(FAKE_VOLS, fw.volumes_opened);
-    assert_tidy();
-}
-
-/* Review round 2, C1: each volume's device path is asked once. */
-static void test_stub_ranks_each_volume_once(void)
-{
-    size_t kn = make_key_file(g_file);
-    static uint8_t other[BOOT_SSH_KEY_FILE_MAX];
-    memset(other, 0x44, sizeof(other));
-
-    /* SD, NVMe without the directory, SD, NVMe with it, NVMe with another
-     * key: the first NVMe volume with the directory decides, the SD
-     * volumes are not opened, and no volume is asked twice. */
-    fw_reset();
-    struct fake_volume *sd1 = add_volume(false, true);
-    set_file(&sd1->key, other, sizeof(other));
-    add_volume(true, false);
-    struct fake_volume *sd2 = add_volume(false, true);
-    set_file(&sd2->key, other, sizeof(other));
-    struct fake_volume *nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    struct fake_volume *nvme2 = add_volume(true, true);
-    set_file(&nvme2->key, other, sizeof(other));
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
-    TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.key_data, g_file, kn));
-    TEST_ASSERT_EQUAL_UINT32(1, fw.key_opens);
-    TEST_ASSERT_EQUAL_UINT32(2, fw.volumes_opened);     /* the two NVMe */
-    for (uint32_t i = 0; i < fw.n_vols; i++) {
-        TEST_ASSERT_EQUAL_UINT32(1, fw.vols[i].dp_lookups);
-    }
-    assert_tidy();
-
-    /* No NVMe volume: the SD volumes in the firmware's order. */
-    fw_reset();
-    sd1 = add_volume(false, false);
-    sd2 = add_volume(false, true);
-    set_file(&sd2->key, g_file, kn);
-    struct fake_volume *sd3 = add_volume(false, true);
-    set_file(&sd3->key, other, sizeof(other));
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
-    TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.key_data, g_file, kn));
-    TEST_ASSERT_EQUAL_UINT32(2, fw.volumes_opened);
-    for (uint32_t i = 0; i < fw.n_vols; i++) {
-        TEST_ASSERT_EQUAL_UINT32(1, fw.vols[i].dp_lookups);
-    }
-    assert_tidy();
-}
-
-/* Review round 2, C1: a device-path lookup that fails is not "not NVMe",
- * and never hides the volume. */
-static void test_stub_device_path_failure_is_not_absent(void)
-{
-    size_t kn = make_key_file(g_file);
-    static uint8_t other[BOOT_SSH_KEY_FILE_MAX];
-    memset(other, 0x55, sizeof(other));
-
-    /* The reviewed failure: the only volume is the NVMe one with the key,
-     * and its lookup fails once, then works. With two passes that each
-     * asked, neither visited it and both files read as absent. */
-    fw_reset();
-    struct fake_volume *nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    nvme->dp_error = EFI_DEVICE_ERROR;
-    nvme->dp_error_calls = 1;
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(1, nvme->dp_lookups);
-    TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
-    assert_undetermined(EFI_DEVICE_ERROR);
-
-    /* The same with an SD volume that has a readable key: it is not used
-     * in place of the volume whose medium is unknown, wherever that
-     * volume is in the list. */
-    for (int order = 0; order < 2; order++) {
-        fw_reset();
-        struct fake_volume *sd = NULL;
-        if (order == 0) {
-            sd = add_volume(false, true);
-        }
-        nvme = add_volume(true, true);
-        set_file(&nvme->key, g_file, kn);
-        nvme->dp_error = EFI_OUT_OF_RESOURCES;
-        if (order == 1) {
-            sd = add_volume(false, true);
-        }
-        set_file(&sd->key, other, sizeof(other));
-        efi_ssh_load(&fake_st, &g_rec);
-        TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
-        assert_undetermined(EFI_OUT_OF_RESOURCES);
-    }
-
-    /* Success with no device path is a failure too, not dereferenced. */
-    fw_reset();
-    nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    nvme->dp_null = true;
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(0, fw.volumes_opened);
-    assert_undetermined(EFI_DEVICE_ERROR);
-
-    /* EFI_UNSUPPORTED is the firmware's answer "this handle has no device
-     * path": such a volume is not NVMe, and it is still visited. */
-    fw_reset();
-    struct fake_volume *plain = add_volume(false, true);
-    set_file(&plain->key, other, sizeof(other));
-    plain->dp_error = EFI_UNSUPPORTED;
-    nvme = add_volume(true, true);
-    set_file(&nvme->key, g_file, kn);
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
-    TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.key_data, g_file, kn));
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.passwd.status);
+    TEST_ASSERT_EQUAL_INT(0, memcmp(g_rec.passwd_data, g_file2, pn));
     TEST_ASSERT_EQUAL_UINT32(1, fw.volumes_opened);
-    assert_tidy();
-
-    fw_reset();
-    plain = add_volume(false, true);
-    set_file(&plain->key, g_file, kn);
-    plain->dp_error = EFI_UNSUPPORTED;
-    efi_ssh_load(&fake_st, &g_rec);
-    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
-    TEST_ASSERT_EQUAL_UINT32(1, plain->dp_lookups);
-    TEST_ASSERT_EQUAL_UINT32(1, fw.volumes_opened);
+    TEST_ASSERT_EQUAL_UINT32(1, last->sfs_lookups);
+    TEST_ASSERT_EQUAL_UINT32(0, fw.forbidden);
     assert_tidy();
 }
 
@@ -1353,7 +1528,7 @@ static void test_stub_bounds_the_sizes(void)
     struct fake_volume *v = add_volume(true, true);
     set_file(&v->key, big, BOOT_SSH_KEY_FILE_MAX + 1u);
     set_file(&v->passwd, big, BOOT_SSH_PASSWD_FILE_MAX + 1u);
-    efi_ssh_load(&fake_st, &g_rec);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_TOO_BIG, g_rec.key.status);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_TOO_BIG, g_rec.passwd.status);
     TEST_ASSERT_TRUE(all_zero(g_rec.key_data, sizeof(g_rec.key_data)));
@@ -1371,7 +1546,7 @@ static void test_stub_bounds_the_sizes(void)
     set_file(&v->passwd, big, sizeof(big));
     static struct { struct boot_ssh_record r; uint8_t guard[64]; } boxed;
     memset(&boxed, 0xA5, sizeof(boxed));
-    efi_ssh_load(&fake_st, &boxed.r);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &boxed.r);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_TOO_BIG, boxed.r.key.status);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_TOO_BIG, boxed.r.passwd.status);
     for (size_t i = 0; i < sizeof(boxed.guard); i++) {
@@ -1384,7 +1559,7 @@ static void test_stub_bounds_the_sizes(void)
     v = add_volume(true, true);
     set_file(&v->key, big, BOOT_SSH_KEY_FILE_MAX);
     set_file(&v->passwd, big, BOOT_SSH_PASSWD_FILE_MAX);
-    efi_ssh_load(&fake_st, &g_rec);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_KEY_FILE_MAX, g_rec.key.len);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.passwd.status);
@@ -1395,7 +1570,7 @@ static void test_stub_bounds_the_sizes(void)
     fw_reset();
     v = add_volume(true, true);
     set_file(&v->key, big, 0);
-    efi_ssh_load(&fake_st, &g_rec);
+    efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, g_rec.key.status);
     TEST_ASSERT_EQUAL_UINT32(0, g_rec.key.len);
     take_refused(BOOT_SSH_KIND_HOST_KEY, BOOT_SSH_V_SHORT);
@@ -1554,6 +1729,12 @@ static void test_host_key_damaged_is_refused_not_replaced(void)
     g_rec.key.efi_status = EFI_DEVICE_ERROR;
     expect_key_refused();
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_V_UNDETERMINED, slmos_boot_ssh.key.verdict);
+    /* An install of the two files that was not finished (review round 3,
+     * C4): no key is made in its place, and sshd does not start. */
+    rec_empty(&g_rec);
+    g_rec.key.status = BOOT_SSH_PARTIAL;
+    expect_key_refused();
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_V_PARTIAL, slmos_boot_ssh.key.verdict);
 
     /* A whole, correctly summed file whose public half belongs to another
      * private half. */
@@ -1754,6 +1935,11 @@ static void test_users_damaged_is_refused_not_half_used(void)
     g_rec.passwd.efi_status = EFI_DEVICE_ERROR;
     expect_users_refused();
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_V_UNDETERMINED, slmos_boot_ssh.passwd.verdict);
+    /* An install that was not finished (review round 3, C4): the same. */
+    rec_empty(&g_rec);
+    g_rec.passwd.status = BOOT_SSH_PARTIAL;
+    expect_users_refused();
+    TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_V_PARTIAL, slmos_boot_ssh.passwd.verdict);
 }
 
 /* Review C8: nothing of a salt or hash stays where it is no longer needed.
@@ -1856,6 +2042,19 @@ static void test_users_cost_grammar_is_strict(void)
         "tester:$scrypt$N=,r=8,p=1" COST_TAIL,              /* no digits */
         "tester:$scrypt$N=0004,r=8,p=1" COST_TAIL,          /* over 3 digits */
         "tester:$scrypt$N=4,r=8,p=4294967297" COST_TAIL,    /* wrapped to 1 */
+        /* Review round 3, C6: one spelling per value, no leading zero. */
+        "tester:$scrypt$N=04,r=8,p=1" COST_TAIL,
+        "tester:$scrypt$N=015,r=8,p=1" COST_TAIL,
+        "tester:$scrypt$N=15,r=08,p=1" COST_TAIL,
+        "tester:$scrypt$N=15,r=008,p=1" COST_TAIL,
+        "tester:$scrypt$N=15,r=8,p=01" COST_TAIL,
+        "tester:$scrypt$N=15,r=8,p=001" COST_TAIL,
+        "tester:$scrypt$N=00,r=8,p=1" COST_TAIL,
+        /* In the one spelling, but not a cost the kernel runs. */
+        "tester:$scrypt$N=0,r=8,p=1" COST_TAIL,
+        "tester:$scrypt$N=16,r=8,p=1" COST_TAIL,
+        "tester:$scrypt$N=15,r=1,p=1" COST_TAIL,
+        "tester:$scrypt$N=15,r=8,p=2" COST_TAIL,
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         users_file(bad[i]);
@@ -2039,16 +2238,17 @@ int test_suite_boot_ssh(void)
 
     RUN_TEST(test_stub_delivers_both_files);
     RUN_TEST(test_stub_reads_in_short_pieces);
-    RUN_TEST(test_stub_no_volume_or_no_directory_is_absent);
+    RUN_TEST(test_stub_no_directory_is_absent);
     RUN_TEST(test_stub_one_file_missing);
-    RUN_TEST(test_stub_prefers_nvme);
+    RUN_TEST(test_stub_reads_only_the_boot_volume);
+    RUN_TEST(test_stub_clear_then_boot_reads_no_other_volume);
     RUN_TEST(test_stub_read_error_is_recorded_and_wiped);
     RUN_TEST(test_stub_no_fallback_to_another_volume);
-    RUN_TEST(test_stub_locate_failure_is_not_absent);
-    RUN_TEST(test_stub_volume_that_will_not_open_is_not_skipped);
-    RUN_TEST(test_stub_visits_every_volume);
-    RUN_TEST(test_stub_ranks_each_volume_once);
-    RUN_TEST(test_stub_device_path_failure_is_not_absent);
+    RUN_TEST(test_stub_directory_or_file_failure_is_refused);
+    RUN_TEST(test_stub_loaded_image_failure_is_not_absent);
+    RUN_TEST(test_stub_boot_volume_failure_is_not_absent);
+    RUN_TEST(test_stub_install_marker_refuses_both);
+    RUN_TEST(test_stub_never_searches_for_volumes);
     RUN_TEST(test_stub_bounds_the_sizes);
 
 #if defined(NET_SSHD) && defined(ENABLE_BOOT_TESTS)

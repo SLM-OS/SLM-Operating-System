@@ -182,17 +182,38 @@ the boot partition before it leaves the firmware, the way it reads models:
 \slmos\ssh\passwd               at most 2351 bytes (2303 bytes of user lines)
 ```
 
-They are looked for on the first volume that has a `\slmos\ssh` directory,
-NVMe volumes first, and every volume the firmware lists is visited. A file
-that cannot be read from that volume is not looked for on another one. "No
-file" is concluded only when the firmware said so: when it fails before
-that (its volume list cannot be read, a volume in front of the one with
-the directory will not open, or the device path that says whether a volume
-is on NVMe cannot be read), the stub prints the firmware's error and both
-files count as refused, not as absent
-(`[slmos] ssh: ! <call> failed, error 0x...; cannot tell whether a host key
-or user file is there: both refused`). Otherwise a firmware fault would
-quietly give the board a new host key and an empty user list.
+They are read from one volume only: the one the running image was loaded
+from (the device handle of the firmware's loaded-image protocol, then that
+device's file system). Files on any other volume are never read, whatever
+they hold: the stub does not list volumes, rank them or fall through to
+another one. That holds for each way the image is started, because each is
+a file on the volume in question: the `SLMOS.efi` entries ("SLM-OS NVMe",
+"SLM-OS Direct") and the session entry (`SESSION.efi`) load from the NVMe
+ESP, so `\slmos\ssh` on the NVMe ESP is read; QEMU's UEFI test loads the
+image from its boot disk and reads that disk's `\slmos\ssh`. (Models are
+found differently, by a search over volumes; that reader is unchanged
+here, and its handling of a failed search is #1911.)
+
+"No file" therefore means: the boot volume opened, and the firmware said
+`\slmos\ssh`, or the file in it, is not there (`[slmos] ssh: no \slmos\ssh
+on the boot volume; no host key or user file (other volumes are not
+read)`). When the firmware fails before that (the loaded-image protocol,
+the boot device's file system or its root directory cannot be opened), the
+stub prints the firmware's error and both files count as refused, not as
+absent (`[slmos] ssh: ! <call> failed, error 0x...; cannot tell whether a
+host key or user file is there: both refused`). Otherwise a firmware fault
+would quietly give the board a new host key and an empty user list. A
+directory or file that is there but cannot be opened or read is refused
+the same way.
+
+Both files are also refused when `\slmos\ssh\installing` is there. It is
+the marker `--ssh-state` writes before it changes the files and removes
+when the change is complete, so a boot that finds it cannot know that the
+key and the user file belong together: it reads neither (`[slmos] ssh: !
+\slmos\ssh\installing is there: an install of the host key and user file
+was not finished; neither is read, both refused`), sshd does not start,
+and running `--ssh-state` or `--ssh-state-clear` again ends that state
+([what an interrupted install leaves](deploy/jetson-uefi-direct.md#what-an-interrupted-install-leaves)).
 
 **Making and installing them** is done on the host; SLM-OS never writes
 them:
@@ -215,10 +236,17 @@ what was checked is what is uploaded, even if the directory changes while
 the script waits for the board. Before the ESP is mounted for writing, the
 sha256 of every staged file on the board is compared with the snapshot's;
 a difference stops the run with `STAGING_MISMATCH` (exit 8) and nothing on
-the ESP has changed. Each file is then written under a temporary name
-(`<name>.new`), flushed and read back from a fresh read-only mount, and
-only renamed over the file in use when that read matches; a temporary
-file that does not match is deleted and the files in use stay. The script
+the ESP has changed. The two files are then installed as a pair: each is
+written under a temporary name (`<name>.new`), flushed and read back from
+a fresh read-only mount; the marker `installing` is written and flushed;
+the temporary files are renamed over the files in use; the marker is
+removed. A run that fails before the marker leaves the files in use as
+they were and removes its temporary files; one that fails or is cut off
+after it leaves the marker, and the next boot refuses both files instead
+of using one old and one new one (`PARTIAL_INSTALL`, exit 9; the table of
+every case is in
+[the deploy guide](deploy/jetson-uefi-direct.md#what-an-interrupted-install-leaves)).
+`--put` and `--rm` refuse a path in `slmos/ssh`. The script
 deletes its staged copies from the board's `/dev/shm`
 ([`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson) says
 when a copy can be left there and how the script reports it). The host check
@@ -229,7 +257,10 @@ there at all: a directory, a dangling link or an unreadable file under
 either name stops the script before the board is contacted (exit 2), so a
 mistyped or damaged local path never removes a file from the board. A file
 the directory does
-not have is removed from the ESP. `--ssh-state-clear` removes both.
+not have is removed from the ESP. `--ssh-state-clear` removes both, with
+any temporary file and the marker; since only the boot volume is read, the
+next boot then has no key file and no user file, whatever another volume
+holds.
 `jetson-uefi-deploy.sh --check` lists what is there: size, a sha256 prefix,
 the key's public fingerprint and the user names, never the contents. It
 derives the fingerprint and the names only from a file that passed the
@@ -278,12 +309,16 @@ console-only-users change (#1886, `username_storable()`) use this one
 rule, and the kernel test and the host tool's test run the same list of
 names. `slmos-ssh-state.py adduser` itself makes only names of letters,
 digits, `.`, `_` and `-`, and prints a byte outside ASCII as `\xNN`. The cost part of a line has one spelling, `N=<n>,r=<n>,p=<n>`:
-those three fields in that order, each one to three decimal digits, with
-nothing else between or around them, so `N=15r=8p=1`, a number that only
-fits after wrapping (`N=4294967311`), a field given twice or an unknown
-field are all refused, by the kernel and by `slmos-ssh-state.py` alike. No
-line of a refused user file is used. A file is refused too when the
-firmware could not say whether it exists (above). The reasons are the strings of `boot_ssh_verdict_str()`
+those three fields in that order, each number in its one decimal spelling
+(one to three digits, no leading zero), with nothing else between or
+around them, so `N=15r=8p=1`, `N=015` or `r=08`, a number that only fits
+after wrapping (`N=4294967311`), a field given twice or an unknown field
+are all refused, by the kernel and by `slmos-ssh-state.py` alike. Of the
+lines in that spelling, the accepted values are `N` from 1 to 15 (the
+tools write 15; a lower value is a weaker hash and exists for the tests),
+`r=8` and `p=1`. No line of a refused user file is used. A file is
+refused too when the firmware could not say whether it exists, or when
+the install marker is there (both above). The reasons are the strings of `boot_ssh_verdict_str()`
 (`kernel/src/boot_ssh.c`). The SHA-256 finds damage; it is not a signature,
 and anyone who can write the file can write a matching one
 ([`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson)).
@@ -615,7 +650,7 @@ host-key fingerprint.
 | `kernel/tests/test_sshd.c` | 25 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
-| `kernel/tests/test_boot_ssh.c` | 44 cases (29 without `NET_SSHD`) | Host key and user file from the boot partition (#1400): envelope bounds and the wipe of its hash context, the take-once record, the latched "this boot has a record" flag, the EFI stub against a fake firmware (each volume ranked once, a failed device-path lookup undetermined), and the two stores with a record (used, missing, damaged, bad content, the user-name rule, stack copies wiped on every path, run-time changes in memory only). Built in every non-Pi-5 ARM64 kernel; counted apart from the 91 below ([`testing.md`](testing.md)) |
+| `kernel/tests/test_boot_ssh.c` | 45 cases (30 without `NET_SSHD`) | Host key and user file from the boot partition (#1400): envelope bounds and the wipe of its hash context, the take-once record, the latched "this boot has a record" flag, the EFI stub against a fake firmware (only the boot volume is read, a second volume with valid files is never touched, no volume search, each failing firmware call undetermined or refused, the install marker refuses both files), and the two stores with a record (used, missing, damaged, bad content, the user-name rule, stack copies wiped on every path, run-time changes in memory only). Built in every non-Pi-5 ARM64 kernel; counted apart from the 91 below ([`testing.md`](testing.md)) |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 

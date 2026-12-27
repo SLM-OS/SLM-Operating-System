@@ -24,7 +24,7 @@ typedef uint64_t efi_status_t;
 #define EFI_ERROR_BIT           (1ULL << 63)
 #define EFI_LOAD_ERROR          (EFI_ERROR_BIT | 1)
 #define EFI_UNSUPPORTED         (EFI_ERROR_BIT | 3)
-#define EFI_DEVICE_ERROR       (EFI_ERROR_BIT | 7)
+#define EFI_DEVICE_ERROR        (EFI_ERROR_BIT | 7)
 #define EFI_OUT_OF_RESOURCES    (EFI_ERROR_BIT | 9)
 #define EFI_NOT_FOUND           (EFI_ERROR_BIT | 14)
 
@@ -317,6 +317,26 @@ typedef struct efi_simple_file_system_protocol {
 } efi_simple_file_system_protocol_t;
 
 /*
+ * EFI_LOADED_IMAGE_PROTOCOL (UEFI spec v2.10 §9.1), on the image's own
+ * handle. Only DeviceHandle is used: the handle of the device the
+ * firmware loaded this image from (#1400, efi_ssh.c).
+ */
+#define EFI_LOADED_IMAGE_PROTOCOL_GUID \
+    { 0x5b1b31a1, 0x9562, 0x11d2, \
+      { 0x8e, 0x3f, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b } }
+
+typedef struct {
+    uint32_t     revision;                  /* +0x00 */
+    uint32_t     _pad;
+    efi_handle_t parent_handle;             /* +0x08 */
+    void        *system_table;              /* +0x10 */
+    efi_handle_t device_handle;             /* +0x18 */
+} efi_loaded_image_protocol_t;
+
+static_assert(offsetof(efi_loaded_image_protocol_t, device_handle) == 0x18,
+              "EFI_LOADED_IMAGE_PROTOCOL.DeviceHandle is at +0x18");
+
+/*
  * EFI_FILE_INFO, as returned by reading a directory handle. FileName
  * (UTF-16, NUL-terminated) starts at offset 0x50. The three EFI_TIME
  * fields are not used; they are kept as opaque bytes for the layout.
@@ -605,31 +625,16 @@ uint32_t efi_rng_fetch(efi_boot_services_t *bs,
                        volatile struct boot_entropy_record *rec);
 
 /*
- * Rank of a volume's device path (efi_model.c): 0 for NVMe, 1 for
- * everything else. Model delivery and the SSH state reader both try the
- * NVMe volumes first.
- */
-int efi_model_volume_rank(efi_boot_services_t *bs, efi_handle_t handle);
-
-/*
- * The same rank, with a failed device-path lookup told apart (#1400
- * review round 2, C1): 0 for NVMe, 1 for another medium or for a handle
- * the firmware says has no device path (EFI_UNSUPPORTED), and -1 with the
- * firmware's status in `*status` when the lookup failed any other way or
- * handed back nothing. One HandleProtocol call per call of this function.
- */
-int efi_model_volume_rank_checked(efi_boot_services_t *bs, efi_handle_t handle,
-                                  efi_status_t *status);
-
-/*
  * SSH host key and user file (#1400, efi_ssh.c, boot_ssh.h): read
- * \slmos\ssh\host_ed25519_key and \slmos\ssh\passwd from the first volume
- * that has a \slmos\ssh directory into `rec`, each only if the whole file
- * fits its bound. Never fails the boot; a file that could not be read is
- * recorded as such and the kernel refuses it. Boot services only, after
- * efi_models_load() (which connects the block devices).
+ * \slmos\ssh\host_ed25519_key and \slmos\ssh\passwd into `rec`, each only
+ * if the whole file fits its bound, from the volume the firmware loaded
+ * this image from and from no other. `image` is the image handle
+ * efi_stub_entry() was given. Never fails the boot; a file that could not
+ * be read, or a boot volume that could not be opened, is recorded as such
+ * and the kernel refuses it. Boot services only.
  */
 struct boot_ssh_record;
-void efi_ssh_load(efi_system_table_t *sys_table, struct boot_ssh_record *rec);
+void efi_ssh_load(efi_handle_t image, efi_system_table_t *sys_table,
+                  struct boot_ssh_record *rec);
 
 #endif /* EFI_H */

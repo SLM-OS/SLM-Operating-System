@@ -83,6 +83,25 @@ case "${1:-}" in
 esac
 printf "BootCurrent: 0001\n"; [ ! -f "$T_DIR/bootnext" ] || printf "BootNext: %s\n" "$(cat "$T_DIR/bootnext")"; printf "BootOrder: 0009,0001\n"
 while read -r n l; do printf "Boot%s* %s\tHD()/File(x)\n" "$n" "$l"; done < "$E"'
+# mv, cp and rm are the real ones, made to fail on request (#1400 review
+# round 3, C3 and C4: a failure at each step of the --ssh-state install):
+#   MV_FAIL_MATCH=<text>  an mv whose arguments contain <text> fails;
+#   CP_FAIL_MATCH=<text>  the same for cp;
+#   RM_FAIL_MATCH=<text>  the same for rm, from the RM_FAIL_FROM-th such
+#                         call of the run on (default: the first).
+REAL_MV=$(command -v mv); REAL_CP=$(command -v cp); REAL_RM=$(command -v rm)
+stub mv '
+case "$*" in *"${MV_FAIL_MATCH:-@none@}"*) echo "mv-failed" >> "$T_LOG"; exit 1 ;; esac
+exec '"$REAL_MV"' "$@"'
+stub cp '
+case "$*" in *"${CP_FAIL_MATCH:-@none@}"*) echo "cp-failed" >> "$T_LOG"; exit 1 ;; esac
+exec '"$REAL_CP"' "$@"'
+stub rm '
+case "$*" in *"${RM_FAIL_MATCH:-@none@}"*)
+    n=$(cat "$T_DIR/rm_count" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$T_DIR/rm_count"
+    [ "$n" -lt "${RM_FAIL_FROM:-1}" ] || { echo "rm-failed" >> "$T_LOG"; exit 1; } ;;
+esac
+exec '"$REAL_RM"' "$@"'
 stub stat 'echo 1'
 stub systemctl 'echo "systemctl $*" >> "$T_LOG"'
 stub udevadm 'echo "udevadm $*" >> "$T_LOG"'
@@ -719,16 +738,176 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     install_sd() {
         reset
         run --ssh-state 192.0.2.1 "$SD" && board_has "$SD" || { fail "--ssh-state: could not install the working files"; show; }
-        : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count"
+        : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count" "$T/rm_count"
     }
-    # A replacement goes on as <name>.new, is read back, then renamed.
+    # A replacement goes on as <name>.new, is read back, the marker is
+    # written, then the renames, then the marker goes: four read-write
+    # mounts (S1 to S4) and five read-only ones (S0 and a check per step).
     install_sd
+    k1=$(sha256sum "$SD/host_ed25519_key" | cut -c1-16); k2=$(sha256sum "$T/state2/host_ed25519_key" | cut -c1-16)
     if run --ssh-state 192.0.2.1 "$T/state2" && board_has "$T/state2" && no_copies_left \
        && grep -q "slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back" "$T/out" \
-       && grep -q "slmos/ssh/passwd.new absent (fresh mount" "$T/out" \
-       && [ "$(grep -c '^mount ro=0' "$LOG")" = 2 ] && [ "$(grep -c '^mount ro=1' "$LOG")" = 2 ]; then
-        ok "--ssh-state: replacements are written under temporary names, read back, then renamed; no copy left"
+       && grep -q "slmos/ssh/installing on the drive (fresh mount" "$T/out" \
+       && grep -q "slmos/ssh/host_ed25519_key renamed over the file in use: was $k1, now $k2" "$T/out" \
+       && grep -q "no temporary file and no install marker in slmos/ssh (fresh mount" "$T/out" \
+       && [ "$(grep -c '^mount ro=0' "$LOG")" = 4 ] && [ "$(grep -c '^mount ro=1' "$LOG")" = 5 ] \
+       && [ "$(grep -c '^fsck' "$LOG")" = 5 ] && [ "$(grep -c '^nvme flush' "$LOG")" = 4 ]; then
+        ok "--ssh-state: temporaries read back, marker flushed, renames, marker removed; each step flushed and checked; no copy left"
     else fail "--ssh-state: replace through temporary names"; show; ls -la "$T/esp/slmos/ssh" "$T"; fi
+    grep -qF 'mv -fT "$mnt/${news[i]}.new" "$mnt/${news[i]}"' "$SCRIPT" \
+        && ok "--ssh-state: the rename is mv -fT (never into a directory)" \
+        || fail "--ssh-state: the rename is not mv -fT"
+    # The marker has one name in the script, the header and the stub.
+    if grep -q '^ssh_mark=\$ssh_d/installing$' "$SCRIPT" \
+       && grep -q '^#define BOOT_SSH_INSTALL_MARKER "installing"$' "$HERE/../../kernel/include/boot_ssh.h" \
+       && grep -qF 'dir->open(dir, &mark, u"installing", EFI_FILE_MODE_READ, 0)' "$HERE/../../kernel/arch/arm64/efi_ssh.c"; then
+        ok "install marker: the script, boot_ssh.h and the EFI stub use the same name"
+    else fail "install marker: the name differs between the script, boot_ssh.h and efi_ssh.c"; fi
+
+    # ---- what an interrupted or failed install leaves (review round 3,
+    # C3 and C4). esp_is <K> <P> <K.new> <P.new> <M>: each of the five
+    # names is the file of that state directory (sd, s2), "-" (absent) or,
+    # for the marker, "M" (present).
+    esp_is() {
+        local i=0 want n f
+        for n in host_ed25519_key passwd host_ed25519_key.new passwd.new installing; do
+            i=$((i + 1)); want=${!i}; f="$T/esp/slmos/ssh/$n"
+            case "$want" in
+                -) [ ! -e "$f" ] || return 1 ;;
+                M) [ -f "$f" ] || return 1 ;;
+                sd) cmp -s "$SD/${n%.new}" "$f" || return 1 ;;
+                s2) cmp -s "$T/state2/${n%.new}" "$f" || return 1 ;;
+            esac
+        done
+        [ -z "$(ls "$T/esp/slmos/ssh" 2>/dev/null | grep -v -x -e host_ed25519_key -e passwd -e host_ed25519_key.new -e passwd.new -e installing)" ]
+    }
+    again() { : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count" "$T/rm_count"; }
+    # Each cut point: the state it leaves, what --check says, and that a
+    # second run finishes the install.
+    cut_case() {  # <point> <K> <P> <K.new> <P.new> <M> <--check regex>
+        local point="$1" re="$7"
+        install_sd
+        SSH_STATE_TEST_CUT=$point run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+        if [ "$rc" = 11 ] && esp_is "$2" "$3" "$4" "$5" "$6" && no_copies_left \
+           && grep -q "SSH_STATE_TEST_CUT=$point: stopping here" "$T/out"; then
+            ok "--ssh-state cut at $point (exit 11): K=$2 P=$3 K.new=$4 P.new=$5 marker=$6, nothing tidied, no staged copy"
+        else fail "--ssh-state cut at $point (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+        again; run --check 192.0.2.1; rc=$?
+        if [ "$rc" = 0 ] && grep -qE "$re" "$T/out" && ! has '^mount ro=0'; then ok "--check after a cut at $point: $re"
+        else fail "--check after a cut at $point (rc=$rc)"; show; fi
+        again
+        if run --ssh-state 192.0.2.1 "$T/state2" && board_has "$T/state2"; then
+            ok "--ssh-state after a cut at $point: a second run finishes the install"
+        else fail "--ssh-state after a cut at $point: second run"; show; ls -la "$T/esp/slmos/ssh"; fi
+    }
+    cut_case temp    sd sd s2 s2 - 'WARNING SSH_STATE_LEFTOVER: host_ed25519_key.new passwd.new'
+    cut_case marker  sd sd s2 s2 M 'WARNING PARTIAL_INSTALL: slmos/ssh/installing is there'
+    cut_case change1 s2 sd -  s2 M 'WARNING PARTIAL_INSTALL: slmos/ssh/installing is there'
+    cut_case changes s2 s2 -  -  M 'WARNING PARTIAL_INSTALL: slmos/ssh/installing is there'
+    # --check names each leftover for what it is.
+    install_sd
+    SSH_STATE_TEST_CUT=marker run --ssh-state 192.0.2.1 "$T/state2"
+    again; run --check 192.0.2.1
+    if grep -q "slmos/ssh/installing .*INSTALL MARKER: .*refuses both and does not start sshd" "$T/out" \
+       && grep -q "slmos/ssh/passwd.new .*temporary file of an install that did not finish; the boot never reads it" "$T/out" \
+       && grep -q "slmos/ssh/passwd .*users: tester" "$T/out"; then
+        ok "--check: the marker and a .new file are listed for what they are, the files in use as usual"
+    else fail "--check: marker and temporary listing"; show; fi
+    # From the mixed state, --ssh-state-clear removes all five names.
+    install_sd
+    SSH_STATE_TEST_CUT=change1 run --ssh-state 192.0.2.1 "$T/state2"
+    again
+    if run --ssh-state-clear 192.0.2.1 && [ ! -e "$T/esp/slmos/ssh" ]; then
+        ok "--ssh-state-clear after a cut at change1: files, temporary and marker removed, directory gone"
+    else fail "--ssh-state-clear after a cut at change1"; show; ls -la "$T/esp/slmos/ssh"; fi
+    # A run that finds an earlier marker and then fails before its own
+    # changes leaves that marker: the pair on the ESP is still not known
+    # to belong together.
+    install_sd
+    SSH_STATE_TEST_CUT=change1 run --ssh-state 192.0.2.1 "$T/state2"
+    again; CP_FAIL_MATCH=passwd.new run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" = 9 ] && esp_is s2 sd - - M && grep -q "PARTIAL_INSTALL: .*installing is present" "$T/out"; then
+        ok "--ssh-state: a failed run over an earlier unfinished install keeps the marker (exit 9, PARTIAL_INSTALL)"
+    else fail "--ssh-state: failed run over an earlier marker (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+
+    # A failure the script sees, at each step.
+    step_case() {  # <label> <rc> <K> <P> <K.new> <P.new> <M> <message regex> <env...>
+        local label="$1" want="$2" re="$8" k="$3" p="$4" kn="$5" pn="$6" m="$7"; shift 8
+        install_sd
+        env "$@" "$SCRIPT" --ssh-state 192.0.2.1 "$T/state2" > "$T/out" 2>&1 < /dev/null; rc=$?
+        echo SYNC > "$T/drop"; logged '^SYNC$'; sed -i '/^SYNC$/d' "$LOG"
+        if [ "$rc" = "$want" ] && esp_is "$k" "$p" "$kn" "$pn" "$m" && no_copies_left && grep -qE "$re" "$T/out" \
+           && grep -q "on the ESP now (fresh read-only mount)" "$T/out"; then
+            ok "--ssh-state, $label: exit $want, K=$k P=$p K.new=$kn P.new=$pn marker=$m"
+        else fail "--ssh-state, $label (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+    }
+    asbefore='stopped before any file in use was changed; .* removed and seen gone'
+    step_case "S1: writing passwd.new fails" 1 sd sd - - - "$asbefore" CP_FAIL_MATCH=passwd.new
+    step_case "S1: fsck fails after the temporaries" 1 sd sd - - - "$asbefore" FSCK_FAIL_AT=2
+    step_case "S1 fails and its temporary cannot be removed" 1 sd sd s2 - - 'SSH_STATE_LEFTOVER: .*never reads a .new file' \
+        CP_FAIL_MATCH=passwd.new RM_FAIL_MATCH=host_ed25519_key.new RM_FAIL_FROM=2
+    step_case "S2: writing the marker fails (fsck)" 1 sd sd - - - "$asbefore" FSCK_FAIL_AT=3
+    step_case "S2 fails and the marker cannot be removed" 9 sd sd - - M 'PARTIAL_INSTALL: .*installing is present' \
+        FSCK_FAIL_AT=3 RM_FAIL_MATCH=ssh/installing
+    step_case "S3: the first rename fails" 9 sd sd s2 s2 M 'PARTIAL_INSTALL: .*stopped in step change.*installing is present' \
+        MV_FAIL_MATCH=host_ed25519_key.new
+    step_case "S3: the second rename fails (one new, one old file)" 9 s2 sd - s2 M 'PARTIAL_INSTALL: .*stopped in step change.*installing is present' \
+        MV_FAIL_MATCH=passwd.new
+    step_case "S3: fsck fails after the renames" 9 s2 s2 - - M 'PARTIAL_INSTALL: .*stopped in step change' FSCK_FAIL_AT=4
+    step_case "S4: the marker cannot be removed" 9 s2 s2 - - M 'PARTIAL_INSTALL: .*stopped in step commit.*installing is present' \
+        RM_FAIL_MATCH=ssh/installing
+    step_case "S4: fsck fails after the marker is removed" 9 s2 s2 - - - 'PARTIAL_INSTALL: the install marker is gone' FSCK_FAIL_AT=5
+    # After the mixed pair of a failed second rename, a plain second run
+    # completes, and the listing of the failed run named both hashes.
+    install_sd
+    MV_FAIL_MATCH=passwd.new run --ssh-state 192.0.2.1 "$T/state2"
+    p1=$(sha256sum "$SD/passwd" | cut -c1-16)
+    if grep -q "slmos/ssh/host_ed25519_key  *sha256=$k2" "$T/out" && grep -q "slmos/ssh/passwd  *sha256=$p1" "$T/out" \
+       && grep -q "slmos/ssh/installing  *sha256=" "$T/out"; then
+        ok "--ssh-state: a failed second rename lists the exact files left (new key, old user file, marker)"
+    else fail "--ssh-state: listing after a failed second rename"; show; fi
+    again
+    if run --ssh-state 192.0.2.1 "$T/state2" && board_has "$T/state2" \
+       && grep -q "installing was already there (an earlier install did not finish)" "$T/out"; then
+        ok "--ssh-state: a run after a failed second rename finishes the install"
+    else fail "--ssh-state: run after a failed second rename"; show; fi
+    # --ssh-state-clear, failing in the middle: one file gone, one left,
+    # and the marker says so.
+    install_sd
+    RM_FAIL_MATCH=ssh/passwd run --ssh-state-clear 192.0.2.1; rc=$?
+    if [ "$rc" = 9 ] && esp_is - sd - - M && grep -q "PARTIAL_INSTALL" "$T/out"; then
+        ok "--ssh-state-clear: a failed delete (key gone, user file left) ends PARTIAL_INSTALL with the marker in place"
+    else fail "--ssh-state-clear: failed delete (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+    again
+    if run --ssh-state-clear 192.0.2.1 && [ ! -e "$T/esp/slmos/ssh" ]; then
+        ok "--ssh-state-clear: a second run finishes the removal"
+    else fail "--ssh-state-clear: second run"; show; fi
+    again
+    if run --ssh-state-clear 192.0.2.1 && grep -q "slmos/ssh absent: no host key" "$T/out" && ! has '^mount ro=0'; then
+        ok "--ssh-state-clear with no slmos/ssh: nothing to do, the ESP is not mounted for writing"
+    else fail "--ssh-state-clear with no slmos/ssh"; show; fi
+
+    # Preflight: a directory (or other non-file) under one of the
+    # install's names stops the run before the first change.
+    bad_esp() {  # <label> <setup command> <mode args...>
+        local label="$1" setup="$2"; shift 2
+        install_sd
+        ( cd "$T/esp" && eval "$setup" )
+        again
+        find "$T/esp" | sort > "$T/tree.before"
+        run "$@"; rc=$?
+        find "$T/esp" | sort > "$T/tree.after"
+        if [ "$rc" = 10 ] && grep -q "SSH_STATE_BAD_ESP: .*Nothing on the ESP was changed" "$T/out" \
+           && ! has '^mount ro=0' && cmp -s "$T/tree.before" "$T/tree.after" && no_copies_left; then
+            ok "preflight: $label stops the run (exit 10, SSH_STATE_BAD_ESP) before any write"
+        else fail "preflight: $label (rc=$rc)"; show; fi
+    }
+    bad_esp "a directory named passwd" 'rm slmos/ssh/passwd; mkdir slmos/ssh/passwd' --ssh-state 192.0.2.1 "$T/state2"
+    bad_esp "a directory named host_ed25519_key.new" 'mkdir slmos/ssh/host_ed25519_key.new' --ssh-state 192.0.2.1 "$T/state2"
+    bad_esp "a directory named installing" 'mkdir slmos/ssh/installing' --ssh-state 192.0.2.1 "$T/state2"
+    bad_esp "a file named slmos/ssh" 'rm -r slmos/ssh; : > slmos/ssh' --ssh-state 192.0.2.1 "$T/state2"
+    bad_esp "a directory named passwd (--ssh-state-clear)" 'rm slmos/ssh/passwd; mkdir slmos/ssh/passwd' --ssh-state-clear 192.0.2.1
+    bad_esp "a link named passwd.new" 'ln -s passwd slmos/ssh/passwd.new' --ssh-state 192.0.2.1 "$T/state2"
     # A staged copy that is not the file the host checked: exit 8 before
     # the ESP is mounted for writing; both files in use stay.
     for n in 1 2; do
@@ -753,7 +932,8 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     install_sd
     cp -r "$T/esp/." "$T/esp-stale/"
     STALE_RO=1 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
-    if [ "$rc" = 1 ] && grep -q "temporary file(s) .*They were deleted; the files in use were not replaced" "$T/out" \
+    if [ "$rc" = 1 ] && grep -q "checksum mismatch on ESP for the temporary file(s) .*step S1" "$T/out" \
+       && grep -q "stopped before any file in use was changed; .* removed and seen gone" "$T/out" \
        && board_has "$SD" && no_copies_left; then
         ok "--ssh-state: a lost write of the temporary files (exit 1) leaves both files in use intact"
     else fail "--ssh-state: lost write of the temporary files (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
@@ -787,10 +967,28 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     # was staged in, even when that directory is left empty.
     reset
     mkdir "$T/rtmp-put"
-    if JUD_RTMP="$T/rtmp-put" run --put 192.0.2.1 "$SD/passwd" slmos/ssh/passwd \
-       && cmp -s "$SD/passwd" "$T/esp/slmos/ssh/passwd" && [ -d "$T/rtmp-put" ] && [ -z "$(ls -A "$T/rtmp-put")" ]; then
-        ok "--put into slmos/ssh: the staged copy is deleted and its staging directory is kept"
-    else fail "--put into slmos/ssh: staging directory"; show; ls -la "$T/rtmp-put" 2>&1; fi
+    if JUD_RTMP="$T/rtmp-put" run --put 192.0.2.1 "$T/text.bin" slmos/other/notes.bin \
+       && cmp -s "$T/text.bin" "$T/esp/slmos/other/notes.bin" && [ -d "$T/rtmp-put" ]; then
+        ok "--put beside slmos/ssh: written, and its staging directory is kept"
+    else fail "--put beside slmos/ssh: staging directory"; show; ls -la "$T/rtmp-put" 2>&1; fi
+    rm -rf "$T/rtmp-put"
+    # A --put file is compared with the host's hash before the ESP is
+    # written, like a staged image.
+    reset
+    SCP_CORRUPT_AT=1 run --put 192.0.2.1 "$T/text.bin" slmos/other/notes.bin; rc=$?
+    if [ "$rc" = 8 ] && grep -q "STAGING_MISMATCH" "$T/out" && ! has '^mount ro=0' && [ ! -e "$T/esp/slmos" ]; then
+        ok "--put: a damaged staged copy stops the run (exit 8) before any write"
+    else fail "--put: staged copy mismatch (rc=$rc)"; show; fi
+    rm -f "$T/rtmp/slmos-esp-put.bin"
+    # sshd's two files change only as a pair: --put and --rm refuse a path
+    # in slmos/ssh (FAT names ignore case), before the board is contacted.
+    ssh_only='is in sshd.s state directory on the ESP: use --ssh-state'
+    refuse "--put into slmos/ssh" "$ssh_only" --put 192.0.2.1 "$SD/passwd" slmos/ssh/passwd
+    refuse "--put into SLMOS/SSH (case)" "$ssh_only" --put 192.0.2.1 "$SD/passwd" SLMOS/Ssh/host_ed25519_key
+    refuse "--put of the install marker" "$ssh_only" --put 192.0.2.1 "$T/text.bin" slmos//ssh/installing
+    refuse "--rm in slmos/ssh" "$ssh_only" --rm 192.0.2.1 slmos/ssh/passwd
+    refuse "--rm of the install marker" "$ssh_only" --rm 192.0.2.1 ./slmos/ssh/installing
+    refuse "--rm of slmos/ssh itself" "$ssh_only" --rm 192.0.2.1 slmos/ssh/
 
     mkdir "$T/emptystate"
     refuse "--ssh-state with an empty directory" "neither host_ed25519_key nor passwd" --ssh-state 192.0.2.1 "$T/emptystate"

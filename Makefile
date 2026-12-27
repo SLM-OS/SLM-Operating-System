@@ -1191,8 +1191,9 @@ test-qemu-uefi:
 # NET_SSHD_AUTOSTART=ON QEMU_VIRT kernel (the build directory of
 # test-sshd-jitter-only, the same options) and boots its PE image under
 # QEMU's UEFI firmware with \slmos\ssh good (stub relocation, boot.S fallback
-# relocation and in place), absent, damaged, truncated, oversized and with a
-# bad user file (scripts/test-qemu-uefi-ssh.sh, 8 boots); an OpenSSH client
+# relocation and in place), absent (once with valid files on a second
+# volume), damaged, truncated, oversized, with a bad user file and with the
+# install marker (scripts/test-qemu-uefi-ssh.sh, 9 boots); an OpenSSH client
 # on the host checks the fingerprint and logs in. The script first checks its
 # own login checks, and works in a new "run it's.XXXXXX" directory (a space
 # and an apostrophe in the name on purpose, #1400 review C7) under
