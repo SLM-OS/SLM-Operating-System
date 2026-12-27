@@ -672,6 +672,56 @@ static void test_autostart_damaged_key_is_not_retried(void)
     TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
+/* A host key invalidated while sshd_start() reads the file (`sshd
+ * regenerate-host-key` in another session during the load) is not a failed
+ * read: the start is refused once with SSHD_E_NO_HOSTKEY and autostart does
+ * not try again, which would start sshd against that request. The key file
+ * is read whole and well here; the hook that sees the read's result
+ * invalidates the cached key as the other session would. */
+static int rt_key_read_invalidates(int n)
+{
+    if (!sshd_test_fixture_task()) {
+        return n;
+    }
+    rt.key_reads++;
+    if (rt.key_reads == 1u) {
+        sshd_invalidate_hostkey();
+    }
+    return n;
+}
+
+static void test_autostart_key_invalidated_during_load_is_not_retried(void)
+{
+    uint8_t key[HOST_KEY_RAW_BUF_LEN];
+    uint32_t attempts = 0;
+    struct lfs_mount *files = rt_begin();
+    if (!files) {
+        RT_SKIP_OR_FAILED();
+    }
+    const bool have_key = stored_key(key);
+    sshd_invalidate_hostkey();
+    rt.key_reads = 0;
+    host_key_test_set_read_result_hook(rt_key_read_invalidates);
+
+    const int rc = sshd_autostart_test_start(RETRY_PORT, &attempts);
+    const uint32_t waits = rt.waits;
+    const uint32_t reads = rt.key_reads;
+    const bool cached = sshd_internal_public_key() != NULL;
+    const bool key_kept = key_file_is(files, key);
+    const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
+
+    TEST_ASSERT_TRUE(have_key);
+    TEST_ASSERT_TRUE_MESSAGE(reads == 1u, "the key file was not read exactly once");
+    TEST_ASSERT_EQUAL_INT(SSHD_E_NO_HOSTKEY, rc);
+    TEST_ASSERT_EQUAL_UINT32(1, attempts);
+    TEST_ASSERT_EQUAL_UINT32(0, waits);
+    TEST_ASSERT_FALSE_MESSAGE(e.running, "sshd started with a key invalidated during its load");
+    TEST_ASSERT_FALSE_MESSAGE(cached, "a key read before the invalidation was cached");
+    TEST_ASSERT_TRUE_MESSAGE(key_kept, "the key file changed");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
+}
+
 /* host_key.c tells the two apart: a wrong size is HOST_KEY_E_DAMAGED, a
  * failed read HOST_KEY_E_LOAD (the retry rests on this). */
 static void test_host_key_damaged_and_unreadable_have_own_codes(void)
@@ -1511,6 +1561,7 @@ int test_suite_sshd_hostkey_retry(void)
     RUN_TEST(test_autostart_short_key_read_is_retried);
     RUN_TEST(test_autostart_missing_key_is_generated_not_retried);
     RUN_TEST(test_autostart_damaged_key_is_not_retried);
+    RUN_TEST(test_autostart_key_invalidated_during_load_is_not_retried);
     RUN_TEST(test_autostart_jitter_only_refusal_is_not_retried);
     RUN_TEST(test_autostart_entropy_refusal_from_key_load_is_not_retried);
     RUN_TEST(test_autostart_attempt_holds_shell_lock_wait_does_not);

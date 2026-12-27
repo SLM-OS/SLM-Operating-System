@@ -60,6 +60,11 @@ void shell_io_tcp_attach_session(struct shell_io *io, struct shell_session *s);
  * path. Safe to call from the shell task. */
 void shell_io_tcp_destroy(struct shell_io *io);
 
+/* The same for a session whose task was killed (#1802): the connection is
+ * reset and output not sent yet is dropped. A drain would wait for ever for a
+ * client that does not read. CPU 0, task context. */
+void shell_io_tcp_abort(struct shell_io *io);
+
 /* Drain all pending TX and handle deferred close for every active
  * TCP session. Call once per net_poll() tick. No-op when there are
  * no active sessions.

@@ -1059,6 +1059,11 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   still inside after 5 s, or the longer bound its section declared, is
   stopped with `task_kill()` after all (`TASK_KILL_FORCED`, with a `[WARN]`
   line), and `rust_slm_recover_killed()` gives back what it held.
+  A section opened with `kill_defer_enter_unforced()` is never stopped that way:
+  the kill returns `TASK_KILL_PENDING` and the task ends when its section does.
+  It is for what nobody can give back from outside (#1869, #1871). A mark such
+  as "one is running" stores its task's token (`kill_defer_task_token()`) and
+  counts as free once `kill_defer_task_gone()` says so.
   `task_kill()` itself and `scheduler_terminate_task()` still stop any task
   at once.
 - A READY task on no run queue with `in_transit` set is between two
@@ -1105,7 +1110,16 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
 
 The kill entry points are `cmd_kill` and `slm.task_kill`; references a
 killed task holds outside the waits above (a subsystem's saved pointer, a
-lock other than a pi_mutex) are tracked in #1500.
+lock other than a pi_mutex) are tracked in #1500. A shell session's task is
+watched for what the session owns (`session_reap_watch()`): when it is gone,
+the Lua state is dropped at once and the rest (session slot, connection,
+transfer file), whose release sleeps or calls lwIP, goes to a short-lived task
+on CPU 0 (`kernel/src/session_reap.c`, #1802, #1578). The task's cleanup
+callback (`task_set_cleanup`) reports the end. It is lost if the task that
+runs it (the killer, or whichever task's `schedule()` reaps the dead one) is
+itself killed on the way, so `net_poll()` and the end of each `kill` also
+compare the watched slots' generation and state, and reclaim one that has been
+over for a second.
 
 Lock order: wait lock → `task->wait_lock` → `rq_lock`. `sched_migrate_task`
 also takes `task->wait_lock` (through `task_wait_lock_inspect`, before its
@@ -1900,7 +1914,7 @@ and #1170 arrays were added later):
 | `last_activity[]`, `frozen_samples[]`, `resurrect_attempts[]`, `resurrect_successes[]` | `kernel/sched/cpu_supervisor.c` | 4 / 4 / 8 / 8 B | the supervisor task, once a second; `resurrect_attempts[]` when a CPU is restarted, by the supervisor or by `cpu resurrect`, and `resurrect_successes[]` by that CPU | tests, through `cpu_supervisor_get_stats()` | Not padded: written at most once a second, not on the scheduler, steal, wake or tick path |
 | `pmu_ready_per_cpu[]` | `kernel/arch/arm64/pmu.c` | 1 B | each CPU once at boot | the profile harness | Not padded: written once per boot |
 | `gicr_cpu_base[]`, `spi_excluded_by[][]`, `spi_forced_cpu0_by[][]` | `kernel/drivers/gic.c` | 8 B / bitmap rows | boot; core isolation calls | no | Not padded: not written on the scheduler, steal, wake or tick path |
-| `dump_line_start[]`, `dump_uart_held[]`, `dump_entry[]` | `kernel/src/fault_dump.c` | 1 B / 1 B / small | the dumping CPU | no | Not padded: fault path only |
+| `dump_line_start[]`, `dump_entry[]`, `dump_nested[]` | `kernel/src/fault_dump.c` | 1 B / small / 4 B | the dumping CPU | no | Not padded: fault path only |
 | `smp_done_wb[]` | `kernel/src/shell_sys.c` | 4 B | each `bench smp` worker once per run | the shell polls it during `bench smp` | Not padded: bench harness, not a scheduler path. Its false sharing ends when the workers finish |
 | `workers[]` (#1170) | `kernel/src/cpu_par.c` | `struct par_worker`, 128 B, aligned | first line (`state`, `asleep`, `lane`, `id`): the task that holds the pool, and the worker; second line (counters): the worker only | yes, a poll: the worker reads its `state` for the next loop, and the holder reads it until the worker is done | **Padded** (struct aligned, `CACHE_LINE_ASSERT_PADDED`): one worker's hand-over takes no line from another, and its counters none from the polled word |
 | `tracer_percpu[]` (AI trace ring) | `kernel/sched/ai/sched_trace_ai.c` | 64 B header + ring | owner | readers on demand | Already padded by hand (`_hdrpad`) |

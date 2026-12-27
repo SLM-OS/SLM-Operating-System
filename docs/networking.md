@@ -121,8 +121,8 @@ console, with every command, and the prompt is `slmos> `.
 There is no `exit` or `logout` command: a session ends when the client
 disconnects (telnet: `Ctrl-]` then `quit`; OpenSSH: `~.` at the start of a
 line, or closing the client; `nc`: `Ctrl-C`). `telnetd kick <id>` ends a
-telnet session from the board (an SSH session: `sshd stop`, which ends
-them all). `lua`, `top`, `admin` and any Lua script that a session was running
+telnet session from the board (an SSH session: `kill` its task, `sshd-<N>` in
+`tasks`, or `sshd stop`, which ends them all). `lua`, `top`, `admin` and any Lua script that a session was running
 end once its client is gone, a script after a second for clean-up
 ([`lua.md`](lua.md)).
 
@@ -1899,6 +1899,7 @@ as a pass are in [`testing.md`](testing.md).
 | Carrier changes with a fake driver | `test_net_link.c` |
 | Two interfaces, routing, `ifconfig <if> down/up`, the static fallback (#1413) | `test_netif_multi.c` |
 | The network requirement (#1347): a DHCP bind within 20 s and a 1460-byte TCP round trip over `127.0.0.1` | `test_net_require.c`, named skips in `test_net_skip.h` |
+| A killed telnet or SSH session, and `sshd stop` with a session open: connection, session slot, transfer file and Lua state are given back (#1802, #1578, #1427) | `test_session_end.c` |
 | Telnet protocol, `telnetd` commands and config, the telemetry feed | `test_telnet.c`, `test_telnetd_cmd.c`, `test_telnetd_config.c`, `test_tcp_telemetry_server.c` |
 | iperf3, bulk transfer, HTTP client, TCP PAWS | `test_iperf3.c`, `test_bulk_xfer.c`, `test_net_http.c`, `test_tcp_paws.c` |
 | RTL8168 chip core and rings (host-independent) | `test_rtl8168_hw.c`, `test_rtl8168_ring.c` |

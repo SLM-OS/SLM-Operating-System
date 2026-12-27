@@ -366,6 +366,10 @@ jobs:
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
           make test-sched-wake PLATFORM=${{ matrix.platform }}
+      - name: make test-fault-dump PLATFORM=${{ matrix.platform }} (#1866)
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          make test-fault-dump PLATFORM=${{ matrix.platform }}
       - name: make test-x86-memmap (#1553)
         if: matrix.platform == 'X86_64'
         run: |

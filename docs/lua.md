@@ -96,8 +96,8 @@ Four limits remain:
   client left more input unread than the server's 8 KB buffer and the data
   waiting behind it can take. The server does not see the disconnect then,
   until a keepalive probe is answered with a reset. A `kill` of the
-  session's task ends the script sooner, but the session keeps one of the four
-  SSH places until `sshd stop` (#1802), which ends all other SSH sessions too.
+  session's task ends the script and the session sooner. The Lua state is then
+  dropped without its finalizers.
 - A client whose network disappears sends no disconnect. Over SSH, a script
   that prints nothing then goes on for about 12 minutes, until keepalive gives
   up ([`ssh.md`](ssh.md)). Over telnet it goes on for ever (#1801). An idle
@@ -354,12 +354,12 @@ CACHEUS expert weights in basis points. In a kernel built with
 | `slm.infer_stats()` | safe | `{total, total_ns, min_ns, max_ns, last_ns, errors}` |
 | `slm.inference_rate()` | safe | Live call rate and latency |
 | `slm.infer_batch_status()` | safe | Batching counters, see below |
-| `slm.model_load(path[, name])` | admin | Load an ONNX file; index, -2 if its weights are in a separate file (not supported), or -1; if the file was refused, a second value gives the reason (below). Without `name`, the file name without its extension |
+| `slm.model_load(path[, name])` | admin | Load an ONNX file; index, -2 if its weights are in a separate file (not supported), or -1; if the file was refused, a second value gives the reason (below). Without `name`, the file name without its extension; a `name` over 127 characters is a Lua error |
 | `slm.model_load_mnist()` | admin | Load the built-in MNIST model; index or -1 |
-| `slm.model_preload(name)` | admin | Load in a background task; only `"mnist"`; returns a status |
-| `slm.model_preload_wait(name[, timeout_ms])` | admin | Wait (default 5000 ms); index, -1 nothing to wait for, -2 timeout, -3 load failed |
+| `slm.model_preload(name)` | admin | Load in a background task, as the shell's `model preload`: `"mnist"` or a path; 0 if it loads or is loaded, else -1 |
+| `slm.model_preload_wait(name[, timeout_ms])` | admin | Wait (default 5000 ms); index, -1 nothing to wait for, -2 timeout, -3 load failed or was killed |
 | `slm.model_launch(name)` | admin | Launch through the engine registry (`raw` and `mnist` engines); id or `(nil, rc)` |
-| `slm.model_swap(index, path[, name])` | admin | Replace a loaded model; 0 or a negative code, see below |
+| `slm.model_swap(index, path[, name])` | admin | Replace a loaded model; 0 or a negative code, see below. `name` as for `model_load` |
 | `slm.model_pin(index)` | admin | Protect from eviction; 0 or -1 |
 | `slm.model_unpin(index)` | admin | Allow eviction again; 0 or -1 |
 | `slm.model_infer(index)` | admin | Run on an all-zero input; predicted class or -1 (a smoke test) |

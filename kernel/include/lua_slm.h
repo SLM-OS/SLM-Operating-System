@@ -52,6 +52,11 @@ void lua_slm_session_end(lua_State *L);
  * have to end too. */
 void lua_slm_session_close(lua_State *L);
 
+/** Drop every state that the killed task `token` (kill_defer_task_token())
+ * made with lua_slm_newstate*(): slot, heap blocks, subscriptions. Runs no
+ * finalizer. For a task's cleanup callback: never sleeps (#1578). */
+void lua_slm_drop_task_states(uint64_t token);
+
 /** Look for such sessions; net_poll() calls it (CPU 0). */
 void lua_slm_poll_closed_sessions(void);
 

@@ -1829,6 +1829,7 @@ static void test_sshd_stop_leaves_test_slot(void)
     const int stop_rc = sshd_stop();
     const bool listening = sshd_listening();
     const bool kept = c != NULL && sshd_test_slot_in_use(c);
+    const int state = (c != NULL) ? sshd_test_slot_state(c) : SSHD_TEST_FREE;
     uint8_t got = 0;
     const size_t popped = kept ? sshd_test_ring_pop(c, &got, 1) : 0u;
     sshd_test_release_slot(c);
@@ -1854,7 +1855,124 @@ static void test_sshd_stop_leaves_test_slot(void)
     TEST_ASSERT_EQUAL_INT(SSHD_OK, stop_rc);
     TEST_ASSERT_FALSE(listening);
     TEST_ASSERT_TRUE_MESSAGE(kept, "sshd_stop() closed a slot a test had taken");
-    TEST_ASSERT_TRUE(popped == 1u && got == (uint8_t)'x');
+    TEST_ASSERT_TRUE_MESSAGE(state == SSHD_TEST_OPEN,
+                             "sshd_stop() asked a slot a test had taken to end");
+    TEST_ASSERT_TRUE_MESSAGE(popped == 1u && got == (uint8_t)'x',
+                             "sshd_stop() dropped the bytes in a slot a test had taken");
+}
+
+/* While the fixture lives, sshd_invalidate_hostkey() called by a task that
+ * is not the fixture's changes nothing: since #1918 it also closes the
+ * listener, and here the listener, the cached key and the context are the
+ * fixture's. The fixture's own task starts sshd on a port of its own; the
+ * other task calls the function; sshd still listens on that port with the
+ * same key afterwards. */
+static struct {
+    volatile bool done;
+    bool          keeps_out;
+} invalidator;
+
+static void invalidator_task(void *arg)
+{
+    (void)arg;
+    invalidator.keeps_out = sshd_test_fixture_keeps_out();
+    if (invalidator.keeps_out) {    /* else the call would be a real one */
+        sshd_invalidate_hostkey();
+    }
+    invalidator.done = true;
+    task_exit();
+}
+
+static void test_fixture_keeps_other_tasks_out_of_hostkey_invalidation(void)
+{
+    SSH_POOL_OR_SKIP();
+    const bool net_mine = !net_is_initialized();
+    if (net_mine && net_init() != 0) {
+        TEST_IGNORE_MESSAGE("no network stack here: sshd cannot listen");
+    }
+    const char *busy = pool_busy();
+    struct lfs_mount *m = (busy == NULL) ? um_begin() : NULL;
+    if (!m) {
+        if (net_mine) {
+            (void)net_shutdown();
+        }
+        if (busy != NULL) {
+            TEST_IGNORE_MESSAGE(busy);
+        }
+        UM_SKIP_OR_FAILED();
+    }
+    uint8_t pub_before[HOST_KEY_PUB_LEN], pub_after[HOST_KEY_PUB_LEN];
+    memset(pub_before, 0, sizeof(pub_before));
+    memset(pub_after, 0xffu, sizeof(pub_after));
+    sshd_invalidate_hostkey();  /* the fixture's task: drops the board's key */
+    const int start_rc = sshd_start(2395u);
+    const bool listened = sshd_listening();
+    const uint8_t *pub = sshd_internal_public_key();
+    if (pub != NULL) {
+        memcpy(pub_before, pub, sizeof(pub_before));
+    }
+    const bool had_key = pub != NULL;
+
+    memset(&invalidator, 0, sizeof(invalidator));
+    bool ran = false;
+    struct task *t = listened ? task_create_with_priority("invalidator", invalidator_task,
+                                                          NULL, TASK_PRIORITY_IDLE)
+                              : NULL;
+    if (t != NULL) {
+        const uint32_t gen = t->generation;     /* before the add */
+        task_set_affinity(t, 0);
+        scheduler_add_task(t);
+        for (uint32_t ms = 0; ms < 5000u && !invalidator.done; ms += 10u) {
+            sleep_ms(10);
+        }
+        ran = invalidator.done;
+        if (!ran) {             /* it must not go on once the fixture ended */
+            (void)task_kill(t, gen);
+            for (uint32_t ms = 0; ms < 2000u && !task_is_over(t, gen); ms += 10u) {
+                sleep_ms(10);
+            }
+        }
+    }
+    const bool still_listening = sshd_listening();
+    const uint16_t port = sshd_listen_port();
+    pub = sshd_internal_public_key();
+    if (pub != NULL) {
+        memcpy(pub_after, pub, sizeof(pub_after));
+    }
+    const bool key_kept = had_key && pub != NULL &&
+                          memcmp(pub_before, pub_after, sizeof(pub_before)) == 0;
+
+    const int stop_rc = sshd_stop();
+    (void)littlefs_remove(m, HOST_KEY_TEST_FILE_LFS);
+    (void)littlefs_remove(m, HOST_KEY_TEST_TMP_LFS);
+    (void)littlefs_remove(m, HOST_KEY_TEST_PUB_LFS);
+    (void)littlefs_remove(m, HOST_KEY_TEST_PUB_TMP_LFS);
+    sshd_invalidate_hostkey();  /* sshd's cached copy of the fixture's key */
+    const bool dropped_by_owner = sshd_internal_public_key() == NULL;
+    um_end(m);
+    if (net_mine) {
+        (void)net_shutdown();
+    }
+
+    if (start_rc == SSHD_E_ENTROPY) {
+        TEST_IGNORE_MESSAGE("jitter-only boot: sshd does not start");
+    }
+    if (start_rc == SSHD_E_NOT_INIT) {
+        TEST_IGNORE_MESSAGE("the network stack is not up: sshd does not start");
+    }
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, start_rc);
+    TEST_ASSERT_TRUE(listened);
+    TEST_ASSERT_TRUE(had_key);
+    TEST_ASSERT_TRUE_MESSAGE(ran, "the other task did not run");
+    TEST_ASSERT_TRUE(invalidator.keeps_out);
+    TEST_ASSERT_TRUE_MESSAGE(still_listening,
+                             "another task's sshd_invalidate_hostkey() closed the fixture's listener");
+    TEST_ASSERT_EQUAL_UINT32(2395u, port);
+    TEST_ASSERT_TRUE_MESSAGE(key_kept,
+                             "another task's sshd_invalidate_hostkey() dropped the fixture's key");
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, stop_rc);
+    TEST_ASSERT_TRUE_MESSAGE(dropped_by_owner,
+                             "the fixture's own task could not drop the cached key");
 }
 
 /* Invariant B: a run whose task was killed leaves nothing behind once the
@@ -2038,6 +2156,7 @@ int test_suite_sshd(void)
     RUN_TEST(test_fixture_keeps_other_tasks_out_of_sshd);
     RUN_TEST(test_session_fixture_leaves_client_slot);
     RUN_TEST(test_sshd_stop_leaves_test_slot);
+    RUN_TEST(test_fixture_keeps_other_tasks_out_of_hostkey_invalidation);
     RUN_TEST(test_killed_run_fixture_is_reset);
 #endif
 

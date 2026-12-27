@@ -26,7 +26,7 @@ Related documents:
 | First SLM-OS code | `real_start` | `_start` | `efi_stub_entry()`, called from `real_start` | `_start` in `trampoline32.S` |
 | Link address | `0x40000000` | `0x80000` | `0x80000000` | `0x100000` |
 | Kernel runs at | EL1 | EL2 with VHE | EL2 with VHE | Long mode, ring 0 |
-| Device tree | None (ELF load) | From the firmware, in `x0` | From the UEFI configuration table | None; multiboot2 memory map and ACPI |
+| Device tree | QEMU's, found at address 0 (`x0` is NULL) | From the firmware, in `x0` | From the UEFI configuration table | None; multiboot2 memory map and ACPI |
 | Secondary CPUs | PSCI by `HVC` | PSCI by `SMC` (TF-A) | PSCI by `SMC` (TF-A) | INIT-SIPI-SIPI |
 
 The choice of EL2 with VHE on the two boards is recorded in
@@ -40,8 +40,8 @@ The choice of EL2 with VHE on the two boards is recorded in
 
 `make run` and `make test` pass `slmos.elf` to QEMU's `-kernel` option. QEMU loads the
 segments at `0x40000000` and jumps to the ELF entry point, `real_start`
-(`kernel/kernel.ld`). `x0` is NULL for an ELF load, so `dtb_parse()` fails and the kernel
-uses the defaults in `platform.h`.
+(`kernel/kernel.ld`). `x0` is NULL for an ELF load, so `kernel_main()` looks for
+QEMU's device tree at address 0 and parses a copy of it (`dtb_qemu_find_boot_blob()`, #1788).
 
 `make test-qemu-uefi` covers the other entry: it boots the PE image through AArch64 UEFI
 firmware, so the EFI stub that Jetson depends on is also tested in QEMU.
@@ -168,7 +168,7 @@ in the code. Steps without a platform note run everywhere.
 | Jetson watchdog off; Pi 5 ACT LED blinks three times | Signs of life before the console works |
 | `uart_init()` | Uses `platform.h` addresses, so it does not need the device tree |
 | `jetson_refuse_unsupported_entry()` | Jetson only |
-| `dtb_parse()` | On failure the kernel continues with `platform.h` defaults. If `x0` is NULL on Pi 5, a scan looks for a device tree, but a blob it finds is not parsed (#1277) |
+| `dtb_parse()` | Reads memory reservations and `/chosen` (seeds, boot arguments). RAM, UART, GIC, timer and CPU count are `platform.h` constants on every boot ([list](platform-abstraction.md#what-it-does-not-take-from-it)). On failure the kernel continues without the tree's data. If `x0` is NULL on Pi 5, a scan looks for a device tree, but a blob it finds is not parsed (#1277) |
 | `print_boot_banner()` | Followed by the boot source and exception level |
 | `vmm_init()` | Page tables, MMU and caches on. Runs before `pmm_init()`, so the free lists are written through the coherent caches and not behind stale lines in Jetson's L4 cache (#608) |
 | Unmask debug and SError exceptions | ARM64, so a fault during bring-up is reported at once (#1198) |
@@ -240,8 +240,8 @@ A test kernel (`make test`) follows the same path and runs the test suite from a
                                            scheduler_start(cpu)
 ```
 
-- The number of CPUs comes from the device tree, or from `CPU_MAX` without one. The
-  MPIDR of each logical CPU is in `cpu_logical_map[]`; the values per platform are in the
+- The number of CPUs is `CPU_MAX` in `platform.h`: 4 on QEMU and the Pi 5, 6 on the
+  Jetson. The MPIDR of each logical CPU is in `cpu_logical_map[]`; the values per platform are in the
   [platform matrix](platform-abstraction.md#platform-matrix).
 - A secondary reads the saved page-table registers with its caches off, which is why the
   boot CPU cleans them to memory first. After the MMU is on, shared data is cacheable and
@@ -268,7 +268,8 @@ queues and policies in [scheduler.md](scheduler.md).
 
 - `kernel status` prints the running image's git sha.
 - `cpu` lists the CPUs that came online, with the exception level of each.
-- `dtb` shows whether a device tree was parsed.
+- `dtb` shows whether a device tree was read, what came from it, and the `platform.h`
+  constants.
 
 Symptoms by platform: [troubleshooting.md](troubleshooting.md), the
 [Pi 5 guide](deploy/pi5-sdcard.md#troubleshooting) and the
@@ -285,4 +286,4 @@ Symptoms by platform: [troubleshooting.md](troubleshooting.md), the
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 25 December 2026*

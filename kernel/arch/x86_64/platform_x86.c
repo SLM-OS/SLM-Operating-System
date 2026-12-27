@@ -217,6 +217,13 @@ extern struct {
 struct per_cpu cpu_data[MAX_CPUS];
 uint64_t cpu_logical_map[MAX_CPUS];
 uint32_t cpu_count = 1;
+bool x86_cpu_count_from_madt;
+
+const char *x86_cpu_count_source(void)
+{
+    return x86_cpu_count_from_madt ? "ACPI MADT" : "assumed: no usable ACPI MADT";
+}
+
 volatile uint32_t cpus_online = 1;
 
 /*
@@ -465,6 +472,7 @@ void smp_init(void)
 {
     /* Discover CPUs via ACPI MADT */
     if (acpi_init() == 0) {
+        x86_cpu_count_from_madt = acpi_has_enabled_cpu();
         cpu_count = acpi_get_enabled_cpu_count();
         if (cpu_count > MAX_CPUS) cpu_count = MAX_CPUS;
     } else {
@@ -488,8 +496,8 @@ void smp_init(void)
 
     cpus_online = 1;
 
-    uart_printf("[SMP] %u CPUs detected (BSP APIC ID %u)\n",
-                cpu_count, acpi_get_cpu_apic_id(0));
+    uart_printf("[SMP] CPUs: %u (%s), BSP APIC ID %u\n", cpu_count,
+                x86_cpu_count_source(), acpi_get_cpu_apic_id(0));
 
     if (cpu_count <= 1) {
         return;
@@ -611,6 +619,13 @@ volatile int spinlock_hw_enabled = 1;  /* x86-64 coherency always works */
 
 /* Detected RAM end address — used by PMM instead of hardcoded RAM_SIZE */
 uintptr_t x86_detected_ram_end = 0;
+bool x86_ram_end_from_map;
+
+const char *x86_ram_end_source(void)
+{
+    return x86_ram_end_from_map ? "boot loader's memory map"
+                                : "assumed: no usable memory map";
+}
 
 /* Assumed end of RAM when the loader gave no memory map (bzImage entry):
  * about 1 GB, well inside the 4 GB boot mapping. */
@@ -621,6 +636,7 @@ void vmm_init(void)
     /* Detect total RAM from Multiboot2 memory map */
     uintptr_t ram_end =
         x86_memmap_ram_end((const void *)(uintptr_t)multiboot_info_addr);
+    x86_ram_end_from_map = ram_end != 0;
     if (ram_end == 0) {
         ram_end = X86_RAM_END_FALLBACK;
     }
@@ -640,7 +656,8 @@ void vmm_init(void)
         gb_needed = 4;  /* device registers sit below 4 GB */
     }
 
-    uart_printf("[VMM] Detected RAM end: 0x%lx, mapping %lu GB\n", ram_end, gb_needed);
+    uart_printf("[VMM] RAM end: 0x%lx (%s), mapping %lu GB\n", ram_end,
+                x86_ram_end_source(), gb_needed);
 
     x86_kernel_map_init(gb_needed);
 
@@ -657,30 +674,14 @@ void vmm_init(void)
 
 /* ---- DTB stubs ---- */
 
-static fdt_info_t dummy_fdt_info;
-
-int dtb_parse(const void *dtb, fdt_info_t *info)
+int dtb_parse(const void *dtb)
 {
     (void)dtb;
-    if (info) {
-        /* Zero out — main.c checks fields. The hardcoded [0] index was a
-         * typo: only byte 0 was being cleared on every iteration, leaving
-         * the rest of *info as uninitialized stack memory for callers. */
-        for (unsigned i = 0; i < sizeof(*info); i++) {
-            ((uint8_t *)info)[i] = 0;
-        }
-    }
     return FDT_ERR_BADPTR;  /* No DTB on x86-64 */
 }
 
-void dtb_print_info(const fdt_info_t *info)
+void dtb_print_info(void)
 {
-    (void)info;
-}
-
-const fdt_info_t *dtb_get_info(void)
-{
-    return &dummy_fdt_info;
 }
 
 const void *dtb_get_blob(void)

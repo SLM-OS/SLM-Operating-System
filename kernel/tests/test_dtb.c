@@ -16,6 +16,7 @@
 #include "../include/rng.h"
 #include "../include/boot_source.h"
 #include "../include/platform.h"
+#include "../include/smp.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -306,8 +307,7 @@ static void test_memreserve_header_single_entry(void)
     spec.rsvmap[0][1] = 0x00400000;
     make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
 
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     dtb_memreserve_t out[4];
     int n = dtb_get_memreserves(out, 4);
@@ -325,8 +325,7 @@ static void test_memreserve_header_multiple_entries(void)
     spec.rsvmap[2][0] = 0x40000000;  spec.rsvmap[2][1] = 0x800000;
     make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
 
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     dtb_memreserve_t out[4];
     int n = dtb_get_memreserves(out, 4);
@@ -345,8 +344,7 @@ static void test_memreserve_root_property_pi_convention(void)
     spec.root_memreserve[0][1] = 0x00400000;
     make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
 
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     dtb_memreserve_t out[4];
     int n = dtb_get_memreserves(out, 4);
@@ -366,8 +364,7 @@ static void test_memreserve_both_encodings_concatenated(void)
     spec.root_memreserve[0][1] = 0x400000;
     make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
 
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     dtb_memreserve_t out[4];
     int n = dtb_get_memreserves(out, 4);
@@ -381,8 +378,7 @@ static void test_memreserve_absent_returns_zero(void)
     struct test_dtb_spec spec = {0};
     make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
 
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     dtb_memreserve_t out[4];
     int n = dtb_get_memreserves(out, 4);
@@ -401,8 +397,7 @@ static void test_chosen_rng_and_kaslr_seed(void)
     spec.chosen_kaslr_seed_len = sizeof(kaslr);
     make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
 
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     const dtb_chosen_t *ch = dtb_get_chosen();
     TEST_ASSERT_EQUAL_UINT32(8,  ch->rng_seed_len);
@@ -423,8 +418,7 @@ static void test_chosen_bootloader_metadata(void)
     spec.chosen_bootloader_update_ts  = 0x69e94a26;
     make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
 
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     const dtb_chosen_t *ch = dtb_get_chosen();
     TEST_ASSERT_EQUAL_STRING("2682625908f5585e5f4832bb82e74e7d757ec48f",
@@ -439,8 +433,7 @@ static void test_chosen_absent_returns_zero(void)
     struct test_dtb_spec spec = {0};
     make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
 
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     const dtb_chosen_t *ch = dtb_get_chosen();
     TEST_ASSERT_EQUAL_UINT32(0, ch->rng_seed_len);
@@ -459,8 +452,7 @@ static void test_chosen_long_bootloader_version_truncated(void)
     spec.chosen_bootloader_version = long_version;
     make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
 
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     const dtb_chosen_t *ch = dtb_get_chosen();
     size_t out_len = strlen(ch->bootloader_version);
@@ -489,8 +481,7 @@ static void test_blob_range_reports_parsed_blob(void)
 {
     struct test_dtb_spec spec = {0};
     uint32_t total = make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
-    fdt_info_t info = {0};
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
 
     uint64_t addr = 0, size = 0;
     TEST_ASSERT_TRUE(dtb_get_blob_range(&addr, &size));
@@ -506,20 +497,19 @@ static void test_blob_range_rejects_oversized_totalsize(void)
 {
     struct test_dtb_spec spec = {0};
     uint32_t real_total = make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
-    fdt_info_t info = {0};
 
     set_test_totalsize(DTB_MAX_BLOB_SIZE);
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
     uint64_t addr = 0, size = 0;
     TEST_ASSERT_TRUE(dtb_get_blob_range(&addr, &size));
     TEST_ASSERT_EQUAL_UINT64(DTB_MAX_BLOB_SIZE, size);
 
     set_test_totalsize(DTB_MAX_BLOB_SIZE + 1);
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
     TEST_ASSERT_FALSE(dtb_get_blob_range(&addr, &size));
 
     set_test_totalsize(0xFFFFFFFFu);
-    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb));
     TEST_ASSERT_FALSE(dtb_get_blob_range(&addr, &size));
 
     /* Leave the test blob with its real size, in case there is no boot
@@ -888,7 +878,6 @@ static void test_qemu_boot_blob_found_and_seeds_absorbed(void)
     }
     TEST_ASSERT_NOT_NULL_MESSAGE(g_boot_blob,
         "QEMU boot DTB not found (x0 = 0, #1788)");
-    TEST_ASSERT_TRUE(dtb_get_info()->valid);
 
     /* The blob is the copy inside the kernel image, never address 0. */
     extern char _start[], __kernel_end[];
@@ -917,6 +906,19 @@ static void test_boot_blob_restored(void)
     TEST_ASSERT_EQUAL_PTR(g_boot_blob, dtb_get_blob());
 }
 
+/* The CPU count smp_init uses is the platform's constant, not a count from
+ * the device tree (#1867). The literals are the values every board has been
+ * booting with, so a changed constant or a new source for it shows here. */
+static void test_cpu_count_is_the_platform_constant(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_ASSERT_EQUAL_UINT32(6, cpu_count);
+#else   /* QEMU virt and Pi 5; this file is ARM64 only */
+    TEST_ASSERT_EQUAL_UINT32(4, cpu_count);
+#endif
+    TEST_ASSERT_EQUAL_UINT32(CPU_MAX, cpu_count);
+}
+
 int test_suite_dtb(void)
 {
     UnityBegin("DTB Parser Tests");
@@ -924,6 +926,7 @@ int test_suite_dtb(void)
     g_boot_blob = dtb_get_blob();
 
     RUN_TEST(test_qemu_boot_blob_found_and_seeds_absorbed);
+    RUN_TEST(test_cpu_count_is_the_platform_constant);
 
     RUN_TEST(test_dtb_validate_rejects_null);
     RUN_TEST(test_dtb_validate_rejects_bad_magic);
@@ -966,8 +969,7 @@ int test_suite_dtb(void)
 
     /* Outside RUN_TEST, so it happens even when a test above failed. */
     if (g_boot_blob != NULL) {
-        fdt_info_t info = {0};
-        (void)dtb_parse(g_boot_blob, &info);
+        (void)dtb_parse(g_boot_blob);
     }
     RUN_TEST(test_boot_blob_restored);
 

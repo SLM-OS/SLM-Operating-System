@@ -182,6 +182,7 @@ static void cpu_died(uint32_t cpu, bool restart, struct sched_dead_list *dead)
     if (past_faults[cpu].known < room) {
         past_faults[cpu].known++;
     }
+    cpu_par_cpu_settling(cpu);
     sched_settle_dead_cpu(cpu, restart, dead);
 #if defined(CPU_SUPERVISOR_TEST_HOOKS)
     last_dead = *dead;
