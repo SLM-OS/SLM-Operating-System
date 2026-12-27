@@ -265,6 +265,11 @@ static void test_reap_without_cleanup(void)
     const bool killed = se_kill("se-watched");
     const bool lost = test_wait_until("lost callback", se_watch_gone, NULL,
                                       TEST_WAIT_S(5)) >= 0;
+    uart_printf("  session-end watch: killed=%d lost=%d\n", killed, lost);
+    TEST_ASSERT_TRUE(killed);
+    /* Not later: the node would still be in use. */
+    TEST_ASSERT_TRUE_MESSAGE(lost,
+        "a session leaks if its task's cleanup callback is lost (#1802)");
 
     /* It was only late, and the node watches a new task by now. */
     t = se_watched_task();
@@ -279,11 +284,8 @@ static void test_reap_without_cleanup(void)
     const bool kept = test_wait_until("unreclaimed task", se_watch_gone, NULL,
                                       TEST_WAIT_S(5)) >= 0;
     const bool reclaimed = t->generation != generation;
-    uart_printf("  session-end watch: killed=%d lost=%d wrong=%u kept=%d "
-                "reclaimed=%d\n", killed, lost, wrong, kept, reclaimed);
-    TEST_ASSERT_TRUE(killed);
-    TEST_ASSERT_TRUE_MESSAGE(lost,
-        "a session leaks if its task's cleanup callback is lost (#1802)");
+    uart_printf("  session-end watch: wrong=%u kept=%d reclaimed=%d\n", wrong,
+                kept, reclaimed);
     SE_ASSERT_SAME(0u, wrong,
         "a late cleanup callback ended another session");
     TEST_ASSERT_TRUE_MESSAGE(kept,
