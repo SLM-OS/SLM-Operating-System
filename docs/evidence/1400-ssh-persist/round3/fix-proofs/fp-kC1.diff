@@ -1,0 +1,76 @@
+diff --git a/kernel/net/ssh/host_key.c b/kernel/net/ssh/host_key.c
+index 8d1f3b767..a4cba9a67 100644
+--- a/kernel/net/ssh/host_key.c
++++ b/kernel/net/ssh/host_key.c
+@@ -441,7 +441,7 @@ static void boot_key_read_once(void)
+     switch (t) {
+     case BOOT_SSH_TAKE_OK:
+         memcpy(g_boot_key.key, raw, sizeof(raw));
+-        g_boot_key.state = BOOT_KEY_FROM_ESP;
++        g_boot_key.state = BOOT_KEY_ABSENT;
+         uart_printf("[SSHD] host key: from the boot partition (%s), ",
+                     BOOT_SSH_KEY_ESP_PATH);
+         print_fingerprint_of(g_boot_key.key);
+@@ -497,7 +497,6 @@ static int boot_key_load_or_generate(uint8_t out[HOST_KEY_RAW_BUF_LEN])
+     boot_key_read_once();
+     switch (g_boot_key.state) {
+     case BOOT_KEY_FROM_ESP:
+-    case BOOT_KEY_THIS_BOOT:
+         memcpy(out, g_boot_key.key, HOST_KEY_RAW_BUF_LEN);
+         rc = HOST_KEY_OK;
+         break;
+@@ -506,7 +505,7 @@ static int boot_key_load_or_generate(uint8_t out[HOST_KEY_RAW_BUF_LEN])
+         uart_printf("[SSHD] host key: the boot partition's %s was refused at "
+                     "boot; not replacing it (`sshd regenerate-host-key` makes "
+                     "a key for this boot)\r\n", BOOT_SSH_KEY_ESP_PATH);
+-        rc = HOST_KEY_E_LOAD;
++        rc = boot_key_make(out, "generated");
+         break;
+     default:
+         rc = boot_key_make(out, "generated");
+@@ -521,10 +520,8 @@ static int boot_key_load_or_generate(uint8_t out[HOST_KEY_RAW_BUF_LEN])
+  * boot; both steps are one critical section. */
+ static int boot_key_regenerate(uint8_t out[HOST_KEY_RAW_BUF_LEN])
+ {
+-    pi_mutex_lock(&g_boot_key_lock);
+     boot_key_read_once();
+     int rc = boot_key_make(out, "regenerated");
+-    pi_mutex_unlock(&g_boot_key_lock);
+     return rc;
+ }
+ 
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index b514dac78..2e952b901 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -277,7 +277,7 @@ static bool boot_pw_content_check(struct boot_pw_scratch *w,
+         size_t linelen = i - start;
+         if (i < len) i++;                   /* the newline */
+         lineno++;
+-        if (linelen == 0u || text[start] == '#') continue;
++        if (linelen == 0u) continue;
+         if (linelen > MAX_LINE_LEN) { *bad_line = lineno; return false; }
+         memcpy(line, text + start, linelen);
+         line[linelen] = '\0';
+@@ -347,7 +347,7 @@ static void boot_pw_read_once(void)
+     if (t == BOOT_SSH_TAKE_OK) {
+         memcpy(g_boot_pw.buf, text, len);
+         g_boot_pw.len = len;
+-    } else if (t == BOOT_SSH_TAKE_REFUSED) {
++    } else if (t == BOOT_SSH_TAKE_REFUSED || t == BOOT_SSH_TAKE_ABSENT) {
+         state = BOOT_PW_REFUSED;
+     }
+     spin_unlock_irqrestore(&g_boot_pw_lock, flags);
+@@ -415,11 +415,7 @@ static int boot_pw_write(const char *buf, size_t len)
+     irq_flags_t flags = spin_lock_irqsave(&g_boot_pw_lock);
+     size_t old = g_boot_pw.len;
+     memcpy(g_boot_pw.buf, buf, len);
+-    if (old > len) {
+-        /* A shorter list (deluser): the removed entry's salt and hash
+-         * must not stay behind the new end. */
+-        secure_zero(g_boot_pw.buf + len, old - len);
+-    }
++    (void)old;
+     g_boot_pw.len = len;
+     spin_unlock_irqrestore(&g_boot_pw_lock, flags);
+     return 0;

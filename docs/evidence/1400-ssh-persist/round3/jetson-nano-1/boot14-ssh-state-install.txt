@@ -1,0 +1,15 @@
+start: 2026-12-27T07:23:44Z  head: 13ecd21dc
+$ scripts/jetson-uefi-deploy.sh --ssh-state 192.168.4.100 <scratch>/r3secret/nousers
+<scratch>/r3secret/nousers/host_ed25519_key: ok, host key, fingerprint SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg
+<scratch>/r3secret/nousers/passwd: ok, user file, 0 user(s): -
+ssh-state: host_ed25519_key host key, fingerprint SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg
+ssh-state: passwd           user file, 0 user(s): -
+esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped); renaming
+esp: slmos/ssh/host_ed25519_key sha256=4955c0f2df1cea70 (fresh mount, caches dropped)
+esp: slmos/ssh/host_ed25519_key.new absent (fresh mount, caches dropped)
+esp: slmos/ssh/passwd sha256=6ee29160f86366b2 (fresh mount, caches dropped)
+esp: slmos/ssh/passwd.new absent (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle
+exit status 0
+end: 2026-12-27T07:23:48Z

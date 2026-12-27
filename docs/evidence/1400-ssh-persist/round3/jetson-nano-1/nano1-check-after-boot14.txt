@@ -1,0 +1,13 @@
+start: 2026-12-27T07:26:54Z  head: 13ecd21dc
+$ scripts/jetson-uefi-deploy.sh --check 192.168.4.100
+esp: fsck clean; fresh mount, caches dropped
+esp:   SESSION.efi        10250240  b2d35360de08470b
+esp:   SLMOS.efi           8930304  2344cca7bd49a259
+esp:   slmos/ssh/host_ed25519_key      112  4955c0f2df1cea70  fingerprint SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg
+esp:   slmos/ssh/passwd                110  6ee29160f86366b2  no users (comments or blank lines only): the boot takes it, and every SSH login is refused
+efi: BootCurrent: 0001
+efi: BootOrder: 0002,0001,0008,0007,000A,0009,0000,000B,000C
+efi: Boot0003* SLM-OS Session
+efi: Boot000D* SLM-OS NVMe
+exit status 0
+end: 2026-12-27T07:26:56Z

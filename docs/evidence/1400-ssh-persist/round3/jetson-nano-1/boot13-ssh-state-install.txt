@@ -1,0 +1,16 @@
+start: 2026-12-27T07:20:11Z  head: 13ecd21dc
+$ env SSH_STATE_UNCHECKED=1 scripts/jetson-uefi-deploy.sh --ssh-state 192.168.4.100 <scratch>/r3secret/damaged
+<scratch>/r3secret/damaged/host_ed25519_key: REFUSED: SHA-256 mismatch (damaged)
+<scratch>/r3secret/damaged/passwd: ok, user file, 1 user(s): r3test1400
+ssh-state: SSH_STATE_UNCHECKED=1: copying a file the boot will refuse (refusal test only)
+ssh-state: host_ed25519_key REFUSED: SHA-256 mismatch (damaged)
+ssh-state: passwd           user file, 1 user(s): r3test1400
+esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped); renaming
+esp: slmos/ssh/host_ed25519_key sha256=0899f59bc80af6ff (fresh mount, caches dropped)
+esp: slmos/ssh/host_ed25519_key.new absent (fresh mount, caches dropped)
+esp: slmos/ssh/passwd sha256=eaa0c1ec31a68c0c (fresh mount, caches dropped)
+esp: slmos/ssh/passwd.new absent (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle
+exit status 0
+end: 2026-12-27T07:20:16Z

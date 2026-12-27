@@ -1,0 +1,133 @@
+head: 13ecd21dc4daa2cd4e003d431251d296fb32a555 (scratch worktree), mutant: fp-U4-oversized-file-cut-to-fit.diff
+2026-12-27T08:25:23Z
+$ git diff --stat
+ kernel/arch/arm64/efi_ssh.c | 3 +++
+ 1 file changed, 3 insertions(+)
+patch output:
+patching file kernel/arch/arm64/efi_ssh.c
+Hunk #1 succeeded at 139 (offset 4 lines).
+$ make test-qemu-uefi-ssh
+Building runtime... (cargo features: ai_eviction)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction    
+    Finished `release` profile [optimized] target(s) in 0.02s
+Building kernel...
+cmake --build build/kernel-sshd-jitter-only
+[  1%] Built target nanopb
+[  1%] Built target kprintf_float
+[  1%] Generating build_info.h
+[  1%] Built target generate_build_info
+[  1%] Built target slm_kernels_header
+[  2%] Building C object CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+<scratch>/r3/kernel/src/lua_slm.c:924:66: warning: "/*" within comment [-Wcomment]
+  924 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+<scratch>/r3/kernel/src/lua_slm.c:1286:44: warning: "/*" within comment [-Wcomment]
+ 1286 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+<scratch>/r3/kernel/src/lua_slm.c:1403:32: warning: "/*" within comment [-Wcomment]
+ 1403 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+[  3%] Linking C static library liblua.a
+[  9%] Built target lua
+[ 10%] Built target slm_shell
+[ 10%] Built target slm_runner
+[ 16%] Built target wolfcrypt
+[ 18%] Built target wolfssh
+[ 18%] Building C object CMakeFiles/slmos.elf.dir/kernel/arch/arm64/efi_ssh.c.obj
+[ 18%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/boot_ssh.c.obj
+[ 18%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+[ 18%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+[ 18%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+[ 18%] Linking C executable slmos.elf
+Checking wolfCrypt AES table alignment (#1559)
+check-wolfcrypt-harden: AES table Te at 0x00000000405d0a00, 64-byte aligned
+check-wolfcrypt-harden: AES table Td at 0x00000000405cfa00, 64-byte aligned
+check-wolfcrypt-harden: AES table Td4 at 0x00000000405cf8c0, 64-byte aligned
+Creating slmos.bin
+[100%] Built target slmos.elf
+flock: getting lock took 0.000002 seconds
+flock: executing make
+qemu-uefi-boot: PASS ('slmos>' seen) — log: build/qemu-uefi-ssh/run it's.JYVXri/good-1/console.log
+qemu-uefi-boot: PASS ('slmos>' seen) — log: build/qemu-uefi-ssh/run it's.JYVXri/fallback/console.log
+qemu-uefi-boot: PASS ('slmos>' seen) — log: build/qemu-uefi-ssh/run it's.JYVXri/good-2/console.log
+qemu-uefi-boot: PASS ('slmos>' seen) — log: build/qemu-uefi-ssh/run it's.JYVXri/missing-1/console.log
+qemu-uefi-boot: PASS ('slmos>' seen) — log: build/qemu-uefi-ssh/run it's.JYVXri/missing-2/console.log
+qemu-uefi-boot: PASS ('slmos>' seen) — log: build/qemu-uefi-ssh/run it's.JYVXri/damaged/console.log
+qemu-uefi-boot: PASS ('slmos>' seen) — log: build/qemu-uefi-ssh/run it's.JYVXri/oversized/console.log
+tub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: qemu-gpex backend, 3 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] /mnt/files: no SD card with a FAT partition
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] Task 'main' (id=5) exiting
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+
+[SSHD] host key: from the boot partition (\slmos\ssh\host_ed25519_key), SHA256:Equ8zpDVyhhIEWPA5a2GvyLCtzqXvK6WmdbwXTtFAfg
+
+[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: its header length and its size disagree (truncated or extended). Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed (scripts/jetson-uefi-deploy.sh --ssh-state)
+
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing VirtIO-Net driver...
+[INFO] VirtIO-Net found at 0xa003e00 (mmio version=2)
+[INFO] Device features: 0x10130bf8024
+[INFO] VirtIO queue 0 initialized: size=256
+[INFO] VirtIO queue 1 initialized: size=256
+[INFO] MAC address: <mac>
+[INFO] Link status: UP
+[INFO] VirtIO-Net IRQ 79 registered
+[INFO] VirtIO-Net driver initialized
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+
+[SSHD] listening on port 2222
+
+[SSHD] autostart: listening on port 2222
+
+
+
+SLM-OS Debug Shell
+
+Type 'help' for available commands.
+
+
+
+slmos> [INFO] DHCP bound on eth0: IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+sshd status
+
+sshd: running port=2222 accepted=0 kex_ok=0 kex_fail=0 active=0
+
+slmos> qemu-system-aarch64: terminating on signal 15 from pid 27596 (/usr/bin/timeout)
+test-qemu-uefi-ssh: oversized: '\[slmos\] ssh host key: ! larger than 112 bytes, refused' not in build/qemu-uefi-ssh/run it's.JYVXri/oversized/console.log
+test-qemu-uefi-ssh: work directory kept: build/qemu-uefi-ssh/run it's.JYVXri
+make: *** [Makefile:1206: test-qemu-uefi-ssh] Error 1
+exit status 2
+2026-12-27T08:26:39Z

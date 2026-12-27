@@ -1,0 +1,2 @@
+patching file kernel/arch/arm64/efi_ssh.c
+Hunk #1 succeeded at 139 (offset 4 lines).

@@ -1,0 +1,21 @@
+head: 13ecd21dc4daa2cd4e003d431251d296fb32a555
+2026-12-27T06:35:26Z
+$ make kernel-clean KERNEL_BUILD_DIR=build/kernel-jetson-1400 && make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON KERNEL_BUILD_DIR=build/kernel-jetson-1400
+-- Embedding operator library: auto-detected <worktree>/scripts/cuda/operator_library/MANIFEST.json (set OPLIB_BLOB to override)
+[  4%] Building C object CMakeFiles/wolfcrypt.dir/kernel/lib/wolfcrypt/src/error.c.obj
+[ 74%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_fs_write_errors.c.obj
+Creating slmos.bin
+[100%] Built target slmos.elf
+make exit status 0
+10250240 build/kernel-jetson-1400/slmos.bin
+b2d35360de08470bf45589d92b9075876a622307db74a82e22832c5e729a3afb  build/kernel-jetson-1400/slmos.bin
+$ make kernel-clean KERNEL_BUILD_DIR=build/kernel-pi5-1400 && make kernel PLATFORM=RASPI5 NET_SSHD=ON KERNEL_BUILD_DIR=build/kernel-pi5-1400
+-- Embedding operator library: auto-detected <worktree>/scripts/cuda/operator_library/MANIFEST.json (set OPLIB_BLOB to override)
+[  6%] Building C object CMakeFiles/wolfcrypt.dir/kernel/lib/wolfcrypt/src/error.c.obj
+[ 73%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_fs_write_errors.c.obj
+Creating slmos.bin
+[100%] Built target slmos.elf
+make exit status 0
+9080032 build/kernel-pi5-1400/slmos.bin
+9c3c8771945ca32b9426ee0e84dbe371233f283c541267a1741c9c0009c4ea02  build/kernel-pi5-1400/slmos.bin
+2026-12-27T06:41:08Z

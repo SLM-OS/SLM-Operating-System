@@ -1,0 +1,46 @@
+head: 13ecd21dc4daa2cd4e003d431251d296fb32a555 (scratch worktree), mutant: fp-kA.diff
+2026-12-27T07:35:14Z
+$ git diff --stat
+ kernel/include/boot_ssh.h |  2 +-
+ kernel/src/boot_ssh.c     | 23 +++++++++--------------
+ 2 files changed, 10 insertions(+), 15 deletions(-)
+patch output:
+patching file kernel/include/boot_ssh.h
+patching file kernel/src/boot_ssh.c
+Hunk #1 succeeded at 14 (offset 1 line).
+Hunk #2 succeeded at 33 (offset 1 line).
+Hunk #3 succeeded at 114 (offset 18 lines).
+Hunk #4 succeeded at 153 with fuzz 3 (offset 23 lines).
+Hunk #5 succeeded at 233 (offset 23 lines).
+Hunk #6 succeeded at 244 (offset 23 lines).
+Hunk #7 succeeded at 276 (offset 23 lines).
+Hunk #8 succeeded at 299 (offset 23 lines).
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_envelope_bounds_the_payload,test_envelope_matches_the_host_tool,test_envelope_refuses_a_longer_file,test_envelope_refuses_every_bit_flip,test_envelope_refuses_every_truncation,test_envelope_refuses_the_other_kind,test_live_record_is_the_boots_and_in_data,test_loaded_copy_check_counts_what_is_left,test_take_hands_over_once_and_wipes,test_take_refuses_bad_files_and_bad_lengths,test_take_refuses_what_the_stub_could_not_read,test_take_without_the_stub,test_wipe_leaves_nothing_to_take
+[FAIL] 13 total failure(s)
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:157
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:167
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:187
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:197 - check(g_file, n, 1u) != BOOT_SSH_V_OK
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:219
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:252
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:413 - all_zero(g_rec.key_data, sizeof(g_rec.key_data))
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:439
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:531
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:551 - all_zero(g_rec.passwd_data, sizeof(g_rec.passwd_data))
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:582
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:601
+  [ITER 1/1]  [FAIL] test_envelope_bounds_the_payload (1491 us)
+  [ITER 1/1]  [FAIL] test_envelope_matches_the_host_tool (1523 us)
+  [ITER 1/1]  [FAIL] test_envelope_refuses_a_longer_file (1573 us)
+  [ITER 1/1]  [FAIL] test_envelope_refuses_every_bit_flip (1485 us)
+  [ITER 1/1]  [FAIL] test_envelope_refuses_every_truncation (1425 us)
+  [ITER 1/1]  [FAIL] test_envelope_refuses_the_other_kind (1258 us)
+  [ITER 1/1]  [FAIL] test_live_record_is_the_boots_and_in_data (2786 us)
+  [ITER 1/1]  [FAIL] test_loaded_copy_check_counts_what_is_left (1853 us)
+  [ITER 1/1]  [FAIL] test_take_hands_over_once_and_wipes (2073 us)
+  [ITER 1/1]  [FAIL] test_take_refuses_bad_files_and_bad_lengths (1981 us)
+  [ITER 1/1]  [FAIL] test_take_refuses_what_the_stub_could_not_read (1998 us)
+  [ITER 1/1]  [FAIL] test_take_without_the_stub (1241 us)
+  [ITER 1/1]  [FAIL] test_wipe_leaves_nothing_to_take (1486 us)
+make exit status 2
+2026-12-27T07:41:46Z

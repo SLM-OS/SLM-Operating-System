@@ -1,0 +1,13 @@
+Boots 01 and 02: the client records were lost.
+
+boot01-ssh-OVERWRITTEN.txt and boot02-ssh-OVERWRITTEN.txt are not the records of
+the client checks made during boots 01 and 02. Those checks ran while each boot
+was up (the session saw the test fingerprint, a password login and
+"sha 13ecd21dc" for both, and a refused wrong password on boot 01). A helper
+script was then run again for both boots at 06:45Z, while the board was down
+between boots, and wrote its result over the two files: "NO KEY" and
+"Connection refused" are what a powered-down board answers.
+
+Nothing in this directory shows the client side of boots 01 and 02. Their
+consoles (bootNN-console.txt) show the boot-partition key and user being taken.
+The series was run to 12 boots so that ten boots, 03 to 12, have every record.

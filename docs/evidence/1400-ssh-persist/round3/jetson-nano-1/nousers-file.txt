@@ -1,0 +1,10 @@
+The comment-only user file: a valid envelope whose payload is the three lines below (no user line).
+$ tail -c +49 <scratch>/nousers/passwd
+# no users on this board yet
+
+# r3 test file, #1400 review C5
+$ scripts/slmos-ssh-state.py check <scratch>/nousers/passwd; show <scratch>/nousers
+<scratch>/nousers/passwd: ok, user file, 0 user(s): -
+exit status 0
+host_ed25519_key host key, fingerprint SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg
+passwd           user file, 0 user(s): -

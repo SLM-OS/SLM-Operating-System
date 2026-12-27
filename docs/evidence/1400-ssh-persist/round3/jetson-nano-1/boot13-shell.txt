@@ -1,0 +1,9 @@
+(labctl serial_send replies, 2026-12-27 07:22:14Z to 07:22:18Z, boot 13)
+slmos> sshd status
+sshd: stopped port=0 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos> sshd fingerprint
+sshd: no host key loaded — run `sshd start` first
+Command returned error: -1
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227063555, sha 13ecd21dc)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)

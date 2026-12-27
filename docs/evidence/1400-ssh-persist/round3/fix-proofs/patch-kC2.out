@@ -1,0 +1,6 @@
+patching file kernel/net/ssh/passwd.c
+Hunk #1 succeeded at 309 (offset 34 lines).
+Hunk #2 succeeded at 334 (offset 34 lines).
+Hunk #3 succeeded at 347 (offset 34 lines).
+Hunk #4 succeeded at 413 (offset 34 lines).
+Hunk #5 succeeded at 566 (offset 34 lines).

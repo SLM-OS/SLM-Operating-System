@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 2335c7de4..6a8521b1a 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -720,7 +720,7 @@ if [ "$mode" = check ]; then
+         fi
+         # The line shape is checked above; the cost values and repeated
+         # names are not (scripts/slmos-ssh-state.py check does both).
+-        note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ' || true) (line shape checked; cost values and repeated names are not checked here)"
++        note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ' || true)"
+     }
+     ssh_seen=0
+     for f in "$mnt"/slmos/ssh/*; do

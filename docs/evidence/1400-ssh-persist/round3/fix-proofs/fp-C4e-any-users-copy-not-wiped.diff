@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index b514dac78..c2aed49b5 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -866,7 +866,6 @@ bool passwd_any_users(void)
+     int users = (n > 0) ? for_each_entry(buf, (size_t)n, NULL, NULL) : 0;
+     /* The copy of the file (every user's salt and hash) does not stay in
+      * this frame, whatever the read gave (review round 2, C4). */
+-    wipe_scratch(buf, sizeof(buf));
+     return users > 0;
+ }
+ 

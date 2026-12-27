@@ -1,0 +1,8 @@
+patching file kernel/net/ssh/host_key.c
+patching file kernel/net/ssh/passwd.c
+Hunk #1 succeeded at 277 (offset 33 lines).
+Hunk #2 succeeded at 347 (offset 34 lines).
+Hunk #3 succeeded at 415 (offset 34 lines).
+patching file kernel/src/boot_ssh.c
+Reversed (or previously applied) patch detected!  Skipping patch.
+1 out of 1 hunk ignored -- saving rejects to file kernel/src/boot_ssh.c.rej

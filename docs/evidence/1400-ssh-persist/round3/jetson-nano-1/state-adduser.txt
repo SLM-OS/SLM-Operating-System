@@ -1,0 +1,3 @@
+$ scripts/slmos-ssh-state.py adduser <scratch>/state r3test1400 --password-file <scratch>/pw.txt
+1 user(s) in <scratch>/state/passwd: r3test1400
+exit status 0

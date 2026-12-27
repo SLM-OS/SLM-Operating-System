@@ -1,0 +1,2 @@
+patching file kernel/src/boot_ssh.c
+Hunk #1 succeeded at 156 with fuzz 3 (offset 23 lines).
