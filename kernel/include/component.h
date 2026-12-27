@@ -193,6 +193,19 @@ int component_find_by_task(uint32_t task_id);
  */
 int component_run(const char *name);
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Tests: whether a message waits in the echo mailbox, how many were printed
+ * since boot, and a function called at these points (NULL: none). */
+enum component_echo_point {
+    COMPONENT_ECHO_LOOKS,       /* a sender, before it looks at the mailbox */
+    COMPONENT_ECHO_SENT,        /* a sender, its message put in */
+    COMPONENT_ECHO_PRINTS,      /* the echo task, before it prints a message */
+};
+bool component_echo_unread_for_test(void);
+uint32_t component_echo_count_for_test(void);
+void component_echo_hook_for_test(void (*hook)(enum component_echo_point));
+#endif
+
 /**
  * component_run without the component's own start: for that start itself
  * (slm_runner_start), which serializes its starts and stops.

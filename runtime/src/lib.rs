@@ -5539,11 +5539,54 @@ pub extern "C" fn rust_model_loader_init() -> i32 {
 /// The model is registered as "mnist" and can be used with rust_infer_classify.
 #[no_mangle]
 pub extern "C" fn rust_model_load_builtin_mnist() -> i32 {
+    // SAFETY: a null `load_id` is allowed.
+    unsafe { rust_model_load_builtin_mnist_id(core::ptr::null_mut()) }
+}
+
+/// The same, and `load_id` gets the load's `RustModelInfo.load_id`.
+///
+/// # Safety
+/// - `load_id` must be null or a valid pointer to a writable `u64`
+#[no_mangle]
+pub unsafe extern "C" fn rust_model_load_builtin_mnist_id(load_id: *mut u64) -> i32 {
     static MNIST_ONNX: &[u8] = include_bytes!("../../models/test/mnist.onnx");
-    match loader::registry::load_model(b"mnist", MNIST_ONNX) {
-        Ok(idx) => idx as i32,
+    match loader::registry::load_model_with_id(b"mnist", MNIST_ONNX) {
+        // SAFETY: the caller's guarantee.
+        Ok(found) => unsafe { model_index_and_id(found, load_id) },
         Err(_) => -1,
     }
+}
+
+/// Give C a model's index, and its load id through `load_id`.
+///
+/// # Safety
+/// - `load_id` must be null or a valid pointer to a writable `u64`
+unsafe fn model_index_and_id((idx, id): (usize, u64), load_id: *mut u64) -> i32 {
+    if !load_id.is_null() {
+        // SAFETY: not null, so valid by the caller's guarantee.
+        unsafe { *load_id = id };
+    }
+    idx as i32
+}
+
+/// The model name C passes, or `None` if it does not fit `MODEL_NAME_LEN` with
+/// its NUL: cut, it could be another model's (#1882).
+///
+/// # Safety
+/// - `name` must be a valid null-terminated string pointer that outlives `'a`
+unsafe fn model_name_arg<'a>(name: *const u8) -> Option<&'a [u8]> {
+    // Bound-check before the dereference: runtime/CLAUDE.md §"C-string
+    // bounds-before-deref".
+    let mut len = 0;
+    while len < loader::registry::MODEL_NAME_LEN {
+        // SAFETY: every byte before this one is not the NUL.
+        if unsafe { *name.add(len) } == 0 {
+            // SAFETY: `len` bytes were just read.
+            return Some(unsafe { core::slice::from_raw_parts(name, len) });
+        }
+        len += 1;
+    }
+    None
 }
 
 /// Load an ONNX model from a buffer.
@@ -5560,6 +5603,23 @@ pub unsafe extern "C" fn rust_model_load(
     data: *const u8,
     data_len: usize,
 ) -> i32 {
+    // SAFETY: the caller's guarantee; a null `load_id` is allowed.
+    unsafe { rust_model_load_id(name, data, data_len, core::ptr::null_mut()) }
+}
+
+/// The same, and `load_id` gets the load's `RustModelInfo.load_id`.
+///
+/// # Safety
+/// - `name` must be a valid null-terminated string pointer
+/// - `data` must be a valid pointer to `data_len` bytes
+/// - `load_id` must be null or a valid pointer to a writable `u64`
+#[no_mangle]
+pub unsafe extern "C" fn rust_model_load_id(
+    name: *const u8,
+    data: *const u8,
+    data_len: usize,
+    load_id: *mut u64,
+) -> i32 {
     if name.is_null() || data.is_null() || data_len == 0 {
         return -1;
     }
@@ -5568,19 +5628,14 @@ pub unsafe extern "C" fn rust_model_load(
         return -1;
     }
 
-    // Find name length (null-terminated). Bound-check FIRST so a
-    // caller that violates the null-termination contract can't cause
-    // an out-of-bounds read past `name + 31`. See runtime/CLAUDE.md
-    // §"C-string bounds-before-deref".
-    let mut name_len = 0;
-    while name_len < 31 && *name.add(name_len) != 0 {
-        name_len += 1;
-    }
-    let name_slice = core::slice::from_raw_parts(name, name_len);
+    let Some(name_slice) = model_name_arg(name) else {
+        return -1;
+    };
     let data_slice = core::slice::from_raw_parts(data, data_len);
 
-    match loader::registry::load_model(name_slice, data_slice) {
-        Ok(idx) => idx as i32,
+    match loader::registry::load_model_with_id(name_slice, data_slice) {
+        // SAFETY: the caller's guarantee.
+        Ok(found) => unsafe { model_index_and_id(found, load_id) },
         Err(loader::LoadError::ExternalData) => -2,
         Err(_) => -1,
     }
@@ -5677,18 +5732,24 @@ pub extern "C" fn rust_model_count() -> u32 {
 /// - `name` must be a valid null-terminated string pointer
 #[no_mangle]
 pub unsafe extern "C" fn rust_model_find(name: *const u8) -> i32 {
+    // SAFETY: the caller's guarantee; a null `load_id` is allowed.
+    unsafe { rust_model_find_id(name, core::ptr::null_mut()) }
+}
+
+/// The same, and `load_id` gets the `RustModelInfo.load_id` of the model found.
+///
+/// # Safety
+/// - `name` must be null or a valid null-terminated string pointer
+/// - `load_id` must be null or a valid pointer to a writable `u64`
+#[no_mangle]
+pub unsafe extern "C" fn rust_model_find_id(name: *const u8, load_id: *mut u64) -> i32 {
     if name.is_null() {
         return -1;
     }
 
-    let mut name_len = 0;
-    while *name.add(name_len) != 0 && name_len < 31 {
-        name_len += 1;
-    }
-    let name_slice = core::slice::from_raw_parts(name, name_len);
-
-    match loader::registry::find_by_name(name_slice) {
-        Some(idx) => idx as i32,
+    match model_name_arg(name).and_then(loader::registry::find_by_name_with_id) {
+        // SAFETY: the caller's guarantee.
+        Some(found) => unsafe { model_index_and_id(found, load_id) },
         None => -1,
     }
 }
@@ -5768,7 +5829,8 @@ pub extern "C" fn rust_model_share_weights(index: u32) -> i32 {
 ///
 /// Returns:
 ///  * `0`  on success
-///  * `-1` if `name` or `data` are NULL or `data_len` is 0
+///  * `-1` if `name` or `data` are NULL, `data_len` is 0 or `name` is longer
+///         than 127 bytes
 ///  * `-2` if the slot is empty (`InvalidIndex`)
 ///  * `-3` if the slot's backend does not support swap
 ///         (Hailo CCW re-upload tracked in #532)
@@ -5789,14 +5851,9 @@ pub unsafe extern "C" fn rust_model_swap(
         return -1;
     }
 
-    // Bound-check before deref so a non-null-terminated `name` can't
-    // walk past `name + 31`. See runtime/CLAUDE.md §"C-string
-    // bounds-before-deref".
-    let mut name_len = 0;
-    while name_len < 31 && *name.add(name_len) != 0 {
-        name_len += 1;
-    }
-    let name_slice = core::slice::from_raw_parts(name, name_len);
+    let Some(name_slice) = model_name_arg(name) else {
+        return -1;
+    };
     let data_slice = core::slice::from_raw_parts(data, data_len);
 
     use loader::LoadError;
