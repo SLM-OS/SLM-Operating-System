@@ -248,7 +248,7 @@ stayed between two run queues for 100 ms and was not moved
 | `slm.msg_publish(topic, data)` | safe | Publish; returns the number of subscribers that took the message |
 | `slm.msg_publish_priority(topic, data, prio)` | safe | The same with a priority, 0 (normal) to 255 |
 | `slm.msg_subscribe(topic, fn)` | safe | Call `fn(topic, data)` for each message; returns a handle (≥ 1), or `nil` if none is free or in a finalizer that runs when the script has ended |
-| `slm.msg_unsubscribe(handle)` | safe | `true`, or `false` for an unknown handle |
+| `slm.msg_unsubscribe(handle)` | safe | `true`, or `false` if this script has no subscription with that handle |
 | `slm.msg_drain()` | safe | Dispatch pending callbacks now |
 | `slm.telemetry_publish(topic, data)` | safe | Alias of `msg_publish` |
 | `slm.telemetry_subscribe(topic, fn)` | safe | Alias of `msg_subscribe` |

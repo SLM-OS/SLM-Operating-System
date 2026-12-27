@@ -750,6 +750,11 @@ and [`ssh.md`](ssh.md), QEMU port forwarding in
   time, so an open session does not keep CPU 0 busy; the next byte is read
   within about a tick ([`scheduler.md`](scheduler.md#waiting-for-shell-input),
   #1543).
+- **Pasted input:** lines sent together with a command go to that command if it
+  reads input (`slm stream`, the Lua REPL, `slm.read_line()`, `top`), and to the
+  shell when it ends (#1872). In text input CR LF counts as one Enter over
+  telnet and SSH. `xput-bin` reads raw bytes: over SSH its command line must end
+  with a single LF or CR, or the LF of a CR LF counts as the first file byte.
 - **Known limit:** the telnet shell stops serving after about 50 sessions in one
   boot (#1107).
 
