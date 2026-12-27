@@ -3170,3 +3170,744 @@ result (2026-12-27T02:26:44.218Z):
   ]
 }
 
+=== call 2026-12-27T02:29:19.452Z  get_claim
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T02:29:19.479Z):
+{"sbc_name": "jetson-nano-2", "claimed": true, "claim": {"agent_name": "claude-code-sshd-prereq-1518", "session_kind": "mcp-stdio", "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks over telnet and SSH, resumed after an interrupted session", "acquired_at": "2026-12-27T02:19:44.887187Z", "expires_at": "2026-12-27T02:59:19.244813Z", "last_activity": "2026-12-27T02:29:19.244813Z", "duration_seconds": 1800, "renewal_count": 0, "is_active": true, "hold": "session", "custody_id": "sshd-prereq-1518", "time_remaining_seconds": 1799, "context": {"branch": "fix/1518-console-only-users", "issue": "1518"}, "sbc_name": "jetson-nano-2", "pending_requests": [{"id": 3, "requested_by": "unnamed-mcp-stdio:409848", "reason": "WARNING from claude-code-sshd-persist-1400 (#1400, custody sshd-persist-1400): my session was cut off 2026-12-26 12:25 UTC and left this board changed, not as the last fingerprint says. On the NVMe ESP now: \\slmos\\ssh\\host_ed25519_key is a deliberately DAMAGED test key (sha 1923911c2924db6b; a NET_SSHD boot refuses it and sshd does not start), \\slmos\\ssh\\passwd holds test user r2test1400 (sha 0f28eddd9abef7c1), \\EFI\\SLMOS\\SESSION.efi (sha 680c2e6063f0bef6, my #1400 image 3ffa10bbc), entry Boot000A 'SLM-OS Session', and BootNext=000A is still SET (never consumed): the next power-on boots my session image once, not SLMOS.efi. SLMOS.efi/.prev and BootOrder untouched. Either let me have the board ~15 min to restore it (--ssh-state-clear, --session-clear), or run those two yourself from SD Linux before your series: scripts/jetson-uefi-deploy.sh --ssh-state-clear <ip>; scripts/jetson-uefi-deploy.sh --session-clear <ip>. I will not touch the board while you hold it.", "requested_at": "2026-12-27T02:20:07.000000Z", "acknowledged": false}]}}
+
+=== call 2026-12-27T02:29:22.387Z  get_custody
+input: {"custody_id": "sshd-persist-1400", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T02:29:22.410Z):
+{"sbc_name": "jetson-nano-2", "activity_since_your_release": true, "baseline": "2026-12-26T14:26:03.864000Z", "history_complete": true, "warning": "your last claim ended without a statement (expired); state unknown", "holders_since": [{"agent_name": "claude-code-sshd-prereq-1518", "custody_id": "sshd-prereq-1518", "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks over telnet and SSH, resumed after an interrupted session", "acquired_at": "2026-12-27T02:19:44.887187Z", "ended_at": null, "ended": "active", "statement": null, "changes": [{"category": "boot", "description": "#1518 cold-boot series: \\EFI\\SLMOS\\SESSION.efi overwritten with the PR #1886 NET_SSHD=ON image of 8528c10ed (sha256 91a03eb807cf2461) and BootNext=000A set before each boot (scripts/jetson-uefi-deploy.sh --session --no-reboot). Found at claim time: SESSION.efi 680c2e6063f0bef6, Boot000A and BootNext=000A left by the interrupted #1400 session; that SESSION.efi is replaced. \\slmos\\ssh on the ESP (the #1400 session's files) not touched. SLMOS.efi, SLMOS.efi.prev, BootOrder not touched.", "revert_hint": "scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.5", "recorded_at": "2026-12-27T02:21:30.202747Z"}]}], "actions_since": [], "actions_by_period": [], "last_fingerprint": {"SLMOS.efi sha256": "96acf75bb19ad09e", "SLMOS.efi.prev": "b56eb010c6ec4785", "SESSION.efi": "absent", "slmos/ssh": "none", "BootOrder": "0009,0001,0008,0007,0003,0005,0002,0004,0000,0006", "BootNext": "unset", "SLM-OS entries": "Boot0009 SLM-OS Direct, Boot000E SLM-OS NVMe", "BOOTAA64.efi": "absent", "running": "off", "SLMOS.efi kernel status sha": "bfb238db"}}
+
+=== call 2026-12-27T02:32:45.763Z  get_custody
+input: {"custody_id": "sshd-persist-1400", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T02:32:45.848Z):
+{"sbc_name": "jetson-nano-2", "activity_since_your_release": true, "baseline": "2026-12-26T14:26:03.864000Z", "history_complete": true, "warning": "your last claim ended without a statement (expired); state unknown", "holders_since": [{"agent_name": "claude-code-sshd-prereq-1518", "custody_id": "sshd-prereq-1518", "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks over telnet and SSH, resumed after an interrupted session", "acquired_at": "2026-12-27T02:19:44.887187Z", "ended_at": null, "ended": "active", "statement": null, "changes": [{"category": "boot", "description": "#1518 cold-boot series: \\EFI\\SLMOS\\SESSION.efi overwritten with the PR #1886 NET_SSHD=ON image of 8528c10ed (sha256 91a03eb807cf2461) and BootNext=000A set before each boot (scripts/jetson-uefi-deploy.sh --session --no-reboot). Found at claim time: SESSION.efi 680c2e6063f0bef6, Boot000A and BootNext=000A left by the interrupted #1400 session; that SESSION.efi is replaced. \\slmos\\ssh on the ESP (the #1400 session's files) not touched. SLMOS.efi, SLMOS.efi.prev, BootOrder not touched.", "revert_hint": "scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.5", "recorded_at": "2026-12-27T02:21:30.202747Z"}]}], "actions_since": [], "actions_by_period": [], "last_fingerprint": {"SLMOS.efi sha256": "96acf75bb19ad09e", "SLMOS.efi.prev": "b56eb010c6ec4785", "SESSION.efi": "absent", "slmos/ssh": "none", "BootOrder": "0009,0001,0008,0007,0003,0005,0002,0004,0000,0006", "BootNext": "unset", "SLM-OS entries": "Boot0009 SLM-OS Direct, Boot000E SLM-OS NVMe", "BOOTAA64.efi": "absent", "running": "off", "SLMOS.efi kernel status sha": "bfb238db"}}
+
+=== call 2026-12-27T02:33:58.912Z  get_claim
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T02:33:58.932Z):
+{"sbc_name": "jetson-nano-2", "claimed": true, "claim": {"agent_name": "claude-code-sshd-prereq-1518", "session_kind": "mcp-stdio", "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks over telnet and SSH, resumed after an interrupted session", "acquired_at": "2026-12-27T02:19:44.887187Z", "expires_at": "2026-12-27T03:03:28.961000Z", "last_activity": "2026-12-27T02:33:28.961377Z", "duration_seconds": 1800, "renewal_count": 0, "is_active": true, "hold": "session", "custody_id": "sshd-prereq-1518", "time_remaining_seconds": 1770, "context": {"branch": "fix/1518-console-only-users", "issue": "1518"}, "sbc_name": "jetson-nano-2", "pending_requests": [{"id": 3, "requested_by": "unnamed-mcp-stdio:409848", "reason": "WARNING from claude-code-sshd-persist-1400 (#1400, custody sshd-persist-1400): my session was cut off 2026-12-26 12:25 UTC and left this board changed, not as the last fingerprint says. On the NVMe ESP now: \\slmos\\ssh\\host_ed25519_key is a deliberately DAMAGED test key (sha 1923911c2924db6b; a NET_SSHD boot refuses it and sshd does not start), \\slmos\\ssh\\passwd holds test user r2test1400 (sha 0f28eddd9abef7c1), \\EFI\\SLMOS\\SESSION.efi (sha 680c2e6063f0bef6, my #1400 image 3ffa10bbc), entry Boot000A 'SLM-OS Session', and BootNext=000A is still SET (never consumed): the next power-on boots my session image once, not SLMOS.efi. SLMOS.efi/.prev and BootOrder untouched. Either let me have the board ~15 min to restore it (--ssh-state-clear, --session-clear), or run those two yourself from SD Linux before your series: scripts/jetson-uefi-deploy.sh --ssh-state-clear <ip>; scripts/jetson-uefi-deploy.sh --session-clear <ip>. I will not touch the board while you hold it.", "requested_at": "2026-12-27T02:20:07.000000Z", "acknowledged": false}]}}
+
+=== call 2026-12-27T02:34:40.867Z  get_claim
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T02:34:44.857Z):
+{"sbc_name": "jetson-nano-2", "claimed": true, "claim": {"agent_name": "claude-code-sshd-prereq-1518", "session_kind": "mcp-stdio", "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks over telnet and SSH, resumed after an interrupted session", "acquired_at": "2026-12-27T02:19:44.887187Z", "expires_at": "2026-12-27T03:04:29.020000Z", "last_activity": "2026-12-27T02:34:29.020289Z", "duration_seconds": 1800, "renewal_count": 0, "is_active": true, "hold": "session", "custody_id": "sshd-prereq-1518", "time_remaining_seconds": 1784, "context": {"branch": "fix/1518-console-only-users", "issue": "1518"}, "sbc_name": "jetson-nano-2", "pending_requests": [{"id": 3, "requested_by": "unnamed-mcp-stdio:409848", "reason": "WARNING from claude-code-sshd-persist-1400 (#1400, custody sshd-persist-1400): my session was cut off 2026-12-26 12:25 UTC and left this board changed, not as the last fingerprint says. On the NVMe ESP now: \\slmos\\ssh\\host_ed25519_key is a deliberately DAMAGED test key (sha 1923911c2924db6b; a NET_SSHD boot refuses it and sshd does not start), \\slmos\\ssh\\passwd holds test user r2test1400 (sha 0f28eddd9abef7c1), \\EFI\\SLMOS\\SESSION.efi (sha 680c2e6063f0bef6, my #1400 image 3ffa10bbc), entry Boot000A 'SLM-OS Session', and BootNext=000A is still SET (never consumed): the next power-on boots my session image once, not SLMOS.efi. SLMOS.efi/.prev and BootOrder untouched. Either let me have the board ~15 min to restore it (--ssh-state-clear, --session-clear), or run those two yourself from SD Linux before your series: scripts/jetson-uefi-deploy.sh --ssh-state-clear <ip>; scripts/jetson-uefi-deploy.sh --session-clear <ip>. I will not touch the board while you hold it.", "requested_at": "2026-12-27T02:20:07.000000Z", "acknowledged": false}]}}
+
+=== call 2026-12-27T02:35:38.519Z  get_claim
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T02:35:38.540Z):
+{"sbc_name": "jetson-nano-2", "claimed": true, "claim": {"agent_name": "claude-code-sshd-prereq-1518", "session_kind": "mcp-stdio", "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks over telnet and SSH, resumed after an interrupted session", "acquired_at": "2026-12-27T02:19:44.887187Z", "expires_at": "2026-12-27T03:05:32.441312Z", "last_activity": "2026-12-27T02:35:32.441312Z", "duration_seconds": 1800, "renewal_count": 0, "is_active": true, "hold": "session", "custody_id": "sshd-prereq-1518", "time_remaining_seconds": 1793, "context": {"branch": "fix/1518-console-only-users", "issue": "1518"}, "sbc_name": "jetson-nano-2", "pending_requests": [{"id": 3, "requested_by": "unnamed-mcp-stdio:409848", "reason": "WARNING from claude-code-sshd-persist-1400 (#1400, custody sshd-persist-1400): my session was cut off 2026-12-26 12:25 UTC and left this board changed, not as the last fingerprint says. On the NVMe ESP now: \\slmos\\ssh\\host_ed25519_key is a deliberately DAMAGED test key (sha 1923911c2924db6b; a NET_SSHD boot refuses it and sshd does not start), \\slmos\\ssh\\passwd holds test user r2test1400 (sha 0f28eddd9abef7c1), \\EFI\\SLMOS\\SESSION.efi (sha 680c2e6063f0bef6, my #1400 image 3ffa10bbc), entry Boot000A 'SLM-OS Session', and BootNext=000A is still SET (never consumed): the next power-on boots my session image once, not SLMOS.efi. SLMOS.efi/.prev and BootOrder untouched. Either let me have the board ~15 min to restore it (--ssh-state-clear, --session-clear), or run those two yourself from SD Linux before your series: scripts/jetson-uefi-deploy.sh --ssh-state-clear <ip>; scripts/jetson-uefi-deploy.sh --session-clear <ip>. I will not touch the board while you hold it.", "requested_at": "2026-12-27T02:20:07.000000Z", "acknowledged": false}]}}
+
+=== call 2026-12-27T02:44:47.208Z  list_claims
+input: {}
+result (2026-12-27T02:44:47.226Z):
+{
+  "active_claims": [
+    {
+      "agent_name": "claude-code-adr0019-1a",
+      "session_kind": "mcp-stdio",
+      "reason": "ADR 0019 stage 1a (#1673): 10-cold-boot series of the PR head, resumed after an interrupted session",
+      "acquired_at": "2026-12-27T02:19:34.830439Z",
+      "expires_at": "2026-12-27T03:14:42.884000Z",
+      "last_activity": "2026-12-27T02:44:42.883701Z",
+      "duration_seconds": 1800,
+      "renewal_count": 0,
+      "is_active": true,
+      "hold": "session",
+      "custody_id": "adr0019-stage1a",
+      "time_remaining_seconds": 1795,
+      "sbc_name": "jetson-nano-1"
+    },
+    {
+      "agent_name": "claude-code-sshd-prereq-1518",
+      "session_kind": "mcp-stdio",
+      "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks over telnet and SSH, resumed after an interrupted session",
+      "acquired_at": "2026-12-27T02:19:44.887187Z",
+      "expires_at": "2026-12-27T03:14:30.739463Z",
+      "last_activity": "2026-12-27T02:44:30.739463Z",
+      "duration_seconds": 1800,
+      "renewal_count": 0,
+      "is_active": true,
+      "hold": "session",
+      "custody_id": "sshd-prereq-1518",
+      "time_remaining_seconds": 1783,
+      "context": {
+        "branch": "fix/1518-console-only-users",
+        "issue": "1518"
+      },
+      "sbc_name": "jetson-nano-2",
+      "pending_requests": [
+        {
+          "id": 3,
+          "requested_by": "unnamed-mcp-stdio:409848",
+          "reason": "WARNING from claude-code-sshd-persist-1400 (#1400, custody sshd-persist-1400): my session was cut off 2026-12-26 12:25 UTC and left this board changed, not as the last fingerprint says. On the NVMe ESP now: \\slmos\\ssh\\host_ed25519_key is a deliberately DAMAGED test key (sha 1923911c2924db6b; a NET_SSHD boot refuses it and sshd does not start), \\slmos\\ssh\\passwd holds test user r2test1400 (sha 0f28eddd9abef7c1), \\EFI\\SLMOS\\SESSION.efi (sha 680c2e6063f0bef6, my #1400 image 3ffa10bbc), entry Boot000A 'SLM-OS Session', and BootNext=000A is still SET (never consumed): the next power-on boots my session image once, not SLMOS.efi. SLMOS.efi/.prev and BootOrder untouched. Either let me have the board ~15 min to restore it (--ssh-state-clear, --session-clear), or run those two yourself from SD Linux before your series: scripts/jetson-uefi-deploy.sh --ssh-state-clear <ip>; scripts/jetson-uefi-deploy.sh --session-clear <ip>. I will not touch the board while you hold it.",
+          "requested_at": "2026-12-27T02:20:07.000000Z",
+          "acknowledged": false
+        }
+      ]
+    }
+  ]
+}
+
+=== call 2026-12-27T02:54:24.635Z  get_claim
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T02:54:27.544Z):
+{"sbc_name": "jetson-nano-2", "claimed": true, "claim": {"agent_name": "claude-code-sshd-prereq-1518", "session_kind": "mcp-stdio", "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks over telnet and SSH, resumed after an interrupted session", "acquired_at": "2026-12-27T02:19:44.887187Z", "expires_at": "2026-12-27T03:24:00.520000Z", "last_activity": "2026-12-27T02:54:00.519834Z", "duration_seconds": 1800, "renewal_count": 0, "is_active": true, "hold": "session", "custody_id": "sshd-prereq-1518", "time_remaining_seconds": 1772, "context": {"branch": "fix/1518-console-only-users", "issue": "1518"}, "sbc_name": "jetson-nano-2", "pending_requests": [{"id": 3, "requested_by": "unnamed-mcp-stdio:409848", "reason": "WARNING from claude-code-sshd-persist-1400 (#1400, custody sshd-persist-1400): my session was cut off 2026-12-26 12:25 UTC and left this board changed, not as the last fingerprint says. On the NVMe ESP now: \\slmos\\ssh\\host_ed25519_key is a deliberately DAMAGED test key (sha 1923911c2924db6b; a NET_SSHD boot refuses it and sshd does not start), \\slmos\\ssh\\passwd holds test user r2test1400 (sha 0f28eddd9abef7c1), \\EFI\\SLMOS\\SESSION.efi (sha 680c2e6063f0bef6, my #1400 image 3ffa10bbc), entry Boot000A 'SLM-OS Session', and BootNext=000A is still SET (never consumed): the next power-on boots my session image once, not SLMOS.efi. SLMOS.efi/.prev and BootOrder untouched. Either let me have the board ~15 min to restore it (--ssh-state-clear, --session-clear), or run those two yourself from SD Linux before your series: scripts/jetson-uefi-deploy.sh --ssh-state-clear <ip>; scripts/jetson-uefi-deploy.sh --session-clear <ip>. I will not touch the board while you hold it.", "requested_at": "2026-12-27T02:20:07.000000Z", "acknowledged": false}]}}
+
+=== call 2026-12-27T03:01:36.140Z  get_custody
+input: {"custody_id": "sshd-persist-1400", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:01:36.160Z):
+{"sbc_name": "jetson-nano-2", "activity_since_your_release": true, "baseline": "2026-12-26T14:26:03.864000Z", "history_complete": true, "holders_since": [{"agent_name": "claude-code-sshd-prereq-1518", "custody_id": "sshd-prereq-1518", "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 8528c10ed, refusal checks over telnet and SSH, resumed after an interrupted session", "acquired_at": "2026-12-27T02:19:44.887187Z", "ended_at": "2026-12-27T03:01:12.740996Z", "ended": "released", "statement": {"summary": "#1518 (PR #1886) cold-boot series, 2026-12-27 02:19-03:01Z. Found off, with the cut-off #1400 session's leftovers (SESSION.efi 680c2e6063f0bef6, Boot000A, BootNext=000A, \\slmos\\ssh\\ test files). Ran 10 cold session boots of NET_SSHD=ON image 8528c10ed (sha256 91a03eb807cf2461) with scripts/jetson-uefi-deploy.sh --session --no-reboot (this overwrote the #1400 SESSION.efi and consumed its BootNext); 10 of 10 reached slmos> with sshd and telnetd listening, 0 [ERROR] lines. On boot 1 a test user was added on the console; it lived on the RAM disk and is gone. Then --session-clear: SESSION.efi and Boot000A removed, no BootNext. Never touched: SLMOS.efi, SLMOS.efi.prev, BootOrder, SD Linux files, nvpmodel (25W as found). STILL ON THE ESP, not mine and not touched: \\slmos\\ssh\\host_ed25519_key (deliberately damaged test key) and \\slmos\\ssh\\passwd (user r2test1400) from #1400; clear with that branch's --ssh-state-clear. An image that reads \\slmos\\ssh would refuse the key and not start sshd. Left powered off, as found, after a clean SD Linux poweroff.", "functional_state": "Power-on boots UEFI-direct SLM-OS from \\EFI\\SLMOS\\SLMOS.efi (BootOrder 0009 first), the same image as the previous release fingerprint; it started booting once in this session after a power cycle (not captured to the prompt). SD Linux via F11 -> UEFI SD Device, reachable at 192.168.4.5 over eth0. No BootNext, no session entry.", "functional": "yes"}, "observed": {"power": {"state": "off", "at": "2026-12-27T03:00:58.825000Z", "source": "action"}, "relays": [{"purpose": "recovery_mode", "actuator": "relay-a", "channel": 1, "state": "open"}], "sdwire": null, "image_flashed": null}, "changes": [{"category": "boot", "description": "#1518 cold-boot series: \\EFI\\SLMOS\\SESSION.efi overwritten with the PR #1886 NET_SSHD=ON image of 8528c10ed (sha256 91a03eb807cf2461) and BootNext=000A set before each boot (scripts/jetson-uefi-deploy.sh --session --no-reboot). Found at claim time: SESSION.efi 680c2e6063f0bef6, Boot000A and BootNext=000A left by the interrupted #1400 session; that SESSION.efi is replaced. \\slmos\\ssh on the ESP (the #1400 session's files) not touched. SLMOS.efi, SLMOS.efi.prev, BootOrder not touched.", "revert_hint": "scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.5", "recorded_at": "2026-12-27T02:21:30.202747Z"}, {"category": "boot", "description": "Revert, 2026-12-27T03:00Z: scripts/jetson-uefi-deploy.sh --session-clear removed \\EFI\\SLMOS\\SESSION.efi (my #1518 image 8528c10ed, sha256 91a03eb807cf2461, which had replaced the #1400 leftover 680c2e6063f0bef6) and entry Boot000A 'SLM-OS Session'; no BootNext. 10 cold session boots were run before it. SLMOS.efi 96acf75bb19ad09e, SLMOS.efi.prev b56eb010c6ec4785 and BootOrder 0009,0001,... never touched. NOT touched and still on the ESP: \\slmos\\ssh\\ (damaged test host key and passwd left by the #1400 session).", "revert_hint": "Nothing to revert for #1518. The #1400 leftover \\slmos\\ssh\\ is cleared with scripts/jetson-uefi-deploy.sh --ssh-state-clear from the #1400 branch.", "recorded_at": "2026-12-27T03:01:00.949004Z"}]}], "actions_since": [], "actions_by_period": [], "last_fingerprint": {"SLMOS.efi sha256[:16]": "96acf75bb19ad09e", "SLMOS.efi.prev sha256[:16]": "b56eb010c6ec4785", "SESSION.efi": "absent", "BootOrder": "0009,0001,0008,0007,0003,0005,0002,0004,0000,0006", "BootNext": "none", "Boot entries": "0009 SLM-OS Direct, 000E SLM-OS NVMe (no 000A)", "esp fsck": "clean", "nvpmodel -q": "25W (mode 1)", "\\slmos\\ssh\\": "present, #1400 leftovers (host_ed25519_key 1923911c2924db6b per that agent, passwd 0f28eddd9abef7c1), not verified by me", "power": "off"}}
+
+=== call 2026-12-27T03:01:48.429Z  run_health_check
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:01:54.526Z):
+[
+  {
+    "sbc": "jetson-nano-2",
+    "ping": false,
+    "serial": true,
+    "power": "off",
+    "status": "offline"
+  }
+]
+
+=== call 2026-12-27T03:01:48.873Z  bindings_list
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:01:54.562Z):
+[
+  {
+    "purpose": "recovery_mode",
+    "shape": {
+      "mode": "latch",
+      "active": "closed",
+      "momentary_pulse_ms": null,
+      "sample_phase": "pre_power"
+    },
+    "desired_state": "released",
+    "notes": null,
+    "sbc_name": "jetson-nano-2",
+    "actuator_name": "relay-a",
+    "channel_index": 1
+  }
+]
+
+=== call 2026-12-27T03:01:49.545Z  actuation_status
+input: {"purpose": "recovery_mode", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:01:54.575Z):
+{
+  "binding": {
+    "sbc": "jetson-nano-2",
+    "purpose": "recovery_mode",
+    "shape_mode": "latch",
+    "shape_active": "closed",
+    "sample_phase": "pre_power",
+    "momentary_pulse_ms": null,
+    "desired_state": "released"
+  },
+  "actuator": {
+    "name": "relay-a",
+    "driver": "lcus1_serial",
+    "device_path": "/dev/lab/relay-a"
+  },
+  "channel": {
+    "index": 1,
+    "default_state": "open",
+    "last_state": "open",
+    "last_changed_at": "2026-12-27T02:59:46.000000Z",
+    "cycle_count": 14
+  }
+}
+
+=== call 2026-12-27T03:01:51.595Z  claim_sbc
+input: {"agent_name": "claude-code-sshd-persist-1400", "context": {"branch": "fix/1400-jetson-ssh-persist", "issue": "1400"}, "custody_id": "sshd-persist-1400", "hold": "session", "reason": "deploy-and-test: #1400 round 2 resumed after a cut-off session: redo the damaged-key refusal boot, then remove my test files from the ESP and leave the board as found", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:01:54.662Z):
+{"status": "claimed", "sbc_name": "jetson-nano-2", "claim": {"agent_name": "claude-code-sshd-persist-1400", "session_kind": "mcp-stdio", "reason": "deploy-and-test: #1400 round 2 resumed after a cut-off session: redo the damaged-key refusal boot, then remove my test files from the ESP and leave the board as found", "acquired_at": "2026-12-27T03:01:54.617619Z", "expires_at": "2026-12-27T03:31:54.617619Z", "last_activity": "2026-12-27T03:01:54.617619Z", "duration_seconds": 1800, "renewal_count": 0, "is_active": true, "hold": "session", "custody_id": "sshd-persist-1400", "time_remaining_seconds": 1799, "context": {"branch": "fix/1400-jetson-ssh-persist", "issue": "1400"}, "sbc_name": "jetson-nano-2"}, "custody": {"activity_since_your_release": true, "baseline": "2026-12-26T14:26:03.864000Z", "history_complete": true, "holders_since": [{"agent_name": "claude-code-sshd-prereq-1518", "custody_id": "sshd-prereq-1518", "reason": "PR #1886 round 2 (#1518): 10-cold-boot series of a NET_SSHD=ON image of 85\u2026", "acquired_at": "2026-12-27T02:19:44.887187Z", "ended_at": "2026-12-27T03:01:12.740996Z", "ended": "released", "statement": {"summary": "#1518 (PR #1886) cold-boot series, 2026-12-27 02:19-03:01Z. Found off, with the cut-off #1400 session's leftovers (SESSION.efi 680c2e6063f0bef6, Boot000A, BootNext=000A, \\slmos\\ssh\\ test file\u2026", "functional_state": "Power-on boots UEFI-direct SLM-OS from \\EFI\\SLMOS\\SLMOS.efi (BootOrder 0009 first), the same image as the previ\u2026", "functional": "yes"}, "observed": {"power": "off", "sdwire": null, "image_flashed": null, "relays": [["recovery_mode", "open"]]}, "changes": 2}], "actions_since": [], "last_fingerprint": {"SLMOS.efi sha256[:16]": "96acf75bb19ad09e", "SLMOS.efi.prev sha256[:16]": "b56eb010c6ec4785", "SESSION.efi": "absent", "BootOrder": "0009,0001,0008,0007,0003,0005,0002,0004,0000,0006", "BootNext": "none", "Boot entries": "0009 SLM-OS Direct, 000E SLM-OS NVMe (no 000A)", "esp fsck": "clean", "nvpmodel -q": "25W (mode 1)", "\\slmos\\ssh\\": "present, #1400 leftovers (host_ed25519_key 1923911c2924db6b per that agent, passwd 0f28eddd9abef7c1), not verified by me", "power": "off"}}, "session_hold": "Held while this MCP session lasts: the server keeps it alive and ends it when the session ends, with no release statement (if the server stops without ending it, it expires 30 min later). Release it with release_sbc when done."}
+
+=== call 2026-12-27T03:01:57.444Z  serial_send
+input: {"capture_timeout": 8, "capture_until": "UEFI SD Device", "keys": ["F11", "F11", "F11", "F11", "F11"], "port_name": "jetson-nano-2"}
+result (2026-12-27T03:01:57.485Z):
+{
+  "status": "confirmation_required",
+  "tool": "serial_send",
+  "action": "Send to serial console",
+  "arguments": {
+    "port_name": "jetson-nano-2",
+    "data": "",
+    "newline": null,
+    "capture_timeout": 8.0,
+    "capture_until": "UEFI SD Device",
+    "keys": [
+      "F11",
+      "F11",
+      "F11",
+      "F11",
+      "F11"
+    ],
+    "data_hex": null
+  },
+  "will_do": {
+    "bytes_hex": "1b 5b 32 33 7e 1b 5b 32 33 7e 1b 5b 32 33 7e 1b 5b 32 33 7e 1b 5b 32 33 7e",
+    "byte_count": 25
+  },
+  "confirm_token": "BEbI0lR5fLBZEwccb51wCg",
+  "expires_in_seconds": 120,
+  "message": "'Send to serial console' is destructive and has NOT been performed. Review the arguments, then call serial_send again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:01:58.112Z  serial_send
+input: {"capture_timeout": 5, "keys": ["Down", "Enter"], "port_name": "jetson-nano-2"}
+result (2026-12-27T03:01:58.148Z):
+{
+  "status": "confirmation_required",
+  "tool": "serial_send",
+  "action": "Send to serial console",
+  "arguments": {
+    "port_name": "jetson-nano-2",
+    "data": "",
+    "newline": null,
+    "capture_timeout": 5.0,
+    "capture_until": "",
+    "keys": [
+      "Down",
+      "Enter"
+    ],
+    "data_hex": null
+  },
+  "will_do": {
+    "bytes_hex": "1b 5b 42 0d",
+    "byte_count": 4
+  },
+  "confirm_token": "nmV-hyo2PqSoHOXTw4sRig",
+  "expires_in_seconds": 120,
+  "message": "'Send to serial console' is destructive and has NOT been performed. Review the arguments, then call serial_send again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:01:59.405Z  power_on
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:02:02.056Z):
+Power ON: jetson-nano-2
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1797,"expires_at":"2026-12-27T03:31:59.466459Z"}}}}
+
+=== call 2026-12-27T03:02:00.405Z  serial_capture
+input: {"port_name": "jetson-nano-2", "tail": 1, "timeout": 60, "until_pattern": "Boot Manager"}
+result (2026-12-27T03:02:19.138Z):
+[Captured 3 lines in 16.7s, pattern 'Boot Manager' matched]
+F11   to enter Boot Manager Menu.
+Enter to continue boot.
+.
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1798,"expires_at":"2026-12-27T03:32:17.617000Z"}}}}
+
+=== call 2026-12-27T03:02:01.794Z  serial_send
+input: {"capture_timeout": 8, "capture_until": "UEFI SD Device", "confirm_token": "BEbI0lR5fLBZEwccb51wCg", "keys": ["F11", "F11", "F11", "F11", "F11"], "port_name": "jetson-nano-2"}
+result (2026-12-27T03:02:21.523Z):
+[Captured 1 lines in 1.4s, pattern 'UEFI SD Device' matched]
+[2J[01;01H[1m[37m[44m[05;14H/---------------------------------------------------\[06;14H|                                                   |[07;14H|---------------------------------------------------|[08;14H|                                                   |[09;14H|                                                   |[10;14H|                                                   |[11;14H|                                                   |[12;14H|                                                   |[13;14H|                                                   |[14;14H|                                                   |[15;14H|                                                   |[16;14H|                                                   |[17;14H|---------------------------------------------------|[18;14H|                                                   |[19;14H|                                                   |[20;14H|                                                   |[21;14H\---------------------------------------------------/[06;27HPlease select boot device:[08;15HSLM-OS Direct[09;15HUEFI SD Device[10;15HUEFI SPCC M.2 PCIe SSD AA000000000000003172 1[11;15HUEFI Shell[12;15HUEFI PXEv6 (MAC:<mac>)[13;15HUEFI HTTPv6 (MAC:<mac>)[14;15HUEFI PXEv4 (MAC:<mac>)[15;15HUEFI HTTPv4 (MAC:<mac>)[16;15HEnter Setup[18;28H^ and v to move selection[19;27HENTER to select boot device[20;35HESC to exit[0m[37m[40m[1m[37m[40m[08;15HSLM-OS Direct[0m[37m[40m
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1797,"expires_at":"2026-12-27T03:32:19.196704Z"}}}}
+
+=== call 2026-12-27T03:02:02.794Z  serial_send
+input: {"capture_timeout": 5, "confirm_token": "nmV-hyo2PqSoHOXTw4sRig", "keys": ["Down", "Enter"], "port_name": "jetson-nano-2"}
+result (2026-12-27T03:02:27.080Z):
+[Captured 1 lines in 5.0s, timeout]
+[1m[37m[44m[13DSLM-OS Direct[1m[37m[40m[09;15HUEFI SD Device[0m[37m[40m[2J[01;01HL4TLauncher: Attempting Direct Boot
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1794,"expires_at":"2026-12-27T03:32:21.574208Z"}}}}
+
+=== call 2026-12-27T03:03:30.327Z  record_change
+input: {"category": "boot", "description": "#1400 damaged-key refusal boot (redo): \\slmos\\ssh\\host_ed25519_key rewritten with the same deliberately damaged test key (sha 1923911c2924db6b), \\slmos\\ssh\\passwd test user r2test1400 (0f28eddd9abef7c1); \\EFI\\SLMOS\\SESSION.efi = #1400 image 3ffa10bbc (sha256 680c2e6063f0bef6), entry Boot000A 'SLM-OS Session' created, BootNext=000A; SD Linux powered off by the script. SLMOS.efi, SLMOS.efi.prev, BootOrder not touched.", "revert_hint": "scripts/jetson-uefi-deploy.sh --ssh-state-clear 192.168.4.5; scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.5", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:03:30.405Z):
+{"status": "recorded", "sbc_name": "jetson-nano-2", "change": {"id": 562, "claim_id": 1222, "category": "boot", "description": "#1400 damaged-key refusal boot (redo): \\slmos\\ssh\\host_ed25519_key rewritten with the same deliberately damaged test key (sha 1923911c2924db6b), \\slmos\\ssh\\passwd test user r2test1400 (0f28eddd9abef7c1); \\EFI\\SLMOS\\SESSION.efi = #1400 image 3ffa10bbc (sha256 680c2e6063f0bef6), entry Boot000A 'SLM-OS Session' created, BootNext=000A; SD Linux powered off by the script. SLMOS.efi, SLMOS.efi.prev, BootOrder not touched.", "revert_hint": "scripts/jetson-uefi-deploy.sh --ssh-state-clear 192.168.4.5; scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.5", "actor": "mcp-stdio:4098480-1798337986", "recorded_at": "2026-12-27T03:03:30.358771Z"}}
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:33:30.358935Z"}}}}
+
+=== call 2026-12-27T03:03:30.771Z  power_read
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:03:30.999Z):
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 120.167,
+  "amps": 0.0,
+  "outlet_on": true,
+  "measured_at": "2026-12-27T03:03:30.993668Z",
+  "server_time": "2026-12-27T03:03:30.994203Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:33:30.803002Z"}}}}
+
+=== call 2026-12-27T03:03:31.050Z  power_off
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:03:31.090Z):
+{
+  "status": "confirmation_required",
+  "tool": "power_off",
+  "action": "Power off SBC",
+  "arguments": {
+    "sbc_name": "jetson-nano-2"
+  },
+  "confirm_token": "ob7k7c36zu_0ukkr9vEZjg",
+  "expires_in_seconds": 120,
+  "message": "'Power off SBC' is destructive and has NOT been performed. Review the arguments, then call power_off again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:03:32.604Z  power_off
+input: {"confirm_token": "ob7k7c36zu_0ukkr9vEZjg", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:03:34.374Z):
+Power OFF: jetson-nano-2
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1798,"expires_at":"2026-12-27T03:33:32.654676Z"}}}}
+
+=== call 2026-12-27T03:03:32.889Z  power_read
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:03:34.609Z):
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 120.175,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T03:03:34.604645Z",
+  "server_time": "2026-12-27T03:03:34.605026Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:33:34.425201Z"}}}}
+
+=== call 2026-12-27T03:04:27.485Z  power_read
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:04:27.681Z):
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 120.22,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T03:04:27.674707Z",
+  "server_time": "2026-12-27T03:04:27.675153Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:34:27.512577Z"}}}}
+
+=== call 2026-12-27T03:04:27.931Z  power_on
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:04:29.587Z):
+Power ON: jetson-nano-2
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1798,"expires_at":"2026-12-27T03:34:27.974007Z"}}}}
+
+=== call 2026-12-27T03:04:28.763Z  serial_capture
+input: {"port_name": "jetson-nano-2", "timeout": 180, "until_pattern": "slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:"}
+result (2026-12-27T03:05:11.761Z):
+<persisted-output>
+Output too large (57.1KB). Full output saved to: <session>/tool-results/toolu_01CzHVJyCe7DXxrY1MJPc73R.txt
+
+Preview (first 2KB):
+{"result":"[Captured 1410 lines in 41.8s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]\n\u0000��\n[0000.062] I> MB1 (version: 1.4.0.4-t234-54845784-e89ea9bc)\n[0000.067] I> t234-A01-1-Silicon (0x12347) Prod\n[0000.071] I> Boot-mode : Coldboot\n[0000.074] I> Entry timestamp: 0x00000000\n[0000.078] I> last_boot_error: 0x0\n[0000.081] I> BR-BCT: preprod_dev_sign: 0\n[0000.085] I> rst_source: 0x0, rst_level: 0x0\n[0000.089] I> Task: SE error check\n[0000.092] I> Task: Bootchain select WAR set\n[0000.096] I> Task: Enable SLCG\n[0000.099] I> Task: CRC check\n[0000.102] I> Task: Initialize MB2 params\n[0000.106] I> MB2-params @ 0x40060000\n[0000.110] I> Task: Crypto init\n[0000.113] I> Task: Perform MB1 KAT tests\n[0000.117] I> Task: NVRNG health check\n[0000.120] I> NVRNG: Health check success\n[0000.124] I> Task: MSS Bandwidth limiter settings for iGPU clients\n[0000.130] I> Task: Enabling and initialization of Bandwidth limiter\n[0000.136] I> No request to configure MBWT settings for any PC!\n[0000.142] I> Task: Secure debug controls\n[0000.146] I> Task: strap war set\n[0000.149] I> Task: Initialize SOC Therm\n[0000.152] I> Task: Program NV master stream id\n[0000.157] I> Task: Verify boot mode\n[0000.162] I> Task: Alias fuses\n[0000.166] W> FUSE_ALIAS: Fuse alias on production fused part is not supported.\n[0000.173] I> Task: Print SKU type\n[0000.176] I> FUSE_OPT_CCPLEX_CLUSTER_DISABLE = 0x000001c8\n[0000.182] I> FUSE_OPT_GPC_DISABLE = 0x00000002\n[0000.186] I> FUSE_OPT_TPC_DISABLE = 0x000000f0\n[0000.190] I> FUSE_OPT_DLA_DISABLE = 0x00000003\n[0000.194] I> FUSE_OPT_PVA_DISABLE = 0x00000001\n[0000.199] I> FUSE_OPT_NVENC_DISABLE = 0x00000001\n[0000.203] I> FUSE_OPT_NVDEC_DISABLE = 0x00000000\n[0000.208] I> FUSE_OPT_FSI_DISABLE = 0x00000001\n[0000.212] I> FUSE_OPT_EMC_DISABLE = 0x0000000c\n[0000.216] I> FUSE_BOOTROM_PATCH_VERSION = 0x7\n[0000.220] I> FUSE_PSCROM_PATCH_VERSION = 0x7\n[0000.224] I> FUSE_OPT_ADC_CAL_FUSE_REV = 0x2\n[0000.228
+...
+</persisted-output>
+
+=== call 2026-12-27T03:05:21.022Z  serial_send
+input: {"capture_timeout": 10, "capture_until": "active kernel|staged image", "data": "kernel status", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:05:21.070Z):
+{
+  "status": "confirmation_required",
+  "tool": "serial_send",
+  "action": "Send to serial console",
+  "arguments": {
+    "port_name": "jetson-nano-2",
+    "data": "kernel status",
+    "newline": null,
+    "capture_timeout": 10.0,
+    "capture_until": "active kernel|staged image",
+    "keys": null,
+    "data_hex": null
+  },
+  "will_do": {
+    "bytes_hex": "6b 65 72 6e 65 6c 20 73 74 61 74 75 73 0d 0a",
+    "byte_count": 15
+  },
+  "confirm_token": "dmG45Xpb6bZ4ZJUHHzletg",
+  "expires_in_seconds": 120,
+  "message": "'Send to serial console' is destructive and has NOT been performed. Review the arguments, then call serial_send again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:05:22.023Z  serial_send
+input: {"capture_timeout": 10, "capture_until": "slmos>", "data": "sshd status", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:05:22.066Z):
+{
+  "status": "confirmation_required",
+  "tool": "serial_send",
+  "action": "Send to serial console",
+  "arguments": {
+    "port_name": "jetson-nano-2",
+    "data": "sshd status",
+    "newline": null,
+    "capture_timeout": 10.0,
+    "capture_until": "slmos>",
+    "keys": null,
+    "data_hex": null
+  },
+  "will_do": {
+    "bytes_hex": "73 73 68 64 20 73 74 61 74 75 73 0d 0a",
+    "byte_count": 13
+  },
+  "confirm_token": "Cldoqc7bgQGzatLVyaHhUQ",
+  "expires_in_seconds": 120,
+  "message": "'Send to serial console' is destructive and has NOT been performed. Review the arguments, then call serial_send again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:05:22.857Z  serial_send
+input: {"capture_timeout": 10, "capture_until": "slmos>", "data": "sshd fingerprint", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:05:22.932Z):
+{
+  "status": "confirmation_required",
+  "tool": "serial_send",
+  "action": "Send to serial console",
+  "arguments": {
+    "port_name": "jetson-nano-2",
+    "data": "sshd fingerprint",
+    "newline": null,
+    "capture_timeout": 10.0,
+    "capture_until": "slmos>",
+    "keys": null,
+    "data_hex": null
+  },
+  "will_do": {
+    "bytes_hex": "73 73 68 64 20 66 69 6e 67 65 72 70 72 69 6e 74 0d 0a",
+    "byte_count": 18
+  },
+  "confirm_token": "ve-rrxp0sxjupqx9GdBA1g",
+  "expires_in_seconds": 120,
+  "message": "'Send to serial console' is destructive and has NOT been performed. Review the arguments, then call serial_send again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:05:24.967Z  serial_send
+input: {"capture_timeout": 10, "capture_until": "active kernel|staged image", "confirm_token": "dmG45Xpb6bZ4ZJUHHzletg", "data": "kernel status", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:05:35.602Z):
+[Captured 5 lines in 10.0s, timeout]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226114439, sha 3ffa10bbc)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+slmos>
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1789,"expires_at":"2026-12-27T03:35:25.036903Z"}}}}
+
+=== call 2026-12-27T03:05:26.240Z  serial_send
+input: {"capture_timeout": 10, "capture_until": "slmos>", "confirm_token": "Cldoqc7bgQGzatLVyaHhUQ", "data": "sshd status", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:05:36.541Z):
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: stopped port=0 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos>
+slmos>
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:35:35.713809Z"}}}}
+
+=== call 2026-12-27T03:05:27.408Z  serial_send
+input: {"capture_timeout": 10, "capture_until": "slmos>", "confirm_token": "ve-rrxp0sxjupqx9GdBA1g", "data": "sshd fingerprint", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:05:37.410Z):
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+sshd fingerprint
+sshd: no host key loaded — run `sshd start` first
+Command returned error: -1
+slmos>
+slmos>
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:35:36.615090Z"}}}}
+
+=== call 2026-12-27T03:05:44.317Z  power_cycle
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:05:44.381Z):
+{
+  "status": "confirmation_required",
+  "tool": "power_cycle",
+  "action": "Power-cycle SBC",
+  "arguments": {
+    "sbc_name": "jetson-nano-2",
+    "delay": null
+  },
+  "will_do": {
+    "cycle_delay_seconds": 15.0,
+    "cycle_delay_source": "SBC minimum"
+  },
+  "confirm_token": "8ZTzrPrKyoRg88t5eO5npw",
+  "expires_in_seconds": 120,
+  "message": "'Power-cycle SBC' is destructive and has NOT been performed. Review the arguments, then call power_cycle again with exactly the same arguments plus confirm_token to proceed."
+}
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:35:44.359490Z"}}}}
+
+=== call 2026-12-27T03:05:45.429Z  serial_send
+input: {"capture_timeout": 8, "capture_until": "UEFI SD Device", "keys": ["F11", "F11", "F11", "F11", "F11"], "port_name": "jetson-nano-2"}
+result (2026-12-27T03:05:45.457Z):
+{
+  "status": "confirmation_required",
+  "tool": "serial_send",
+  "action": "Send to serial console",
+  "arguments": {
+    "port_name": "jetson-nano-2",
+    "data": "",
+    "newline": null,
+    "capture_timeout": 8.0,
+    "capture_until": "UEFI SD Device",
+    "keys": [
+      "F11",
+      "F11",
+      "F11",
+      "F11",
+      "F11"
+    ],
+    "data_hex": null
+  },
+  "will_do": {
+    "bytes_hex": "1b 5b 32 33 7e 1b 5b 32 33 7e 1b 5b 32 33 7e 1b 5b 32 33 7e 1b 5b 32 33 7e",
+    "byte_count": 25
+  },
+  "confirm_token": "MSdbvJxeV_gvbACaKD0UCg",
+  "expires_in_seconds": 120,
+  "message": "'Send to serial console' is destructive and has NOT been performed. Review the arguments, then call serial_send again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:05:46.152Z  serial_send
+input: {"capture_timeout": 5, "keys": ["Down", "Enter"], "port_name": "jetson-nano-2"}
+result (2026-12-27T03:05:46.195Z):
+{
+  "status": "confirmation_required",
+  "tool": "serial_send",
+  "action": "Send to serial console",
+  "arguments": {
+    "port_name": "jetson-nano-2",
+    "data": "",
+    "newline": null,
+    "capture_timeout": 5.0,
+    "capture_until": "",
+    "keys": [
+      "Down",
+      "Enter"
+    ],
+    "data_hex": null
+  },
+  "will_do": {
+    "bytes_hex": "1b 5b 42 0d",
+    "byte_count": 4
+  },
+  "confirm_token": "_CFM5QQSj4tDDofwUcGKDA",
+  "expires_in_seconds": 120,
+  "message": "'Send to serial console' is destructive and has NOT been performed. Review the arguments, then call serial_send again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:05:48.144Z  power_cycle
+input: {"confirm_token": "8ZTzrPrKyoRg88t5eO5npw", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:06:07.272Z):
+Power cycled: jetson-nano-2 (delay: 15.0s)
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1781,"expires_at":"2026-12-27T03:35:48.313038Z"}}}}
+
+=== call 2026-12-27T03:05:49.049Z  serial_capture
+input: {"port_name": "jetson-nano-2", "tail": 1, "timeout": 60, "until_pattern": "Boot Manager"}
+result (2026-12-27T03:06:24.079Z):
+[Captured 3 lines in 16.4s, pattern 'Boot Manager' matched]
+F11   to enter Boot Manager Menu.
+Enter to continue boot.
+.
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1793,"expires_at":"2026-12-27T03:36:17.889000Z"}}}}
+
+=== call 2026-12-27T03:05:50.439Z  serial_send
+input: {"capture_timeout": 8, "capture_until": "UEFI SD Device", "confirm_token": "MSdbvJxeV_gvbACaKD0UCg", "keys": ["F11", "F11", "F11", "F11", "F11"], "port_name": "jetson-nano-2"}
+result (2026-12-27T03:06:26.532Z):
+[Captured 1 lines in 1.4s, pattern 'UEFI SD Device' matched]
+[2J[01;01H[1m[37m[44m[05;14H/---------------------------------------------------\[06;14H|                                                   |[07;14H|---------------------------------------------------|[08;14H|                                                   |[09;14H|                                                   |[10;14H|                                                   |[11;14H|                                                   |[12;14H|                                                   |[13;14H|                                                   |[14;14H|                                                   |[15;14H|                                                   |[16;14H|                                                   |[17;14H|---------------------------------------------------|[18;14H|                                                   |[19;14H|                                                   |[20;14H|                                                   |[21;14H\---------------------------------------------------/[06;27HPlease select boot device:[08;15HSLM-OS Direct[09;15HUEFI SD Device[10;15HUEFI SPCC M.2 PCIe SSD AA000000000000003172 1[11;15HUEFI Shell[12;15HUEFI PXEv6 (MAC:<mac>)[13;15HUEFI HTTPv6 (MAC:<mac>)[14;15HUEFI PXEv4 (MAC:<mac>)[15;15HUEFI HTTPv4 (MAC:<mac>)[16;15HEnter Setup[18;28H^ and v to move selection[19;27HENTER to select boot device[20;35HESC to exit[0m[37m[40m[1m[37m[40m[08;15HSLM-OS Direct[0m[37m[40m
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1797,"expires_at":"2026-12-27T03:36:24.160359Z"}}}}
+
+=== call 2026-12-27T03:05:51.439Z  serial_send
+input: {"capture_timeout": 5, "confirm_token": "_CFM5QQSj4tDDofwUcGKDA", "keys": ["Down", "Enter"], "port_name": "jetson-nano-2"}
+result (2026-12-27T03:06:32.137Z):
+[Captured 1 lines in 5.0s, timeout]
+[1m[37m[44m[13DSLM-OS Direct[1m[37m[40m[09;15HUEFI SD Device[0m[37m[40m[2J[01;01HL4TLauncher: Attempting Direct Boot
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1794,"expires_at":"2026-12-27T03:36:26.597422Z"}}}}
+
+=== call 2026-12-27T03:07:12.661Z  record_change
+input: {"category": "boot", "description": "reverted change 562 and the leftovers of my cut-off 2026-12-26 session (change 547): scripts/jetson-uefi-deploy.sh --ssh-state-clear removed \\slmos\\ssh\\host_ed25519_key (damaged test key) and \\slmos\\ssh\\passwd (test user r2test1400); --session-clear removed \\EFI\\SLMOS\\SESSION.efi and entry Boot000A; no BootNext. --check afterwards is identical to the one taken before my task (SLMOS.efi 96acf75bb19ad09e, SLMOS.efi.prev b56eb010c6ec4785, slmos/ssh none, BootOrder 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006).", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:07:12.747Z):
+{"status": "recorded", "sbc_name": "jetson-nano-2", "change": {"id": 564, "claim_id": 1222, "category": "boot", "description": "reverted change 562 and the leftovers of my cut-off 2026-12-26 session (change 547): scripts/jetson-uefi-deploy.sh --ssh-state-clear removed \\slmos\\ssh\\host_ed25519_key (damaged test key) and \\slmos\\ssh\\passwd (test user r2test1400); --session-clear removed \\EFI\\SLMOS\\SESSION.efi and entry Boot000A; no BootNext. --check afterwards is identical to the one taken before my task (SLMOS.efi 96acf75bb19ad09e, SLMOS.efi.prev b56eb010c6ec4785, slmos/ssh none, BootOrder 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006).", "revert_hint": null, "actor": "mcp-stdio:4098480-1798337986", "recorded_at": "2026-12-27T03:07:12.701537Z"}}
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:37:12.701688Z"}}}}
+
+=== call 2026-12-27T03:07:22.755Z  power_off
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:07:22.818Z):
+{
+  "status": "confirmation_required",
+  "tool": "power_off",
+  "action": "Power off SBC",
+  "arguments": {
+    "sbc_name": "jetson-nano-2"
+  },
+  "confirm_token": "YFQVf_DAd9A233zz5nMFTA",
+  "expires_in_seconds": 120,
+  "message": "'Power off SBC' is destructive and has NOT been performed. Review the arguments, then call power_off again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:07:25.361Z  power_read
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:07:25.835Z):
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 119.918,
+  "amps": 0.0,
+  "outlet_on": true,
+  "measured_at": "2026-12-27T03:07:25.827611Z",
+  "server_time": "2026-12-27T03:07:25.828741Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:37:25.438039Z"}}}}
+
+=== call 2026-12-27T03:07:27.629Z  power_off
+input: {"confirm_token": "YFQVf_DAd9A233zz5nMFTA", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:07:29.508Z):
+Power OFF: jetson-nano-2
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1798,"expires_at":"2026-12-27T03:37:27.681440Z"}}}}
+
+=== call 2026-12-27T03:07:27.907Z  power_read
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:07:29.783Z):
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 119.794,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T03:07:29.777447Z",
+  "server_time": "2026-12-27T03:07:29.777890Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:37:29.593235Z"}}}}
+
+=== call 2026-12-27T03:08:22.468Z  power_on
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:08:24.433Z):
+Power ON: jetson-nano-2
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1798,"expires_at":"2026-12-27T03:38:22.518424Z"}}}}
+
+=== call 2026-12-27T03:08:23.303Z  serial_capture
+input: {"port_name": "jetson-nano-2", "timeout": 180, "until_pattern": "slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:"}
+result (2026-12-27T03:09:03.300Z):
+<persisted-output>
+Output too large (56.1KB). Full output saved to: <session>/tool-results/toolu_01XsBh8kRLT9jYXrDt19LNRK.txt
+
+Preview (first 2KB):
+{"result":"[Captured 1400 lines in 38.5s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]\n\u0000��\n[0000.064] I> MB1 (version: 1.4.0.4-t234-54845784-e89ea9bc)\n[0000.070] I> t234-A01-1-Silicon (0x12347) Prod\n[0000.074] I> Boot-mode : Coldboot\n[0000.077] I> Entry timestamp: 0x00000000\n[0000.081] I> last_boot_error: 0x0\n[0000.084] I> BR-BCT: preprod_dev_sign: 0\n[0000.088] I> rst_source: 0x0, rst_level: 0x0\n[0000.092] I> Task: SE error check\n[0000.095] I> Task: Bootchain select WAR set\n[0000.099] I> Task: Enable SLCG\n[0000.102] I> Task: CRC check\n[0000.105] I> Task: Initialize MB2 params\n[0000.109] I> MB2-params @ 0x40060000\n[0000.113] I> Task: Crypto init\n[0000.115] I> Task: Perform MB1 KAT tests\n[0000.119] I> Task: NVRNG health check\n[0000.123] I> NVRNG: Health check success\n[0000.127] I> Task: MSS Bandwidth limiter settings for iGPU clients\n[0000.133] I> Task: Enabling and initialization of Bandwidth limiter\n[0000.139] I> No request to configure MBWT settings for any PC!\n[0000.144] I> Task: Secure debug controls\n[0000.148] I> Task: strap war set\n[0000.151] I> Task: Initialize SOC Therm\n[0000.155] I> Task: Program NV master stream id\n[0000.159] I> Task: Verify boot mode\n[0000.165] I> Task: Alias fuses\n[0000.169] W> FUSE_ALIAS: Fuse alias on production fused part is not supported.\n[0000.176] I> Task: Print SKU type\n[0000.179] I> FUSE_OPT_CCPLEX_CLUSTER_DISABLE = 0x000001c8\n[0000.184] I> FUSE_OPT_GPC_DISABLE = 0x00000002\n[0000.188] I> FUSE_OPT_TPC_DISABLE = 0x000000f0\n[0000.193] I> FUSE_OPT_DLA_DISABLE = 0x00000003\n[0000.197] I> FUSE_OPT_PVA_DISABLE = 0x00000001\n[0000.201] I> FUSE_OPT_NVENC_DISABLE = 0x00000001\n[0000.206] I> FUSE_OPT_NVDEC_DISABLE = 0x00000000\n[0000.210] I> FUSE_OPT_FSI_DISABLE = 0x00000001\n[0000.214] I> FUSE_OPT_EMC_DISABLE = 0x0000000c\n[0000.219] I> FUSE_BOOTROM_PATCH_VERSION = 0x7\n[0000.223] I> FUSE_PSCROM_PATCH_VERSION = 0x7\n[0000.227] I> FUSE_OPT_ADC_CAL_FUSE_REV = 0x2\n[0000.231
+...
+</persisted-output>
+
+=== call 2026-12-27T03:09:10.533Z  serial_send
+input: {"capture_timeout": 10, "capture_until": "slmos>", "data": "kernel status", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:09:10.569Z):
+{
+  "status": "confirmation_required",
+  "tool": "serial_send",
+  "action": "Send to serial console",
+  "arguments": {
+    "port_name": "jetson-nano-2",
+    "data": "kernel status",
+    "newline": null,
+    "capture_timeout": 10.0,
+    "capture_until": "slmos>",
+    "keys": null,
+    "data_hex": null
+  },
+  "will_do": {
+    "bytes_hex": "6b 65 72 6e 65 6c 20 73 74 61 74 75 73 0d 0a",
+    "byte_count": 15
+  },
+  "confirm_token": "8GXqM-FZq0u3xRJ0DvpbbA",
+  "expires_in_seconds": 120,
+  "message": "'Send to serial console' is destructive and has NOT been performed. Review the arguments, then call serial_send again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:09:11.313Z  serial_send
+input: {"capture_timeout": 15, "capture_until": "Powering off", "data": "shutdown", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:09:11.338Z):
+{
+  "status": "confirmation_required",
+  "tool": "serial_send",
+  "action": "Send to serial console",
+  "arguments": {
+    "port_name": "jetson-nano-2",
+    "data": "shutdown",
+    "newline": null,
+    "capture_timeout": 15.0,
+    "capture_until": "Powering off",
+    "keys": null,
+    "data_hex": null
+  },
+  "will_do": {
+    "bytes_hex": "73 68 75 74 64 6f 77 6e 0d 0a",
+    "byte_count": 10
+  },
+  "confirm_token": "-82m8TJhM3diZxd0I-e_zQ",
+  "expires_in_seconds": 120,
+  "message": "'Send to serial console' is destructive and has NOT been performed. Review the arguments, then call serial_send again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:09:13.592Z  serial_send
+input: {"capture_timeout": 10, "capture_until": "slmos>", "confirm_token": "8GXqM-FZq0u3xRJ0DvpbbA", "data": "kernel status", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:09:14.596Z):
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+kusoel status
+running kernel: SLM-OS 0.4.0 (build 20261217132442, sha bfb238db)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+slmos>
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:39:13.768366Z"}}}}
+
+=== call 2026-12-27T03:09:14.814Z  serial_send
+input: {"capture_timeout": 15, "capture_until": "Powering off", "confirm_token": "-82m8TJhM3diZxd0I-e_zQ", "data": "shutdown", "port_name": "jetson-nano-2"}
+result (2026-12-27T03:09:15.380Z):
+[Captured 5 lines in 0.0s, pattern 'Powering off' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 45 s, then power on.
+Never use a quick power cycle after this: the board can stay silent (#1329).
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1799,"expires_at":"2026-12-27T03:39:14.876385Z"}}}}
+
+=== call 2026-12-27T03:09:15.148Z  power_off
+input: {"sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:09:15.434Z):
+{
+  "status": "confirmation_required",
+  "tool": "power_off",
+  "action": "Power off SBC",
+  "arguments": {
+    "sbc_name": "jetson-nano-2"
+  },
+  "confirm_token": "rr7B54bK9ogCIQJK8a_D2g",
+  "expires_in_seconds": 120,
+  "message": "'Power off SBC' is destructive and has NOT been performed. Review the arguments, then call power_off again with exactly the same arguments plus confirm_token to proceed."
+}
+
+=== call 2026-12-27T03:09:17.312Z  power_off
+input: {"confirm_token": "rr7B54bK9ogCIQJK8a_D2g", "sbc_name": "jetson-nano-2"}
+result (2026-12-27T03:09:20.682Z):
+Power OFF: jetson-nano-2
+[claim_status] {"claim_status":{"jetson-nano-2":{"held":true,"hold":"session","claim_expires_in":1797,"expires_at":"2026-12-27T03:39:18.130000Z"}}}}
+
+=== call 2026-12-27T03:09:25.901Z  release_sbc
+input: {"fingerprint": {"BOOTAA64.efi": "absent", "BootNext": "unset", "BootOrder": "0009,0001,0008,0007,0003,0005,0002,0004,0000,0006", "SESSION.efi": "absent", "SLM-OS entries": "Boot0009 SLM-OS Direct, Boot000E SLM-OS NVMe", "SLMOS.efi kernel status sha": "bfb238db", "SLMOS.efi sha256": "96acf75bb19ad09e", "SLMOS.efi.prev": "b56eb010c6ec4785", "nvpmodel -q": "25W", "running": "off", "slmos/ssh": "none"}, "functional": "yes", "functional_state": "A plain power-on boots UEFI-direct SLM-OS from \\EFI\\SLMOS\\SLMOS.efi (BootOrder 0009 first), sha bfb238db, seen booting cold to slmos> at 2026-12-27 03:09Z. SD Linux via F11 -> UEFI SD Device at 192.168.4.5. No BootNext, no session entry, no \\slmos\\ssh files. The board is off now, as found: SLM-OS shutdown then outlet off, so the next power-up is power_on (already more than 45 s off by then, or wait 45 s).", "sbc_name": "jetson-nano-2", "summary": "#1400 round 2 (PR #1891), resumed after a session cut off on 2026-12-26 12:25 UTC that had left the board changed. This claim (2026-12-27 03:01-03:10Z): reached SD Linux by F11; --check showed my damaged test key and test user still on the ESP (session image already cleared by the #1518 holder); reinstalled the same damaged key (SSH_STATE_UNCHECKED=1 --ssh-state), staged my session image 3ffa10bbc (--session --no-reboot), one cold boot: the key was refused, sshd did not start, port 2222 refused a client; --check afterwards showed the damaged file not replaced. Then reverted everything: --ssh-state-clear (\\slmos\\ssh key and passwd removed), --session-clear (SESSION.efi and Boot000A removed, no BootNext). Final --check is identical to the one taken before my task. One cold boot of the board's own SLMOS.efi reached slmos> (kernel status sha bfb238db), then shutdown and outlet off. Earlier claim (cut off, no statement): 10 cold session boots of 3ffa10bbc. Changes 547, 562 reverted by 564. Never touched: SLMOS.efi, SLMOS.efi.prev, BootOrder, nvpmodel (25W as found)."}
+result (2026-12-27T03:09:26.040Z):
+{"status": "released", "sbc_name": "jetson-nano-2", "statement": {"summary": "#1400 round 2 (PR #1891), resumed after a session cut off on 2026-12-26 12:25 UTC that had left the board changed. This claim (2026-12-27 03:01-03:10Z): reached SD Linux by F11; --check showed my damaged test key and test user still on the ESP (session image already cleared by the #1518 holder); reinstalled the same damaged key (SSH_STATE_UNCHECKED=1 --ssh-state), staged my session image 3ffa10bbc (--session --no-reboot), one cold boot: the key was refused, sshd did not start, port 2222 refused a client; --check afterwards showed the damaged file not replaced. Then reverted everything: --ssh-state-clear (\\slmos\\ssh key and passwd removed), --session-clear (SESSION.efi and Boot000A removed, no BootNext). Final --check is identical to the one taken before my task. One cold boot of the board's own SLMOS.efi reached slmos> (kernel status sha bfb238db), then shutdown and outlet off. Earlier claim (cut off, no statement): 10 cold session boots of 3ffa10bbc. Changes 547, 562 reverted by 564. Never touched: SLMOS.efi, SLMOS.efi.prev, BootOrder, nvpmodel (25W as found).", "functional_state": "A plain power-on boots UEFI-direct SLM-OS from \\EFI\\SLMOS\\SLMOS.efi (BootOrder 0009 first), sha bfb238db, seen booting cold to slmos> at 2026-12-27 03:09Z. SD Linux via F11 -> UEFI SD Device at 192.168.4.5. No BootNext, no session entry, no \\slmos\\ssh files. The board is off now, as found: SLM-OS shutdown then outlet off, so the next power-up is power_on (already more than 45 s off by then, or wait 45 s).", "functional": "yes", "fingerprint": {"SLMOS.efi sha256": "96acf75bb19ad09e", "SLMOS.efi.prev": "b56eb010c6ec4785", "SESSION.efi": "absent", "slmos/ssh": "none", "BootOrder": "0009,0001,0008,0007,0003,0005,0002,0004,0000,0006", "BootNext": "unset", "SLM-OS entries": "Boot0009 SLM-OS Direct, Boot000E SLM-OS NVMe", "BOOTAA64.efi": "absent", "running": "off", "SLMOS.efi kernel status sha": "bfb238db", "nvpmodel -q": "25W"}}, "observed": {"power": {"state": "off", "at": "2026-12-27T03:09:20.644000Z", "source": "action"}, "relays": [{"purpose": "recovery_mode", "actuator": "relay-a", "channel": 1, "state": "open"}], "sdwire": null, "image_flashed": null}}
+

@@ -671,8 +671,7 @@ removed in ADR 0018) and `pi-5-2`:
   10 cold boots printed `host key: from the boot partition`, a client saw
   the same fingerprint on each and the installed user logged in with its
   password on each; a key file with one bit changed was refused at the next
-  boot, not replaced, and sshd did not start (that boot is on record for the
-  earlier image at sha 0bb627ae9)
+  boot, not replaced, and sshd did not start (2026-12-27 UTC, same image)
   ([evidence](evidence/1400-ssh-persist/README.md)).
 
 ## Out of scope (documented non-goals)

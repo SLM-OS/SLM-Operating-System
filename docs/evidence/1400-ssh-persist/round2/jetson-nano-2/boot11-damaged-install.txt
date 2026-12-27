@@ -1,0 +1,16 @@
+$ scripts/jetson-uefi-deploy.sh --ssh-state <ip> <dir with the damaged key>   (2026-12-27T03:03:05Z)
+<scratch>/r2/damaged/host_ed25519_key: REFUSED: SHA-256 mismatch (damaged)
+<scratch>/r2/damaged/passwd: ok, user file, 1 user(s): r2test1400
+jetson-uefi-deploy: SSH_STATE_REFUSED: a file in <scratch>/r2/damaged would be refused at boot; nothing was copied
+exit status 7
+$ SSH_STATE_UNCHECKED=1 scripts/jetson-uefi-deploy.sh --ssh-state <ip> <dir with the damaged key>
+<scratch>/r2/damaged/host_ed25519_key: REFUSED: SHA-256 mismatch (damaged)
+<scratch>/r2/damaged/passwd: ok, user file, 1 user(s): r2test1400
+ssh-state: SSH_STATE_UNCHECKED=1: copying a file the boot will refuse (refusal test only)
+ssh-state: host_ed25519_key REFUSED: SHA-256 mismatch (damaged)
+ssh-state: passwd           user file, 1 user(s): r2test1400
+esp: slmos/ssh/host_ed25519_key sha256=1923911c2924db6b (fresh mount, caches dropped)
+esp: slmos/ssh/passwd sha256=0f28eddd9abef7c1 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle
+exit status 0

@@ -6,7 +6,8 @@ Hardware record and fix-proof logs for the pull request that closes #1400
 - **Round 2** (this section and `round2/`): the current one. Images built
   from commit `3ffa10bbc` (`fix/1400-jetson-ssh-persist` with `origin/main`
   `ac0ead9d3`, #1889, merged in), clean tree, `NET_SSHD=ON`. Jetson series
-  2026-12-26 11:51 to 12:22 UTC, Pi 5 pair 2026-12-27 02:24 to 02:26 UTC.
+  2026-12-26 11:51 to 12:22 UTC, Pi 5 pair 2026-12-27 02:24 to 02:26 UTC,
+  the Jetson damaged-key boot and restore 2026-12-27 03:02 to 03:09 UTC.
 - **Round 1** (the sections after "Round 1" below and the directories beside
   this file): the earlier record, image `0bb627ae9`, kept as it was made.
 
@@ -76,10 +77,10 @@ Files in `round2/jetson-nano-2/`. The board's own `SLMOS.efi`,
   `bootNN-console.txt` (the whole console from power-on to `slmos>`, 1411
   lines), `bootNN-ssh.txt` (output of `tools/ssh-login-check.sh`).
 - `round2/labctl-calls-round2.txt`: every labctl call of the round with its
-  input and result, in order (193 calls). The time on a `=== call` line is
+  input and result, in order (247 calls). The time on a `=== call` line is
   when the call was issued; the times inside the results (`server_time`,
-  `measured_at`, and `expires_at` minus the 7200 s claim length) are
-  labctl's clock. A result that reads `Output too large ... saved to` is a
+  `measured_at`, and `expires_at` minus the `claim_expires_in` beside it)
+  are labctl's clock. A result that reads `Output too large ... saved to` is a
   console capture whose full text is the `bootNN-console.txt` file.
 
 One cycle, as the call log shows it for each boot: from SD Linux, `--check`
@@ -121,24 +122,54 @@ no exit-status message. The login is shown by ssh's own `Authenticated to
 192.168.4.5 ... using "password"` line (public-key authentication off, one
 password prompt) and the shell output after it.
 
-## Round 2: jetson-nano-2, the damaged-key boot (interrupted)
+## Round 2: jetson-nano-2, a damaged key file is refused (boot 11, not counted)
 
-After boot 10 the damaged-key boot was prepared and then cut off by a
-failure of the session on the development host (2026-12-26 12:25 UTC), after
-`power_off` and before `power_on`. What exists from it:
+The damaged file is the test key with bit 0 of the byte at offset 70
+flipped (a payload byte: the header is bytes 0 to 47); sha256
+`1923911c2924db6b`.
 
-- `interrupted-boot11-damaged-install.txt`: the key file with bit 0 of the
-  byte at offset 70 flipped (a payload byte: the header is bytes 0 to 47).
-  `--ssh-state` refused it (`SSH_STATE_REFUSED`, exit 7); with
-  `SSH_STATE_UNCHECKED=1` it was copied (sha256 `1923911c2924db6b`).
-- `interrupted-boot11-check-before.txt`: `--check` marks it
+The first attempt, right after boot 10, was cut off by a failure of the
+session on the development host (2026-12-26 12:25 UTC) after `power_off` and
+before `power_on`; its three files are kept as `interrupted-boot11-*.txt`.
+The board stayed off with the damaged key, the test user, the session image
+and BootNext in place. Another task then used the board (2026-12-27 02:19 to
+03:01 UTC, custody record in the call log): it replaced and later cleared
+the session image and left `\slmos\ssh` alone. The boot was then run again
+from the start, 2026-12-27 03:02 to 03:07 UTC:
+
+- `resume-check-found.txt`: `--check` as found: the damaged key and the test
+  user on the ESP, no session image, BootOrder as before.
+- `boot11-damaged-install.txt`: `--ssh-state` refuses the damaged file
+  (`SSH_STATE_REFUSED`, exit 7); with `SSH_STATE_UNCHECKED=1` it is copied.
+- `boot11-check-before.txt`: `--check` marks it
   `SHA-256 mismatch (damaged): the boot will refuse it`.
-- `interrupted-boot11-deploy.txt`: the session deploy for that boot.
+- `boot11-deploy.txt`: the session deploy (`680c2e6063f0bef6`).
+- `boot11-console.txt`: the whole cold boot (outlet off 03:03:33 to
+  03:04:28, firmware `Boot-mode : Coldboot`, 1410 lines):
+  `[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: SHA-256 mismatch (damaged). Not replaced and not used: sshd does not start ...`,
+  then `[SSHD] autostart: sshd_start failed (-3)`. The user file, which was
+  intact, was still read. The boot reached `slmos>` with no `[ERROR]`,
+  `[FAIL]` or panic line.
+- On the console (call log, 03:05): `kernel status` reads `sha 3ffa10bbc`,
+  `sshd status` reads `sshd: stopped port=0 ...`, `sshd fingerprint` reads
+  `sshd: no host key loaded`.
+- `boot11-ssh.txt`: the board answers ping; `ssh-keyscan` gets no key and
+  the client's connection to port 2222 is refused.
+- `boot11-check-after.txt`: after the boot the file on the ESP is the same
+  damaged file (`1923911c2924db6b`): not replaced.
 
-There is no console capture of a damaged-key boot of the `3ffa10bbc` image.
-The refusal on hardware is on record for the round-1 image only (below);
-for this head it is shown under QEMU UEFI (`make test-qemu-uefi-ssh`, cases
-`damaged`, `truncated`, `oversized`, `bad-users`, and mutants U3 to U5).
+## Round 2: jetson-nano-2, state left
+
+`nano2-ssh-state-clear.txt` and `nano2-session-clear.txt` remove the SSH
+files, the session image and its boot entry. `nano2-check-after.txt` is
+identical to `nano2-check-before.txt` (`SLMOS.efi` `96acf75bb19ad09e`,
+`SLMOS.efi.prev` `b56eb010c6ec4785`, no `slmos/ssh`, no BootNext, the same
+BootOrder). After a clean SD Linux poweroff and 54 s off, one cold boot of
+the board's own `SLMOS.efi` reached `slmos>`
+(`nano2-own-image-boot-console.txt`, 1400 lines, no `[ERROR]` line;
+`kernel status` sha `bfb238db` in the call log), then `shutdown` and the
+outlet off, as found. Nothing of the test is left on the board; SD Linux's
+power mode was 25W before and after.
 
 ## Round 2: pi-5-1, the Pi 5 still keeps the key and users on LittleFS
 
