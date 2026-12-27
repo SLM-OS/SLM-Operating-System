@@ -143,6 +143,20 @@ pub enum GpuError {
     DispatchFailed(i32),
 }
 
+/// `SLM_GPU_ERR_NO_PIPELINE` in `kernel/include/slm_ffi.h`.
+pub const SLM_GPU_ERR_NO_PIPELINE: i32 = -22;
+
+/// The error for a negative pipeline dispatch return code. A missing
+/// pipeline is `NotAvailable`: the GPU did not fail, and it stays missing
+/// until `nvgpu cold` builds it (#1870).
+fn pipeline_error(rc: i32) -> GpuError {
+    if rc == SLM_GPU_ERR_NO_PIPELINE {
+        GpuError::NotAvailable
+    } else {
+        GpuError::DispatchFailed(rc)
+    }
+}
+
 /// Per-op MatMul on GPU. Today this is a stub: SLM-OS's GA10B
 /// dispatch path only exposes whole-graph MNIST inference via
 /// `run_mnist_gpu_fastpath`. Once a per-op dispatch lands (a
@@ -170,7 +184,8 @@ pub fn gpu_execute_matmul(
 /// the active model is `mnist`, GPU compute is ready, and the input
 /// is exactly 1×1×28×28 = 784 fp32 values.
 ///
-/// On failure returns `Err(GpuError::DispatchFailed(rc))` so the
+/// On failure returns `Err(GpuError::DispatchFailed(rc))`, or
+/// `Err(GpuError::NotAvailable)` when there is no MNIST pipeline, so the
 /// caller can fall back to the CPU path.
 pub fn run_mnist_gpu_fastpath(
     input: *const f32,
@@ -203,13 +218,13 @@ pub fn run_mnist_gpu_fastpath(
     };
     let rc = kernel_ffi::gpu_set_mnist_input(input_bytes);
     if rc < 0 {
-        return Err(GpuError::DispatchFailed(rc));
+        return Err(pipeline_error(rc));
     }
 
     let mut logits = [0f32; MNIST_LOGIT_COUNT];
     let rc = kernel_ffi::gpu_run_mnist(&mut logits);
     if rc < 0 {
-        return Err(GpuError::DispatchFailed(rc));
+        return Err(pipeline_error(rc));
     }
 
     // SAFETY: output is non-null and output_len ≥ MNIST_LOGIT_COUNT
@@ -263,4 +278,15 @@ pub fn gpu_unmap_weights(model_index: usize) -> Result<(), GpuError> {
         kernel_ffi::slm_gpu_sync_for_cpu(ptr, size);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_pipeline_is_not_a_dispatch_failure() {
+        assert_eq!(pipeline_error(SLM_GPU_ERR_NO_PIPELINE), GpuError::NotAvailable);
+        assert_eq!(pipeline_error(-1), GpuError::DispatchFailed(-1));
+    }
 }

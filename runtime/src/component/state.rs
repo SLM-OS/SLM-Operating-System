@@ -19,10 +19,11 @@ pub enum ComponentState {
     /// Component is active and processing
     Running = 2,
 
-    /// Component temporarily paused
+    /// Reserved, unused: nothing suspends a component, and no transition
+    /// leads here. The value keeps its place in the C enum.
     Suspended = 3,
 
-    /// Component being replaced by new version
+    /// Component asked to stop so that another can replace it (hot swap)
     Updating = 4,
 
     /// Component shutdown in progress
@@ -44,6 +45,24 @@ impl ComponentState {
             5 => Some(ComponentState::Terminating),
             6 => Some(ComponentState::Unloaded),
             _ => None,
+        }
+    }
+
+    /// Whether a component may go from this state to `to` (#1876).
+    ///
+    /// Any state may end in `Unloaded`: that is the task being gone, which a
+    /// kill can cause at any point. `Unloaded` itself is an empty slot; only
+    /// registering a component leaves it.
+    pub fn can_become(self, to: Self) -> bool {
+        use ComponentState::*;
+        match (self, to) {
+            (Unloaded, _) => false,
+            (_, Unloaded) => true,
+            (Loaded, Initializing) => true,
+            (Initializing, Running | Updating | Terminating) => true,
+            (Running, Updating | Terminating) => true,
+            (Updating, Terminating) => true,
+            _ => false,
         }
     }
 

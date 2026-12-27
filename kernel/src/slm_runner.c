@@ -86,6 +86,7 @@ static struct {
     uint32_t exit_requested;
     uint32_t busy;
     volatile int32_t  comp_idx;
+    volatile uint32_t task_id;
     volatile int32_t  session;
     volatile int32_t  model;
     volatile uint32_t prompts;
@@ -118,16 +119,25 @@ const char *slm_stop_reason_name(uint32_t reason)
 }
 
 /* The flag says the task got started. A task killed from outside never clears
- * it, but its cleanup does move the component on from RUNNING. */
+ * it, but its cleanup does move the component on from RUNNING. The task is
+ * checked too: another component may run at that index since (#1876). */
 static bool slm_runner_alive(void)
 {
     if (!__atomic_load_n(&g_runner.running, __ATOMIC_ACQUIRE)) {
         return false;
     }
-    component_info_t info;
     int32_t idx = g_runner.comp_idx;
-    return idx >= 0 && component_get_info((uint32_t)idx, &info) == 0 &&
-           info.state == COMPONENT_RUNNING;
+    return idx >= 0 && component_is_running((uint32_t)idx, g_runner.task_id) != 0;
+}
+
+/* Alive, or a runner's task is still on its way up or down: it reads g_cfg and
+ * writes g_runner, so neither may be set for the next one. */
+static bool slm_runner_present(void)
+{
+    component_info_t info;
+    int idx = component_find("slm-runner");
+    return slm_runner_alive() ||
+           (idx >= 0 && component_get_info((uint32_t)idx, &info) == 0 && info.task_id != 0u);
 }
 
 /* ============================================================================
@@ -636,12 +646,11 @@ static void slm_runner_serve_prompt(int comp_idx, const char *prompt, size_t pro
 void slm_runner_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
-    component_set_state((uint32_t)comp_idx, COMPONENT_RUNNING);
 
     if (msg_router_subscribe(SLM_TOPIC_PROMPT, comp_idx) != 0 ||
         msg_router_subscribe(SLM_TOPIC_STOP, comp_idx) != 0) {
         uart_puts("[slm-runner] ERROR: subscribe failed\r\n");
-        component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+        component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
         return;
     }
 
@@ -651,6 +660,7 @@ void slm_runner_entry(void *arg)
     g_runner.prompts = 0;
     g_runner.dropped = 0;
     g_runner.comp_idx = comp_idx;
+    g_runner.task_id = task_current()->id;
     __atomic_store_n(&g_runner.busy, 0u, __ATOMIC_RELEASE);
     __atomic_store_n(&g_runner.exit_requested, 0u, __ATOMIC_RELEASE);
 
@@ -661,6 +671,10 @@ void slm_runner_entry(void *arg)
     const char *err = NULL;
     if (slm_runner_ensure_session(&err) != 0) {
         uart_printf("[slm-runner] no session yet: %s\r\n", err);
+    }
+    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
+        slm_runner_close_session();
+        return;
     }
     /* The line before the flag: `slm runner start` returns to the prompt on
      * the flag, and a line after it lands behind that prompt. */
@@ -698,7 +712,7 @@ void slm_runner_entry(void *arg)
                 (unsigned)g_runner.prompts);
     slm_runner_close_session();
     __atomic_store_n(&g_runner.running, 0u, __ATOMIC_RELEASE);
-    component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+    component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
 }
 
 /* ============================================================================
@@ -715,18 +729,31 @@ void slm_runner_default_config(slm_runner_config_t *cfg)
  * starting at once both saw no runner; the second component_run then
  * unregistered the first one's component while it was still starting, and
  * its configure could change the options under it. A flag, not a lock: the
- * caller that doesn't get it returns SLM_RUNNER_ERR_BUSY at once.
+ * caller that doesn't get it returns SLM_RUNNER_ERR_BUSY.
+ *
+ * The component claim comes first, which another task may hold for up to 3 s.
+ * A hot swap holds that one and then starts or stops the runner: a start that
+ * took this flag and waited for the claim made the swap lose both components
+ * (#1174).
  */
 static uint32_t g_control;
 
 static bool slm_runner_control_claim(void)
 {
-    return __atomic_exchange_n(&g_control, 1u, __ATOMIC_ACQUIRE) == 0u;
+    if (!component_op_claim()) {
+        return false;
+    }
+    if (__atomic_exchange_n(&g_control, 1u, __ATOMIC_ACQUIRE) != 0u) {
+        component_op_release();
+        return false;
+    }
+    return true;
 }
 
 static void slm_runner_control_release(void)
 {
     __atomic_store_n(&g_control, 0u, __ATOMIC_RELEASE);
+    component_op_release();
 }
 
 /* Test hook: runs inside a start once the component is asked for, before
@@ -739,7 +766,7 @@ int slm_runner_configure(const slm_runner_config_t *cfg)
         return SLM_RUNNER_ERR_BUSY;
     }
     int rc = -1;
-    if (!slm_runner_alive()) {
+    if (!slm_runner_present()) {
         g_cfg = *cfg;
         rc = 0;
     }
@@ -787,7 +814,7 @@ int slm_runner_start_with(const slm_runner_config_t *cfg)
         return SLM_RUNNER_ERR_BUSY;
     }
     int rc = -1;
-    if (!slm_runner_alive()) {
+    if (!slm_runner_present()) {
         g_cfg = *cfg;
         rc = slm_runner_start_locked();
     }
@@ -797,7 +824,7 @@ int slm_runner_start_with(const slm_runner_config_t *cfg)
 
 static int slm_runner_start_locked(void)
 {
-    if (slm_runner_alive()) {
+    if (slm_runner_present()) {
         return -1;
     }
     /* Left set only by a task killed from outside. */

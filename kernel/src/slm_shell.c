@@ -781,7 +781,7 @@ static int slm_threads(int argc, char *argv[])
                  (unsigned long)cpu_par_max_lanes(),
                  s.wait_mode == CPU_PAR_WAIT_WFE ? "wfe" : "spin");
     if (s.lost_cpus != 0) {
-        shell_printf("lost CPUs: mask 0x%lx (a fault; out of the pool until a reboot)\r\n",
+        shell_printf("lost CPUs: mask 0x%lx (a fault; out of the pool until restarted)\r\n",
                      (unsigned long)s.lost_cpus);
     }
     shell_printf("steps    : %lu threaded, %lu found the pool taken, %llu us in all\r\n",

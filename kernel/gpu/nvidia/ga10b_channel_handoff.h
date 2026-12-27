@@ -674,6 +674,14 @@ ga10b_next_gp_put(uint32_t cur_gp_put, uint32_t gpfifo_entries)
     return (cur_gp_put + 1u) & (gpfifo_entries - 1u);
 }
 
+/* GPFIFO entries queued (up to gp_put) that PBDMA has not read yet (from
+ * gp_get), for a ring of `gpfifo_entries` entries (a power of two). */
+static inline uint32_t
+ga10b_gpfifo_unread(uint32_t gp_put, uint32_t gp_get, uint32_t gpfifo_entries)
+{
+    return (gp_put - gp_get) & (gpfifo_entries - 1u);
+}
+
 /*
  * Sanity-check a single entry in a pipeline ops array. Returns
  * true iff the op has plausible non-zero addresses (qmd_gpu_va,

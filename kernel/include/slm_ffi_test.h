@@ -14,9 +14,8 @@
  * check enforcing that, but the `_test_` prefix on each symbol plus
  * the segregation here makes the intent clear during code review.
  *
- * On non-Jetson platforms the breaker is a no-op stub (count is
- * always 0, record_result is a no-op) — see the `#else` branch in
- * `kernel/src/slm_ffi.c`.
+ * The breaker behind these seams is the real one on every platform;
+ * only Jetson dispatches feed it outside the tests.
  */
 #ifndef SLM_FFI_TEST_H
 #define SLM_FFI_TEST_H
@@ -28,15 +27,42 @@
 extern "C" {
 #endif
 
-/* Drive the breaker state machine without a real GPU dispatch.
- * `rc < 0` increments the consecutive-failure counter (and emits the
- * one-shot WARN when the threshold is crossed); `rc >= 0` zeroes
- * it. */
+/* Record a dispatch result without a real GPU dispatch and without
+ * asking for admission: a GPU failure (rc < 0, not one of the
+ * SLM_GPU_ERR_* codes) increments the consecutive-failure count and
+ * opens the breaker at the threshold, `rc >= 0` closes it. */
 void slm_gpu_dispatch_breaker_test_record(int rc);
 
-/* Read the raw consecutive-failure counter. Atomically loaded so
- * tests can assert exact values mid-run. */
+/* The breaker's part of a whole dispatch that ends with `rc`: ask for
+ * admission as the entry points do, then record. False: refused, nothing
+ * recorded (the entry point would have returned -1). */
+bool slm_gpu_dispatch_breaker_test_dispatch(int rc);
+
+/* Open the breaker, unreported. The caller holds the dispatch lock
+ * (slm_gpu_dispatch_lock_test_run). */
+void slm_gpu_dispatch_breaker_test_open_locked(void);
+
+/* Jetson test kernels only (ENABLE_BOOT_TESTS). Count the pipeline
+ * launches from now on; `kind` owes `throwaways` before its next user
+ * launch; the next `fail_next` launches fail without reaching the GPU;
+ * with `ring_stuck` a probe finds unread GPFIFO entries. */
+void slm_gpu_launch_test_arm(uint32_t kind, uint32_t throwaways, uint32_t fail_next,
+                             bool ring_stuck);
+uint32_t slm_gpu_launch_test_count(void);
+
+/* Let an open breaker's back-off end now. */
+void slm_gpu_dispatch_breaker_test_end_backoff(void);
+
+/* Read the consecutive-failure count. */
 int  slm_gpu_dispatch_breaker_test_count(void);
+
+/* Whether a sched or eviction dispatch that returned `rc` starts that
+ * consumer's 50 ms window (#1870). */
+bool slm_gpu_dispatch_test_starts_window(int rc);
+
+/* Whether the MNIST call after one that returned `rc` is answered with
+ * SLM_GPU_ERR_NO_PIPELINE without taking the dispatch lock (#1870). */
+bool slm_gpu_mnist_test_skips_after(int rc);
 
 /* Sched-MLP dispatch rate-limit predicate (#651).
  *
