@@ -16,17 +16,15 @@
 #include "../include/persistent_lfs_store.h"
 
 #include "../include/blkdev.h"
+#include "../include/boot_fat.h"
 #include "../include/boot_media.h"
 #include "../include/debug.h"
-#include "../include/fat32.h"
 #include "../include/fs_lock.h"
 #include "../include/kprintf.h"
 #include "../include/pmm.h"
 #include "../include/string.h"
 #include "../include/timer.h"
-#include "../lib/fatfs/ff.h"
 
-#define PLFS_VOL             "0:"
 #define PLFS_BLOCK_SIZE      4096u
 #define PLFS_SECTOR          512u
 #define PLFS_SECTORS_PER_BLK (PLFS_BLOCK_SIZE / PLFS_SECTOR)
@@ -379,59 +377,25 @@ static enum plfs_status from_fresult(FRESULT res)
     }
 }
 
-/*
- * The card as FatFs sees it here: every write is on the card before the next
- * one starts. FatFs orders its writes so that a cut between two of them does
- * little harm, but it syncs only at the end of an operation, and a card may
- * finish buffered writes in another order. f_mkdir() could then leave a
- * directory whose cluster is still marked free. One instance is enough:
- * FatFs has one volume.
- */
-static struct blkdev *g_ordered_card;
-
-static int ordered_read(struct blkdev *dev, uint32_t block, uint32_t off,
-                        void *buffer, uint32_t size)
+/* Begin a session on the card (boot_fat.h). Only after PLFS_OK is there one to
+ * end. Ordered: without a sync after each write, f_mkdir() cut short could
+ * leave a directory whose cluster is still marked free. */
+static enum plfs_status volume_open(struct boot_fat_volume *vol)
 {
-    (void)dev;
-    return g_ordered_card->ops->read(g_ordered_card, block, off, buffer, size);
-}
-
-static int ordered_prog(struct blkdev *dev, uint32_t block, uint32_t off,
-                        const void *buffer, uint32_t size)
-{
-    (void)dev;
-    int rc = g_ordered_card->ops->prog(g_ordered_card, block, off, buffer, size);
-    return rc == BLKDEV_OK ? card_sync(g_ordered_card) : rc;
-}
-
-static const struct blkdev_ops ordered_ops = {
-    .read = ordered_read,
-    .prog = ordered_prog,
-};
-
-static struct blkdev g_ordered_dev;
-
-static enum plfs_status volume_open(struct blkdev *card, FATFS *fs)
-{
-    if (card->block_size != PLFS_SECTOR) {
+    switch (boot_fat_session_begin(BOOT_FAT_ORDERED, vol)) {
+    case BOOT_FAT_OK:
+        return PLFS_OK;
+    case BOOT_FAT_NO_MEDIA:
+    case BOOT_FAT_NO_VOLUME:
         return PLFS_NO_MEDIA;
+    default:
+        return PLFS_CARD_ERROR;
     }
-    g_ordered_card = card;
-    g_ordered_dev = *card;
-    g_ordered_dev.ops = &ordered_ops;
-    fatfs_disk_attach(&g_ordered_dev);
-    FRESULT res = f_mount(fs, PLFS_VOL, 1);
-    if (res != FR_OK) {
-        (void)f_mount(NULL, PLFS_VOL, 0);
-        fatfs_disk_detach();
-    }
-    return from_fresult(res);
 }
 
 static void volume_close(void)
 {
-    (void)f_mount(NULL, PLFS_VOL, 0);
-    fatfs_disk_detach();
+    (void)boot_fat_session_end();
 }
 
 /*
@@ -651,8 +615,8 @@ static size_t pages_for(size_t bytes)
     return (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
 }
 
-static struct blkdev *store_alloc(const char *name, struct blkdev *card,
-                                  size_t image_bytes, uint32_t cluster_sectors)
+static struct blkdev *store_alloc(const char *name, size_t image_bytes,
+                                  uint32_t cluster_sectors)
 {
     const uint32_t blocks = (uint32_t)(image_bytes / PLFS_BLOCK_SIZE);
     struct plfs_alloc *a = g_test_fail_alloc ? NULL : pmm_alloc_pages(pages_for(sizeof(*a)));
@@ -673,6 +637,7 @@ static struct blkdev *store_alloc(const char *name, struct blkdev *card,
     p->data = pmm_alloc_pages(p->data_pages);
     p->valid = pmm_alloc_pages(p->meta_pages);
     p->cluster_lba = pmm_alloc_pages(p->map_pages);
+    p->card = boot_media_acquire();     /* the store's own reference */
     pi_mutex_init(&p->lock);
 
     struct blkdev *dev = &a->dev;
@@ -686,13 +651,13 @@ static struct blkdev *store_alloc(const char *name, struct blkdev *card,
     dev->ops = &plfs_ops;
     dev->priv = p;
 
-    if (!p->data || !p->valid || !p->cluster_lba) {
+    /* The card cannot be missing: the caller's session holds it too. */
+    if (!p->data || !p->valid || !p->cluster_lba || !p->card) {
         persistent_lfs_store_destroy(dev);
         return NULL;
     }
     memset(p->valid, 0, (size_t)blocks * 2u);
     p->dirty = p->valid + blocks;
-    p->card = card;             /* from here on destroy releases it */
     return dev;
 }
 
@@ -717,11 +682,9 @@ void persistent_lfs_store_destroy(struct blkdev *dev)
     pmm_free_pages(dev, pages_for(sizeof(struct plfs_alloc)));
 }
 
-/* Build the device for an allocated file, whose volume is open. Takes over
- * the caller's reference to `card` when it succeeds. */
-static enum plfs_status store_from_file(const char *name, struct blkdev *card,
-                                        const FATFS *fs, const char *path,
-                                        struct blkdev **dev_out)
+/* Build the device for an allocated file, whose volume is open. */
+static enum plfs_status store_from_file(const char *name, const FATFS *fs,
+                                        const char *path, struct blkdev **dev_out)
 {
     FIL fp;
     FRESULT res = f_open(&fp, path, FA_READ);
@@ -735,14 +698,12 @@ static enum plfs_status store_from_file(const char *name, struct blkdev *card,
     if (size == 0 || size % PLFS_BLOCK_SIZE != 0) {
         return PLFS_DAMAGED;
     }
-    struct blkdev *dev = store_alloc(name, card, (size_t)size, fs->csize);
+    struct blkdev *dev = store_alloc(name, (size_t)size, fs->csize);
     if (!dev) {
         return PLFS_NO_MEMORY;
     }
-    struct plfs_priv *p = dev->priv;
-    enum plfs_status st = map_chain(p, fs, start);
+    enum plfs_status st = map_chain(dev->priv, fs, start);
     if (st != PLFS_OK) {
-        p->card = NULL;
         persistent_lfs_store_destroy(dev);
         return st;
     }
@@ -752,18 +713,13 @@ static enum plfs_status store_from_file(const char *name, struct blkdev *card,
 
 enum plfs_status persistent_lfs_store_open(const char *name, struct blkdev **dev_out)
 {
-    FATFS fs;
+    struct boot_fat_volume vol;
     FILINFO fno;
     struct blkdev *dev = NULL;
 
     *dev_out = NULL;
-    struct blkdev *card = boot_media_acquire();
-    if (!card) {
-        return PLFS_NO_MEDIA;
-    }
-    enum plfs_status st = volume_open(card, &fs);
+    enum plfs_status st = volume_open(&vol);
     if (st != PLFS_OK) {
-        boot_media_release(card);
         return st;
     }
 
@@ -778,7 +734,7 @@ enum plfs_status persistent_lfs_store_open(const char *name, struct blkdev **dev
     }
     st = from_fresult(res);
     if (st == PLFS_OK) {
-        st = store_from_file(name, card, &fs, PERSISTENT_LFS_STORE_PATH, &dev);
+        st = store_from_file(name, vol.fs, PERSISTENT_LFS_STORE_PATH, &dev);
     }
     if (st == PLFS_OK) {
         struct plfs_priv *p = dev->priv;
@@ -800,16 +756,12 @@ enum plfs_status persistent_lfs_store_open(const char *name, struct blkdev **dev
         if (bak == PLFS_OK && p->old_delta) {
             INFO("/mnt/files: merging the delta file of an older build");
         } else if (bak != PLFS_OK || delta != PLFS_NOT_FOUND) {
-            p->card = NULL;     /* released below */
             persistent_lfs_store_destroy(dev);
             dev = NULL;
             st = PLFS_CARD_ERROR;
         }
     }
     volume_close();
-    if (!dev) {
-        boot_media_release(card);
-    }
     *dev_out = dev;
     return st;
 }
@@ -851,22 +803,17 @@ static enum plfs_status allocate_new_file(void)
 
 enum plfs_status persistent_lfs_store_create(const char *name, struct blkdev **dev_out)
 {
-    FATFS fs;
+    struct boot_fat_volume vol;
     struct blkdev *dev = NULL;
 
     *dev_out = NULL;
-    struct blkdev *card = boot_media_acquire();
-    if (!card) {
-        return PLFS_NO_MEDIA;
-    }
-    enum plfs_status st = volume_open(card, &fs);
+    enum plfs_status st = volume_open(&vol);
     if (st != PLFS_OK) {
-        boot_media_release(card);
         return st;
     }
     st = allocate_new_file();
     if (st == PLFS_OK) {
-        st = store_from_file(name, card, &fs, PERSISTENT_LFS_NEW_PATH, &dev);
+        st = store_from_file(name, vol.fs, PERSISTENT_LFS_NEW_PATH, &dev);
         if (st == PLFS_DAMAGED || st == PLFS_NOT_FOUND) {
             st = PLFS_CARD_ERROR;   /* it was written a moment ago */
         }
@@ -876,7 +823,6 @@ enum plfs_status persistent_lfs_store_create(const char *name, struct blkdev **d
     }
     volume_close();
     if (st != PLFS_OK) {
-        boot_media_release(card);
         return st;
     }
     /* The clusters hold whatever was there before. LittleFS does not care
@@ -893,7 +839,7 @@ enum plfs_status persistent_lfs_store_commit(struct blkdev *dev)
 {
     struct plfs_priv *p = dev->priv;
     enum plfs_status st = PLFS_OK;
-    FATFS fs;
+    struct boot_fat_volume vol;
 
     if (p->committed) {
         return PLFS_OK;
@@ -906,15 +852,17 @@ enum plfs_status persistent_lfs_store_commit(struct blkdev *dev)
     fs_unlock(&p->lock);
 
     if (st == PLFS_OK && (p->created || p->old_delta || p->old_bak_name)) {
-        st = volume_open(p->card, &fs);
+        st = volume_open(&vol);
         if (st == PLFS_OK) {
-            if (p->created) {
-                st = rename_entry(p->card, &fs, PERSISTENT_LFS_NEW_PATH, "FILES   NEW",
+            if (vol.card != p->card) {
+                st = PLFS_CARD_ERROR;   /* not the card the store is on */
+            } else if (p->created) {
+                st = rename_entry(p->card, vol.fs, PERSISTENT_LFS_NEW_PATH, "FILES   NEW",
                                   PERSISTENT_LFS_STORE_PATH, "FILES   LFS");
             } else if (p->old_delta) {
-                st = old_files_delete(p->card, &fs);
+                st = old_files_delete(p->card, vol.fs);
             } else {
-                st = drop_name(p->card, &fs, PLFS_OLD_BAK_PATH);
+                st = drop_name(p->card, vol.fs, PLFS_OLD_BAK_PATH);
             }
             volume_close();
         }
@@ -951,12 +899,8 @@ uint32_t persistent_lfs_store_read_errors(struct blkdev *dev)
 
 enum plfs_status persistent_lfs_store_set_aside(char *name_out, size_t name_size)
 {
-    FATFS fs;
-    struct blkdev *card = boot_media_acquire();
-    if (!card) {
-        return PLFS_NO_MEDIA;
-    }
-    enum plfs_status st = volume_open(card, &fs);
+    struct boot_fat_volume vol;
+    enum plfs_status st = volume_open(&vol);
     if (st == PLFS_OK) {
         st = PLFS_BAD_LIMIT;
         for (int i = 1; i <= PERSISTENT_LFS_MAX_BAD && st == PLFS_BAD_LIMIT; i++) {
@@ -964,11 +908,10 @@ enum plfs_status persistent_lfs_store_set_aside(char *name_out, size_t name_size
             (void)uart_snprintf(name_out, name_size,
                                 PERSISTENT_LFS_STORE_DIR "/files%d.bad", i);
             (void)uart_snprintf(sfn, sizeof(sfn), "FILES%d  BAD", i);
-            st = rename_entry(card, &fs, PERSISTENT_LFS_STORE_PATH, "FILES   LFS",
+            st = rename_entry(vol.card, vol.fs, PERSISTENT_LFS_STORE_PATH, "FILES   LFS",
                               name_out, sfn);
         }
         volume_close();
     }
-    boot_media_release(card);
     return st;
 }

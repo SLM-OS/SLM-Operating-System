@@ -468,7 +468,7 @@ directory there makes the upload fail.
 | Form | Effect |
 |---|---|
 | `gpu` | Driver status |
-| `gpu use status` | The three switches below and their state |
+| `gpu use status` | The three switches below and their state, and whether the GPU dispatch breaker is open ([`gpu.md`](gpu.md)) |
 | `gpu use inference <on\|off>` | Use the GPU for ONNX inference |
 | `gpu use sched <on\|off>` | Use the GPU for the built-in `ai_mlp` scheduler model |
 | `gpu use eviction <on\|off>` | Use the GPU for the MLP eviction policy; with another policy active, `on` prints a note and has no effect |

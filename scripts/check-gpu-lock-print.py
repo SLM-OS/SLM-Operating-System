@@ -40,9 +40,9 @@ What it does
      is spin_unlock[_irqrestore] on &g_gpu_dispatch_lock, or a call to a
      release helper. The arguments of the release call itself are
      evaluated before it, so calls in them are in the section. Helpers:
-     dispatch_lock_acquire, dispatch_lock_take and dispatch_lock_release
-     by name, plus any function or function-like macro found to return
-     with the lock still held (an acquire helper) or to release it without
+     dispatch_lock_acquire, pipeline_lock_acquire, dispatch_lock_take and
+     dispatch_lock_release by name, plus any function or function-like
+     macro found to return with the lock still held (an acquire helper) or to release it without
      taking it (a release helper), repeated so wrappers of wrappers are
      found. A release at a deeper brace depth than its acquire, or one
      in a brace-less if/else arm on its own line ("if (x) release(f);",
@@ -220,10 +220,11 @@ TYPE_WORDS = frozenset((
 ))
 # Helpers in slm_ffi.c that take or drop the lock for their caller.
 # find_helpers() also finds any other function that does, but these are
-# named: dispatch_lock_acquire returns with the lock held on one path only,
-# which the detection does not see, and the host tests use the names
-# without defining them.
-NAMED_ACQUIRE = frozenset(("dispatch_lock_acquire", "dispatch_lock_take"))
+# named: dispatch_lock_acquire and pipeline_lock_acquire return with the
+# lock held on some paths only, which the detection does not see, and the
+# host tests use the names without defining them.
+NAMED_ACQUIRE = frozenset(("dispatch_lock_acquire", "dispatch_lock_take",
+                           "pipeline_lock_acquire"))
 NAMED_RELEASE = frozenset(("dispatch_lock_release",))
 
 
