@@ -466,6 +466,13 @@ static void se_telnet_end(void)
     }
 }
 
+static bool se_telnet_idle(void *ctx)
+{
+    (void)ctx;
+    se_step();
+    return shell_io_tcp_active_count() == 0;
+}
+
 /* SE_ROUNDS sessions that send `lines` in turn, each waited for, and are then
  * killed. */
 static void se_telnet_kills(const char *name, const char *const lines[][2],
@@ -478,6 +485,8 @@ static void se_telnet_kills(const char *name, const char *const lines[][2],
     se_telnet_end();            /* left by a test that failed */
     TEST_ASSERT_TRUE_MESSAGE(se_find_task("shell-tcp") == NULL,
                              "a telnet session is open");
+    /* Connections of the tests before are still closing: not in the baseline. */
+    (void)test_wait_until("no telnet connection", se_telnet_idle, NULL, TEST_WAIT_S(10));
     TEST_ASSERT_EQUAL_INT(0, tcp_shell_server_start(SE_PORT));
     if (hold_last) {
         /* The kill must come before the blocked write gives up. */
