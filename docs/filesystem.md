@@ -256,8 +256,25 @@ rather than through the VFS, and the store below uses it at boot only:
 - **Kernel replacement:** `kernel stage` writes `0:/tryboot.img`
   ([`shell.md`](shell.md#kernel-replacement-pi-5)).
 
-FatFs calls from different features are not serialized against each other
-(#802).
+FatFs has one volume, one attached card and no lock of its own. A user therefore
+works inside a session (`kernel/fs/boot_fat.c`, header `boot_fat.h`, #802):
+`boot_fat_session_begin()` waits until the volume is free, takes the card,
+attaches it and mounts the volume, and `boot_fat_session_end()` undoes all of
+it. The volume is free, or held by the task that began the session.
+
+- The lock is a sleeping one with the rules of the LittleFS lock above: a caller
+  must be able to sleep, `kill` refuses a holder and works on a waiting task,
+  and the boot code before the scheduler runs skips it.
+- A second begin by the holder, and an end by anyone else, print an `[ERROR]`
+  line and change nothing.
+- Lock order: shell mutation lock, session, then the locks of LittleFS and of
+  the store. A holder may use `/mnt/files`; code under one of those two locks
+  must not begin a session.
+- `make check-boot-fat` refuses an attach or a mount anywhere else in the
+  kernel.
+
+The sessions are used by the features above, the store at boot, blob files given
+as `0:/...` paths, the Hailo replay file and the weight pager's `sd` source.
 
 ---
 
@@ -464,6 +481,7 @@ A filesystem other than LittleFS implements `struct vfs_fs_ops` and calls
 | `test_files_store.c` | The SD card store: power cuts, damage, card errors, full card, old format, interrupts on during card I/O, waiting and killed tasks |
 | `test_fs_write_errors.c` | A refused card write at every point of `write`, `put`, `append`, `cp`, `touch`, `truncate`, `xput`, `xput-bin` and the SSH key and user saves: the command fails (#1579). A failed card read at every point of `cp`, `passwd` and the host-key load: an error, never a short copy, a user list cut down to one user or a new host key; a power cut after each card write of `passwd`; a kill and a second change while `passwd` writes (#1609). `xput-bin` over an existing file of any size: the new contents or the old file, a resume only with a matching checksum, a disk without room for both (#1706). Two sessions in `write`, `append`, `put` or `xput` at once: each file holds its own session's data (#1703) |
 | `test_fat32.c`, `test_sdhci.c`, `test_boot_media.c` | FatFs, the SD driver, the boot-media gate and reference count |
+| `test_boot_fat.c` | Sessions on the FAT volume (#802): a second user waits and both read the right data, a failed begin, nested and unowned use, a kill of the holder and of a waiting task |
 | `test_sdhci_busy.c` | The SD driver with a controller in software: a busy card, a second user during that time, errors at its end, callers with interrupts off |
 | `test_boot_models.c` | Firmware-delivered models |
 | `test_blob_autoload.c` | Policy autoload store |
@@ -478,4 +496,4 @@ QEMU.
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 25 December 2026*
