@@ -140,8 +140,11 @@ wired=$(grep -xF -A1 "${tab}@\$(QEMU_SLOT); \\" "$mk" | grep -v -e '^--$' -e 'QE
 want="${tab}\$(QEMU_GUARD) timeout \$(TEST_TIMEOUT) \$(QEMU) \\
 ${tab}\$(QEMU_GUARD) timeout \$(TEST_TIMEOUT) \$(QEMU) \\
 ${tab}\$(QEMU_GUARD) timeout \$(SCHED_WAKE_TIMEOUT) \$(QEMU) \\
+${tab}bash scripts/test-l1-panic.sh \$(KERNEL_TEST_ELF) \$(USER_COPIES_PANIC_TIMEOUT) \\
 ${tab}QEMU_GUARD=\"\$(QEMU_GUARD)\" bash scripts/test-files-persist.sh \\"
-check "the four recipe lines that start make test's QEMUs take a slot" [ "$wired" = "$want" ]
+# The fourth is test-user-copies' expected-panic run (#1673), not part of
+# make test; it boots a QEMU of its own and takes a slot like the others.
+check "the recipe lines that start make test's QEMUs, and the panic run's, take a slot" [ "$wired" = "$want" ]
 conc() {   # conc <make variable assignments>...
     env -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS -u MAKELEVEL -u TEST_CONCURRENCY \
         make -C "$ROOT" --no-print-directory -s \
