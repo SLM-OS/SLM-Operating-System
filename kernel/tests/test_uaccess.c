@@ -830,6 +830,25 @@ static void ua_engine_holder(void *arg)
     __atomic_store_n(&ua_engine_done, 1, __ATOMIC_RELEASE);
 }
 
+/* The free page count once it has stayed the same for 100 ms (2 s at most).
+ * The count is the whole allocator's: the stack of a task an earlier test
+ * ended is freed when its CPU next reaps it, and a count read before that
+ * is 64 pages low (seen once: 143464 before, 143533 after the kill). */
+static size_t ua_settled_free_pages(void)
+{
+    size_t pages = pmm_get_free_pages();
+    uint64_t since = timer_get_count();
+    for (uint64_t start = since; ua_ms_since(since) < 100u && ua_ms_since(start) < 2000u;) {
+        task_sleep_ms(1);
+        const size_t now = pmm_get_free_pages();
+        if (now != pages) {
+            pages = now;
+            since = timer_get_count();
+        }
+    }
+    return pages;
+}
+
 static void test_sys_infer_killed_caller_leaks_nothing(void)
 {
     ua_engine_locked = ua_engine_let_go = ua_engine_done = 0;
@@ -838,7 +857,7 @@ static void test_sys_infer_killed_caller_leaks_nothing(void)
     scheduler_add_task(holder);
     const bool locked = test_wait_u32_nonzero("ua_engine", &ua_engine_locked, TEST_WAIT_S(2));
 
-    const size_t free_before = pmm_get_free_pages();
+    const size_t free_before = ua_settled_free_pages();
     struct task *u = locked ? task_create_user("ua-infer-kill", user_infer_smoke_main, NULL,
                                                TASK_PRIORITY_NORMAL) : NULL;
     bool held = false;
