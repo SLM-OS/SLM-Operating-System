@@ -25,12 +25,12 @@ MNIST is usually loaded already: at boot SLM-OS preloads the models named in
 ```
 slmos> model preload-status
 Preload slots:
-  Slot  Status    Result
-  ----  --------  ------
-     0  done      0
-     1  free      0
-     2  free      0
-     3  free      0
+  Slot  Status    Result  Model
+  ----  --------  ------  -----
+     0  done      0       mnist
+     1  free      0       -
+     2  free      0       -
+     3  free      0       -
 slmos> model list
 Loaded models (1):
   Idx  Name                     Weights   Uses  Pin  Last(ms)

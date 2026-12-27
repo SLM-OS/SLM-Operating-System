@@ -39,18 +39,20 @@ success and -1 on error. Models are named by their registry index (slot).
 | `int rust_model_share_weights(uint32_t index)` | Take a reference on the model's weight block. |
 | `int rust_model_get_info(uint32_t index, RustModelInfo *info)` | Fill `info` (below). |
 | `uint32_t rust_model_count(void)` | Number of loaded models. |
-| `int rust_model_find(const char *name)` | Slot of a model by name, or -1. |
+| `int rust_model_find(const char *name)` | Slot of a model by the name it was loaded under (at most 127 characters; a load or swap under a longer one is refused), or -1. |
+| `rust_model_load_id`, `rust_model_load_builtin_mnist_id`, `rust_model_find_id` | The same as the functions without `_id`, with a last argument `uint64_t *load_id` that gets the model's `RustModelInfo.load_id` in the same step. |
 | `int rust_model_set_gpu_dispatch(uint32_t index, uint8_t enabled)` | The per-model GPU switch (`model use-gpu`); on at load. |
 | `int rust_model_expected_input_floats(uint32_t index)` | FP32 elements the model's input takes (784 for MNIST); -1 for a bad slot. Used by `model infer-file` to refuse wrong-size files. |
 
 ```c
 typedef struct {
-    uint8_t  name[32];
+    uint8_t  name[128];     /* RUST_MODEL_NAME_LEN */
     uint8_t  format;        /* 0=GGUF, 1=ONNX, 2=Raw */
     uint8_t  _pad[3];
     uint64_t param_count;
     uint64_t weight_size;
     uint64_t workspace_size;
+    uint64_t load_id;       /* this load or swap and no other; never 0 */
     uint32_t node_count;
     uint32_t input_count;
     uint32_t output_count;
@@ -127,7 +129,7 @@ model's weight block, and shape (which carries the element type).
 | Constant | Value |
 |---|---|
 | `MAX_MODELS` (registry) | 8 |
-| `MODEL_NAME_LEN` | 32 |
+| `MODEL_NAME_LEN` (with the NUL) | 128 |
 | `MAX_GRAPH_NODES` | 12 |
 | `MAX_NODE_INPUTS` / `MAX_NODE_OUTPUTS` | 4 / 2 |
 | `MAX_GRAPH_IO` | 4 |
@@ -246,7 +248,7 @@ and `launch` verbs (not covered here)
 | `model load <path\|mnist>` | `rust_model_load` / `rust_model_load_builtin_mnist` |
 | `model list`, `model info <name\|idx>` | `rust_model_get_info` |
 | `model unload`, `pin`, `unpin`, `swap` | as named |
-| `model preload <name\|path>`, `model preload-status` | load a model in a background task (the usage text says only `mnist` is supported; the handler also takes a path); the boot does this for each name in `/mnt/files/preload.conf` |
+| `model preload <name\|path>`, `model preload-status` | load a model in a background task; the boot does this for each name in `/mnt/files/preload.conf` |
 | `model infer <name\|idx>` | `rust_infer_and_print` |
 | `model infer-file <name\|idx> <path>` | `rust_model_expected_input_floats`, `rust_infer_buf_and_print` |
 | `model use-gpu <name\|idx> <on\|off>` | `rust_model_set_gpu_dispatch` |

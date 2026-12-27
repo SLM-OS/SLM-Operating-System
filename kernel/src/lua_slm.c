@@ -809,21 +809,13 @@ static int l_model_unpin(lua_State *L) {
 
 /**
  * slm.model_preload(name) - Preload a model in a background task (#64)
- * Currently only "mnist" is supported for async preload.
- * Returns 0 on success (preload started), -1 on error.
+ * As the shell's `model preload`: "mnist" is the built-in model, anything else
+ * a path.
+ * Returns 0 on success (loading or loaded), -1 on error.
  */
 static int l_model_preload(lua_State *L) {
     if (!L) return 0;
-    const char *name = luaL_checkstring(L, 1);
-
-    /* Delegate to shell_execute which drives the preload_task_entry
-     * background task. This reuses the shell's preload infrastructure
-     * without duplicating the task-spawn logic. */
-    char cmd[64];
-    extern int uart_snprintf(char *buf, size_t size, const char *fmt, ...);
-    uart_snprintf(cmd, sizeof(cmd), "model preload %s", name);
-    int rc = shell_execute(cmd);
-    lua_pushinteger(L, rc);
+    lua_pushinteger(L, model_preload_cmd(luaL_checkstring(L, 1)));
     return 1;
 }
 
@@ -3631,6 +3623,17 @@ static int l_model_bench(lua_State *L) {
     return 1;
 }
 
+/* The optional model name in argument `arg`, or NULL. A name longer than the
+ * registry keeps (127 characters) is a Lua error, not a shorter name. Call it
+ * before allocating anything: an error does not return. */
+static const char *model_name_opt(lua_State *L, int arg)
+{
+    size_t len = 0;
+    const char *name = luaL_optlstring(L, arg, NULL, &len);
+    luaL_argcheck(L, len < VFS_MAX_PATH, arg, "model name too long (at most 127 characters)");
+    return name;
+}
+
 /**
  * slm.model_load(path [, name]) - Load an ONNX model from the VFS.
  *
@@ -3650,6 +3653,7 @@ static int l_model_bench(lua_State *L) {
 static int l_model_load(lua_State *L) {
     if (!L) return 0;
     const char *path = luaL_checkstring(L, 1);
+    const char *name = model_name_opt(L, 2);
 
     char resolved[VFS_MAX_PATH];
     if (shell_resolve_path(path, resolved, sizeof(resolved)) < 0) {
@@ -3680,8 +3684,7 @@ static int l_model_load(lua_State *L) {
     /* Derive model name: explicit arg 2 wins; otherwise use the
      * last path component, extension stripped (matches shell's
      * `model load` behavior). */
-    char derived[32];
-    const char *name = luaL_optstring(L, 2, NULL);
+    char derived[VFS_MAX_PATH];
     if (!name) {
         const char *base = resolved;
         for (const char *p = resolved; *p; p++) {
@@ -3690,7 +3693,7 @@ static int l_model_load(lua_State *L) {
             }
         }
         size_t n = 0;
-        for (const char *p = base; *p && *p != '.' && n < 31; p++) {
+        for (const char *p = base; *p && *p != '.'; p++) {      /* fits: part of `resolved` */
             derived[n++] = *p;
         }
         derived[n] = '\0';
@@ -3743,6 +3746,7 @@ static int l_model_swap(lua_State *L) {
     }
     uint32_t idx = (uint32_t)raw_idx;
     const char *path = luaL_checkstring(L, 2);
+    const char *name = model_name_opt(L, 3);
 
     char resolved[VFS_MAX_PATH];
     if (shell_resolve_path(path, resolved, sizeof(resolved)) < 0) {
@@ -3770,8 +3774,7 @@ static int l_model_swap(lua_State *L) {
         return 1;
     }
 
-    char derived[32];
-    const char *name = luaL_optstring(L, 3, NULL);
+    char derived[VFS_MAX_PATH];
     if (!name) {
         const char *base = resolved;
         for (const char *p = resolved; *p; p++) {
@@ -3780,7 +3783,7 @@ static int l_model_swap(lua_State *L) {
             }
         }
         size_t n = 0;
-        for (const char *p = base; *p && *p != '.' && n < 31; p++) {
+        for (const char *p = base; *p && *p != '.'; p++) {      /* fits: part of `resolved` */
             derived[n++] = *p;
         }
         derived[n] = '\0';
