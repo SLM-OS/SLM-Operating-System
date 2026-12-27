@@ -192,7 +192,7 @@ returns 0, or -1 if the pointer was rejected; the stub discards it.
 |---|---|---|
 | `block_index` | `x0` | Block number (16 bits) |
 | `pool_id` | `x1` | Model memory pool (8 bits) |
-| `generation` | `x2` | Generation of the handle (8 bits) |
+| `generation` | `x2` | Generation of the handle (32 bits) |
 
 Updates the block's last-used time, which the eviction policy reads
 ([`../model-memory.md`](../model-memory.md)). A stale generation is rejected.

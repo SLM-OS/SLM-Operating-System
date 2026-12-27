@@ -1189,11 +1189,7 @@ int puts(const char *s) {
 }
 
 int getchar(void) {
-    /* Don't wait for input holding the shell mutation lock (#1103). */
-    bool paused = shell_mutation_pause();
-    int c = shell_getc();
-    shell_mutation_resume(paused);
-    return c;
+    return shell_getc();
 }
 
 int putchar(int c) {

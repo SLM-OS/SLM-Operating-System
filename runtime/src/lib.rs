@@ -619,11 +619,26 @@ mod test_ffi_stubs {
         FREE_PAGE_CALLS.load(core::sync::atomic::Ordering::SeqCst)
     }
 
+    /// A function the next `slm_alloc_pages` calls first (as an address; 0:
+    /// none), to run something in the middle of a caller that allocates.
+    static ALLOC_PAGES_HOOK: AtomicUsize = AtomicUsize::new(0);
+
+    #[cfg(feature = "ai_eviction")]
+    pub fn on_next_alloc_pages(f: fn()) {
+        ALLOC_PAGES_HOOK.store(f as usize, Ordering::SeqCst);
+    }
+
     #[no_mangle]
     pub extern "C" fn slm_print(_s: *const core::ffi::c_char) {}
 
     #[no_mangle]
     pub extern "C" fn slm_alloc_pages(count: usize) -> *mut u8 {
+        let hook = ALLOC_PAGES_HOOK.swap(0, Ordering::SeqCst);
+        if hook != 0 {
+            // SAFETY: only `on_next_alloc_pages` stores a non-zero value, the
+            // address of a `fn()`.
+            unsafe { core::mem::transmute::<usize, fn()>(hook)() };
+        }
         // 4 KB pages → bytes.
         let bytes = count.saturating_mul(4096);
         let align = 2 * 1024 * 1024usize; // 2 MB
@@ -706,11 +721,32 @@ mod test_ffi_stubs {
     /// test thread.
     #[no_mangle]
     pub extern "C" fn kill_defer_enter() -> bool {
+        KILL_SECTION_DEPTH.with(|d| d.set(d.get() + 1));
+        KILL_SECTION_BOUND.with(|b| b.set(0));
         true
     }
 
     #[no_mangle]
-    pub extern "C" fn kill_defer_exit() {}
+    pub extern "C" fn kill_defer_exit() {
+        KILL_SECTION_DEPTH.with(|d| d.set(d.get() - 1));
+    }
+
+    std::thread_local! {
+        static KILL_SECTION_DEPTH: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+        static KILL_SECTION_BOUND: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    }
+
+    /// The bound the last section of this test thread set, 0 if none.
+    #[cfg(feature = "ai_eviction")]
+    pub fn kill_section_bound_ms() -> u32 {
+        KILL_SECTION_BOUND.with(|b| b.get())
+    }
+
+    /// How many kill-deferred sections this test thread is in.
+    #[cfg(feature = "ai_eviction")]
+    pub fn kill_section_depth() -> usize {
+        KILL_SECTION_DEPTH.with(|d| d.get())
+    }
 
     #[no_mangle]
     pub extern "C" fn kill_defer_requested() -> bool {
@@ -718,7 +754,9 @@ mod test_ffi_stubs {
     }
 
     #[no_mangle]
-    pub extern "C" fn kill_defer_set_bound_ms(_ms: u32) {}
+    pub extern "C" fn kill_defer_set_bound_ms(ms: u32) {
+        KILL_SECTION_BOUND.with(|b| b.set(ms));
+    }
 
     #[no_mangle]
     pub extern "C" fn kill_defer_task_token() -> u64 {
@@ -771,9 +809,25 @@ mod test_ffi_stubs {
     #[cfg(feature = "ai_eviction")]
     #[no_mangle]
     pub extern "C" fn slm_vfs_pread(
-        _path: *const core::ffi::c_char, _offset: u64, _dst: *mut u8, _len: usize,
+        _path: *const core::ffi::c_char, _offset: u64, dst: *mut u8, _len: usize,
     ) -> i32 {
+        let hook = VFS_PREAD_HOOK.load(Ordering::SeqCst);
+        if hook != 0 {
+            // SAFETY: only `on_vfs_pread` stores a non-zero value, the
+            // address of a `fn(*mut u8)`.
+            unsafe { core::mem::transmute::<usize, fn(*mut u8)>(hook)(dst) };
+        }
         0
+    }
+
+    /// A function each `slm_vfs_pread` calls with its destination (as an
+    /// address; 0: none), to run something in the middle of a read.
+    #[cfg(feature = "ai_eviction")]
+    static VFS_PREAD_HOOK: AtomicUsize = AtomicUsize::new(0);
+
+    #[cfg(feature = "ai_eviction")]
+    pub fn on_vfs_pread(f: Option<fn(*mut u8)>) {
+        VFS_PREAD_HOOK.store(f.map_or(0, |f| f as usize), Ordering::SeqCst);
     }
 }
 
@@ -1488,18 +1542,23 @@ pub extern "C" fn rust_model_mem_init(weight_mb: u32, workspace_mb: u32) -> i32 
     }
 }
 
-/// Re-create the model-memory pools at new sizes (#979). DESTRUCTIVE:
-/// frees the backing pages, invalidating any loaded model. Intended for
+/// Re-create the model-memory pools at new sizes (#979). Intended for
 /// diagnostic harnesses (and the eviction-e2e test, which restores the
-/// boot sizes afterward). Returns 0 on success, -1 on failure.
+/// boot sizes afterward). Returns 0 on success, -2 if refused because an
+/// ONNX model is loaded or a block is in use (#1868; the pools stay as
+/// they were), -1 on another failure.
 #[no_mangle]
 pub extern "C" fn rust_model_mem_reinit(weight_mb: u32, workspace_mb: u32) -> i32 {
     #[cfg(feature = "weight_pager")]
     if pager_owns_pools("model memory resize") {
         return -1;
     }
+    if loader::registry::count() != 0 {
+        return -2;
+    }
     match mm::model_mem::model_mem_reinit(weight_mb as usize, workspace_mb as usize) {
         Ok(()) => 0,
+        Err(mm::AllocError::InUse) => -2,
         Err(_) => -1,
     }
 }
@@ -2037,6 +2096,21 @@ pub struct EvictionE2EResult {
     pub mean_ns: u64,
 }
 
+/// Whether `rust_eviction_e2e_trace` would be refused now: 0 if not, else its
+/// -4 or -5. For a caller that changes the eviction policy before the replay.
+/// The replay checks again itself.
+#[no_mangle]
+pub extern "C" fn rust_eviction_e2e_check() -> i32 {
+    #[cfg(feature = "weight_pager")]
+    if pager_owns_pools("eviction replay") {
+        return -5;
+    }
+    if loader::registry::count() != 0 || mm::model_mem::pools_in_use() {
+        return -4;
+    }
+    0
+}
+
 /// Number of scenarios in the embedded simulator trace, or -1 when
 /// `ai_eviction` is off / the blob is invalid.
 #[no_mangle]
@@ -2088,7 +2162,9 @@ pub unsafe extern "C" fn rust_eviction_e2e_scenario_name(
 /// the simulator's 64+32 cache when those are 128 / 64). `block_kb` is
 /// the bytes read from `path` per fault (only when `do_read != 0`).
 ///
-/// Fills `out`, returns 0; negative on bad args / reset failure / bad
+/// Fills `out`, returns 0; -4 if refused because an ONNX model is loaded or
+/// a block of the pools is in use (#1868), -5 if refused because the SLM
+/// weight pager is on, another negative on bad args / reset failure / bad
 /// scenario index / feature-off.
 ///
 /// # Safety
@@ -2117,7 +2193,7 @@ pub unsafe extern "C" fn rust_eviction_e2e_trace(
         }
         #[cfg(feature = "weight_pager")]
         if pager_owns_pools("eviction replay") {
-            return -2;
+            return -5;
         }
         // Copy the (optional) C path into a bounded, null-terminated buffer.
         let mut buf = [0u8; 128];
@@ -2136,10 +2212,10 @@ pub unsafe extern "C" fn rust_eviction_e2e_trace(
 
         let block_len =
             core::cmp::min((block_kb.max(1) as usize) * 1024, mm::model_mem::BLOCK_SIZE);
-        if mm::weight_cache::reset(weight_mb, workspace_mb, &buf[..=len], block_len, do_read != 0)
-            != 0
-        {
-            return -2;
+        match mm::weight_cache::reset(weight_mb, workspace_mb, &buf[..=len], block_len, do_read != 0) {
+            0 => {}
+            mm::weight_cache::RESET_IN_USE => return -4,
+            _ => return -2,
         }
         match mm::weight_cache::run_scenario(scenario_idx) {
             Some(r) => {
