@@ -1,9 +1,9 @@
-# test kernel (TEST_FILTER=test_syscalls_refuse_bad_pointers,test_syscall_recv_bad_args_as_component,test_syscall_recv_null_topic_out) with c3-sys-recv-without-its-argument-checks.diff applied to 691f63215 (2026-12-27T17:52:00Z), booted once in QEMU
+# test kernel (TEST_FILTER=test_syscalls_refuse_bad_pointers,test_syscall_recv_bad_args_as_component,test_syscall_recv_null_topic_out) with c3-sys-recv-without-its-argument-checks.diff applied to 548bac5df (2026-12-27T19:07:47Z), booted once in QEMU
 S
 [BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40c48ac0
 
 ========================================
-  SLM-OS v0.4.0 build 20261227175201 (691f63215-dirty)
+  SLM-OS v0.4.0 build 20261227190748 (548bac5df-dirty)
   Small Language Model Operating System
 ========================================
 
@@ -168,14 +168,14 @@ vmm: kernel level-1 table: 37 of 256 slots in use before the first user process
 #    SLM-OS Test Suite (Unity)        #
 ########################################
 
-[FILTER] tests=test_syscalls_refuse_bad_pointers,test_syscall_recv_bad_args_as_component,test_syscall_recv_null_topic_out repeat=1 source=build index=3989
-  [ITER 1/1]  [PASS] test_syscall_recv_null_topic_out (3834 us)
+[FILTER] tests=test_syscalls_refuse_bad_pointers,test_syscall_recv_bad_args_as_component,test_syscall_recv_null_topic_out repeat=1 source=build index=3988
+  [ITER 1/1]  [PASS] test_syscall_recv_null_topic_out (3858 us)
 [syscall] recv as a component, topic_out NULL: returned -1, copy routine refused 1, message kept
 [syscall] recv as a component, topic_out kernel: returned -1, copy routine refused 1, message kept
 [syscall] recv as a component, buffer NULL: returned -1, copy routine refused 1, message kept
 [syscall] recv as a component, buffer kernel: returned -1, copy routine refused 1, message kept
-    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_syscall.c:1413 - SYS_RECV's argument check let a bad pointer by
-  [ITER 1/1]  [FAIL] test_syscall_recv_bad_args_as_component (5222 us)
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_syscall.c:1396 - SYS_RECV's argument check let a bad pointer by
+  [ITER 1/1]  [FAIL] test_syscall_recv_bad_args_as_component (4501 us)
 hello
 [uaccess] recv: topic_out NULL: returned -1, range refused 1, faults fixed 0
 [uaccess] recv: topic_out kernel: returned -1, range refused 1, faults fixed 0
@@ -185,20 +185,20 @@ hello
 [uaccess] recv: buffer off the window: returned -1, range refused 1, faults fixed 0
 waitin[uaccess] send: good, after all of them: returned -1, range refused 0, faults fixed 0
     FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_uaccess.c:556 - a system call took a bad pointer
-  [ITER 1/1]  [FAIL] test_syscalls_refuse_bad_pointers (6783 us)
+  [ITER 1/1]  [FAIL] test_syscalls_refuse_bad_pointers (6252 us)
 
 [FILTER] Summary
-[FILTER] [FAIL] test_syscalls_refuse_bad_pointers: runs=1 passed=0 failed=1 ignored=0 us min=6783 avg=6783 max=6783
-[FILTER] [FAIL] test_syscall_recv_bad_args_as_component: runs=1 passed=0 failed=1 ignored=0 us min=5222 avg=5222 max=5222
-[FILTER] [PASS] test_syscall_recv_null_topic_out: runs=1 passed=1 failed=0 ignored=0 us min=3834 avg=3834 max=3834
+[FILTER] [FAIL] test_syscalls_refuse_bad_pointers: runs=1 passed=0 failed=1 ignored=0 us min=6252 avg=6252 max=6252
+[FILTER] [FAIL] test_syscall_recv_bad_args_as_component: runs=1 passed=0 failed=1 ignored=0 us min=4501 avg=4501 max=4501
+[FILTER] [PASS] test_syscall_recv_null_topic_out: runs=1 passed=1 failed=0 ignored=0 us min=3858 avg=3858 max=3858
 
-[PDW] end of run: checks resume=0 exit=0 first-run=4 first-exit=4 owner=8 early-ret=363
+[PDW] end of run: checks resume=0 exit=0 first-run=4 first-exit=4 owner=8 early-ret=260
 [PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
 [PDW] end of run: owner violations by site: none
-[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/9
-[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/118
-[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/118
-[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/118
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/8
+[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/84
+[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/84
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/84
 [PDW] [PASS] no unexpected witness report
 LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
 

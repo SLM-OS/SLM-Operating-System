@@ -1,4 +1,4 @@
-# make test-user-copies with ../final/c9-late-l1-fill-returns-an-error-instead-of-panicking.diff applied to 691f63215 (2026-12-27T17:57:38Z)
+# make test-user-copies with ../final/c9-late-l1-fill-returns-an-error-instead-of-panicking.diff applied to 548bac5df (2026-12-27T19:14:03Z)
 Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
 cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
     Finished `release` profile [optimized] target(s) in 0.01s
@@ -17,10 +17,10 @@ check-ubench-code: PASS (23 functions)
 Creating slmos.bin
 flock: getting lock took 0.000002 seconds
 flock: executing make
-[FILTER] [PASS] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=1 failed=0 ignored=0 us min=9615 avg=9615 max=9615
-[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=14630 avg=14630 max=14630
-[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=4493 avg=4493 max=4493
-[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=986 avg=986 max=986
+[FILTER] [PASS] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=1 failed=0 ignored=0 us min=9960 avg=9960 max=9960
+[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=10693 avg=10693 max=10693
+[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=4002 avg=4002 max=4002
+[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=815 avg=815 max=815
 [PASS] test-user-copies uc-slot-trace (build/sched-wake-uc-slot-trace.log)
 [uaccess] EL0 thread pointer: report '-k-k-k', expected '-k-k-k', 3 faults fixed, SLOT_TRACE on
 Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
@@ -28,7 +28,6 @@ cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features
     Finished `release` profile [optimized] target(s) in 0.01s
 Building test kernel...
 cmake --build build/kernel-test-uc-panic
--- GLOB mismatch!
 -- PD_WITNESS=ON: preempt_disabled[] witness
 -- USER_BENCH=ON: ubench and its bench-only system calls
 -- LOCKDEP=ON: lock-discipline debug checks
@@ -779,8 +778,8 @@ make[1]: *** [Makefile:2556: _user-copies-panic-run] Error 1
 make: *** [Makefile:2545: test-user-copies] Error 2
 # exit status 2
 # console lines of that run (build/sched-wake-uc-slot-trace.log, build/user-copies-l1-panic.log):
-[FILTER] tests=test_late_l1_fill_panics repeat=1 source=build index=3989
+[FILTER] tests=test_late_l1_fill_panics repeat=1 source=build index=3988
 [uaccess] L1-PANIC-TEST: filling empty kernel slot 254 with no hook; the kernel must panic now
 [uaccess] L1-PANIC-TEST: RETURNED -1, slot still empty: there was no panic
-  [ITER 1/1]  [FAIL] test_late_l1_fill_panics (8153 us)
-[FILTER] [FAIL] test_late_l1_fill_panics: runs=1 passed=0 failed=1 ignored=0 us min=8153 avg=8153 max=8153
+  [ITER 1/1]  [FAIL] test_late_l1_fill_panics (4558 us)
+[FILTER] [FAIL] test_late_l1_fill_panics: runs=1 passed=0 failed=1 ignored=0 us min=4558 avg=4558 max=4558

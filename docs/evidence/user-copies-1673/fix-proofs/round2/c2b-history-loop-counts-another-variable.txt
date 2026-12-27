@@ -1,9 +1,9 @@
-# test kernel (TEST_FILTER=test_el0_vectors_clear_the_branch_history) with c2b-history-loop-counts-another-variable.diff applied to 691f63215 (2026-12-27T17:51:54Z), booted once in QEMU
+# test kernel (TEST_FILTER=test_el0_vectors_clear_the_branch_history) with c2b-history-loop-counts-another-variable.diff applied to 548bac5df (2026-12-27T19:07:41Z), booted once in QEMU
 S
 [BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40c48ac0
 
 ========================================
-  SLM-OS v0.4.0 build 20261227175154 (691f63215-dirty)
+  SLM-OS v0.4.0 build 20261227190741 (548bac5df-dirty)
   Small Language Model Operating System
 ========================================
 
@@ -168,21 +168,21 @@ vmm: kernel level-1 table: 37 of 256 slots in use before the first user process
 #    SLM-OS Test Suite (Unity)        #
 ########################################
 
-[FILTER] tests=test_el0_vectors_clear_the_branch_history repeat=1 source=build index=3989
+[FILTER] tests=test_el0_vectors_clear_the_branch_history repeat=1 source=build index=3988
 [uaccess] the history loop of the EL0 sync vector does not count spectre_bhb_rounds
-    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_uaccess.c:1426 - the history loop's count is not loaded from spectre_bhb_rounds
-  [ITER 1/1]  [FAIL] test_el0_vectors_clear_the_branch_history (1817 us)
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_uaccess.c:1430 - the history loop's count is not loaded from spectre_bhb_rounds
+  [ITER 1/1]  [FAIL] test_el0_vectors_clear_the_branch_history (2295 us)
 
 [FILTER] Summary
-[FILTER] [FAIL] test_el0_vectors_clear_the_branch_history: runs=1 passed=0 failed=1 ignored=0 us min=1817 avg=1817 max=1817
+[FILTER] [FAIL] test_el0_vectors_clear_the_branch_history: runs=1 passed=0 failed=1 ignored=0 us min=2295 avg=2295 max=2295
 
-[PDW] end of run: checks resume=0 exit=0 first-run=4 first-exit=4 owner=8 early-ret=260
+[PDW] end of run: checks resume=0 exit=0 first-run=4 first-exit=4 owner=8 early-ret=236
 [PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
 [PDW] end of run: owner violations by site: none
 [PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/2
-[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/86
-[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/86
-[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/86
+[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/78
+[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/78
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/78
 [PDW] [PASS] no unexpected witness report
 LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
 

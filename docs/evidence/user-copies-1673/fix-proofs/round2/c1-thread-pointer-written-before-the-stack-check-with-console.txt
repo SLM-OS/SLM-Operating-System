@@ -1,10 +1,9 @@
-# make test-user-copies with ../final/c1-thread-pointer-written-before-the-stack-check.diff applied to 691f63215 (2026-12-27T17:55:49Z)
+# make test-user-copies with ../final/c1-thread-pointer-written-before-the-stack-check.diff applied to 548bac5df (2026-12-27T19:12:09Z)
 Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
 cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
-    Finished `release` profile [optimized] target(s) in 0.05s
+    Finished `release` profile [optimized] target(s) in 0.02s
 Building test kernel...
 cmake --build build/kernel-test-uc-slot-trace
--- GLOB mismatch!
 -- PD_WITNESS=ON: preempt_disabled[] witness
 -- USER_BENCH=ON: ubench and its bench-only system calls
 -- LOCKDEP=ON: lock-discipline debug checks
@@ -748,12 +747,12 @@ In file included from ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93
       |                                 
 check-ubench-code: PASS (23 functions)
 Creating slmos.bin
-flock: getting lock took 0.000002 seconds
+flock: getting lock took 0.000003 seconds
 flock: executing make
-[FILTER] [FAIL] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=0 failed=1 ignored=0 us min=10561 avg=10561 max=10561
-[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=8248 avg=8248 max=8248
-[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=4289 avg=4289 max=4289
-[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=982 avg=982 max=982
+[FILTER] [FAIL] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=0 failed=1 ignored=0 us min=10414 avg=10414 max=10414
+[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=11665 avg=11665 max=11665
+[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=4064 avg=4064 max=4064
+[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=928 avg=928 max=928
 [FAIL] test-user-copies uc-slot-trace (qemu rc=1, build/sched-wake-uc-slot-trace.log)
 make[1]: *** [Makefile:2508: _sched-wake-run] Error 1
 make: *** [Makefile:2543: test-user-copies] Error 2
@@ -761,7 +760,7 @@ make: *** [Makefile:2543: test-user-copies] Error 2
 # console lines of that run (build/sched-wake-uc-slot-trace.log, build/user-copies-l1-panic.log):
 [uaccess] EL0 bad pointers: report '-------------0', expected '-------------0'
 [uaccess] EL0 thread pointer: report '-c-c-c', expected '-k-k-k', 3 faults fixed, SLOT_TRACE on
-[FILTER] [FAIL] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=0 failed=1 ignored=0 us min=10561 avg=10561 max=10561
-[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=8248 avg=8248 max=8248
-[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=4289 avg=4289 max=4289
-[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=982 avg=982 max=982
+[FILTER] [FAIL] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=0 failed=1 ignored=0 us min=10414 avg=10414 max=10414
+[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=11665 avg=11665 max=11665
+[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=4064 avg=4064 max=4064
+[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=928 avg=928 max=928

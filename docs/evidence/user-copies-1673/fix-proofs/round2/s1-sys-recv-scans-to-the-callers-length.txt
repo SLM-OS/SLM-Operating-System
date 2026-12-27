@@ -1,9 +1,9 @@
-# test kernel (TEST_FILTER=test_syscall_recv_stops_at_the_mailbox_end,test_el0_recv_terminates_payload) with s1-sys-recv-scans-to-the-callers-length.diff applied to 691f63215 (2026-12-27T17:53:54Z), booted once in QEMU
+# test kernel (TEST_FILTER=test_syscall_recv_stops_at_the_mailbox_end,test_el0_recv_terminates_payload) with s1-sys-recv-scans-to-the-callers-length.diff applied to 548bac5df (2026-12-27T19:09:39Z), booted once in QEMU
 S
 [BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40c48ac0
 
 ========================================
-  SLM-OS v0.4.0 build 20261227175355 (691f63215-dirty)
+  SLM-OS v0.4.0 build 20261227190940 (548bac5df-dirty)
   Small Language Model Operating System
 ========================================
 
@@ -168,7 +168,7 @@ vmm: kernel level-1 table: 37 of 256 slots in use before the first user process
 #    SLM-OS Test Suite (Unity)        #
 ########################################
 
-[FILTER] tests=test_syscall_recv_stops_at_the_mailbox_end,test_el0_recv_terminates_payload repeat=1 source=build index=3989
+[FILTER] tests=test_syscall_recv_stops_at_the_mailbox_end,test_el0_recv_terminates_payload repeat=1 source=build index=3988
 Lua 5.4 scripting initialized
 
 SLM-OS Debug Shell
@@ -178,22 +178,22 @@ slmos> [SYSCALL] Task 'el0-recv-own' exiting with code 0
 [el0] recv of "hi" into 8 x 'X': report '0hi.XXXXX'
 [SYSCALL] Task 'el0-recv-own' exiting with code 0
 [el0] recv of "abcdefghij" into 8 x 'X': report '0abcdefg.'
-  [ITER 1/1]  [PASS] test_el0_recv_terminates_payload (27633 us)
+  [ITER 1/1]  [PASS] test_el0_recv_terminates_payload (25946 us)
 [syscall] recv wrote 1536 bytes past the payload and its NUL
-    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_syscall.c:1473 - the payload is not NUL-terminated at the mailbox's end
-  [ITER 1/1]  [FAIL] test_syscall_recv_stops_at_the_mailbox_end (1920 us)
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_syscall.c:1456 - the payload is not NUL-terminated at the mailbox's end
+  [ITER 1/1]  [FAIL] test_syscall_recv_stops_at_the_mailbox_end (3232 us)
 
 [FILTER] Summary
-[FILTER] [FAIL] test_syscall_recv_stops_at_the_mailbox_end: runs=1 passed=0 failed=1 ignored=0 us min=1920 avg=1920 max=1920
-[FILTER] [PASS] test_el0_recv_terminates_payload: runs=1 passed=1 failed=0 ignored=0 us min=27633 avg=27633 max=27633
+[FILTER] [FAIL] test_syscall_recv_stops_at_the_mailbox_end: runs=1 passed=0 failed=1 ignored=0 us min=3232 avg=3232 max=3232
+[FILTER] [PASS] test_el0_recv_terminates_payload: runs=1 passed=1 failed=0 ignored=0 us min=25946 avg=25946 max=25946
 
-[PDW] end of run: checks resume=11 exit=11 first-run=8 first-exit=8 owner=38 early-ret=8097
+[PDW] end of run: checks resume=9 exit=9 first-run=7 first-exit=7 owner=32 early-ret=4584
 [PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
 [PDW] end of run: owner violations by site: none
-[PDW]   cpu0: resume=0/9 exit=0/9 first-run=0/3 first-exit=0/3 owner=0/24 early-ret=0/6507
-[PDW]   cpu1: resume=0/1 exit=0/1 first-run=0/2 first-exit=0/2 owner=0/6 early-ret=0/795
-[PDW]   cpu2: resume=0/1 exit=0/1 first-run=0/2 first-exit=0/2 owner=0/6 early-ret=0/703
-[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/92
+[PDW]   cpu0: resume=0/7 exit=0/7 first-run=0/2 first-exit=0/2 owner=0/18 early-ret=0/2267
+[PDW]   cpu1: resume=0/1 exit=0/1 first-run=0/2 first-exit=0/2 owner=0/6 early-ret=0/567
+[PDW]   cpu2: resume=0/1 exit=0/1 first-run=0/2 first-exit=0/2 owner=0/6 early-ret=0/1620
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/130
 [PDW] [PASS] no unexpected witness report
 LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
 
