@@ -28,7 +28,11 @@
  *     given to a new connection;
  *   - test_ssh_hostkey_change_keeps_live_ctx: the wolfSSH context that a live
  *     session was made from outlives sshd_invalidate_hostkey();
- *   - test_ssh_hostkey_change_closes_listener: no listener without a context.
+ *   - test_ssh_hostkey_change_closes_listener: no listener without a context;
+ *   - test_ssh_start_drops_a_changed_key: a start whose host key is replaced
+ *     while it runs does not serve the old one;
+ *   - test_ssh_stop_cuts_killed_session: `sshd stop` also cuts the connection
+ *     of a killed session that is not released yet.
  */
 
 #include "unity.h"
@@ -162,9 +166,11 @@ static struct se_reap {
     struct session_reap node;
     volatile uint32_t runs;
     volatile uint32_t done;
+    volatile bool moved;
+    volatile uint32_t cpu;
 } se_reap;
 
-/* The first run does not end by itself. */
+/* The first run does not end by itself; the second finds itself on CPU 1. */
 static void se_reap_release(struct session_reap *node)
 {
     (void)node;
@@ -172,7 +178,11 @@ static void se_reap_release(struct session_reap *node)
     for (uint32_t i = 0; run == 1 && i < 10000u; i++) {
         task_sleep_ms(1);
     }
-    irq_flags_t flags = irq_save();
+    task_set_affinity(task_current(), 1);
+    task_sleep_ms(2);
+    se_reap.moved = cpu_id() == 1;
+    irq_flags_t flags = session_reap_cpu0_irqsave();
+    se_reap.cpu = cpu_id();
     se_reap.done++;
     session_reap_done();
     irq_restore(flags);
@@ -205,13 +215,16 @@ static void test_reap_survives_forced_kill(void)
     const bool killed = started && se_kill_wait("sess-reap", "1");
     const bool finished = test_wait_until("second release", se_reap_finished, NULL,
                                           TEST_WAIT_S(5)) >= 0;
-    uart_printf("  session-end reap: started=%d killed=%d finished=%d runs=%u\n",
-                started, killed, finished, se_reap.runs);
+    uart_printf("  session-end reap: started=%d killed=%d finished=%d runs=%u "
+                "moved=%d cpu=%u\n", started, killed, finished, se_reap.runs,
+                se_reap.moved, se_reap.cpu);
     TEST_ASSERT_TRUE(started);
     TEST_ASSERT_TRUE(killed);
     TEST_ASSERT_TRUE_MESSAGE(finished,
         "a kill of the release task lost what it was releasing (#1802)");
     TEST_ASSERT_EQUAL_UINT32(2, se_reap.runs);
+    TEST_ASSERT_TRUE(se_reap.moved);
+    SE_ASSERT_SAME(0u, se_reap.cpu, "a release would call lwIP off CPU 0");
 }
 
 static struct se_watch {
@@ -625,18 +638,18 @@ static bool se_ssh_is_back(void *ctx)
 
 static bool se_ssh_at_prompt(void *ctx)
 {
-    const struct se_ssh_base *b = ctx;
     se_step();
-    return shell_session_pool_in_use() > b->sessions;
+    return sshd_test_prompts_seen() != *(const uint32_t *)ctx;
 }
 
 /* A session of the daemon's own task, waiting at its prompt; NULL if it does
  * not get there. */
-static void *se_ssh_open(const struct se_ssh_base *b)
+static void *se_ssh_open(void)
 {
+    uint32_t before = sshd_test_prompts_seen();
     void *c = sshd_test_session_start();
     if (c != NULL &&
-        test_wait_until("ssh prompt", se_ssh_at_prompt, (void *)(uintptr_t)b,
+        test_wait_until("ssh prompt", se_ssh_at_prompt, &before,
                         TEST_WAIT_S(10)) < 0) {
         uart_printf("  session-end ssh: no prompt\n");
         return NULL;
@@ -665,7 +678,7 @@ static void test_ssh_kill(void)
     se_ssh_measure(&base);
     uint32_t opened = 0, killed = 0;
     for (uint32_t i = 0; i < SE_ROUNDS; i++) {
-        void *c = se_ssh_open(&base);
+        void *c = se_ssh_open();
         opened += c != NULL ? 1u : 0u;
         if (c != NULL && se_kill("sshd-")) {
             killed++;
@@ -690,34 +703,30 @@ static void test_ssh_kill(void)
     TEST_ASSERT_TRUE_MESSAGE(back, "a killed SSH session left something (#1802)");
 }
 
+static bool se_ssh_held(void *ctx)
+{
+    (void)ctx;
+    se_step();
+    return sshd_test_send_held();
+}
+
 static void test_ssh_kill_inside_wolfssh(void)
 {
     se_ssh_reset();
     struct se_ssh_base base;
     se_ssh_measure(&base);
-    void *c = se_ssh_open(&base);
-    TEST_ASSERT_NOT_NULL(c);
+    sshd_test_hold_send(true);
+    void *c = sshd_test_session_start();
+    const bool inside = c != NULL &&
+        test_wait_until("wolfSSH send", se_ssh_held, NULL, TEST_WAIT_S(10)) >= 0;
     /* Memory that is not the session's stays: it would be wiped. */
     uint8_t *other = wolf_heap_alloc(64);
     if (other != NULL) {
         memset(other, 0x5A, 64);
     }
 
-    /* What a forced kill leaves. The task sleeps between two reads, and with
-     * IRQs masked it does not run and correct the mark. */
-    bool killed = false;
-    for (int i = 0; i < 100 && !killed; i++) {
-        const struct task *t = se_find_task("sshd-");
-        irq_flags_t flags = irq_save();
-        if (t != NULL) {
-            sshd_test_session_in_wolfssh(c);
-            killed = task_kill((struct task *)(uintptr_t)t, t->generation) == TASK_KILL_OK;
-        }
-        irq_restore(flags);
-        if (!killed) {
-            se_step();
-        }
-    }
+    const bool killed = inside && se_kill_wait("sshd-", "1");
+    sshd_test_hold_send(false);
     const bool freed = killed &&
         test_wait_until("ssh slot", se_ssh_is_free, c, TEST_WAIT_S(5)) >= 0;
     const bool intact = other != NULL && other[0] == 0x5A && other[63] == 0x5A;
@@ -727,8 +736,10 @@ static void test_ssh_kill_inside_wolfssh(void)
                                       TEST_WAIT_S(5)) >= 0;
     struct se_ssh_base now;
     se_ssh_measure(&now);
-    uart_printf("  session-end ssh-inside: killed=%d freed=%d intact=%d heap=%d\n",
-                killed, freed, intact, (int)((long)now.heap - (long)base.heap));
+    uart_printf("  session-end ssh-inside: inside=%d killed=%d freed=%d intact=%d "
+                "heap=%d\n", inside, killed, freed, intact,
+                (int)((long)now.heap - (long)base.heap));
+    TEST_ASSERT_TRUE(inside);
     TEST_ASSERT_TRUE(killed);
     TEST_ASSERT_TRUE(freed);
     TEST_ASSERT_TRUE(intact);
@@ -786,7 +797,7 @@ static void test_ssh_stop_leaves_session_to_its_task(void)
     se_ssh_reset();
     struct se_ssh_base base;
     se_ssh_measure(&base);
-    void *c = se_ssh_open(&base);
+    void *c = se_ssh_open();
     TEST_ASSERT_NOT_NULL(c);
     TEST_ASSERT_EQUAL_INT(SSHD_TEST_OPEN, sshd_test_slot_state(c));
 
@@ -829,7 +840,7 @@ static void test_ssh_hostkey_change_keeps_live_ctx(void)
     se_ssh_reset();
     struct se_ssh_base base;
     se_ssh_measure(&base);
-    void *a = se_ssh_open(&base);
+    void *a = se_ssh_open();
     TEST_ASSERT_NOT_NULL(a);
 
     /* What `sshd regenerate-host-key` does with a session open. */
@@ -881,6 +892,87 @@ static void test_ssh_hostkey_change_closes_listener(void)
     TEST_ASSERT_FALSE_MESSAGE(listening, "sshd listens without a context (#1427)");
     TEST_ASSERT_TRUE(serves);
 }
+
+/* `sshd regenerate-host-key`, and a later start that got as far as the key. */
+static void se_key_changes(void)
+{
+    sshd_invalidate_hostkey();
+    (void)sshd_test_load_hostkey();
+}
+
+static void test_ssh_start_drops_a_changed_key(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    se_ssh_reset();
+    sshd_test_before_publish(se_key_changes);
+    const int rc = sshd_start(SE_SSH_PORT);
+    sshd_test_before_publish(NULL);
+    const bool listening = sshd_listening();
+    const int again = sshd_start(SE_SSH_PORT);
+    se_ssh_reset();
+    TEST_ASSERT_FALSE_MESSAGE(rc == SSHD_OK || listening,
+        "sshd started with a host key that had been replaced (#1427)");
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, again);
+}
+
+/* The daemon's connections that are still open. */
+static uint32_t se_ssh_pcbs(void)
+{
+    uint32_t n = 0;
+    sys_prot_t lev = lwip_core_lock();
+    for (const struct tcp_pcb *p = tcp_active_pcbs; p != NULL; p = p->next) {
+        n += p->local_port == SE_SSH_PORT ? 1u : 0u;
+    }
+    lwip_core_unlock(lev);
+    return n;
+}
+
+static void test_ssh_stop_cuts_killed_session(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    se_ssh_reset();
+    struct se_ssh_base base;
+    se_ssh_measure(&base);
+    const bool open = sshd_start(SE_SSH_PORT) == SSHD_OK &&
+                      se_open(SE_SSH_PORT, "SSH-2.0-");
+    /* IRQs masked on CPU 0: the release task does not get in between. */
+    uint32_t before = 0, after = 0;
+    bool killed = false;
+    for (int i = 0; i < 100 && open && !killed; i++) {
+        struct task *t = se_find_task("sshd-");
+        irq_flags_t flags = irq_save();
+        killed = t != NULL && task_kill(t, t->generation) == TASK_KILL_OK;
+        if (killed) {
+            before = se_ssh_pcbs();
+            (void)sshd_stop();
+            after = se_ssh_pcbs();
+        }
+        irq_restore(flags);
+        if (!killed) {
+            se_step();
+        }
+    }
+    const bool ended = killed && test_wait_until("killed and stopped ssh", se_ssh_ended,
+                                                 &base, TEST_WAIT_S(5)) >= 0;
+    se_close();
+    se_ssh_reset();
+    const bool back = test_wait_until("ssh kill and stop", se_ssh_is_back, &base,
+                                      TEST_WAIT_S(5)) >= 0;
+    uart_printf("  session-end ssh-kill-stop: open=%d killed=%d pcbs=%u,%u ended=%d "
+                "back=%d\n", open, killed, before, after, ended, back);
+    TEST_ASSERT_TRUE(killed);
+    TEST_ASSERT_EQUAL_UINT32(1, before);
+    SE_ASSERT_SAME(0u, after,
+        "sshd stop left the connection of a killed session open (#1427)");
+    TEST_ASSERT_TRUE(ended);
+    TEST_ASSERT_TRUE(back);
+}
 #endif /* NET_SSHD */
 
 int test_suite_session_end(void)
@@ -905,6 +997,8 @@ int test_suite_session_end(void)
     RUN_TEST(test_ssh_stop_leaves_session_to_its_task);
     RUN_TEST(test_ssh_hostkey_change_keeps_live_ctx);
     RUN_TEST(test_ssh_hostkey_change_closes_listener);
+    RUN_TEST(test_ssh_start_drops_a_changed_key);
+    RUN_TEST(test_ssh_stop_cuts_killed_session);
 #endif
     return UNITY_END();
 }

@@ -21,11 +21,13 @@
 
 #include <stdint.h>
 
+#include "spinlock.h"
+
 struct task;
 
 struct session_reap {
     struct session_reap *next;
-    /* Runs on CPU 0, in task context, inside a kill-deferred section. May
+    /* Runs in the release task, inside a kill-deferred section. May
      * sleep. Ends with session_reap_done(). If the release task is killed by
      * force before that, a new one calls this again, so each step must allow
      * a second run. */
@@ -49,6 +51,11 @@ void session_reap_watch(struct session_reap *node, struct task *task,
 /* The watched task ends by itself and has released everything. For that task,
  * in one IRQs-off step with giving away the memory the node is in. */
 void session_reap_unwatch(struct session_reap *node);
+
+/* For release(), before it calls lwIP: masks IRQs with the release task on
+ * CPU 0, where it goes back first if someone has pinned it elsewhere. May
+ * sleep. Undo with irq_restore(). */
+irq_flags_t session_reap_cpu0_irqsave(void);
 
 /* release() has done everything. Call it in one IRQs-off step with giving
  * away the memory the node is in, or with the last thing that must not be

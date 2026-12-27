@@ -6,6 +6,7 @@
 
 #include "kill_defer.h"
 #include "sched.h"
+#include "smp.h"
 #include "spinlock.h"
 #include "task.h"
 #include "timer.h"
@@ -136,6 +137,19 @@ static bool watch_check_one(void)
 }
 
 /* ---------- The release task ---------- */
+
+irq_flags_t session_reap_cpu0_irqsave(void)
+{
+    for (;;) {
+        irq_flags_t flags = irq_save();
+        if (cpu_id() == 0) {
+            return flags;
+        }
+        irq_restore(flags);
+        task_set_affinity(task_current(), 0);
+        task_sleep_ms(1);           /* it wakes on the CPU it is pinned to */
+    }
+}
 
 /* It was killed; what it had not finished goes back on the list. */
 static void reap_task_killed(struct session_reap *self)

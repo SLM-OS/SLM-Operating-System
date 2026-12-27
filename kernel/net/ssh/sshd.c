@@ -268,6 +268,29 @@ static int sshd_userauth_passwd(uint8_t auth_type,
  * public key] — matches wolfSSH's WOLFSSH_FORMAT_RAW expectation. */
 static uint8_t  g_hostkey_raw[HOST_KEY_RAW_BUF_LEN];
 static uint32_t g_hostkey_raw_len;
+static uint32_t g_hostkey_gen;      /* counts sshd_invalidate_hostkey() */
+
+/* Cache the host key, unless it is cached or was invalidated since `gen` was
+ * read: the file read here may be from before that. Returns an SSHD_* code. */
+static int hostkey_load(uint32_t gen)
+{
+    if (g_hostkey_raw_len != 0u) return SSHD_OK;
+    uint8_t raw[HOST_KEY_RAW_BUF_LEN];
+    int rc = host_key_load_or_generate(raw);
+    if (rc == HOST_KEY_OK) {
+        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+        if (gen == g_hostkey_gen) {
+            memcpy(g_hostkey_raw, raw, sizeof(raw));
+            g_hostkey_raw_len = HOST_KEY_RAW_BUF_LEN;
+        } else {
+            rc = HOST_KEY_E_LOAD;
+        }
+        spin_unlock_irqrestore(&g_mod_lock, flags);
+    }
+    secure_zero(raw, sizeof(raw));
+    if (rc == HOST_KEY_E_ENTROPY) return SSHD_E_ENTROPY;   /* #1648 */
+    return rc == HOST_KEY_OK ? SSHD_OK : SSHD_E_NO_HOSTKEY;
+}
 
 const uint8_t *sshd_internal_public_key(void)
 {
@@ -300,6 +323,7 @@ void sshd_invalidate_hostkey(void)
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     secure_zero(g_hostkey_raw, sizeof(g_hostkey_raw));
     g_hostkey_raw_len = 0u;
+    g_hostkey_gen++;
     WOLFSSH_CTX *old = g_ctx;
     g_ctx = NULL;
     ctx_free_if_unused_locked(old);
@@ -631,10 +655,13 @@ static void conn_reap_release(struct session_reap *node)
     struct sshd_conn *c =
         (struct sshd_conn *)((char *)node - offsetof(struct sshd_conn, reap));
     /* Not a close: with a client that does not read, that would keep the
-     * connection and its unsent output for minutes. */
+     * connection and its unsent output for minutes. All that lwIP has of the
+     * slot goes here, so conn_release() does not call it. */
+    irq_flags_t flags = session_reap_cpu0_irqsave();
     sys_prot_t lev = lwip_core_lock();
     conn_abort(c);
     lwip_core_unlock(lev);
+    irq_restore(flags);
     if (c->wolf.busy) {
         /* Stopped by force inside a wolfSSH call: the object may be half
          * changed, so nothing may walk it, wolfSSH_free() included. */
@@ -885,6 +912,9 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
 /* Public API                                                        */
 /* ---------------------------------------------------------------- */
 
+/* Tests: what another task does while a start has built its context. */
+static void (*g_test_before_publish)(void);
+
 int sshd_start(uint16_t port)
 {
     /* #1648: no sshd on a jitter-only boot, whoever asks (autostart,
@@ -918,12 +948,9 @@ int sshd_start(uint16_t port)
      * keypair under /mnt/files/etc/ssh/. See kernel/net/ssh/host_key.c.
      * Re-loaded across sshd_stop/start cycles in case the operator
      * regenerated the key. */
-    if (g_hostkey_raw_len == 0u) {
-        int rc = host_key_load_or_generate(g_hostkey_raw);
-        if (rc == HOST_KEY_E_ENTROPY) return SSHD_E_ENTROPY;   /* #1648 */
-        if (rc != HOST_KEY_OK) return SSHD_E_NO_HOSTKEY;
-        g_hostkey_raw_len = HOST_KEY_RAW_BUF_LEN;
-    }
+    const uint32_t key_gen = __atomic_load_n(&g_hostkey_gen, __ATOMIC_ACQUIRE);
+    int key_rc = hostkey_load(key_gen);
+    if (key_rc != SSHD_OK) return key_rc;
 
     /* Create the shared SERVER context. */
     if (!g_ctx) {
@@ -994,8 +1021,9 @@ int sshd_start(uint16_t port)
             return SSHD_E_NO_HOSTKEY;
         }
 
+        if (g_test_before_publish) g_test_before_publish();
         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-        const bool publish = (g_ctx == NULL && g_hostkey_raw_len != 0u);
+        const bool publish = (g_ctx == NULL && g_hostkey_gen == key_gen);
         if (publish) g_ctx = ctx;
         const bool have_ctx = (g_ctx != NULL);
         spin_unlock_irqrestore(&g_mod_lock, flags);
@@ -1052,12 +1080,13 @@ int sshd_stop(void)
     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
         struct sshd_conn *c = &g_conns[i];
         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-        const bool open = (c->state == CONN_OPEN);
-        if (open) c->state = CONN_ENDING;
+        if (c->state == CONN_OPEN) c->state = CONN_ENDING;
         const bool counts = (c->state != CONN_FREE);
         spin_unlock_irqrestore(&g_mod_lock, flags);
-        if (open) conn_abort(c);
-        if (counts) ending++;
+        if (counts) {
+            conn_abort(c);      /* also a killed one's, before its release */
+            ending++;
+        }
     }
     lwip_core_unlock(lev);
 
@@ -1230,13 +1259,57 @@ void sshd_test_session_keying(void *handle, bool on)
     ((struct sshd_conn *)handle)->ssh->isKeying = on ? 1 : 0;
 }
 
+static uint32_t test_prompts;
+static bool test_hold;
+static bool test_held;
+
 /* A client that reads: takes every packet, however fast. */
 static int test_io_send_taken(WOLFSSH *ssh, void *buf, uint32_t sz, void *ctx)
 {
     (void)ssh;
-    (void)buf;
     (void)ctx;
+    static const char prompt[] = "slmos>";
+    const uint32_t len = sizeof(prompt) - 1u;
+    for (uint32_t i = 0; i + len <= sz; i++) {
+        if (memcmp((const char *)buf + i, prompt, len) == 0) {
+            __atomic_add_fetch(&test_prompts, 1u, __ATOMIC_RELAXED);
+        }
+    }
+    if (__atomic_load_n(&test_hold, __ATOMIC_ACQUIRE)) {
+        void *p = wolf_heap_alloc(256);     /* as a call's working buffer */
+        __atomic_store_n(&test_held, true, __ATOMIC_RELEASE);
+        while (__atomic_load_n(&test_hold, __ATOMIC_ACQUIRE)) {
+            task_sleep_ms(1);
+        }
+        wolf_heap_free(p);
+    }
     return (int)sz;
+}
+
+uint32_t sshd_test_prompts_seen(void)
+{
+    return __atomic_load_n(&test_prompts, __ATOMIC_RELAXED);
+}
+
+void sshd_test_hold_send(bool on)
+{
+    __atomic_store_n(&test_held, false, __ATOMIC_RELAXED);
+    __atomic_store_n(&test_hold, on, __ATOMIC_RELEASE);
+}
+
+bool sshd_test_send_held(void)
+{
+    return __atomic_load_n(&test_held, __ATOMIC_ACQUIRE);
+}
+
+void sshd_test_before_publish(void (*hook)(void))
+{
+    g_test_before_publish = hook;
+}
+
+int sshd_test_load_hostkey(void)
+{
+    return hostkey_load(g_hostkey_gen);
 }
 
 void *sshd_test_session_start(void)
@@ -1266,11 +1339,6 @@ int sshd_test_slot_state(void *handle)
 {
     return (int)__atomic_load_n(&((struct sshd_conn *)handle)->state,
                                 __ATOMIC_ACQUIRE);
-}
-
-void sshd_test_session_in_wolfssh(void *handle)
-{
-    ((struct sshd_conn *)handle)->wolf.busy = true;
 }
 
 bool sshd_test_slot_has_ssh(void *handle)

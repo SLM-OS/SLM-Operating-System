@@ -145,7 +145,7 @@ static void session_release(struct shell_session *sess, bool own_task)
 {
     shell_session_close_resources(sess);
 
-    irq_flags_t flags = irq_save();
+    irq_flags_t flags = own_task ? irq_save() : session_reap_cpu0_irqsave();
     struct shell_io *io = sess->io;
     if (io && own_task) {
         io->close(io);   /* signals the TCP backend that we are done */

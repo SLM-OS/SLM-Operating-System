@@ -41,9 +41,18 @@ void    *sshd_test_session_start(void);
 int      sshd_test_slot_state(void *handle);
 bool     sshd_test_slot_has_ssh(void *handle);
 
-/* Make the session of sshd_test_session_start() look as if its task was inside
- * a wolfSSH call, until that task runs again. With IRQs masked on CPU 0. */
-void     sshd_test_session_in_wolfssh(void *handle);
+/* Prompts that such sessions have written since boot. */
+uint32_t sshd_test_prompts_seen(void);
+
+/* While on, the next packet such a session writes does not return: its task
+ * sleeps inside wolfSSH_stream_send() with a block of the wolfSSL heap. */
+void     sshd_test_hold_send(bool on);
+bool     sshd_test_send_held(void);
+
+/* Run `hook` in each sshd_start() between building a context and publishing
+ * it; NULL ends that. And cache the host key as sshd_start() does (SSHD_*). */
+void     sshd_test_before_publish(void (*hook)(void));
+int      sshd_test_load_hostkey(void);
 
 /* Direct access to the per-conn RX ring. */
 size_t   sshd_test_ring_push(void *handle, const void *src, size_t n);
