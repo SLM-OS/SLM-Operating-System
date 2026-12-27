@@ -3539,8 +3539,12 @@ relock:
      *     active translation tables on the same CPU.
      *   kernel → kernel: leave TTBR0 alone (already boot L1).
      *
-     * The swap runs under rq_lock_irqsave, so no other CPU (or this
-     * CPU) can observe a half-swapped state. */
+     * The runqueue lock is already released here, and IRQs may be open
+     * (the caller's DAIF is back). That is safe: TTBR0_EL1 belongs to
+     * this CPU and is replaced by a single register write, so there is
+     * no half-swapped state; preempt_disabled keeps an IRQ from
+     * switching tasks around it; and the handler needs only kernel
+     * mappings, which the old and the new L1 both have. */
     if (next->is_user && next->user_l1_pa) {
         vmm_user_addrspace_switch(next->user_l1_pa, next->user_asid);
     } else if (current && current->is_user) {
