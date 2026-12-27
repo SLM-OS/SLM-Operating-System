@@ -842,13 +842,32 @@ wipe that does not clear its area changes the byte count; either fails
 `test_users_stack_copies_are_wiped_on_every_path` or
 `test_envelope_wipes_its_hash_context`.
 
-What remains: the canonical copy. The host key (seed and public key) and
-the user list with its hashes stay in kernel memory for the whole boot,
-because sshd needs them for every connection and every login; that copy is
-what the next paragraph's shell session can read. wolfSSH's and wolfCrypt's
-own working memory during a key exchange or an scrypt run is not covered
-by these wipes. On the fallback path the boot entropy seed is a separate
-matter, tracked in #1904.
+What remains:
+
+- The canonical copy. The host key (seed and public key) and the user
+  list with its hashes stay in kernel memory for the whole boot, because
+  sshd needs them for every connection and every login. The key is held
+  twice: in the key store's own record (`host_key.c`) and in sshd's
+  cached copy `g_hostkey_raw` (`sshd.c`, the seed and public key handed to
+  wolfSSH for each connection; replaced when the key changes, never
+  zeroed while the board runs). These copies are what the shell session
+  of the paragraph above ("On the running board, a shell session can read
+  both") can read.
+- The firmware's own buffers. The stub reads each file through UEFI's
+  file protocol into the record above, and the firmware's FAT and NVMe
+  drivers hold the same sectors in buffers of their own while they do it.
+  SLM-OS neither sees nor zeroes those buffers. How long the bytes stay
+  in them is unknown: after ExitBootServices that memory is ordinary free
+  memory to SLM-OS, which does not clear pages before first use, so the
+  bytes may stay until something overwrites them, where `peek` can read
+  them like any other kernel-visible memory.
+- wolfSSH's and wolfCrypt's own working memory during a key exchange or
+  an scrypt run is not covered by these wipes.
+
+A killed `adduser` or `passwd` still wipes: a change that a kill ends
+after its hash was derived zeroes the new entry before the task ends
+(`rebuild_and_persist()`, checked by `test_passwd_kill_during_change`). On the fallback path the
+boot entropy seed is a separate matter, tracked in #1904.
 
 **What a boot refuses.** A file that is oversized, cut short, of the other
 kind, or whose SHA-256 does not match is refused with its name and the
@@ -860,15 +879,24 @@ and by `COST_RE` in `scripts/slmos-ssh-state.py` alike). The files are read
 only from the volume the image was loaded from; a `\slmos\ssh` on any
 other volume is never read, so a card or drive added to the board cannot
 supply a key or users, and removing the files from the boot volume
-(`--ssh-state-clear`) leaves the board with none. A file is also refused
-when the firmware failed before the stub could tell whether it is there
-(the loaded-image protocol, the boot device's file system or its root
-directory could not be opened, or the directory or file is there and
-cannot be opened or read): the stub prints the firmware's error, and the
-kernel treats both files as refused, not as absent. Both are refused, and
-neither is read, when the install marker `\slmos\ssh\installing` is there:
-an install that did not finish may have left a new key beside an old user
-file. A refused file is neither
+(`--ssh-state-clear`) leaves the board with none. Both files are refused,
+not taken for absent, when the firmware failed before the stub could tell
+whether they are there: the loaded-image protocol, the boot device's file
+system or its root directory could not be opened, `\slmos\ssh` is there
+and cannot be opened, or the lookup of the install marker failed with
+anything but "not found". The stub prints the firmware's error. Past that
+point each file stands alone: one that is there and cannot be opened,
+sized or read is refused, and the other is still read and judged on its
+own content (`efi_ssh_load()`, `kernel/arch/arm64/efi_ssh.c`). Both are
+refused, and neither is read, when the install marker
+`\slmos\ssh\installing` is there: an install that did not finish may have
+left a new key beside an old user file. The install leaves that marker
+from the first rename until the renamed files have been read back and
+found right; a run that fails earlier, in the marker step, removes the
+marker it wrote and leaves one only when that removal or its flush fails
+or the marker was an earlier install's
+([`ssh.md`](ssh.md#the-host-key-and-users-on-a-jetson) lists the cases).
+A refused file is neither
 replaced nor partly used: with a refused key sshd does not start (no new
 key appears behind the operator's back, which a client could not tell from
 an impostor), and with a refused user file nobody can log in. This protects

@@ -58,21 +58,61 @@ exit 0'
 # mount [-o ro] <dev> <mnt>: the mount point becomes a link to the fake
 # ESP; with STALE_RO=1 a read-only mount shows the pre-write copy (what
 # a lost write looks like after the caches are dropped).
+#
+# #1400 review round 4 (C6, C10): MOUNT_FAIL_AT=<n> makes the n-th mount
+# of the run fail with mount's own status, 32, not 1; MOUNT_HOOK_AT=<n>
+# runs MOUNT_HOOK (a command line) just before the n-th mount, which is
+# how a test changes the ESP between two steps of an install;
+# MOUNT_PROBE=<command> runs before every mount with MOUNT_N=<n>.
 stub mount '
 ro=0; if [ "$1" = "-o" ]; then [ "$2" = ro ] && ro=1; shift 2; fi
-mnt="$2"; echo "mount ro=$ro" >> "$T_LOG"
+mnt="$2"
+n=$(cat "$T_DIR/mount_count" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$T_DIR/mount_count"
+[ "${MOUNT_FAIL_AT:-0}" != "$n" ] || { echo "mount-failed" >> "$T_LOG"; exit 32; }
+[ "${MOUNT_HOOK_AT:-0}" != "$n" ] || { echo "mount-hook" >> "$T_LOG"; bash -c "$MOUNT_HOOK"; }
+[ -z "${MOUNT_PROBE:-}" ] || MOUNT_N=$n "$MOUNT_PROBE"
+echo "mount ro=$ro" >> "$T_LOG"
 src="$T_DIR/esp"; [ "$ro" = 1 ] && [ "${STALE_RO:-0}" = 1 ] && src="$T_DIR/esp-stale"
 rmdir "$mnt" && ln -s "$src" "$mnt"'
 stub umount '
 mnt="$1"; [ -L "$mnt" ] || exit 32
 echo "umount" >> "$T_LOG"; rm "$mnt"; mkdir "$mnt"'
-# SYNC_FAIL_AT=<n>: the n-th sync of the run fails.
+# SYNC_FAIL_AT=<n>[,<n>...]: those syncs of the run fail (the 4th and
+# 5th: "4,5"). NVME_FAIL_AT and BLOCKDEV_FAIL_AT=<n>: the n-th nvme
+# flush / blockdev --flushbufs of the run fails, with a status that is
+# not 1 (review round 4, C4: a flush that fails in the cleanup).
 stub sync 'echo "sync${1:+ dev}" >> "$T_LOG"
 n=$(cat "$T_DIR/sync_count" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$T_DIR/sync_count"
-[ "${SYNC_FAIL_AT:-0}" != "$n" ] || { echo "sync-failed" >> "$T_LOG"; exit 1; }'
+case ",${SYNC_FAIL_AT:-0}," in *",$n,"*) echo "sync-failed" >> "$T_LOG"; exit 1 ;; esac'
 stub lsblk 'echo nvme0n1'
-stub nvme 'echo "nvme $1 $2" >> "$T_LOG"'
-stub blockdev 'echo "blockdev $1" >> "$T_LOG"'
+stub nvme 'echo "nvme $1 $2" >> "$T_LOG"
+n=$(cat "$T_DIR/nvme_count" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$T_DIR/nvme_count"
+[ "${NVME_FAIL_AT:-0}" != "$n" ] || { echo "nvme-failed" >> "$T_LOG"; exit 5; }'
+stub blockdev 'echo "blockdev $1" >> "$T_LOG"
+n=$(cat "$T_DIR/blockdev_count" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$T_DIR/blockdev_count"
+[ "${BLOCKDEV_FAIL_AT:-0}" != "$n" ] || { echo "blockdev-failed" >> "$T_LOG"; exit 3; }'
+# find and ls are the real ones, made to fail on request (review round
+# 4, C2: a lookup that fails is not "absent"):
+#   FIND_FAIL_MATCH=<text>  a find whose arguments contain <text> fails
+#                           (status 1, no output), from the
+#                           FIND_FAIL_FROM-th such call of the run on;
+#   LS_FAIL_MATCH=<text>    an ls whose arguments contain <text> prints
+#                           its listing without the name LS_FAIL_OMIT
+#                           and exits 2: a listing that stopped part-way.
+REAL_FIND=$(command -v find); REAL_LS=$(command -v ls)
+stub find '
+case "$*" in *"${FIND_FAIL_MATCH:-@none@}"*)
+    n=$(cat "$T_DIR/find_count" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$T_DIR/find_count"
+    [ "$n" -lt "${FIND_FAIL_FROM:-1}" ] || { echo "find-failed" >> "$T_LOG"; exit 1; } ;;
+esac
+exec '"$REAL_FIND"' "$@"'
+stub ls '
+case "$*" in *"${LS_FAIL_MATCH:-@none@}"*)
+    echo "ls-failed" >> "$T_LOG"
+    '"$REAL_LS"' "$@" | grep -vxF -- "${LS_FAIL_OMIT:-@none@}"
+    exit 2 ;;
+esac
+exec '"$REAL_LS"' "$@"'
 # efibootmgr keeps its entries in $T/entries ("NNNN label").
 stub efibootmgr '
 E="$T_DIR/entries"
@@ -201,6 +241,7 @@ printf 'not a pe' > "$T/text.bin"
 
 reset() {
     rm -rf "$T/esp" "$T/esp-stale"; : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count"
+    rm -f "$T/mount_count" "$T/nvme_count" "$T/blockdev_count" "$T/find_count"
     mkdir -p "$T/esp/EFI/SLMOS" "$T/esp-stale/EFI/SLMOS"
     cp "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi"
     cp "$T/old.efi" "$T/esp-stale/EFI/SLMOS/SLMOS.efi"
@@ -758,6 +799,7 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
         reset
         run --ssh-state 192.0.2.1 "$SD" && board_has "$SD" || { fail "--ssh-state: could not install the working files"; show; }
         : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count" "$T/rm_count" "$T/sync_count"
+        rm -f "$T/mount_count" "$T/nvme_count" "$T/blockdev_count" "$T/find_count"
     }
     # A replacement goes on as <name>.new, is read back, the marker is
     # written, then the renames, then the marker goes: four read-write
@@ -800,7 +842,10 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
         done
         [ -z "$(ls "$T/esp/slmos/ssh" 2>/dev/null | grep -v -x -e host_ed25519_key -e passwd -e host_ed25519_key.new -e passwd.new -e installing)" ]
     }
-    again() { : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count" "$T/rm_count" "$T/sync_count"; }
+    again() {
+        : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count" "$T/rm_count" "$T/sync_count"
+        rm -f "$T/mount_count" "$T/nvme_count" "$T/blockdev_count" "$T/find_count"
+    }
     # Each cut point: the state it leaves, what --check says, and that a
     # second run finishes the install.
     cut_case() {  # <point> <K> <P> <K.new> <P.new> <M> <--check regex>
@@ -893,19 +938,21 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
             && [ -z "$(find "$T" -mindepth 1 -maxdepth 1 -name 'tmp.*' 2>/dev/null)" ]
     }
     install_sd
-    SSH_DROP_AFTER=2 MV_FAIL_MATCH=passwd.new run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    # (Five lines: the two host key lines and the note that the key
+    # changes, the temporaries, the marker.)
+    SSH_DROP_AFTER=5 MV_FAIL_MATCH=passwd.new run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
     # Exit 9, not 141: the handler's own lines go to the closed pipe, and
     # with the signal not ignored its first line would end it there.
     if [ "$rc" = 9 ] && esp_is s2 sd - s2 M && no_copies_left && mounts_balanced; then
         ok "--ssh-state: connection lost, then a failure in S3: staged copies deleted, ESP unmounted, mount point removed, marker in place (exit $rc)"
     else fail "--ssh-state: connection lost during S3 (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh" "$T" "$T/rtmp"; fi
     install_sd
-    SSH_DROP_AFTER=1 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
-    if [ "$rc" != 0 ] && esp_is sd sd - - - && no_copies_left && mounts_balanced; then
+    SSH_DROP_AFTER=4 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" = 1 ] && esp_is sd sd - - - && no_copies_left && mounts_balanced; then
         ok "--ssh-state: connection lost in S2: the marker and the temporaries are removed, staged copies deleted, ESP unmounted (exit $rc)"
     else fail "--ssh-state: connection lost in S2 (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh" "$T" "$T/rtmp"; fi
     install_sd
-    SSH_DROP_AFTER=2 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    SSH_DROP_AFTER=5 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
     if board_has "$T/state2" && no_copies_left && mounts_balanced; then
         ok "--ssh-state: connection lost after the install was checked: the install is complete, nothing staged left (exit $rc)"
     else fail "--ssh-state: connection lost after the last check (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh" "$T" "$T/rtmp"; fi
@@ -968,6 +1015,218 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     bad_esp "a file named slmos/ssh" 'rm -r slmos/ssh; : > slmos/ssh' --ssh-state 192.0.2.1 "$T/state2"
     bad_esp "a directory named passwd (--ssh-state-clear)" 'rm slmos/ssh/passwd; mkdir slmos/ssh/passwd' --ssh-state-clear 192.0.2.1
     bad_esp "a link named passwd.new" 'ln -s passwd slmos/ssh/passwd.new' --ssh-state 192.0.2.1 "$T/state2"
+    # ---- #1400 review round 4 ------------------------------------------
+    # The mounts of one --ssh-state run over installed files, in order:
+    # 1 S0 (ro), 2 S1 write, 3 S1 read back, 4 S2 write, 5 S2 read back,
+    # 6 S3 write, 7 S3 read back, 8 S4 write, 9 S4 read back.
+    #
+    # C10, E1: the order of the checks. A probe at every mount records
+    # what the ESP holds just before it. The marker is on the ESP from the
+    # S2 read-back to the S4 write and at no other mount; the files in use
+    # are the old pair up to the S3 write and the new pair from the S3
+    # read-back on. So the marker was read back before the first change,
+    # and the changes were read back before the marker went.
+    cat > "$T/bin/esp-probe" <<'PROBE'
+#!/usr/bin/env bash
+d="$T_DIR/esp/slmos/ssh"; m=0; [ ! -e "$d/installing" ] || m=1
+tag() { if cmp -s "$PROBE_OLD/$1" "$d/$1"; then echo old; elif cmp -s "$PROBE_NEW/$1" "$d/$1"; then echo new; else echo other; fi; }
+echo "probe $MOUNT_N M=$m K=$(tag host_ed25519_key) P=$(tag passwd)" >> "$T_DIR/probe"
+PROBE
+    chmod +x "$T/bin/esp-probe"
+    install_sd; rm -f "$T/probe"
+    MOUNT_PROBE=esp-probe PROBE_OLD="$SD" PROBE_NEW="$T/state2" run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    want_probe="probe 1 M=0 K=old P=old
+probe 2 M=0 K=old P=old
+probe 3 M=0 K=old P=old
+probe 4 M=0 K=old P=old
+probe 5 M=1 K=old P=old
+probe 6 M=1 K=old P=old
+probe 7 M=1 K=new P=new
+probe 8 M=1 K=new P=new
+probe 9 M=0 K=new P=new"
+    if [ "$rc" = 0 ] && [ "$(cat "$T/probe")" = "$want_probe" ]; then
+        ok "--ssh-state order: marker read back (mount 5) before the first change (after mount 6); changes read back (mount 7) before the marker goes (after mount 8)"
+    else fail "--ssh-state order of the steps (rc=$rc)"; show; cat "$T/probe"; fi
+    # A wrong file found by the S3 read-back: the marker stays, exit 9.
+    install_sd
+    MOUNT_HOOK_AT=7 MOUNT_HOOK="printf wrong > '$T/esp/slmos/ssh/passwd'" run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" = 9 ] && has '^mount-hook' && [ -f "$T/esp/slmos/ssh/installing" ] \
+       && [ "$(cat "$T/esp/slmos/ssh/passwd")" = wrong ] && cmp -s "$T/state2/host_ed25519_key" "$T/esp/slmos/ssh/host_ed25519_key" \
+       && grep -q "the ESP does not hold what step S3 wrote: slmos/ssh/passwd" "$T/out" \
+       && grep -q "PARTIAL_INSTALL: .*stopped in step change.*installing is present" "$T/out" \
+       && [ "$(grep -c '^mount ro=0' "$LOG")" = 3 ] && no_copies_left; then
+        ok "--ssh-state: a wrong user file found by the S3 read-back keeps the marker (exit 9, PARTIAL_INSTALL; S4 never starts)"
+    else fail "--ssh-state: wrong file at the S3 read-back (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+    # The same for a file the install removes that is back at the read-back.
+    install_sd
+    MOUNT_HOOK_AT=5 MOUNT_HOOK="printf back > '$T/esp/slmos/ssh/passwd'" run --ssh-state-clear 192.0.2.1; rc=$?
+    if [ "$rc" = 9 ] && [ -f "$T/esp/slmos/ssh/installing" ] && grep -q "step S3 wrote: slmos/ssh/passwd (still there)" "$T/out"; then
+        ok "--ssh-state-clear: a file still there at the S3 read-back keeps the marker (exit 9)"
+    else fail "--ssh-state-clear: file still there at the S3 read-back (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+    # A run that fails in S2 over an earlier install's marker: the marker
+    # is not this run's, so the cleanup leaves it (the run's own
+    # temporaries go).
+    install_sd
+    SSH_STATE_TEST_CUT=change1 run --ssh-state 192.0.2.1 "$T/state2"
+    again; SYNC_FAIL_AT=4 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" = 9 ] && esp_is s2 sd - - M && has '^sync-failed' \
+       && grep -q "installing was already there" "$T/out" \
+       && grep -q "PARTIAL_INSTALL: .*stopped in step marker.*installing is present" "$T/out"; then
+        ok "--ssh-state: a run that fails in S2 over an earlier install's marker leaves that marker (exit 9, PARTIAL_INSTALL)"
+    else fail "--ssh-state: S2 failure over an earlier marker (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+
+    # C2: a lookup that fails is an error and never "absent".
+    # --ssh-state-clear cannot report success over files that are there.
+    install_sd
+    FIND_FAIL_MATCH="/slmos/ -mindepth" run --ssh-state-clear 192.0.2.1; rc=$?
+    if [ "$rc" = 10 ] && has '^find-failed' && board_has "$SD" && ! has '^mount ro=0' \
+       && grep -q "the lookup of slmos/ssh on the ESP failed (step S0)" "$T/out" \
+       && grep -q "SSH_STATE_BAD_ESP: the check of the ESP before the install could not be completed" "$T/out" \
+       && ! grep -q -e "absent: no host key" -e "^done:" "$T/out"; then
+        ok "--ssh-state-clear: a failed lookup of slmos/ssh is not 'nothing to remove' (exit 10, files kept, no success line)"
+    else fail "--ssh-state-clear: failed lookup of slmos/ssh (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+    install_sd
+    FIND_FAIL_MATCH="-mindepth" run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" = 10 ] && board_has "$SD" && ! has '^mount ro=0' && no_copies_left \
+       && grep -q "the lookup of slmos on the ESP failed (step S0)" "$T/out"; then
+        ok "--ssh-state: a failed lookup in the preflight stops the run (exit 10) before any write"
+    else fail "--ssh-state: failed lookup in the preflight (rc=$rc)"; show; fi
+    # S2 does not take an earlier install's marker for its own when the
+    # lookup of the marker fails: the marker stays. (The 11th listing of
+    # slmos/ssh in the run is S2's lookup of the marker: 8 in S0, 2 in
+    # S1's read-back; the message checked below names the step.)
+    install_sd
+    SSH_STATE_TEST_CUT=change1 run --ssh-state 192.0.2.1 "$T/state2"
+    again; FIND_FAIL_MATCH="/slmos/ssh/ -mindepth" FIND_FAIL_FROM=11 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" = 9 ] && esp_is s2 sd - - M && has '^find-failed' \
+       && grep -q "the lookup of slmos/ssh/installing on the ESP failed (step S2)" "$T/out" \
+       && grep -q "PARTIAL_INSTALL" "$T/out" && ! grep -q "seen gone" "$T/out"; then
+        ok "--ssh-state: a failed lookup of the marker in S2 does not make an earlier marker this run's (marker kept, exit 9)"
+    else fail "--ssh-state: failed lookup of the marker in S2 (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+    # On the host: a listing of <dir> that stops part-way lacks a name
+    # that is there. The run stops; the board's user file is not removed.
+    install_sd
+    LS_FAIL_MATCH="$T/state2" LS_FAIL_OMIT=passwd run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" = 2 ] && has '^ls-failed' && ! has 'ssh-call|scp-call' && board_has "$SD" \
+       && grep -q "could not list $T/state2" "$T/out" && ! grep -q "removing it from the ESP" "$T/out"; then
+        ok "--ssh-state: a listing of the directory that fails part-way stops the run (exit 2); no file is taken for absent, board not contacted"
+    else fail "--ssh-state: failed listing of the directory (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+
+    # C4: a flush that fails in the cleanup is reported, and the run does
+    # not say that the old state is back.
+    not_restored() { ! grep -q -e "seen gone on a fresh mount" -e "does what it would have done before" "$T/out"; }
+    step_case "S1 fails and the cleanup's nvme flush fails" 1 sd sd - - - \
+        'SSH_STATE_LEFTOVER: .*a flush of the drive failed.*does not say that the ESP is as it was' \
+        CP_FAIL_MATCH=passwd.new NVME_FAIL_AT=1
+    has '^nvme-failed' && not_restored && grep -q "flush: nvme flush .* failed" "$T/out" \
+        && ok "--ssh-state, S1 + failed cleanup flush: the failed flush is named, no claim that the old state is back" \
+        || { fail "--ssh-state, S1 + failed cleanup flush: wrong report"; show; }
+    step_case "S2 fails and the cleanup's blockdev flush fails" 9 sd sd - - - \
+        'PARTIAL_INSTALL: .*a flush of the drive failed.*the marker may still be there' \
+        SYNC_FAIL_AT=4 BLOCKDEV_FAIL_AT=2
+    has '^blockdev-failed' && not_restored \
+        && ok "--ssh-state, S2 + failed cleanup flush: exit 9, the marker may still be on the drive, no claim that the old state is back" \
+        || { fail "--ssh-state, S2 + failed cleanup flush: wrong report"; show; }
+    step_case "S2 fails and the cleanup's sync fails" 9 sd sd - - - \
+        'PARTIAL_INSTALL: .*a flush of the drive failed.*the marker may still be there' SYNC_FAIL_AT=4,5
+    not_restored || { fail "--ssh-state, S2 + failed cleanup sync: claims the old state is back"; show; }
+
+    # C6: the exit code is the step's, whatever the failing command
+    # returned (mount 32, nvme 5).
+    install_sd
+    MOUNT_FAIL_AT=1 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" = 10 ] && has '^mount-failed' && board_has "$SD" && ! has '^mount ro=0' && no_copies_left \
+       && grep -q "SSH_STATE_BAD_ESP: .*could not be completed (step S0: .*status 32). Nothing on the ESP was changed" "$T/out"; then
+        ok "--ssh-state: a mount that fails (status 32) in S0 ends with exit 10, nothing changed"
+    else fail "--ssh-state: mount failure in S0 (rc=$rc)"; show; fi
+    step_case "S1: the mount for writing fails with status 32" 1 sd sd - - - "$asbefore" MOUNT_FAIL_AT=2
+    step_case "S1: nvme flush fails with status 5" 1 sd sd - - - "$asbefore" NVME_FAIL_AT=1
+    step_case "S2: the mount for writing fails with status 32" 1 sd sd - - - "$asbefore" MOUNT_FAIL_AT=4
+    step_case "S2: blockdev fails with status 3" 1 sd sd - - - "$asbefore" BLOCKDEV_FAIL_AT=2
+    step_case "S3: the mount for writing fails with status 32" 9 sd sd s2 s2 M 'PARTIAL_INSTALL: .*stopped in step change' MOUNT_FAIL_AT=6
+
+    # C5: a snapshot on the host that cannot be deleted does not stop the
+    # cleanup on the board, and is reported.
+    reset
+    RM_FAIL_MATCH=slmos-ssh-snap SSH_FAIL_MAIN=1 run --ssh-state 192.0.2.1 "$SD"; rc=$?
+    snap=$(ls -A "$T" | grep slmos-ssh-snap)
+    if [ "$rc" != 0 ] && [ -n "$snap" ] && has '^rm-failed' && grep -q "SNAPSHOT_LEFT: .*$T/$snap" "$T/out" \
+       && [ -z "$(ls -A "$T/rtmp" | grep slmos-ssh)" ]; then
+        ok "--ssh-state: a snapshot that cannot be deleted is reported (SNAPSHOT_LEFT) and the staged copies on the board are still deleted"
+    else fail "--ssh-state: undeletable snapshot (rc=$rc)"; show; ls -la "$T" "$T/rtmp"; fi
+    "$REAL_RM" -rf "$T"/slmos-ssh-snap.*
+    reset
+    RM_FAIL_MATCH=slmos-ssh-snap SSH_FAIL_MAIN=1 SSH_FAIL_RM=1 run --ssh-state 192.0.2.1 "$SD"; rc=$?
+    if [ "$rc" != 0 ] && grep -q "SNAPSHOT_LEFT" "$T/out" && grep -q "STAGED_COPIES_LEFT" "$T/out"; then
+        ok "--ssh-state: with the snapshot undeletable and the board unreachable, both leftovers are reported"
+    else fail "--ssh-state: undeletable snapshot and unreachable board (rc=$rc)"; show; fi
+    "$REAL_RM" -rf "$T"/slmos-ssh-snap.* "$T/rtmp"/slmos-ssh.*
+    reset
+    RM_FAIL_MATCH=slmos-ssh-snap run --ssh-state 192.0.2.1 "$SD"; rc=$?
+    if [ "$rc" = 1 ] && board_has "$SD" && grep -q "SNAPSHOT_LEFT" "$T/out"; then
+        ok "--ssh-state: an install that completes with the snapshot left on the host ends non-zero (exit 1) and says so"
+    else fail "--ssh-state: completed install with the snapshot left (rc=$rc)"; show; fi
+    "$REAL_RM" -rf "$T"/slmos-ssh-snap.*
+
+    # C11: --check on a tree that is not "slmos/ssh is a directory".
+    check_malformed() {  # <label> <setup command> <expected text>
+        install_sd
+        ( cd "$T/esp" && eval "$2" )
+        again; run --check 192.0.2.1; rc=$?
+        if [ "$rc" = 0 ] && grep -q "slmos/ssh: MALFORMED: $3" "$T/out" && grep -q "WARNING SSH_STATE_BAD_ESP: $3" "$T/out" \
+           && ! grep -q "slmos/ssh: none" "$T/out" && ! has '^mount ro=0'; then
+            ok "--check: $1 is reported as malformed, not as no SSH state"
+        else fail "--check: $1 (rc=$rc)"; show; fi
+    }
+    check_malformed "a regular file named slmos/ssh" 'rm -r slmos/ssh; : > slmos/ssh' "slmos/ssh is there and is not a directory"
+    check_malformed "a regular file named slmos" 'rm -r slmos; : > slmos' "slmos is there and is not a directory"
+    check_malformed "a link named slmos/ssh" 'mv slmos/ssh slmos/real; ln -s real slmos/ssh' "slmos/ssh is there and is not a directory"
+    install_sd
+    ( cd "$T/esp" && rm slmos/ssh/passwd && mkdir slmos/ssh/passwd )
+    again; run --check 192.0.2.1; rc=$?
+    if [ "$rc" = 0 ] && grep -q "slmos/ssh/passwd .*not a regular file: the boot will refuse it" "$T/out" \
+       && grep -q "slmos/ssh/host_ed25519_key .*fingerprint SHA256:" "$T/out"; then
+        ok "--check: a directory named passwd is listed as not a regular file"
+    else fail "--check: directory named passwd (rc=$rc)"; show; fi
+    install_sd
+    FIND_FAIL_MATCH="-mindepth" run --check 192.0.2.1; rc=$?
+    if [ "$rc" = 1 ] && grep -q "the lookup of slmos on the ESP failed: .*is not known" "$T/out" && ! grep -q "slmos/ssh: none" "$T/out"; then
+        ok "--check: a failed lookup is an error (exit 1), not 'no SSH state'"
+    else fail "--check: failed lookup (rc=$rc)"; show; fi
+    install_sd
+    FIND_FAIL_MATCH="/slmos/ssh/ -mindepth" run --check 192.0.2.1; rc=$?
+    if [ "$rc" = 1 ] && grep -q "slmos/ssh on the ESP could not be listed" "$T/out" && ! grep -q "slmos/ssh: none" "$T/out"; then
+        ok "--check: a listing of slmos/ssh that fails is an error (exit 1), not 'no SSH state'"
+    else fail "--check: failed listing of slmos/ssh (rc=$rc)"; show; fi
+
+    # S4: the fingerprints of the host key on the board and of the one
+    # coming, before the marker is written.
+    fp_of() { python3 -I "$STATE" show "$1" 2>/dev/null | sed -n 's/.*fingerprint \(SHA256:[A-Za-z0-9+/]*\).*/\1/p' | head -n1; }
+    fsd=$(fp_of "$SD"); fs2=$(fp_of "$T/state2")
+    line_of() { grep -n -m1 -F -- "$1" "$T/out" | cut -d: -f1; }
+    install_sd
+    run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    a=$(line_of "esp: host key on the board now:  fingerprint $fsd"); b=$(line_of "esp: host key after this run:    fingerprint $fs2")
+    c=$(line_of "NOTE: the host key CHANGES. Nothing ties a state directory to a board"); m=$(line_of "installing on the drive")
+    if [ "$rc" = 0 ] && [ -n "$fsd" ] && [ -n "$fs2" ] && [ "$fsd" != "$fs2" ] && [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ -n "$m" ] \
+       && [ "$a" -lt "$m" ] && [ "$b" -lt "$m" ] && [ "$c" -lt "$m" ]; then
+        ok "--ssh-state: the board's host key fingerprint and the incoming one are printed, with the change noted, before the marker is written"
+    else fail "--ssh-state: host key fingerprints before the install (rc=$rc)"; show; fi
+    again
+    if run --ssh-state 192.0.2.1 "$T/state2" && grep -q "esp: the host key stays the same" "$T/out" && ! grep -q "host key CHANGES" "$T/out"; then
+        ok "--ssh-state: installing the same key again says that the host key stays the same"
+    else fail "--ssh-state: same key again"; show; fi
+    reset
+    if run --ssh-state 192.0.2.1 "$SD" && grep -q "esp: host key on the board now:  none" "$T/out" \
+       && grep -q "esp: host key after this run:    fingerprint $fsd" "$T/out" && ! grep -q "host key CHANGES" "$T/out"; then
+        ok "--ssh-state: a first install shows that the board had no host key"
+    else fail "--ssh-state: first install fingerprints"; show; fi
+    again
+    if run --ssh-state-clear 192.0.2.1 && grep -q "esp: host key on the board now:  fingerprint $fsd" "$T/out" \
+       && grep -q "esp: host key after this run:    none (this run removes the host key" "$T/out"; then
+        ok "--ssh-state-clear: shows the host key it removes"
+    else fail "--ssh-state-clear: fingerprint of the removed key"; show; fi
+
     # A staged copy that is not the file the host checked: exit 8 before
     # the ESP is mounted for writing; both files in use stay.
     for n in 1 2; do

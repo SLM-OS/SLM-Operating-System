@@ -196,7 +196,7 @@ Exit status:
 | 7 | `SSH_STATE_REFUSED` (`--ssh-state`): a file in the directory would be refused at boot. Refused on the host before any SSH; nothing copied | `scripts/slmos-ssh-state.py check <file>` names the reason; make the file again with that tool |
 | 8 | `STAGING_MISMATCH`: a file staged on the board (the image, a `--put` file, a `--ssh-state` file) does not have the sha256 of the file the host checked. The ESP was not mounted for writing | Run the command again; a second mismatch points at the link or the board's RAM, so stop and report it |
 | 9 | `PARTIAL_INSTALL` (`--ssh-state`, `--ssh-state-clear`): the install stopped after its marker was written. The script lists the five names in `slmos/ssh` with their hashes. While the marker is there a boot refuses both files and does not start sshd | Run `--ssh-state <ip> <dir>` again, or `--ssh-state-clear <ip>`; `--check <ip>` shows the state ([What an interrupted install leaves](#what-an-interrupted-install-leaves)) |
-| 10 | `SSH_STATE_BAD_ESP`: a directory (or other non-file) is under one of the install's names in `slmos/ssh`, or `slmos` / `slmos/ssh` is not a directory. Nothing changed | Look with `--check <ip>`; such an entry was not made by this script, so stop and ask before removing it |
+| 10 | `SSH_STATE_BAD_ESP`: the check before the install (step S0) did not pass. A directory (or other non-file) is under one of the install's names in `slmos/ssh`, or `slmos` / `slmos/ssh` is not a directory; or the check itself could not be completed (a mount, an `fsck` or a lookup failed: exit 10 whatever status that command returned). Nothing changed | Look with `--check <ip>`; an odd entry was not made by this script, so stop and ask before removing it. After a failed mount or lookup, run the command again |
 | 11 | `SSH_STATE_TEST_CUT` stopped the install on purpose (testing only). Nothing tidied | Finish with `--ssh-state` or `--ssh-state-clear` |
 
 `make test` runs `scripts/tests/test-jetson-uefi-deploy.sh`, which checks the
@@ -383,7 +383,7 @@ the script):
 
 | Step | What it does |
 |---|---|
-| S0 | Preflight on a read-only mount: `slmos` and `slmos/ssh` are directories or absent, the five names regular files or absent |
+| S0 | Preflight on a read-only mount: `slmos` and `slmos/ssh` are directories or absent, the five names regular files or absent. Prints the fingerprint of the host key on the board and of the one this run installs, and whether the key changes |
 | S1 | Write each new file as `<name>.new`, flush, `fsck`, read back from a fresh read-only mount, compare with the hash of the file the host checked |
 | S2 | Write `M`, flush, `fsck`, see it on a fresh mount |
 | S3 | `mv -fT <name>.new <name>` for each new file, delete a file `<dir>` lacks and any leftover `.new`; flush, `fsck`, check every hash and absence on a fresh mount, `M` still there |
@@ -396,12 +396,14 @@ where nothing more runs.
 
 | Stops in | On the ESP afterwards | Script says | The next boot |
 |---|---|---|---|
-| S0 | Unchanged | `SSH_STATE_BAD_ESP`, exit 10 | As before |
+| S0 (an odd entry, or a mount, `fsck` or lookup of the check failed) | Unchanged | `SSH_STATE_BAD_ESP`, exit 10 | As before |
 | S1, fails | Old `K`, `P`; the run's `.new` files removed | exit 1, "stopped before any file in use was changed" | As before |
+| S1, fails and a flush of the drive fails in the removal | Old `K`, `P` in use; whether the `.new` files are gone from the drive is not known | `SSH_STATE_LEFTOVER`, exit 1, "a flush of the drive failed ... does not say that the ESP is as it was" | As before (`.new` is not read) |
 | S1, fails and the removal fails too, or fails on an `fsck` error (nothing is removed from a FAT that `fsck` does not pass, #1187) | Old `K`, `P`, a `.new` file | `SSH_STATE_LEFTOVER`, exit 1 | As before (`.new` is not read) |
 | S1, cut | Old `K`, `P`, perhaps `.new` files | nothing | As before |
 | S2, fails | Old `K`, `P`; `M` and the `.new` files removed | exit 1, "stopped before any file in use was changed" | As before |
-| S2, fails and `M` cannot be removed, or fails on an `fsck` error (nothing is removed) | Old `K`, `P`, `M`, perhaps `.new` | `PARTIAL_INSTALL`, exit 9 | Both refused, sshd not started |
+| S2, fails and `M` cannot be removed, or fails on an `fsck` error (nothing is removed), or `M` was an earlier install's (never removed by a run that did not finish) | Old `K`, `P`, `M`, perhaps `.new` | `PARTIAL_INSTALL`, exit 9 | Both refused, sshd not started |
+| S2, fails and a flush of the drive fails in the removal | Old `K`, `P`; whether `M` is gone from the drive is not known | `PARTIAL_INSTALL`, exit 9, "a flush of the drive failed ... the marker may still be there" | With `M`: both refused. Without: as before |
 | S2, cut | Old `K`, `P`, the `.new` files, perhaps `M` | nothing | With `M`: both refused. Without: as before |
 | S3, fails or cut | Any mix of old and new `K`, `P` (for example the new key and the old user file after a failed second rename), perhaps a `.new`, and `M`. Nothing is tidied | `PARTIAL_INSTALL`, exit 9, with the five names and their hashes | Both refused, sshd not started |
 | S4, fails or cut | New `K`, `P`, perhaps `M` | `PARTIAL_INSTALL`, exit 9 | With `M`: both refused. Without: the new pair |
@@ -415,7 +417,37 @@ states with `M` end by running `--ssh-state <ip> <dir>` again (it finds
 fails before S4 it leaves the earlier `M`), or `--ssh-state-clear <ip>`.
 `--check <ip>` reports both leftovers on a line of their own:
 `esp: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there ...` and
-`esp: WARNING SSH_STATE_LEFTOVER: <names> ...`, and still exits 0.
+`esp: WARNING SSH_STATE_LEFTOVER: <names> ...`, and still exits 0. A
+tree of another shape (a regular file or a link named `slmos` or
+`slmos/ssh`) is printed as `esp:   slmos/ssh: MALFORMED: ...` with
+`esp: WARNING SSH_STATE_BAD_ESP: ...`, never as "none"; a lookup that
+fails ends `--check` with exit 1, because what the ESP holds is then not
+known.
+
+**Absent means seen absent.** In every step, and on the host, a name
+counts as absent only when a listing of its directory succeeded and lacks
+it. A lookup that fails is an error with its step's exit code (S0: 10;
+S1 and S2: 1, or 9 as in the table; S3 and S4: 9; a failed listing of
+`<dir>` on the host: 2, before the board is contacted). So
+`--ssh-state-clear` cannot report a removal over files that are still
+there, a run cannot take an earlier install's marker for its own, and a
+failed listing on the host cannot schedule the removal of a file from the
+ESP. The exit code is the step's whatever status the failing command
+returned (`mount` 32, `nvme` 5 and so on).
+
+**The cleanup on the host.** The private snapshot of `<dir>` is deleted
+on every exit. If that fails, the run prints `SNAPSHOT_LEFT` with the
+path and exits non-zero, and still deletes the staged copies on the board
+(or prints `STAGED_COPIES_LEFT`).
+
+**One operator per board, one run at a time.** Nothing locks the ESP
+against a second `--ssh-state` or `--ssh-state-clear` run on the same
+board: two at once can interleave their steps and leave the host key of
+one directory beside the user file of the other, with no marker. Nothing
+ties a state directory to a board either; the two fingerprint lines of
+S0 are the check. In the lab the labctl claim on the board keeps a second
+operator away. A transaction lock on the board and a file lock on the
+host directory are tracked in #1924.
 `--put` and `--rm` refuse a path in `slmos/ssh` (FAT names ignore case), so
 the files change only through these steps.
 

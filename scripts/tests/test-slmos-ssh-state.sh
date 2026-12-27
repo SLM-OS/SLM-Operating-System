@@ -122,6 +122,47 @@ if tool keygen "$O" > "$T/out" 2>&1 && chmod 750 "$O" && ! tool adduser "$O" car
 else fail "directory mode check after chmod"; cat "$T/out"; fi
 unset SLMOS_SSH_STATE_TEST_LOG2N
 
+# 2b. The test hooks are announced, and a weak line is flagged (#1400
+# review round 4, S1). $T/pw holds a password of the test only.
+W="$T/w"
+if SLMOS_SSH_STATE_TEST_LOG2N=4 tool adduser "$W" weak1 --password-file "$T/pw" > "$T/out" 2> "$T/err" \
+   && grep -q "WARNING: SLMOS_SSH_STATE_TEST_LOG2N is set: the hash of weak1 is made with scrypt N=4, not N=15" "$T/err" \
+   && ! grep -q "TEST_SALT" "$T/err"; then ok "adduser warns when SLMOS_SSH_STATE_TEST_LOG2N takes effect"
+else fail "no warning for SLMOS_SSH_STATE_TEST_LOG2N"; cat "$T/out" "$T/err"; fi
+if SLMOS_SSH_STATE_TEST_LOG2N=4 tool passwd "$W" weak1 --password-file "$T/pw" > "$T/out" 2> "$T/err" \
+   && grep -q "WARNING: SLMOS_SSH_STATE_TEST_LOG2N is set" "$T/err"; then ok "passwd warns when SLMOS_SSH_STATE_TEST_LOG2N takes effect"
+else fail "passwd: no warning for SLMOS_SSH_STATE_TEST_LOG2N"; cat "$T/out" "$T/err"; fi
+# The fixed salt alone (full cost, so this one adduser takes about a second).
+if SLMOS_SSH_STATE_TEST_SALT=000102030405060708090a0b0c0d0e0f tool adduser "$W" salty --password-file "$T/pw" > "$T/out" 2> "$T/err" \
+   && grep -q "WARNING: SLMOS_SSH_STATE_TEST_SALT is set: the hash of salty is made with that fixed salt" "$T/err" \
+   && ! grep -q "TEST_LOG2N" "$T/err" \
+   && tail -c +49 "$W/passwd" | grep -q '^salty:\$scrypt\$N=15,r=8,p=1\$AAECAwQFBgcICQoLDA0ODw\$'; then
+    ok "adduser warns when SLMOS_SSH_STATE_TEST_SALT takes effect (and uses that salt at the full cost)"
+else fail "no warning for SLMOS_SSH_STATE_TEST_SALT"; cat "$T/out" "$T/err"; fi
+# Neither variable, or the cost variable at the real cost: no warning.
+if tool adduser "$W" strong --password-file "$T/pw" > "$T/out" 2> "$T/err" && [ ! -s "$T/err" ] \
+   && SLMOS_SSH_STATE_TEST_LOG2N=15 tool passwd "$W" strong --password-file "$T/pw" > "$T/out" 2> "$T/err" && [ ! -s "$T/err" ]; then
+    ok "no warning without the test variables, nor with the cost variable at N=15"
+else fail "a warning without a test hook in effect"; cat "$T/err"; fi
+for v in SLMOS_SSH_STATE_TEST_LOG2N=x SLMOS_SSH_STATE_TEST_LOG2N=16 SLMOS_SSH_STATE_TEST_LOG2N=0 SLMOS_SSH_STATE_TEST_SALT=zz SLMOS_SSH_STATE_TEST_SALT=00; do
+    before=$(sha256sum < "$W/passwd")
+    if env "$v" python3 -I "$TOOL" adduser "$W" nobody --password-file "$T/pw" > "$T/out" 2>&1; then fail "$v: accepted"
+    elif grep -q "bad test salt or cost" "$T/out" && ! grep -q Traceback "$T/out" && [ "$(sha256sum < "$W/passwd")" = "$before" ]; then
+        ok "$v is refused (exit 1), the user file unchanged"
+    else fail "$v: wrong refusal"; cat "$T/out"; fi
+done
+# check and show flag the user below N=15 and no other; exit 0 all the same
+# (the boot accepts the line).
+if tool check "$W/passwd" > "$T/out" 2>&1 && tool show "$W" > "$T/out2" 2>&1 \
+   && grep -q "ok, user file, 3 user(s): weak1, salty, strong; WARNING: WEAK_HASH: 1 user(s) with a scrypt cost below N=15.*: weak1$" "$T/out" \
+   && grep -q "^passwd .*WARNING: WEAK_HASH: 1 user(s) .*: weak1$" "$T/out2"; then
+    ok "check and show flag the one user below N=15 (WEAK_HASH), exit 0"
+else fail "check/show: weak user not flagged"; cat "$T/out" "$T/out2"; fi
+tool deluser "$W" weak1 > /dev/null 2>&1
+if tool check "$W/passwd" > "$T/out" 2>&1 && tool show "$W" > "$T/out2" 2>&1 && ! grep -q "WEAK_HASH" "$T/out" "$T/out2"; then
+    ok "check and show print no WEAK_HASH for a file with N=15 users only"
+else fail "WEAK_HASH on a file without a weak user"; cat "$T/out" "$T/out2"; fi
+
 # 3. Refusals: each must exit 1 and name the reason.
 refused() {  # <label> <reason regex> <file>
     if tool check "$3" > "$T/out" 2>&1; then fail "$1: accepted"; cat "$T/out"

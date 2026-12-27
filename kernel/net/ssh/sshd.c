@@ -274,6 +274,10 @@ static uint8_t  g_hostkey_raw[HOST_KEY_RAW_BUF_LEN];
 static uint32_t g_hostkey_raw_len;
 static uint32_t g_hostkey_gen;      /* counts sshd_invalidate_hostkey() */
 
+/* Tests: what another task does between the store handing the key over
+ * (its lock released) and the cache taking it (#1400 review round 4, C9). */
+static void (*g_test_before_cache)(void);
+
 /* Cache the host key, unless it is cached or was invalidated since `gen` was
  * read: the file read here may be from before that. Returns an SSHD_* code. */
 static int hostkey_load(uint32_t gen)
@@ -282,6 +286,7 @@ static int hostkey_load(uint32_t gen)
     uint8_t raw[HOST_KEY_RAW_BUF_LEN];
     int rc = host_key_load_or_generate(raw);
     if (rc == HOST_KEY_OK) {
+        if (g_test_before_cache) g_test_before_cache();
         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
         if (gen == g_hostkey_gen) {
             memcpy(g_hostkey_raw, raw, sizeof(raw));
@@ -1310,6 +1315,11 @@ bool sshd_test_send_held(void)
 void sshd_test_before_publish(void (*hook)(void))
 {
     g_test_before_publish = hook;
+}
+
+void sshd_test_before_cache(void (*hook)(void))
+{
+    g_test_before_cache = hook;
 }
 
 int sshd_test_load_hostkey(void)

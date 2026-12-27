@@ -159,7 +159,7 @@ struct passwd_entry {
     int      p;
 };
 
-static int parse_line(char *line, struct passwd_entry *out);
+static int parse_line(char *line, struct passwd_entry *out, bool one_spelling);
 
 /* ---------------------------------------------------------------- */
 /* Boot-partition store (#1400)                                      */
@@ -235,9 +235,10 @@ static struct boot_pw_scratch {
  * character encoding, a name is compared byte for byte, and its length
  * is counted in bytes. scripts/slmos-ssh-state.py (name_ok) applies the
  * same rule to the same bytes, so a file the host tool passes is one
- * this check takes and the reverse. It is also the rule the #1518 change
- * (username_storable(), for adduser and passwd) gives a name typed at
- * the shell. parse_line() has already checked the length, ':' cannot be
+ * this check takes and the reverse. (A name typed at the shell for
+ * adduser or passwd gets its own check with the console-only-users
+ * change, PR #1886; it is not on this branch.) parse_line() has already
+ * checked the length, ':' cannot be
  * in the name it cut, and a line that starts with '#' never reaches it;
  * they are tested again here so the rule reads whole in one place.
  */
@@ -283,7 +284,7 @@ static bool boot_pw_content_check(struct boot_pw_scratch *w,
         line[linelen] = '\0';
 
         struct passwd_entry *e = &w->e;
-        if (parse_line(line, e) != PASSWD_OK ||
+        if (parse_line(line, e, true) != PASSWD_OK ||
             !boot_pw_name_ok(e->username) ||
             e->log2_n <= 0 || e->log2_n > PASSWD_SCRYPT_LOG2_N ||
             e->r != PASSWD_SCRYPT_R || e->p != PASSWD_SCRYPT_P ||
@@ -569,14 +570,20 @@ static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
 #define PASSWD_COST_DIGITS_MAX  3
 
 /*
- * One cost field, "<key>=<number><term>", the number in its one decimal
- * spelling: 1 to 3 digits with no leading zero ("0" itself is spelled so,
- * and the range check refuses it). Advances *pp past the terminator.
- * Nothing else is accepted: no sign, no space, no missing separator. With
- * one spelling per value, a line has one text form (#1400 review round 3,
- * C6: "N=015" and "r=008" were taken).
+ * One cost field, "<key>=<number><term>": 1 to 3 digits. Advances *pp
+ * past the terminator. Nothing else is accepted: no sign, no space, no
+ * missing separator.
+ *
+ * `one_spelling` also refuses a leading zero ("0" itself is spelled so,
+ * and the range check refuses it), so that a value has one text form.
+ * The boot partition's file is checked that way (#1400 review round 3,
+ * C6: "N=015" and "r=008" were taken there), as the host tool that writes
+ * it does. The LittleFS store is not: it took "N=015" before #1400, and a
+ * line it stops reading is a user who can no longer log in (review round
+ * 4, C7). format_line() writes the one spelling in both stores.
  */
-static bool parse_cost_field(char **pp, char key, char term, int *out)
+static bool parse_cost_field(char **pp, char key, char term, int *out,
+                             bool one_spelling)
 {
     char *p = *pp;
     int v = 0;
@@ -590,7 +597,9 @@ static bool parse_cost_field(char **pp, char key, char term, int *out)
         p++;
     }
     if (digits == 0 || *p != term) return false;
-    if (digits > 1 && (*pp)[2] == '0') return false;    /* leading zero */
+    if (one_spelling && digits > 1 && (*pp)[2] == '0') {
+        return false;                                   /* leading zero */
+    }
     *pp = p + 1;
     *out = v;
     return true;
@@ -602,10 +611,12 @@ static bool parse_cost_field(char **pp, char key, char term, int *out)
  *
  * The cost part is exactly "N=<n>,r=<n>,p=<n>$", as format_line() writes
  * it: each field once, in that order, separated by one comma, nothing
- * else. scripts/slmos-ssh-state.py holds the same grammar (COST_RE), so a
- * file the host tool passes is one this parser takes and the reverse.
+ * else. With `one_spelling` (the boot partition's file) the grammar is
+ * the one scripts/slmos-ssh-state.py holds (COST_RE), so a file the host
+ * tool passes is one this parser takes and the reverse; without it (the
+ * LittleFS store) a leading zero in a cost number is taken as well.
  */
-static int parse_line(char *line, struct passwd_entry *out)
+static int parse_line(char *line, struct passwd_entry *out, bool one_spelling)
 {
     char *p1 = strchr(line, ':');
     if (!p1) return PASSWD_E_FORMAT;
@@ -621,9 +632,9 @@ static int parse_line(char *line, struct passwd_entry *out)
 
     /* Parse "N=<num>,r=<num>,p=<num>$". */
     int log2_n = 0, r = 0, pp = 0;
-    if (!parse_cost_field(&p1, 'N', ',', &log2_n) ||
-        !parse_cost_field(&p1, 'r', ',', &r) ||
-        !parse_cost_field(&p1, 'p', '$', &pp)) {
+    if (!parse_cost_field(&p1, 'N', ',', &log2_n, one_spelling) ||
+        !parse_cost_field(&p1, 'r', ',', &r, one_spelling) ||
+        !parse_cost_field(&p1, 'p', '$', &pp, one_spelling)) {
         return PASSWD_E_FORMAT;
     }
 
@@ -795,15 +806,18 @@ static int constant_time_compare(const uint8_t *a, const uint8_t *b, size_t n)
 /*
  * Walk every line in the file buffer. For each line invokes `cb`
  * which may return non-zero to stop iteration. Returns the number
- * of entries successfully parsed.
+ * of entries successfully parsed. A line that does not parse is skipped
+ * and counted in *unreadable (when given): a reader goes on without it,
+ * a rewrite must not (rebuild_in()).
  */
 static int for_each_entry(char *buf, size_t len,
                           int (*cb)(const struct passwd_entry *e,
                                     char *raw_line, void *ctx),
-                          void *ctx)
+                          void *ctx, unsigned *unreadable)
 {
     size_t i = 0;
     int    count = 0;
+    if (unreadable) *unreadable = 0;
     /* One parsed entry (salt and hash) for the whole walk, wiped at the
      * single way out below: a frame left as it was keeps the last user's
      * hash for whatever this task calls next (review round 2, C4). */
@@ -821,12 +835,13 @@ static int for_each_entry(char *buf, size_t len,
         if (end == start) continue;   /* empty line */
         if (line[0] == '#') continue; /* comment */
 
-        if (parse_line(line, &e) != PASSWD_OK) {
+        if (parse_line(line, &e, false) != PASSWD_OK) {
             /* Surface corruption (truncated write, manual edit gone
              * wrong) so the operator sees the cause instead of just
              * a generic "user not found" downstream. */
             uart_printf("[passwd] WARN: skipping malformed line: %s\r\n",
                         line);
+            if (unreadable) (*unreadable)++;
             continue;
         }
         count++;
@@ -867,7 +882,7 @@ bool passwd_any_users(void)
     bool cut_short;     /* the users that fit count */
     int n = read_file_all(mnt, buf, sizeof(buf), &cut_short);
     /* Any non-comment, non-blank line counts. */
-    int users = (n > 0) ? for_each_entry(buf, (size_t)n, NULL, NULL) : 0;
+    int users = (n > 0) ? for_each_entry(buf, (size_t)n, NULL, NULL, NULL) : 0;
     /* The copy of the file (every user's salt and hash) does not stay in
      * this frame, whatever the read gave (review round 2, C4). */
     wipe_scratch(buf, sizeof(buf));
@@ -897,7 +912,7 @@ static int verify_in(struct verify_scratch *w, struct lfs_mount *mnt,
     if (n == 0) return PASSWD_E_NOT_FOUND;
 
     struct find_ctx fc = { .username = username, .out = &w->entry, .found = 0 };
-    for_each_entry(w->buf, (size_t)n, find_cb, &fc);
+    for_each_entry(w->buf, (size_t)n, find_cb, &fc, NULL);
     if (!fc.found) return PASSWD_E_NOT_FOUND;
 
     int rc = derive_hash(password, w->entry.salt, w->entry.log2_n,
@@ -1030,9 +1045,21 @@ static int rebuild_in(struct rebuild_scratch *scr, struct lfs_mount *mnt,
         .kept      = 0,
         .skipped   = 0,
     };
-    for_each_entry(in_buf, (size_t)n, rebuild_cb, &rc);
+    unsigned unreadable;
+    for_each_entry(in_buf, (size_t)n, rebuild_cb, &rc, &unreadable);
     /* A file cut off there would drop the users after the cut. */
     if (rc.full) return PASSWD_E_FULL;
+    /* The new file is made of the lines that parsed. With one that did
+     * not, writing it would drop that line for good: perhaps a user whose
+     * line a newer or older build reads, or one a hand edit damaged and
+     * can repair (#1400 review round 4, C7). Nothing is written. */
+    if (unreadable != 0u) {
+        uart_printf("[passwd] %s%s has %u line(s) that cannot be read (the "
+                    "WARN line(s) above): nothing changed. Repair or remove "
+                    "them in the file first\r\n",
+                    PASSWD_PATH_PREFIX, PASSWD_LFS, unreadable);
+        return PASSWD_E_FORMAT;
+    }
 
     /* Append for ADD/SET when the target wasn't present. */
     if ((mode == MODE_ADD || mode == MODE_SET) && !rc.replaced && rc.skipped == 0) {
@@ -1068,22 +1095,35 @@ static int rebuild_locked(struct lfs_mount *mnt, const char *target,
 }
 
 /* g_passwd_lock (defined above): one read-modify-write at a time. */
+/*
+ * *new_entry (the new salt and hash, in the caller's frame; NULL for a
+ * removal) is wiped here on every way out, before kill_defer_exit(): with
+ * a kill pending that call ends the task instead of returning, and a wipe
+ * the caller does afterwards never runs (#1400 review round 4, C8).
+ */
 static int rebuild_and_persist(const char *target,
-                               const struct passwd_entry *new_entry,
+                               struct passwd_entry *new_entry,
                                enum modify_mode mode)
 {
     struct lfs_mount *mnt;
-    if (!store_open(&mnt)) return PASSWD_E_IO;
+    if (!store_open(&mnt)) {
+        if (new_entry) wipe_scratch(new_entry, sizeof(*new_entry));
+        return PASSWD_E_IO;
+    }
 
     /* A kill-deferred section (kill_defer.h): a `kill` of this task between
      * two file operations left /etc/passwd.tmp open, one of the mount's four
      * file handles gone until a reboot. A kill now waits for the change to
      * end. Inside one operation the mount's pi_mutex already made task_kill()
      * refuse. A kill that is pending already: take nothing. */
-    if (!kill_defer_enter()) return PASSWD_E_IO;
+    if (!kill_defer_enter()) {
+        if (new_entry) wipe_scratch(new_entry, sizeof(*new_entry));
+        return PASSWD_E_IO;
+    }
     pi_mutex_lock(&g_passwd_lock);
     int rc = rebuild_locked(mnt, target, new_entry, mode);
     pi_mutex_unlock(&g_passwd_lock);
+    if (new_entry) wipe_scratch(new_entry, sizeof(*new_entry));
     kill_defer_exit();
     return rc;
 }
@@ -1103,9 +1143,10 @@ int passwd_adduser(const char *username, const char *password)
     e.p      = PASSWD_SCRYPT_P;
     int rc = derive_hash(password, e.salt, e.log2_n, e.r, e.p, e.hash);
     if (rc == PASSWD_OK) {
-        rc = rebuild_and_persist(username, &e, MODE_ADD);
+        rc = rebuild_and_persist(username, &e, MODE_ADD);   /* wipes e */
+    } else {
+        wipe_scratch(&e, sizeof(e));    /* the new salt and hash (C4) */
     }
-    wipe_scratch(&e, sizeof(e));    /* the new salt and hash (C4) */
     return rc;
 }
 
@@ -1128,9 +1169,10 @@ int passwd_set(const char *username, const char *new_password)
     e.p      = PASSWD_SCRYPT_P;
     int rc = derive_hash(new_password, e.salt, e.log2_n, e.r, e.p, e.hash);
     if (rc == PASSWD_OK) {
-        rc = rebuild_and_persist(username, &e, MODE_SET);
+        rc = rebuild_and_persist(username, &e, MODE_SET);   /* wipes e */
+    } else {
+        wipe_scratch(&e, sizeof(e));    /* the new salt and hash (C4) */
     }
-    wipe_scratch(&e, sizeof(e));    /* the new salt and hash (C4) */
     return rc;
 }
 

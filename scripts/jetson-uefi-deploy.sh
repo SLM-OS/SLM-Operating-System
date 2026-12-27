@@ -68,16 +68,38 @@
 #     together. That run ends PARTIAL_INSTALL (exit 9) and lists what is
 #     on the ESP; --check reports the marker and a leftover .new file;
 #     rerunning --ssh-state (or --ssh-state-clear) finishes the install;
-#   - before the first change every name the install uses is checked:
-#     a directory where a file belongs (or a file where a directory
-#     belongs) stops the run with SSH_STATE_BAD_ESP (exit 10), nothing
-#     changed.
+#   - before the first change every name the install uses is checked
+#     (step S0): a directory where a file belongs (or a file where a
+#     directory belongs) stops the run with SSH_STATE_BAD_ESP (exit 10),
+#     nothing changed. So does any failure of that check itself (a mount,
+#     a lookup): exit 10 whatever status the failing command returned;
+#   - a name counts as absent only when a listing of its directory
+#     succeeded and lacks it. A lookup that fails is an error, never
+#     "not there": on the ESP it stops the run with the exit code of its
+#     step, and on the host a listing of <dir> that fails is a usage
+#     error (exit 2) before the board is contacted, so a failed lookup
+#     can neither report a removal that did not happen nor schedule one;
+#   - a failed flush of the drive in the cleanup of a failed run is
+#     reported: the run then says that it cannot tell what the drive
+#     holds (SSH_STATE_LEFTOVER, exit 1; with this run's marker written,
+#     PARTIAL_INSTALL, exit 9), not that the ESP is as it was;
+#   - before the marker is written the run prints the fingerprint of the
+#     host key on the board and of the one it installs, and says whether
+#     the key changes. Nothing ties a state directory to a board: the
+#     operator reads those two lines.
+# One operator per board and one run at a time: nothing locks the ESP
+# against a second --ssh-state or --ssh-state-clear run on the same
+# board, and two at once can leave a host key from one directory beside
+# a user file from the other (#1924; in the lab the labctl claim on the
+# board keeps a second operator away).
 # --put and --rm refuse a path in slmos/ssh, so the pair changes only
 # this way. The copies are staged in a new root-only directory under the
 # board's /dev/shm (RAM, not the SD card), deleted by the remote script
 # on every exit and once more by this script when it ends; if the board
 # cannot be reached for that, the run fails with STAGED_COPIES_LEFT and
-# names the directory. --ssh-state-clear removes
+# names the directory. A snapshot on the host that cannot be deleted is
+# reported the same way (SNAPSHOT_LEFT, a non-zero exit) and does not
+# stop the cleanup on the board. --ssh-state-clear removes
 # both files, the temporary names and the marker, through the same
 # steps: the next boot then makes a host key for that boot only
 # and has no users. Neither mode
@@ -170,8 +192,11 @@
 # the host hashed; the ESP was not mounted for writing),
 # 9 = PARTIAL_INSTALL (--ssh-state, --ssh-state-clear: the install
 # stopped after its marker was written; the boot refuses both files
-# until an install finishes), 10 = SSH_STATE_BAD_ESP (a directory or
-# other non-file under one of the install's names; nothing changed),
+# until an install finishes; also a failure in the marker step whose
+# cleanup could not show the marker gone), 10 = SSH_STATE_BAD_ESP (the
+# check before the install, step S0: a directory or other non-file under
+# one of the install's names, or the check could not be completed;
+# nothing changed),
 # 11 = SSH_STATE_TEST_CUT stopped the install on purpose (testing),
 # 2 = usage (including --no-reboot outside --session, or with
 # BOOT=none; no board IP; an option after the board IP; surplus or
@@ -285,10 +310,31 @@ die() { echo "jetson-uefi-deploy: $*" >&2; exit 2; }
 
 # --ssh-state: the private local snapshot of <dir>'s two files (a private
 # key and password hashes). Deleted on every exit of this script.
+#
+# A removal that fails is said (SNAPSHOT_LEFT, with the directory's
+# name) and makes the run end non-zero, but it never ends the exit
+# handler it runs in: under `set -e` a failed rm here used to stop
+# unstage_remote before it had deleted the staged copies on the board
+# or printed STAGED_COPIES_LEFT (#1400 review round 4, C5).
 SNAP=""
+SNAP_LEFT=""
 unsnap() {
-    case "$SNAP" in */slmos-ssh-snap.??????????) rm -rf -- "$SNAP" ;; esac
+    case "$SNAP" in */slmos-ssh-snap.??????????)
+        if ! rm -rf -- "$SNAP" 2>/dev/null; then
+            SNAP_LEFT=$SNAP
+            echo "jetson-uefi-deploy: WARNING: SNAPSHOT_LEFT: the private snapshot of the host key and user file could not be deleted: $SNAP on this host may still hold a private key and password hashes. Delete that directory by hand" >&2
+        fi ;;
+    esac
     SNAP=""
+    return 0
+}
+unsnap_exit() {
+    local rc=$?
+    trap - EXIT
+    set +e
+    unsnap
+    if [ -n "$SNAP_LEFT" ] && [ "$rc" = 0 ]; then rc=1; fi
+    exit "$rc"
 }
 
 # Refuse anything that is not a PE32+ image: the firmware would just
@@ -427,12 +473,20 @@ case "$MODE" in
         # else (a directory, a dangling link, a device, an unreadable file)
         # stops the run here, before the board is contacted: taking it for
         # "absent" would delete the board's working file (review C4).
+        #
+        # "Not there" comes only from a listing of <dir> that succeeded
+        # and does not hold the name (review round 4, C2). A test such as
+        # [ ! -e <dir>/passwd ] is also true when the lookup fails, and a
+        # listing that failed part-way lacks names that are there: either
+        # would schedule the removal of the board's file.
+        ssh_listing=$(ls -A1 -- "$SRC_DIR") \
+            || die "could not list $SRC_DIR (the listing failed or stopped part-way); a name that was not seen is not taken for absent, and nothing on the board was changed"
         present=()
         SSH_PRESENT=()   # names to copy
         SSH_ABSENT=()    # names to remove from the ESP
         for f in host_ed25519_key passwd; do
             p="$SRC_DIR/$f"
-            if [ ! -e "$p" ] && [ ! -L "$p" ]; then
+            if ! grep -qxF -- "$f" <<< "$ssh_listing"; then
                 SSH_ABSENT+=("$f")
             elif [ -f "$p" ] && [ -r "$p" ]; then
                 present+=("$p"); SSH_PRESENT+=("$f")
@@ -449,7 +503,7 @@ case "$MODE" in
         # unchecked. A new 0700 directory, deleted on every exit.
         SNAP=$(umask 077 && mktemp -d "${TMPDIR:-${XDG_RUNTIME_DIR:-/tmp}}/slmos-ssh-snap.XXXXXXXXXX") \
             || { SNAP=""; die "could not make a private snapshot directory; nothing on the board was changed"; }
-        trap unsnap EXIT
+        trap unsnap_exit EXIT
         present=()
         for f in "${SSH_PRESENT[@]}"; do
             cp -- "$SRC_DIR/$f" "$SNAP/$f" \
@@ -547,7 +601,9 @@ STAGE=""
 unstage_remote() {
     local rc=$? try
     trap - EXIT
+    set +e      # nothing below may end this handler before its last line
     unsnap
+    if [ -n "$SNAP_LEFT" ] && [ "$rc" = 0 ]; then rc=1; fi
     [ -n "$STAGE" ] || exit "$rc"
     for try in 1 2 3; do
         if "${SSH[@]}" "rm -rf -- $(printf '%q' "$STAGE") && [ ! -e $(printf '%q' "$STAGE") ]" 2>/dev/null; then
@@ -655,20 +711,79 @@ fsck_or_die() {
 # cached copies (#1187): fsync on the block device issues a FLUSH
 # (blkdev_fsync); `nvme flush` asks the namespace directly; then the
 # caches are dropped so the checks below read the drive.
+#
+# Every step is checked here by hand and the first that fails ends the
+# function with status 1: `set -e` does not act inside a function called
+# as `flush_esp || ...` or from an exit handler, where a failed sync or
+# nvme flush used to be passed over and only the last command's status
+# came back (#1400 review round 4, C4).
 flush_esp() {
-    sync
-    sync "$esp_dev"
     local disk
+    sync || { echo "flush: sync failed" >&2; return 1; }
+    sync "$esp_dev" || { echo "flush: sync $esp_dev failed" >&2; return 1; }
     disk=$(lsblk -no PKNAME "$(readlink -f "$esp_dev")" 2>/dev/null | head -n1 || true)
     case "$disk" in
         nvme*) if command -v nvme >/dev/null 2>&1; then
-                   nvme flush "/dev/$disk" >/dev/null
+                   nvme flush "/dev/$disk" >/dev/null \
+                       || { echo "flush: nvme flush /dev/$disk failed" >&2; return 1; }
                else
                    echo "nvme-cli missing: relying on the block-device fsync flush" >&2
                fi ;;
     esac
-    blockdev --flushbufs "$esp_dev"
-    echo 3 > "$drop"
+    blockdev --flushbufs "$esp_dev" \
+        || { echo "flush: blockdev --flushbufs $esp_dev failed" >&2; return 1; }
+    echo 3 > "$drop" || { echo "flush: dropping the caches failed" >&2; return 1; }
+}
+
+# What is at <path> on the mounted ESP (a path relative to its root)?
+# Sets $kind to absent, file, dir or other and returns 0; returns 1, with
+# $kind empty, when that could not be found out.
+#
+# The rule for all of sshd's state (#1400 review round 4, C2): a name is
+# absent only when a listing of its directory succeeded and does not
+# hold it. A lookup that fails is a failure, never "not there": a test
+# such as [ ! -e path ] is also true on an I/O error, and taking that for
+# absence let --ssh-state-clear report success over files still there
+# and let an install treat an earlier run's marker as its own. FAT names
+# ignore case, so the name is compared without it.
+ssh_kind() {
+    local rel="$1" parent="" name listing line
+    kind=""
+    case "$rel" in */*) parent=${rel%/*}; name=${rel##*/} ;; *) name=$rel ;; esac
+    if [ -n "$parent" ]; then
+        ssh_kind "$parent" || return 1
+        case "$kind" in
+            absent) return 0 ;;             # nothing can be under it
+            dir) kind="" ;;
+            *) kind=""; return 1 ;;         # asked for a name under a non-directory
+        esac
+    fi
+    listing=$(find "$mnt/${parent:+$parent/}" -mindepth 1 -maxdepth 1 -printf '%y/%f\n') \
+        || return 1
+    kind=absent
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        if [ "${line#?/}" = "$name" ] || [ "${line,,}" = "${line%%/*}/${name,,}" ]; then
+            case "${line%%/*}" in f) kind=file ;; d) kind=dir ;; *) kind=other ;; esac
+            break
+        fi
+    done <<< "$listing"
+    return 0
+}
+
+# The sha256 of a file of sshd's state, into $got: 64 hex digits, or
+# "absent", or "not-a-file". Returns 1 when the lookup or the read
+# failed (then $got is empty).
+ssh_sha() {
+    got=""
+    ssh_kind "$1" || return 1
+    case "$kind" in
+        absent) got=absent ;;
+        file) got=$(sha256sum "$mnt/$1" | cut -d' ' -f1) || { got=""; return 1; }
+              [[ "$got" =~ ^[0-9a-f]{64}$ ]] || { got=""; return 1; } ;;
+        *) got=not-a-file ;;
+    esac
+    return 0
 }
 
 # Boot entry number for a label ("" if none).
@@ -712,6 +827,10 @@ if [ "$mode" = check ]; then
     for f in EFI/BOOT/BOOTAA64.efi EFI/BOOT/BOOTAA64.EFI; do
         [ ! -e "$mnt/$f" ] || echo "esp: WARNING $f present: the NVMe removable-media entry boots it"
     done
+fi
+{   # ssh_note: for --check's listing and for the install (S0), which
+    # prints the host key fingerprints with it. In a group only to keep
+    # its place and indentation in this file.
     # sshd's host key and user file (#1400): what is there, never what
     # is in it. The fingerprint is of the public half (bytes 80..111 of
     # the key file), the one `sshd fingerprint` and ssh clients show.
@@ -791,13 +910,34 @@ if [ "$mode" = check ]; then
         # names are not (scripts/slmos-ssh-state.py check does both).
         note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ' || true) (line shape checked; cost values and repeated names are not checked here)"
     }
-    ssh_seen=0; ssh_marker=0; ssh_left=""
-    for f in "$mnt"/slmos/ssh/*; do
-        [ -e "$f" ] || continue
+}
+if [ "$mode" = check ]; then
+    # What is under slmos/ssh comes from listings that succeeded
+    # (ssh_kind's rule): a lookup that fails ends --check with an error,
+    # and a tree that is not "slmos is a directory, slmos/ssh is a
+    # directory" is reported as what it is, not as "none" (#1400 review
+    # round 4, C11: a regular file named slmos/ssh matched no name in
+    # the old `for f in slmos/ssh/*` and read as no state at all).
+    ssh_seen=0; ssh_marker=0; ssh_left=""; ssh_malformed=""; ssh_names=""
+    ssh_kind slmos || { echo "esp: the lookup of slmos on the ESP failed: whether a host key or user file is there is not known" >&2; exit 1; }
+    case "$kind" in
+        absent) ;;
+        dir)
+            ssh_kind slmos/ssh || { echo "esp: the lookup of slmos/ssh on the ESP failed: whether a host key or user file is there is not known" >&2; exit 1; }
+            case "$kind" in
+                absent) ;;
+                dir) ssh_names=$(find "$mnt/slmos/ssh/" -mindepth 1 -maxdepth 1 -printf '%y/%f\n' | LC_ALL=C sort -t/ -k2) \
+                         || { echo "esp: slmos/ssh on the ESP could not be listed: what is in it is not known" >&2; exit 1; } ;;
+                *) ssh_malformed="slmos/ssh is there and is not a directory" ;;
+            esac ;;
+        *) ssh_malformed="slmos is there and is not a directory" ;;
+    esac
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
         ssh_seen=1
-        n=${f##*/}; note=""
+        n=${line#?/}; f="$mnt/slmos/ssh/$n"; note=""
         # FAT names ignore case: the boot finds HOST_ED25519_KEY too.
-        if [ -f "$f" ]; then
+        if [ "${line%%/*}" = f ]; then
             case "${n,,}" in
                 installing)
                     ssh_marker=1
@@ -813,9 +953,15 @@ if [ "$mode" = check ]; then
             note="not a regular file: the boot will refuse it"; size=-; sum16=-
         fi
         printf 'esp:   slmos/ssh/%-18s %6s  %s  %s\n' "$n" "$size" "$sum16" "$note"
-    done
-    [ "$ssh_seen" = 1 ] || echo "esp:   slmos/ssh: none (a NET_SSHD boot makes a host key for that boot only and has no users)"
-    if [ "$ssh_marker" = 1 ]; then
+    done <<< "$ssh_names"
+    if [ -n "$ssh_malformed" ]; then
+        echo "esp:   slmos/ssh: MALFORMED: $ssh_malformed"
+        echo "esp: WARNING SSH_STATE_BAD_ESP: $ssh_malformed, so the ESP has no place for sshd's host key and user file. --ssh-state and --ssh-state-clear stop on it (exit 10) and change nothing; what a boot does with it has not been tested. It was not made by this script: see docs/deploy/jetson-uefi-direct.md (exit code 10)"
+    elif [ "$ssh_seen" != 1 ]; then
+        echo "esp:   slmos/ssh: none (a NET_SSHD boot makes a host key for that boot only and has no users)"
+    fi
+    if [ -n "$ssh_malformed" ]; then :
+    elif [ "$ssh_marker" = 1 ]; then
         echo "esp: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there, so the host key and user file above may not belong together: the next boot refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear"
     elif [ -n "$ssh_left" ]; then
         echo "esp: WARNING SSH_STATE_LEFTOVER:$ssh_left left by an install that stopped before it changed the files in use; the boot ignores it, and the next --ssh-state or --ssh-state-clear removes it"
@@ -917,34 +1063,53 @@ ssh_five=(host_ed25519_key passwd host_ed25519_key.new passwd.new installing)
 ssh_phase=none      # none, temp (S1), marker (S2), change (S3), commit (S4), cut, done
 ssh_tmp=()          # the .new files this run wrote (ESP paths)
 ssh_mark_made=0     # 1 once this run started to create M
+ssh_bad_said=0      # 1 once S0 has printed its SSH_STATE_BAD_ESP line
 ssh_dirs_made=()    # directories this run made, innermost first
 
 ssh_state_list() {  # the five names, from the mount at $mnt
-    local n p
+    local n
     for n in "${ssh_five[@]}"; do
-        p="$mnt/$ssh_d/$n"
-        if [ ! -e "$p" ] && [ ! -L "$p" ]; then printf '  %s/%-21s absent\n' "$ssh_d" "$n"
-        elif [ -f "$p" ] && [ ! -L "$p" ]; then printf '  %s/%-21s sha256=%s\n' "$ssh_d" "$n" "$(sha256sum "$p" | cut -c1-16)"
-        else printf '  %s/%-21s not a regular file\n' "$ssh_d" "$n"; fi
+        if ! ssh_sha "$ssh_d/$n"; then printf '  %s/%-21s not known (the lookup or the read failed)\n' "$ssh_d" "$n"
+        elif [ "$got" = absent ]; then printf '  %s/%-21s absent\n' "$ssh_d" "$n"
+        elif [ "$got" = not-a-file ]; then printf '  %s/%-21s not a regular file\n' "$ssh_d" "$n"
+        else printf '  %s/%-21s sha256=%s\n' "$ssh_d" "$n" "${got:0:16}"; fi
     done
+}
+
+# A lookup that failed inside the install: an error of the step it is in
+# (the exit handler gives the step's exit code), never "absent".
+ssh_lookup_die() {
+    echo "the lookup of $1 on the ESP failed (step $2): whether it is there is not known, and it is not taken for absent" >&2
+    exit 1
 }
 
 # S1 and S2 failed before any file in use changed: take this run's marker
 # (first, so a cut here leaves only temporaries the boot never reads) and
 # its temporaries off again, and see from a fresh mount that they went.
+#
+# Returns 0: removed and seen gone. 1: something could not be removed, or
+# could not be seen gone. 2: the removals were made but a flush of the
+# drive failed (sync, umount, nvme flush, blockdev), so they may not be
+# on the drive and nothing read afterwards shows what the drive holds:
+# the caller must not say that the old state is back (#1400 review round
+# 4, C4).
 ssh_state_tidy() {
     local p left=0
     mount "$esp_dev" "$mnt" || return 1
     if [ "$ssh_mark_made" = 1 ]; then rm -f "$mnt/$ssh_mark" || left=1; fi
     for p in "${ssh_tmp[@]+"${ssh_tmp[@]}"}"; do rm -f "$mnt/$p" || left=1; done
     for p in "${ssh_dirs_made[@]+"${ssh_dirs_made[@]}"}"; do rmdir "$mnt/$p" 2>/dev/null || true; done
-    sync
-    umount "$mnt" || return 1
-    flush_esp || return 1
+    sync || { umount "$mnt" 2>/dev/null; return 2; }
+    umount "$mnt" || return 2
+    flush_esp || return 2
     fsck.vfat -n "$esp_dev" >/dev/null 2>&1 || return 1
     mount -o ro "$esp_dev" "$mnt" || return 1
-    if [ "$ssh_mark_made" = 1 ] && [ -e "$mnt/$ssh_mark" ]; then left=1; fi
-    for p in "${ssh_tmp[@]+"${ssh_tmp[@]}"}"; do [ ! -e "$mnt/$p" ] || left=1; done
+    if [ "$ssh_mark_made" = 1 ]; then
+        if ! ssh_kind "$ssh_mark" || [ "$kind" != absent ]; then left=1; fi
+    fi
+    for p in "${ssh_tmp[@]+"${ssh_tmp[@]}"}"; do
+        if ! ssh_kind "$p" || [ "$kind" != absent ]; then left=1; fi
+    done
     umount "$mnt" || return 1
     return "$left"
 }
@@ -968,19 +1133,33 @@ ssh_state_exit() {
     case "$ssh_phase" in
         temp|marker)
             if [ "$fsck_failed" = 1 ]; then tidied=fsck
-            elif ssh_state_tidy; then tidied=yes
-            else tidied=failed; umount "$mnt" 2>/dev/null; fi ;;
+            else
+                ssh_state_tidy
+                case $? in 0) tidied=yes ;; 2) tidied=unflushed ;; *) tidied=failed ;; esac
+                umount "$mnt" 2>/dev/null
+            fi ;;
     esac
-    if [ "$ssh_phase" != none ] && [ "$ssh_phase" != done ]; then
+    case "$ssh_phase" in none|preflight|done) ;; *)
         if mount -o ro "$esp_dev" "$mnt" 2>/dev/null; then
             listing=$(ssh_state_list)
-            if [ -e "$mnt/$ssh_mark" ] || [ -L "$mnt/$ssh_mark" ]; then mark=present; else mark=absent; fi
+            # The marker is absent only when a listing says so.
+            if ssh_kind "$ssh_mark"; then
+                if [ "$kind" = absent ]; then mark=absent; else mark=present; fi
+            fi
         fi
-        umount "$mnt" 2>/dev/null
-    fi
+        umount "$mnt" 2>/dev/null ;;
+    esac
     rmdir "$mnt" 2>/dev/null
-    # Only words from here on.
+    # Only words from here on. The exit code is the step's, whatever
+    # status the command that failed returned (mount's 32, a signal's
+    # 141): S0 10, S1 and S2 1, later 9 (#1400 review round 4, C6).
     case "$ssh_phase" in none|done) exit "$rc" ;; esac
+    if [ "$ssh_phase" = preflight ]; then
+        if [ "$ssh_bad_said" != 1 ]; then
+            echo "SSH_STATE_BAD_ESP: the check of the ESP before the install could not be completed (step S0: a mount, a lookup or a read failed, status $rc). Nothing on the ESP was changed" >&2 2>/dev/null
+        fi
+        exit 10
+    fi
     {
         if [ -n "$listing" ]; then
             echo "ssh-state: on the ESP now (fresh read-only mount):"
@@ -988,15 +1167,29 @@ ssh_state_exit() {
         else
             echo "ssh-state: the ESP could not be mounted to list what is on it; run --check"
         fi
+        # A flush that failed while this run's own marker was being taken
+        # off again: the marker may still be on the drive, whatever the
+        # listing above shows.
+        if [ "$tidied" = unflushed ] && [ "$ssh_mark_made" = 1 ]; then mark=unflushed; fi
         case "$ssh_phase:$tidied:$mark" in
             cut:*)
-                echo "ssh-state: (test cut: nothing was tidied; marker $mark)" ;;
+                echo "ssh-state: (test cut: nothing was tidied; marker $mark)"
+                rc=11 ;;
             temp:yes:absent|marker:yes:absent)
-                echo "ssh-state: the install stopped before any file in use was changed; the temporary files this run wrote (and its install marker, if it had made one) were removed and seen gone on a fresh mount. The next boot does what it would have done before this run" ;;
+                echo "ssh-state: the install stopped before any file in use was changed; the temporary files this run wrote (and its install marker, if it had made one) were removed and seen gone on a fresh mount. The next boot does what it would have done before this run"
+                rc=1 ;;
             temp:fsck:absent|marker:fsck:absent)
-                echo "SSH_STATE_LEFTOVER: the install stopped on an fsck error before any file in use was changed. Nothing was removed from a FAT that fsck does not pass: the temporary files this run wrote are still there (listed above). The boot never reads a .new file. Do not repair the ESP; report the fsck output (#1187)" ;;
+                echo "SSH_STATE_LEFTOVER: the install stopped on an fsck error before any file in use was changed. Nothing was removed from a FAT that fsck does not pass: the temporary files this run wrote are still there (listed above). The boot never reads a .new file. Do not repair the ESP; report the fsck output (#1187)"
+                rc=1 ;;
             temp:failed:absent|marker:failed:absent)
-                echo "SSH_STATE_LEFTOVER: the install stopped before any file in use was changed, but a temporary file could not be removed, or the check after removing it failed (listed above). The boot never reads a .new file: the next boot does what it would have done before this run. The next --ssh-state or --ssh-state-clear removes it" ;;
+                echo "SSH_STATE_LEFTOVER: the install stopped before any file in use was changed, but a temporary file could not be removed, or the check after removing it failed (listed above). The boot never reads a .new file: the next boot does what it would have done before this run. The next --ssh-state or --ssh-state-clear removes it"
+                rc=1 ;;
+            temp:unflushed:absent|marker:unflushed:absent)
+                echo "SSH_STATE_LEFTOVER: the install stopped before any file in use was changed and before this run had made an install marker. The temporary files it wrote were removed, but a flush of the drive failed (sync, umount, nvme flush or blockdev --flushbufs; the line above says which), so the removal may not be on the drive and the listing above may not be what the drive holds. This run does not say that the ESP is as it was before. The boot never reads a .new file. Run --check after the next power cycle; the next --ssh-state or --ssh-state-clear removes a leftover"
+                rc=1 ;;
+            *:unflushed:unflushed)
+                echo "PARTIAL_INSTALL: the install stopped before any file in use was changed. Its install marker $ssh_mark and temporary files were removed, but a flush of the drive failed (sync, umount, nvme flush or blockdev --flushbufs; the line above says which), so the removal may not be on the drive: the marker may still be there, whatever the listing above shows, and this run does not say that the ESP is as it was before. If the marker is there, the next boot reads neither file, refuses both and does not start sshd. Run --check after the next power cycle; finish with --ssh-state <dir>, or remove everything with --ssh-state-clear"
+                rc=9 ;;
             *:unknown)
                 echo "PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step ${step}), and what is on the ESP now is not known. If the install marker $ssh_mark is there, the next boot reads neither file, refuses both and does not start sshd. Run --check"
                 rc=9 ;;
@@ -1027,7 +1220,9 @@ ssh_cut_here() {
 }
 
 ssh_state_install() {
-    local op kind a b c n p i got bad="" first=1 had_dir=0
+    local op a b c n p i bad="" first=1 had_dir=0
+    local top_kind=absent dir_kind=absent key_now=none key_new=""
+    # ($kind, $got and $note are set by ssh_kind, ssh_sha and ssh_note.)
     local -a news=() news_src=() news_sum=() rms=()
     local -A old=()
     for op in "$@"; do
@@ -1039,40 +1234,77 @@ ssh_state_install() {
     done
     trap ssh_state_exit EXIT
 
-    # S0: preflight. Nothing is changed while anything is in the way.
+    # S0: preflight. Nothing is changed while anything is in the way, or
+    # while what is there could not be found out: every answer below
+    # comes from ssh_kind, and a lookup that fails ends the run here
+    # (exit 10) with nothing changed.
+    ssh_phase=preflight
     mount -o ro "$esp_dev" "$mnt"
-    for p in slmos "$ssh_d"; do
-        if [ -e "$mnt/$p" ] || [ -L "$mnt/$p" ]; then
-            if [ ! -d "$mnt/$p" ] || [ -L "$mnt/$p" ]; then bad="$bad $p (not a directory)"; fi
-        fi
-    done
-    for n in "${ssh_five[@]}"; do
-        p="$mnt/$ssh_d/$n"
-        if [ -e "$p" ] || [ -L "$p" ]; then
-            if [ ! -f "$p" ] || [ -L "$p" ]; then bad="$bad $ssh_d/$n (not a regular file)"; fi
-        fi
-    done
-    [ ! -d "$mnt/$ssh_d" ] || had_dir=1
+    ssh_kind slmos || ssh_lookup_die slmos S0
+    top_kind=$kind
+    case "$top_kind" in
+        absent) ;;
+        dir) ssh_kind "$ssh_d" || ssh_lookup_die "$ssh_d" S0
+             dir_kind=$kind
+             case "$dir_kind" in absent|dir) ;; *) bad="$bad $ssh_d (not a directory)" ;; esac ;;
+        *) bad="$bad slmos (not a directory)" ;;
+    esac
+    if [ "$dir_kind" = dir ]; then
+        had_dir=1
+        for n in "${ssh_five[@]}"; do
+            ssh_kind "$ssh_d/$n" || ssh_lookup_die "$ssh_d/$n" S0
+            case "$kind" in absent|file) ;; *) bad="$bad $ssh_d/$n (not a regular file)" ;; esac
+        done
+    fi
     if [ -z "$bad" ]; then
-        for p in "${news[@]+"${news[@]}"}" "${rms[@]+"${rms[@]}"}"; do old[$p]=$(sha "$p"); done
+        for p in "${news[@]+"${news[@]}"}" "${rms[@]+"${rms[@]}"}"; do
+            ssh_sha "$p" || ssh_lookup_die "$p" S0
+            old[$p]=$got
+        done
+        # The host key on the board now and the one this run brings, by
+        # fingerprint, before anything changes (review round 4, S4).
+        # Nothing ties a state directory to a board: the fingerprints are
+        # how the operator sees that the directory given is this board's.
+        ssh_sha "$ssh_d/host_ed25519_key" || ssh_lookup_die "$ssh_d/host_ed25519_key" S0
+        if [ "$got" = absent ]; then key_now="none"
+        else note=""; ssh_note "$mnt/$ssh_d/host_ed25519_key" host_ed25519_key; key_now=$note; fi
+        key_new="unchanged (this run does not touch it)"
+        for ((i = 0; i < ${#news[@]}; i++)); do
+            if [ "${news[i]}" = "$ssh_d/host_ed25519_key" ]; then
+                note=""; ssh_note "${news_src[i]}" host_ed25519_key; key_new=$note
+            fi
+        done
+        for p in "${rms[@]+"${rms[@]}"}"; do
+            [ "$p" != "$ssh_d/host_ed25519_key" ] || key_new="none (this run removes the host key: the board then makes one for each boot)"
+        done
     fi
     umount "$mnt"
     if [ -n "$bad" ]; then
+        ssh_bad_said=1
         echo "SSH_STATE_BAD_ESP: in the way on the ESP:$bad. The install needs slmos and $ssh_d to be directories (or absent) and its five names in $ssh_d to be regular files (or absent). Nothing on the ESP was changed" >&2
         exit 10
     fi
     if [ "${#news[@]}" -eq 0 ] && [ "$had_dir" = 0 ]; then
+        # From listings that succeeded: slmos, or slmos/ssh in it, is not
+        # among the names its directory holds.
         echo "esp: $ssh_d absent: no host key, user file, temporary file or install marker to remove"
         ssh_phase=done
         return 0
     fi
+    echo "esp: host key on the board now:  $key_now"
+    echo "esp: host key after this run:    $key_new"
+    case "$key_new" in
+        unchanged*) ;;
+        "$key_now") echo "esp: the host key stays the same" ;;
+        *) [ "$key_now" = none ] || echo "esp: NOTE: the host key CHANGES. Nothing ties a state directory to a board: if the directory given was made for another board, this board gets that board's key and users; put this board's own directory back with --ssh-state. SSH clients that know the old key will refuse the new one" ;;
+    esac
 
     # S1: the temporaries.
     ssh_phase=temp
     if [ "${#news[@]}" -gt 0 ]; then
         mount "$esp_dev" "$mnt"
-        if [ ! -d "$mnt/slmos" ]; then ssh_dirs_made=(slmos); mkdir "$mnt/slmos"; fi
-        if [ ! -d "$mnt/$ssh_d" ]; then ssh_dirs_made=("$ssh_d" "${ssh_dirs_made[@]+"${ssh_dirs_made[@]}"}"); mkdir "$mnt/$ssh_d"; fi
+        if [ "$top_kind" = absent ]; then ssh_dirs_made=(slmos); mkdir "$mnt/slmos"; fi
+        if [ "$dir_kind" = absent ]; then ssh_dirs_made=("$ssh_d" "${ssh_dirs_made[@]+"${ssh_dirs_made[@]}"}"); mkdir "$mnt/$ssh_d"; fi
         for ((i = 0; i < ${#news[@]}; i++)); do
             ssh_tmp+=("${news[i]}.new")
             rm -f "$mnt/${news[i]}.new"
@@ -1084,7 +1316,7 @@ ssh_state_install() {
         fsck_or_die "AFTER the temporary files were written (step S1; the files in use were not changed)"
         mount -o ro "$esp_dev" "$mnt"
         for ((i = 0; i < ${#news[@]}; i++)); do
-            got=$(sha "${news[i]}.new")
+            ssh_sha "${news[i]}.new" || ssh_lookup_die "${news[i]}.new" "$ssh_phase"
             [ "$got" = "${news_sum[i]}" ] || bad="$bad ${news[i]}.new (${got:0:16}, expected ${news_sum[i]:0:16})"
         done
         umount "$mnt"
@@ -1099,20 +1331,30 @@ ssh_state_install() {
     # S2: the marker, on the drive before the first change.
     ssh_phase=marker
     mount "$esp_dev" "$mnt"
-    if [ ! -e "$mnt/$ssh_mark" ]; then
-        ssh_mark_made=1
-        printf 'jetson-uefi-deploy.sh: an install of the host key and user file is in progress or did not finish\n' > "$mnt/$ssh_mark"
-    else
-        echo "esp: $ssh_mark was already there (an earlier install did not finish); finishing with this one"
-    fi
+    # This run owns the marker only if a listing showed that there was
+    # none: a lookup that fails must not make an earlier install's marker
+    # this run's own, which a failure in this step would then remove
+    # (review round 4, C2).
+    ssh_kind "$ssh_mark" || ssh_lookup_die "$ssh_mark" S2
+    case "$kind" in
+        absent)
+            ssh_mark_made=1
+            printf 'jetson-uefi-deploy.sh: an install of the host key and user file is in progress or did not finish\n' > "$mnt/$ssh_mark" ;;
+        file)
+            echo "esp: $ssh_mark was already there (an earlier install did not finish); finishing with this one" ;;
+        *)
+            echo "$ssh_mark on the ESP is not a regular file (step S2). The files in use were not changed" >&2
+            exit 1 ;;
+    esac
     sync
     umount "$mnt"
     flush_esp
     fsck_or_die "AFTER the install marker was written (step S2; the files in use were not changed)"
     mount -o ro "$esp_dev" "$mnt"
-    [ -f "$mnt/$ssh_mark" ] || bad=" $ssh_mark (absent)"
+    ssh_kind "$ssh_mark" || ssh_lookup_die "$ssh_mark" S2
+    [ "$kind" = file ] || bad=" $ssh_mark ($kind)"
     for ((i = 0; i < ${#news[@]}; i++)); do
-        got=$(sha "${news[i]}.new")
+        ssh_sha "${news[i]}.new" || ssh_lookup_die "${news[i]}.new" "$ssh_phase"
         [ "$got" = "${news_sum[i]}" ] || bad="$bad ${news[i]}.new (${got:0:16}, expected ${news_sum[i]:0:16})"
     done
     umount "$mnt"
@@ -1145,13 +1387,15 @@ ssh_state_install() {
     fsck_or_die "AFTER the files were changed (step S3)"
     mount -o ro "$esp_dev" "$mnt"
     for ((i = 0; i < ${#news[@]}; i++)); do
-        got=$(sha "${news[i]}")
+        ssh_sha "${news[i]}" || ssh_lookup_die "${news[i]}" "$ssh_phase"
         [ "$got" = "${news_sum[i]}" ] || bad="$bad ${news[i]} (${got:0:16}, expected ${news_sum[i]:0:16})"
     done
     for p in "${rms[@]+"${rms[@]}"}" "$ssh_d/host_ed25519_key.new" "$ssh_d/passwd.new"; do
-        [ ! -e "$mnt/$p" ] || bad="$bad $p (still there)"
+        ssh_kind "$p" || ssh_lookup_die "$p" "$ssh_phase"
+        [ "$kind" = absent ] || bad="$bad $p (still there)"
     done
-    [ -f "$mnt/$ssh_mark" ] || bad="$bad $ssh_mark (gone before the commit)"
+    ssh_kind "$ssh_mark" || ssh_lookup_die "$ssh_mark" S3
+    [ "$kind" = file ] || bad="$bad $ssh_mark (gone before the commit)"
     umount "$mnt"
     if [ -n "$bad" ]; then
         echo "the ESP does not hold what step S3 wrote:$bad (fresh mount)" >&2
@@ -1170,13 +1414,15 @@ ssh_state_install() {
     flush_esp
     fsck_or_die "AFTER the install marker was removed (step S4)"
     mount -o ro "$esp_dev" "$mnt"
-    [ ! -e "$mnt/$ssh_mark" ] || bad=" $ssh_mark (still there)"
+    ssh_kind "$ssh_mark" || ssh_lookup_die "$ssh_mark" S4
+    [ "$kind" = absent ] || bad=" $ssh_mark (still there)"
     for ((i = 0; i < ${#news[@]}; i++)); do
-        got=$(sha "${news[i]}")
+        ssh_sha "${news[i]}" || ssh_lookup_die "${news[i]}" "$ssh_phase"
         [ "$got" = "${news_sum[i]}" ] || bad="$bad ${news[i]} (${got:0:16}, expected ${news_sum[i]:0:16})"
     done
     for p in "${rms[@]+"${rms[@]}"}" "$ssh_d/host_ed25519_key.new" "$ssh_d/passwd.new"; do
-        [ ! -e "$mnt/$p" ] || bad="$bad $p (still there)"
+        ssh_kind "$p" || ssh_lookup_die "$p" "$ssh_phase"
+        [ "$kind" = absent ] || bad="$bad $p (still there)"
     done
     umount "$mnt"
     if [ -n "$bad" ]; then

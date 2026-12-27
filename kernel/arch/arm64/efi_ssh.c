@@ -120,6 +120,11 @@ static void efi_ssh_read_file(efi_system_table_t *st, efi_file_protocol_t *dir,
         return;
     }
     if (status != EFI_SUCCESS || h == NULL) {
+        /* A success with no handle is a failure, and its record must not
+         * say EFI_SUCCESS (#1400 review round 4, C13). */
+        if (status == EFI_SUCCESS) {
+            status = EFI_DEVICE_ERROR;
+        }
         efi_ssh_set(f, BOOT_SSH_READ_ERROR, 0, status);
         efi_print(st, u": ! open error ");
         efi_ssh_print_hex(st, status);

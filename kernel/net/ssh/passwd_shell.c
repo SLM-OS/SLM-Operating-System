@@ -37,7 +37,9 @@ static const char *result_str(int rc)
     case PASSWD_E_FULL:       return "user table full";
     case PASSWD_E_EXISTS:     return "user already exists";
     case PASSWD_E_LAST_USER:  return "refusing to remove last user";
-    case PASSWD_E_FORMAT:     return "passwd file format error";
+    case PASSWD_E_FORMAT:     return "/mnt/files/etc/passwd has a line that cannot be read "
+                                     "(the [passwd] WARN line shows it); nothing changed. "
+                                     "Repair or remove that line first";
     case PASSWD_E_KDF:        return "kdf failure";
     case PASSWD_E_COST:       return "passwd entry cost factor too high (corrupt /etc/passwd?)";
     case PASSWD_E_TOO_BIG:    return "/mnt/files/etc/passwd is too large to change; nothing changed";

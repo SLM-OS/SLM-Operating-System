@@ -203,8 +203,16 @@ stub prints the firmware's error and both files count as refused, not as
 absent (`[slmos] ssh: ! <call> failed, error 0x...; cannot tell whether a
 host key or user file is there: both refused`). Otherwise a firmware fault
 would quietly give the board a new host key and an empty user list. A
-directory or file that is there but cannot be opened or read is refused
-the same way.
+`\slmos\ssh` that is there but cannot be opened refuses both files the
+same way (`[slmos] ssh: ! cannot open \slmos\ssh, error 0x...; host key
+and user file refused`), and so does a marker lookup (next paragraph) that
+fails with anything but "not found". Past that point the two files are
+handled one by one: a file that is there but cannot be opened, sized or
+read is refused by itself, and the other file is still read and judged on
+its own content. (An open that reports success without giving a file
+handle counts as such an error, recorded as `EFI_DEVICE_ERROR`.) With a
+refused key and a good user file, for example, the users are loaded and
+sshd does not start.
 
 Both files are also refused when `\slmos\ssh\installing` is there. It is
 the marker `--ssh-state` writes before it changes the files and removes
@@ -240,12 +248,44 @@ the ESP has changed. The two files are then installed as a pair: each is
 written under a temporary name (`<name>.new`), flushed and read back from
 a fresh read-only mount; the marker `installing` is written and flushed;
 the temporary files are renamed over the files in use; the marker is
-removed. A run that fails before the marker leaves the files in use as
-they were and removes its temporary files; one that fails or is cut off
-after it leaves the marker, and the next boot refuses both files instead
-of using one old and one new one (`PARTIAL_INSTALL`, exit 9; the table of
-every case is in
-[the deploy guide](deploy/jetson-uefi-direct.md#what-an-interrupted-install-leaves)).
+removed. Where the marker is left and where it is not:
+
+- a run that fails before the marker step leaves the files in use as they
+  were, writes no marker, and removes its temporary files (exit 1; a
+  failure of the check before the first write is exit 10);
+- a run that fails in the marker step, before any file in use has
+  changed, removes the marker it wrote and its temporary files, and
+  ends with exit 1 once a fresh mount shows them gone. The marker stays
+  (`PARTIAL_INSTALL`, exit 9) when that removal or its flush fails, and
+  when the marker was already there from an earlier install: a run never
+  removes a marker it did not write before it has finished the install;
+- a run that fails or is cut off after the first rename leaves the marker,
+  and nothing is tidied (`PARTIAL_INSTALL`, exit 9). The files in use are
+  read back from a fresh mount and compared with the checked files before
+  the marker is removed, so a wrong file found there keeps the marker;
+- a run that fails while it removes the marker may leave it or not
+  (exit 9); without it the new pair is complete and the boot uses it.
+
+While the marker is there the next boot refuses both files instead of
+using one old and one new one. The table of every case is in
+[the deploy guide](deploy/jetson-uefi-direct.md#what-an-interrupted-install-leaves).
+A name on the ESP counts as absent only when a listing of its directory
+succeeded and lacks the name; a lookup that fails stops the run with an
+error and is never read as "not there". Before the marker is written the
+script prints the fingerprint of the host key on the board and of the one
+it installs (`esp: host key on the board now: ...`, `esp: host key after
+this run: ...`) and says whether the key changes. Nothing ties a state
+directory to a board: installing another board's directory is not
+refused, and those two lines are where the operator sees it.
+
+**One operator per board, one run at a time.** Nothing locks the ESP or
+the host directory. Two `--ssh-state` or `--ssh-state-clear` runs on one
+board at the same moment can leave the host key of one directory beside
+the user file of the other with no marker, and of two `adduser`, `passwd`
+or `deluser` runs of `slmos-ssh-state.py` on one directory at the same
+moment one change is lost. In the lab the labctl claim on the board keeps
+a second operator away; a transaction lock on the board and a file lock
+on the host are tracked in #1924.
 `--put` and `--rm` refuse a path in `slmos/ssh`. The script
 deletes its staged copies from the board's `/dev/shm`
 ([`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson) says
@@ -262,7 +302,11 @@ any temporary file and the marker; since only the boot volume is read, the
 next boot then has no key file and no user file, whatever another volume
 holds.
 `jetson-uefi-deploy.sh --check` lists what is there: size, a sha256 prefix,
-the key's public fingerprint and the user names, never the contents. It
+the key's public fingerprint and the user names, never the contents. A
+tree that is not "`slmos/ssh` is a directory" (a regular file or a link
+named `slmos` or `slmos/ssh`) is reported as `MALFORMED` with an
+`SSH_STATE_BAD_ESP` warning, never as "no SSH state", and a lookup that
+fails ends `--check` with exit 1. It
 derives the fingerprint and the names only from a file that passed the
 boot's own envelope checks under the name it has, and names only from a
 user file in which every line is a user line (it checks the shape of each
@@ -304,10 +348,11 @@ rule below, a NUL byte, more than 32 users). A user name is 1 to 32 bytes
 with no `:`, no control byte (below 0x20, or 0x7F) and no `#` as its first
 byte; bytes from 0x80 up are allowed and not interpreted, and the length
 counts bytes, so a name in UTF-8 may hold fewer than 32 characters. The
-kernel (`boot_pw_name_ok()`), `slmos-ssh-state.py` (`name_ok()`) and the
-console-only-users change (#1886, `username_storable()`) use this one
-rule, and the kernel test and the host tool's test run the same list of
-names. `slmos-ssh-state.py adduser` itself makes only names of letters,
+kernel (`boot_pw_name_ok()`) and `slmos-ssh-state.py` (`name_ok()`) use
+this one rule, and the kernel test and the host tool's test run the same
+list of names. The rule covers the boot partition's user file only: a
+check of the names typed at the shell's `adduser` is not on this branch
+and arrives with the console-only-users change (PR #1886). `slmos-ssh-state.py adduser` itself makes only names of letters,
 digits, `.`, `_` and `-`, and prints a byte outside ASCII as `\xNN`. The cost part of a line has one spelling, `N=<n>,r=<n>,p=<n>`:
 those three fields in that order, each number in its one decimal spelling
 (one to three digits, no leading zero), with nothing else between or
@@ -316,8 +361,24 @@ after wrapping (`N=4294967311`), a field given twice or an unknown field
 are all refused, by the kernel and by `slmos-ssh-state.py` alike. Of the
 lines in that spelling, the accepted values are `N` from 1 to 15 (the
 tools write 15; a lower value is a weaker hash and exists for the tests),
-`r=8` and `p=1`. No line of a refused user file is used. A file is
-refused too when the firmware could not say whether it exists, or when
+`r=8` and `p=1`; `slmos-ssh-state.py check` and `show` flag every user
+below 15 (`WARNING: WEAK_HASH`), and `adduser` and `passwd` print a
+warning when one of the tool's two test variables
+(`SLMOS_SSH_STATE_TEST_LOG2N`, `SLMOS_SSH_STATE_TEST_SALT`) takes effect.
+No line of a refused user file is used.
+
+The one spelling is the boot partition's rule. The LittleFS store
+(`/mnt/files/etc/passwd`, Pi 5 and QEMU) keeps reading the older spelling
+too: a line with `N=015` written by an earlier build still logs its user
+in, and the next change to the store writes every line back in the one
+spelling. A line there that cannot be read at all (a `[passwd] WARN` at
+load names it) is skipped for logins, and while one is present `adduser`,
+`passwd` and `deluser` are refused and change nothing (`/mnt/files/etc/passwd
+has a line that cannot be read ...; nothing changed. Repair or remove that
+line first`): a rewrite would otherwise drop that line, and with it an
+account, without anyone having asked.
+
+A boot-partition file is refused too when the firmware could not say whether it exists, or when
 the install marker is there (both above). The reasons are the strings of `boot_ssh_verdict_str()`
 (`kernel/src/boot_ssh.c`). The SHA-256 finds damage; it is not a signature,
 and anyone who can write the file can write a matching one
@@ -670,7 +731,7 @@ host-key fingerprint.
 | `kernel/tests/test_sshd.c` | 25 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
-| `kernel/tests/test_boot_ssh.c` | 45 cases (30 without `NET_SSHD`) | Host key and user file from the boot partition (#1400): envelope bounds and the wipe of its hash context, the take-once record, the latched "this boot has a record" flag, the EFI stub against a fake firmware (only the boot volume is read, a second volume with valid files is never touched, no volume search, each failing firmware call undetermined or refused, the install marker refuses both files), and the two stores with a record (used, missing, damaged, bad content, the user-name rule, stack copies wiped on every path, run-time changes in memory only). Built in every non-Pi-5 ARM64 kernel; counted apart from the 91 below ([`testing.md`](testing.md)) |
+| `kernel/tests/test_boot_ssh.c` | 46 cases (30 without `NET_SSHD`) | Host key and user file from the boot partition (#1400): envelope bounds and the wipe of its hash context, the take-once record, the latched "this boot has a record" flag, the EFI stub against a fake firmware (only the boot volume is read, a second volume with valid files is never touched, no volume search, each failing firmware call undetermined or refused, the install marker refuses both files), and the two stores with a record (used, missing, damaged, bad content, the user-name rule, stack copies wiped on every path, run-time changes in memory only). Built in every non-Pi-5 ARM64 kernel; counted apart from the 91 below ([`testing.md`](testing.md)) |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 
@@ -696,7 +757,11 @@ pinned by `test_rename_replaces_existing_destination` in the default
 suite. `test_fs_write_errors.c` fails each card write of a save in turn (#1579),
 and each card read of `passwd`, the host-key load and `cp` (#1609); with
 `NET_SSHD=ON` it also checks a power cut after each write of a `passwd`, a
-kill while `passwd` has its new file open, and two changes at once. Those
+kill while `passwd` has its new file open (the killed change wipes as many
+stack areas as a whole one and leaves no byte unwiped), two changes at
+once, and a store with a line that cannot be read (`adduser`, `passwd` and
+`deluser` refused, the file byte for byte as it was; a line in the older
+`N=015` spelling still read and rewritten in the one spelling). Those
 tests make their hashes at N=2^10 (`passwd_test_log2_n`, test kernels only),
 as one at N=2^15 takes about 10 s under TCG.
 

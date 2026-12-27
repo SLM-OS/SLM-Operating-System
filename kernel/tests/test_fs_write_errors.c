@@ -37,6 +37,7 @@
 #include "test_wait.h"
 #if defined(NET_SSHD)
 #include "../include/kill_defer.h"
+#include "../include/wipe_witness.h"
 #include "../net/ssh/host_key.h"
 #include "../net/ssh/passwd.h"
 #endif
@@ -1382,6 +1383,98 @@ static void test_passwd_power_cut_old_or_new(void)
     }
 }
 
+/* ---- A line the store cannot read (#1400 review round 4, C7) ---- */
+
+/* A change is made of the lines that parse. With a line that does not, the
+ * new file used to be written without it: that user was gone for good.
+ * Every change is refused instead and the file stays byte for byte. */
+static void passwd_unreadable_line(struct lfs_mount *files)
+{
+    static char base[1024], with[1024], now[1024];
+    static const char odd[] = "carl:$scrypt$N=15,r=8,p=1,x=1$c2FsdA$aGFzaA:0:/\n";
+    const int blen = make_users(files, base, sizeof(base));
+    TEST_ASSERT_TRUE(blen > 0);
+    TEST_ASSERT_TRUE((size_t)blen + sizeof(odd) < sizeof(with));
+
+    /* ann, the line that does not parse, bob. */
+    int al = 0;
+    const char *ann = user_line(base, blen, "ann", &al);
+    TEST_ASSERT_NOT_NULL(ann);
+    /* `al` counts the line's '\n'. */
+    TEST_ASSERT_TRUE(ann == base && al < blen && base[al - 1] == '\n');
+    size_t pos = 0;
+    memcpy(with, base, (size_t)al);
+    pos += (size_t)al;
+    memcpy(with + pos, odd, sizeof(odd) - 1);
+    pos += sizeof(odd) - 1;
+    memcpy(with + pos, base + al, (size_t)(blen - al));
+    pos += (size_t)(blen - al);
+    TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(files, PW, with, pos));
+
+    const int set = passwd_set("ann", "ann-new");
+    const int add = passwd_adduser("dora", "dora-pw");
+    const int del = passwd_deluser("bob");
+    const int n = read_file(files, PW, now, sizeof(now));
+    uart_printf("  passwd with an unreadable line: set rc=%d, adduser rc=%d, "
+                "deluser rc=%d, file %d bytes (was %u)\n", set, add, del, n,
+                (unsigned)pos);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_FORMAT, set);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_FORMAT, add);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_FORMAT, del);
+    TEST_ASSERT_EQUAL_INT((int)pos, n);
+    TEST_ASSERT_EQUAL_MEMORY(with, now, pos);
+    /* The users whose lines parse still log in. */
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("ann", "ann-old"));
+}
+
+/* The LittleFS store took a cost number with a leading zero ("N=015")
+ * before #1400, so it still does: that user logs in, and a change by
+ * another user keeps the line (rewritten in the one spelling). */
+static void passwd_old_cost_spelling(struct lfs_mount *files)
+{
+    static char base[1024], old[1024], now[1024];
+    static const char key[] = "$scrypt$N=";
+    const int blen = make_users(files, base, sizeof(base));
+    TEST_ASSERT_TRUE(blen > 0 && (size_t)blen + 2u < sizeof(old));
+
+    /* ann's line is the first: "N=15" becomes "N=015". */
+    const char *at = strstr(base, key);
+    TEST_ASSERT_NOT_NULL(at);
+    const size_t num = (size_t)(at - base) + sizeof(key) - 1;
+    TEST_ASSERT_TRUE(memcmp(base, "ann:", 4) == 0 && num < 32u);
+    memcpy(old, base, num);
+    old[num] = '0';
+    memcpy(old + num + 1, base + num, (size_t)blen - num);
+    TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(files, PW, old, (size_t)blen + 1u));
+
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("ann", "ann-old"));
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_deluser("bob"));
+    const int n = read_file(files, PW, now, sizeof(now));
+    int al = 0;
+    const char *ann = user_line(now, n, "ann", &al);
+    uart_printf("  passwd with \"N=015\": file %d bytes after deluser bob\n", n);
+    TEST_ASSERT_EQUAL_INT(1, line_count(now, n));
+    TEST_ASSERT_NOT_NULL(ann);
+    /* Written back in the one spelling: ann's line as adduser made it. */
+    TEST_ASSERT_EQUAL_INT(al, (int)(strchr(base, '\n') - base) + 1);
+    TEST_ASSERT_EQUAL_MEMORY(base, ann, (size_t)al);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("ann", "ann-old"));
+}
+
+static void test_passwd_unreadable_line_refuses_change(void)
+{
+    struct lfs_mount *files = files_begin();
+    if (files) {
+        bad_detach();
+        passwd_unreadable_line(files);
+        if (!Unity.current_test_failed) {
+            passwd_old_cost_spelling(files);
+        }
+        (void)littlefs_remove(files, PW);
+        files_end(files);
+    }
+}
+
 #if defined(ENABLE_BOOT_TESTS)  /* the hooks exist only there */
 /* ---- Kill and a second change while `passwd` writes its file ---- */
 
@@ -1481,11 +1574,23 @@ static void passwd_kill(struct lfs_mount *files)
     static char base[1024], now[1024];
     static struct change c = { .user = "ann", .pw = "ann-killed" };
     struct lfs_entry_info info;
-    const int blen = make_users(files, base, sizeof(base));
+    TEST_ASSERT_TRUE(make_users(files, base, sizeof(base)) > 0);
+
+    /* The same change, not killed: the number of stack areas it wipes
+     * (wipe_witness.h). The killed one below must wipe as many: with the
+     * kill pending, kill_defer_exit() ends the task inside passwd.c, and
+     * a wipe left to the caller (the entry with the new salt and hash)
+     * never ran (#1400 review round 4, C8). */
+    const uint32_t w0 = wipe_witness_calls();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_set("ann", "ann-ref"));
+    const uint32_t wipes_whole = wipe_witness_calls() - w0;
+    const int blen = read_file(files, PW, base, sizeof(base));
     TEST_ASSERT_TRUE(blen > 0);
+    const uint32_t dirty = wipe_witness_dirty();
 
     memset((void *)&tmp_pause, 0, sizeof(tmp_pause));
     passwd_test_tmp_open_hook = pause_hook;
+    const uint32_t w1 = wipe_witness_calls();
     TEST_ASSERT_TRUE(start_change(&c));
     TEST_ASSERT_TRUE_MESSAGE(test_wait_until("passwd in the hook", paused, NULL,
                                              TEST_WAIT_S(60)) >= 0,
@@ -1494,13 +1599,20 @@ static void passwd_kill(struct lfs_mount *files)
     TEST_ASSERT_TRUE(test_wait_until("killed passwd gone", change_gone, &c,
                                      TEST_WAIT_S(10)) >= 0);
     passwd_test_tmp_open_hook = NULL;
+    const uint32_t wipes_killed = wipe_witness_calls() - w1;
 
     const int n = read_file(files, PW, now, sizeof(now));
     const bool handles = files_handles_free(files);
     const bool tmp = littlefs_stat_path(files, PW_TMP, &info) == 0;
     uart_printf("  kill in passwd: kill rc=%d, passwd returned=%d, file %d bytes, "
-                "handles free=%d, .tmp left=%d\n", krc, c.done, n, handles, tmp);
+                "handles free=%d, .tmp left=%d, stack areas wiped %u (a whole "
+                "change: %u)\n", krc, c.done, n, handles, tmp,
+                (unsigned)wipes_killed, (unsigned)wipes_whole);
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, krc);
+    TEST_ASSERT_FALSE_MESSAGE(c.done, "the killed passwd returned to its caller");
+    TEST_ASSERT_TRUE_MESSAGE(wipes_killed == wipes_whole,
+                             "the killed passwd left a stack copy unwiped");
+    TEST_ASSERT_EQUAL_UINT32(dirty, wipe_witness_dirty());
     TEST_ASSERT_TRUE(users_kept(base, blen, now, n));
     TEST_ASSERT_TRUE_MESSAGE(handles, "the killed passwd left a file handle open");
     TEST_ASSERT_FALSE_MESSAGE(tmp, "the killed passwd left /etc/passwd.tmp");
@@ -1958,6 +2070,7 @@ int test_suite_fs_write_errors(void)
     RUN_TEST(test_host_key_unsaved_key_is_usable);
     RUN_TEST(test_passwd_read_error_keeps_users);
     RUN_TEST(test_passwd_oversized_file_keeps_users);
+    RUN_TEST(test_passwd_unreadable_line_refuses_change);
     RUN_TEST(test_host_key_read_error_keeps_key);
     RUN_TEST(test_passwd_power_cut_old_or_new);
 #if defined(ENABLE_BOOT_TESTS)

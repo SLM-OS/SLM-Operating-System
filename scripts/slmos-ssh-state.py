@@ -32,6 +32,17 @@ Usage:
   check    verify files (envelope, checksum, content) the way the kernel
            does at boot; exit 1 if any would be refused.
 
+check and show also flag (WARNING: WEAK_HASH, exit status unchanged) every
+user whose scrypt cost is below N=15. Only the two test variables make
+such a line: SLMOS_SSH_STATE_TEST_LOG2N (a lower cost) and
+SLMOS_SSH_STATE_TEST_SALT (a fixed salt) are for the host tests, and
+adduser and passwd print a warning whenever one takes effect.
+
+One run at a time: nothing locks <dir>. adduser, passwd and deluser read
+the user file, change it and replace it whole, so of two runs on one
+directory at the same moment one change is lost (a file lock is #1924).
+The same holds for the deploy script's --ssh-state on one board.
+
 The directory holds a private key and password hashes: a new one is
 created with mode 0700 and the files with 0600. An existing directory that
 group or others can enter is refused by every command that writes there
@@ -244,8 +255,27 @@ def check_file(path, kind):
         if ed25519_public(payload[:32]) != payload[32:]:
             raise Refused("its public half does not belong to its private half")
         return "host key, fingerprint " + fingerprint(payload[32:]), payload
-    names = [name_text(n) for n, _ in parse_passwd(payload)]
-    return "user file, %d user(s): %s" % (len(names), ", ".join(names) or "-"), payload
+    entries = parse_passwd(payload)
+    names = [name_text(n) for n, _ in entries]
+    text = "user file, %d user(s): %s" % (len(names), ", ".join(names) or "-")
+    weak = weak_users(entries)
+    if weak:
+        text += ("; WARNING: WEAK_HASH: %d user(s) with a scrypt cost below N=%d, which only a "
+                 "test hook makes (quick to guess from the file): %s"
+                 % (len(weak), SCRYPT_LOG2_N, ", ".join(weak)))
+    return text, payload
+
+
+def weak_users(entries):
+    """The names (for printing) of the entries whose scrypt cost is below
+    the one this tool and the kernel write. The boot accepts such a line,
+    so `check` and `show` pass it, with a warning (review round 4, S1)."""
+    weak = []
+    for name, line in entries:
+        cost = COST_RE.fullmatch(line.split(":", 1)[1][len("$scrypt$"):].split("$", 1)[0])
+        if int(cost.group(1)) < SCRYPT_LOG2_N:
+            weak.append(name_text(name))
+    return weak
 
 
 def write_private(path, data):
@@ -351,12 +381,26 @@ def read_password(args):
 
 def passwd_line(name, password):
     # Test hooks (scripts/tests/test-slmos-ssh-state.sh): a fixed salt and a
-    # low cost make the output reproducible and quick. Never set otherwise.
+    # low cost make the output reproducible and quick. Never set otherwise:
+    # each one that takes effect is announced on stderr, so a variable left
+    # in a shell cannot weaken a real user file unnoticed.
     salt_hex = os.environ.get("SLMOS_SSH_STATE_TEST_SALT")
-    salt = bytes.fromhex(salt_hex) if salt_hex else os.urandom(SALT_LEN)
-    log2_n = int(os.environ.get("SLMOS_SSH_STATE_TEST_LOG2N", SCRYPT_LOG2_N))
+    try:
+        salt = bytes.fromhex(salt_hex) if salt_hex else os.urandom(SALT_LEN)
+        log2_n = int(os.environ.get("SLMOS_SSH_STATE_TEST_LOG2N") or SCRYPT_LOG2_N)
+    except ValueError:
+        raise Refused("bad test salt or cost") from None
     if len(salt) != SALT_LEN or not 0 < log2_n <= SCRYPT_LOG2_N:
         raise Refused("bad test salt or cost")
+    if salt_hex:
+        print("slmos-ssh-state: WARNING: SLMOS_SSH_STATE_TEST_SALT is set: the hash of %s "
+              "is made with that fixed salt, not a random one (test hook; not for a "
+              "board in use)" % name, file=sys.stderr)
+    if log2_n != SCRYPT_LOG2_N:
+        print("slmos-ssh-state: WARNING: SLMOS_SSH_STATE_TEST_LOG2N is set: the hash of %s "
+              "is made with scrypt N=%d, not N=%d, and is quick to guess from the file "
+              "(test hook; not for a board in use)" % (name, log2_n, SCRYPT_LOG2_N),
+              file=sys.stderr)
     digest = hashlib.scrypt(password, salt=salt, n=1 << log2_n, r=SCRYPT_R, p=SCRYPT_P,
                             maxmem=256 * 1024 * 1024, dklen=HASH_LEN)
     return "%s:$scrypt$N=%d,r=%d,p=%d$%s$%s:0:/" % (

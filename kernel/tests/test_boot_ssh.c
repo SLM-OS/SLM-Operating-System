@@ -644,6 +644,7 @@ struct fake_file {
     uint64_t size;
     uint64_t read_error_at;     /* EFI_DEVICE_ERROR at this offset */
     efi_status_t open_error;    /* returned by Open instead of a handle */
+    bool open_null;             /* Open succeeds with no handle */
     uint64_t chunk;             /* bytes per Read call; 0: all asked for */
 };
 
@@ -822,7 +823,7 @@ static efi_status_t fake_open(efi_file_protocol_t *self, efi_file_protocol_t **o
     if (f->open_error != EFI_SUCCESS) {
         return f->open_error;
     }
-    if (what == 4 && h->vol->marker_null) {
+    if ((what == 4 && h->vol->marker_null) || f->open_null) {
         *out = NULL;
         return EFI_SUCCESS;
     }
@@ -1280,6 +1281,27 @@ static void test_stub_directory_or_file_failure_is_refused(void)
     TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, g_rec.passwd.status);
     TEST_ASSERT_TRUE(g_rec.key.efi_status == EFI_DEVICE_ERROR);
     assert_tidy();
+
+    /* The same from one file's Open (review round 4, C13): a read error
+     * whose recorded status is a failure, not EFI_SUCCESS; the other file
+     * is still read. Each file in turn. */
+    for (int which = 0; which < 2; which++) {
+        fw_reset();
+        boot = add_volume(true, true);
+        set_file(&boot->key, g_file, kn);
+        set_file(&boot->passwd, g_file2, pn);
+        struct boot_ssh_file *bad = which == 0 ? &g_rec.key : &g_rec.passwd;
+        struct boot_ssh_file *good = which == 0 ? &g_rec.passwd : &g_rec.key;
+        (which == 0 ? &boot->key : &boot->passwd)->open_null = true;
+        efi_ssh_load(FAKE_IMAGE, &fake_st, &g_rec);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ_ERROR, bad->status);
+        TEST_ASSERT_TRUE(bad->efi_status == EFI_DEVICE_ERROR);
+        TEST_ASSERT_EQUAL_UINT32(0, bad->len);
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_READ, good->status);
+        assert_tidy();
+        take_refused(which == 0 ? BOOT_SSH_KIND_HOST_KEY : BOOT_SSH_KIND_PASSWD,
+                     BOOT_SSH_V_READ_ERROR);
+    }
 }
 
 /* Both files undetermined with the firmware's status, no file opened, and
@@ -1586,6 +1608,9 @@ static void test_stub_bounds_the_sizes(void)
 #include "lfs.h"
 #include "littlefs_slm.h"
 #include "passwd.h"
+#include "sshd.h"
+#include "sshd_test.h"
+#include "uart.h"
 #include "vfs.h"
 
 static int g_saved_log2_n;
@@ -1821,6 +1846,83 @@ static void test_host_key_store_runs_under_its_lock(void)
     TEST_ASSERT_EQUAL_UINT32(10, g_store_entries);
     TEST_ASSERT_EQUAL_UINT32(0, g_store_unlocked);
     TEST_ASSERT_FALSE(host_key_test_boot_lock_is_held());
+}
+
+/* Review round 4, C9: the store's lock is released before the daemon has
+ * the key, so `sshd regenerate-host-key` from another shell can run
+ * between the two. sshd.c counts invalidations (g_hostkey_gen, #1918): a
+ * key read before one is neither cached nor published. Shown at both
+ * places where the other shell can come in, with the boot partition's key
+ * as the one that must not come back. */
+#define C9_PORT 2399u
+static uint8_t g_c9_new[HOST_KEY_RAW_BUF_LEN];
+static int g_c9_rc;
+static unsigned g_c9_runs;
+static void c9_regenerate(void)     /* sshd_shell.c do_regenerate() */
+{
+    if (g_c9_runs++ == 0u) {
+        g_c9_rc = host_key_regenerate(g_c9_new);
+        (void)sshd_stop();
+        sshd_invalidate_hostkey();
+    }
+}
+
+static void c9_run(bool at_cache)
+{
+    rec_empty(&g_rec);
+    rec_put(&g_rec, BOOT_SSH_KIND_HOST_KEY, g_file, make_key_file(g_file));
+    boot_with(&g_rec);
+    (void)sshd_stop();
+    sshd_invalidate_hostkey();
+    g_c9_runs = 0;
+    g_c9_rc = -99;
+    memset(g_c9_new, 0, sizeof(g_c9_new));
+
+    if (at_cache) {
+        sshd_test_before_cache(c9_regenerate);
+    } else {
+        sshd_test_before_publish(c9_regenerate);
+    }
+    const int rc = sshd_start(C9_PORT);
+    sshd_test_before_cache(NULL);
+    sshd_test_before_publish(NULL);
+    const bool listening = sshd_listening();
+    const uint8_t *pub = sshd_internal_public_key();
+    const bool cached = pub != NULL;
+    /* What the next start loads. */
+    const int load = sshd_test_load_hostkey();
+    pub = sshd_internal_public_key();
+    const bool is_new = pub != NULL &&
+                        memcmp(pub, g_c9_new + HOST_KEY_PRIV_LEN, HOST_KEY_PUB_LEN) == 0;
+    const bool is_old = pub != NULL && memcmp(pub, k_pub, HOST_KEY_PUB_LEN) == 0;
+    (void)sshd_stop();
+    sshd_invalidate_hostkey();
+    secure_zero(g_c9_new, sizeof(g_c9_new));
+
+    uart_printf("  regenerate %s: start rc=%d, listening=%d, key cached=%d; "
+                "next load rc=%d, new key=%d, boot partition's key=%d\n",
+                at_cache ? "before the cache takes the key"
+                         : "before the context is published",
+                rc, listening, cached, load, is_new, is_old);
+    TEST_ASSERT_EQUAL_UINT32(1, g_c9_runs);
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, g_c9_rc);
+    TEST_ASSERT_TRUE_MESSAGE(rc == SSHD_E_NO_HOSTKEY,
+        "sshd started with a host key that had been replaced");
+    TEST_ASSERT_FALSE(listening);
+    TEST_ASSERT_FALSE_MESSAGE(cached, "the replaced host key stayed cached");
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, load);
+    TEST_ASSERT_TRUE_MESSAGE(is_new, "the next start does not get the new key");
+    TEST_ASSERT_FALSE(is_old);
+}
+
+static void test_host_key_regenerated_during_start_is_not_used(void)
+{
+    c9_run(true);
+    if (!Unity.current_test_failed) {
+        c9_run(false);
+    }
+    sshd_test_before_cache(NULL);
+    sshd_test_before_publish(NULL);
 }
 
 static void test_users_come_from_the_record(void)
@@ -2259,6 +2361,7 @@ int test_suite_boot_ssh(void)
     RUN_TEST(test_host_key_damaged_is_refused_not_replaced);
     RUN_TEST(test_host_key_regenerate_lasts_this_boot);
     RUN_TEST(test_host_key_store_runs_under_its_lock);
+    RUN_TEST(test_host_key_regenerated_during_start_is_not_used);
     RUN_TEST(test_users_come_from_the_record);
     RUN_TEST(test_users_run_time_changes_stay_in_memory);
     RUN_TEST(test_users_missing_file);
