@@ -435,6 +435,9 @@ static int harness_run_suites(void)
     /* #1347: the suite's network requirement (a DHCP bind on one
      * interface, a loopback TCP round trip); named skips only. */
     RUN_SUITE(test_suite_net_require);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_SUITE(test_suite_session_end);  /* killed / stopped remote sessions */
+#endif
     RUN_SUITE(test_suite_net_http);
     RUN_SUITE(test_suite_net_link);  /* #25 carrier contract; after test_net */
     RUN_SUITE(test_suite_netif_multi);  /* #25 eth0 + usb0; before test_cdc_ecm */

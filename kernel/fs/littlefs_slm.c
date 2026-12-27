@@ -634,6 +634,13 @@ void littlefs_thaw(struct lfs_mount *mnt)
 
 int littlefs_file_open(struct lfs_mount *mnt, const char *path, int flags)
 {
+    int handle;
+    return littlefs_file_open_recorded(mnt, path, flags, &handle);
+}
+
+int littlefs_file_open_recorded(struct lfs_mount *mnt, const char *path, int flags,
+                                int *record)
+{
     if (!mnt || !mnt->in_use || !path) {
         return LFS_ERR_INVAL;
     }
@@ -659,6 +666,7 @@ int littlefs_file_open(struct lfs_mount *mnt, const char *path, int flags)
         return err;
     }
 
+    *record = handle;       /* a kill is refused until the unlock */
     mnt_unlock(mnt);
     return handle;
 }

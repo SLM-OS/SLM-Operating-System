@@ -41,6 +41,7 @@
 #include "config.h"
 #include "debug.h"
 #include "pi_mutex.h"
+#include "session_reap.h"
 #include "slm_ffi.h"
 #include "string.h"
 #include "task.h"
@@ -461,6 +462,9 @@ int task_kill_deferring_wait(struct task *t, uint32_t generation, uint32_t wait_
      * registry lock, left things behind. After a clean end this finds
      * nothing. */
     (void)rust_slm_recover_killed();
+    /* A shell session's task leaves its file handles and connection to the
+     * release task (#1802). */
+    session_reap_poll();
     return rc;
 }
 

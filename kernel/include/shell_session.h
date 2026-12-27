@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "config.h"
+#include "session_reap.h"
 #include "vfs.h"
 #include "shell.h"
 #include "shell_io.h"
@@ -174,7 +175,31 @@ struct shell_session {
     uint16_t read_prefetch_pos;     /* Next byte to consume in [pos, len) */
     uint16_t read_prefetch_len;     /* Bytes currently in prefetch */
     bool     read_after_cr;         /* Last text byte was CR: skip a LF */
+
+    /* What a kill of the session's task releases by (#1802, #1578): the task
+     * (kill_defer_task_token(), 0 before it has bound the session) and the
+     * node that hands the session to the release task. */
+    uint64_t            task_token;
+    struct session_reap reap;
 };
+
+/*
+ * Who releases a session. Only its own task does, at its end, or, if that
+ * task was killed, the release task (session_reap.h). The creator has the
+ * task watched (session_reap_watch()) before it can run; the task ends that in
+ * the same IRQs-off step in which it gives the session back. If it is killed,
+ * the watch's killed() calls shell_session_task_killed() and posts a node whose release() calls
+ * shell_session_close_resources() and then gives the session back. A kill can
+ * stop the task's own release at any point, so each step may be done twice.
+ */
+
+/* The task that runs `s` was killed: drop its Lua states, without their
+ * finalizers. For the killed() of its watch; never sleeps. */
+void shell_session_task_killed(struct shell_session *s);
+
+/* Close what `s` and its task hold open: the file of a framed upload, a
+ * binary transfer, the Lua state. Sleeps. Leaves the io and the pool slot. */
+void shell_session_close_resources(struct shell_session *s);
 
 /* Get the singleton console session (UART-backed). Always non-NULL
  * once the shell subsystem has been initialized. */
@@ -188,7 +213,8 @@ struct shell_session *shell_session_alloc(void);
 /* Return a session previously obtained from shell_session_alloc to
  * the pool. Safe to call with NULL or the console session (no-op in
  * both cases). The caller is responsible for closing the shell_io
- * before freeing. */
+ * before freeing. Closes the session's resources first if they still are
+ * open; does not sleep after shell_session_close_resources(). */
 void shell_session_free(struct shell_session *s);
 
 /* Pool slots currently allocated (#1392 leak counter). */
@@ -204,11 +230,16 @@ uint32_t shell_session_bind_refused(void);
 uint32_t shell_session_task_slot(const struct task *t);
 
 /* Defensive cleanup for an in-flight xput upload that's still
- * active when its owning session is torn down (peer RST, task
- * forced exit, etc.). Closes the LittleFS file handle held in
+ * active when its owning session is torn down (peer RST, killed
+ * task). Closes the LittleFS file handle held in
  * `s->xput.fd` if any, preventing a leak in the
- * LFS_SLM_MAX_FILES = 4 pool. Implementation in shell_fs.c. */
+ * LFS_SLM_MAX_FILES = 4 pool. Sleeps. Implementation in shell_fs.c. */
 void shell_xput_session_close_for(struct shell_session *s);
+
+/* End the xput-bin and xget-bin transfers that the killed task `token`
+ * (kill_defer_task_token()) was in: close the file, then let the next
+ * transfer start. Sleeps. Implementation in shell_fs.c. */
+void shell_bin_xfer_release_task(uint64_t token);
 
 /* Initialize the console session. Must be called once before any
  * shell_session_current() call. Safe to call multiple times — only
