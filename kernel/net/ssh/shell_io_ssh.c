@@ -328,7 +328,8 @@ struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
     io->echo_enabled    = io_echo_enabled;
     io->read_buf        = io_read_buf;
     io->set_binary_mode = io_set_binary_mode;
-    io->ctx             = c;
+    io->delivers_crlf   = true;
+    io->ctx            = c;
     return io;
 }
 
