@@ -1677,6 +1677,14 @@ static void outsider_task(void *arg)
     (void)arg;
     static char line[] = "sshd regenerate-host-key";
     outsider.keeps_out = sshd_test_fixture_keeps_out();
+    if (!outsider.keeps_out) {
+        /* No fixture keeps this task out (it ran too late, or the keep-out
+         * is broken): the three calls below would then be real ones, on
+         * the board's daemon and its host key. The test fails on
+         * `keeps_out`. */
+        outsider.done = true;
+        task_exit();
+    }
     outsider.gen_before = sshd_lifecycle_generation();
     outsider.start_rc = sshd_start(2396u);
     outsider.stop_rc = sshd_stop();
@@ -1699,6 +1707,7 @@ static void test_fixture_keeps_other_tasks_out_of_sshd(void)
                                                TASK_PRIORITY_IDLE);
     bool ran = false;
     if (t != NULL) {
+        const uint32_t gen = t->generation;     /* before the add */
         task_set_affinity(t, 0);
         scheduler_add_task(t);
         /* The command needs the shell lock, which `ktest` holds. */
@@ -1706,8 +1715,16 @@ static void test_fixture_keeps_other_tasks_out_of_sshd(void)
         for (uint32_t ms = 0; ms < 5000u && !outsider.done; ms += 10u) {
             sleep_ms(10);
         }
-        shell_mutation_resume(paused);
         ran = outsider.done;
+        if (!ran) {
+            /* It must not go on once the fixture below has ended: end it
+             * first (it holds no lock where it can be waiting). */
+            (void)task_kill(t, gen);
+            for (uint32_t ms = 0; ms < 2000u && !task_is_over(t, gen); ms += 10u) {
+                sleep_ms(10);
+            }
+        }
+        shell_mutation_resume(paused);
     }
     const bool listening = sshd_listening();
     const bool owner_out = sshd_test_fixture_keeps_out();
@@ -1776,8 +1793,8 @@ static void test_session_fixture_leaves_client_slot(void)
 }
 
 /* sshd_stop() leaves a slot a test took: the slot has no pcb, and the
- * test's own task still uses its session (C2: a `sshd stop` typed while a
- * test waited disposed of the session the test then closed again). The
+ * test's own task still uses its session (a `sshd stop` typed while a
+ * test waited used to dispose of the session the test then closed again). The
  * listener here is the test's own, on a port of its own, started and
  * stopped inside the SSH test fixture with the fixture's host key. */
 static void test_sshd_stop_leaves_test_slot(void)
@@ -1805,6 +1822,9 @@ static void test_sshd_stop_leaves_test_slot(void)
     sshd_test_release_all_slots();
     void *c = sshd_test_take_slot();
     const size_t pushed = (c != NULL) ? sshd_test_ring_push(c, "x", 1) : 0u;
+    /* A key sshd still caches from an earlier start is the board's: drop
+     * it, so that this start loads (here: generates) the fixture's. */
+    sshd_invalidate_hostkey();
     const int start_rc = (c != NULL) ? sshd_start(2396u) : SSHD_E_LISTEN_FAIL;
     const int stop_rc = sshd_stop();
     const bool listening = sshd_listening();

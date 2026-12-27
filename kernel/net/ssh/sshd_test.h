@@ -24,7 +24,7 @@ void     sshd_test_release_slot(void *handle);
 
 /* Free every slot a test hook took (sshd_test_take_slot). Defensive reset
  * called at the start of each test that takes slots; tolerates earlier
- * tests that longjmp'd out of an assertion without releasing what they
+ * tests that returned from a failed assertion without releasing what they
  * held. A slot the listener gave to a client is left alone. */
 void     sshd_test_release_all_slots(void);
 

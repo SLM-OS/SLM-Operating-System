@@ -808,9 +808,24 @@ bool test_harness_run_busy(void)
 
 static const char ktest_source[] = "shell";
 
+/* How a run typed as `ktest` is told from the boot run: cmd_ktest() marks
+ * its filter, and tests that must leave an operator's state alone ask
+ * (test_harness_run_is_ktest()). Both on a filter of the caller's, so that
+ * a test can check the pair without starting a run. */
+void test_harness_filter_mark_ktest(test_filter_t *f)
+{
+    f->active = true;
+    f->source = ktest_source;
+}
+
+bool test_harness_filter_is_ktest(const test_filter_t *f)
+{
+    return f->active && f->source == ktest_source;
+}
+
 bool test_harness_run_is_ktest(void)
 {
-    return g_test_filter.active && g_test_filter.source == ktest_source;
+    return test_harness_filter_is_ktest(&g_test_filter);
 }
 
 static int harness_run_all_guarded(void);
@@ -875,8 +890,7 @@ static int cmd_ktest(int argc, char *argv[])
         shell_printf("ktest: busy: another test run is in progress\r\n");
         return TEST_HARNESS_KTEST_BUSY;
     }
-    f.active = true;
-    f.source = ktest_source;
+    test_harness_filter_mark_ktest(&f);
     g_test_filter = f;
     int failures = test_harness_run_keeping_session(harness_run_filtered);
     failures += harness_pd_witness_gate("end of ktest");

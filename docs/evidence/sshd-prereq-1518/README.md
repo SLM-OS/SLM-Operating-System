@@ -80,7 +80,7 @@ the network; in a kernel without the fixture every test is skipped):
 | `test_sshd_stop_leaves_test_slot` | fixture key files (the daemon it starts generates the fixture's key) | one own slot | starts sshd on port 2396 inside the fixture and stops it; drops sshd's cached key afterwards, so the next start reads the stored key | brings the stack up only if it is not initialised, and shuts down only that |
 | `test_killed_run_fixture_is_reset` | fixture password file (made by the task that is killed, removed by the reset) | one own slot, taken by the task that is killed and freed by the reset | none | - |
 
-`test_sshd_hostkey_retry.c` (25 tests). For every test but the first row:
+`test_sshd_hostkey_retry.c` (26 tests). For every test but the first row:
 the files are the fixture's key, `.pub` and conf files; no slot is taken;
 the daemon is started only inside the fixture (port 2397, and 2398 where
 a test plays the operator; never the operator's listener, since the test
@@ -92,7 +92,7 @@ shuts down only that stack.
 
 | Tests | Beyond the common part |
 |-------|------------------------|
-| `test_retry_fixture_skips_only_without_nic_or_carrier` | nothing at all (a pure function) |
+| `test_retry_fixture_skips_only_without_nic_or_carrier`, `test_retry_net_cycle_under_ktest_only_on_own_stack` | nothing at all (pure functions; the second is the rule of the row with the three network tests below, `n41`) |
 | `test_retry_fixture_uses_its_own_files` | checks that `host_key.c` gives the task the real key file's name before and after the fixture and the fixture's during it, that a regenerated key and its `.pub` land in the fixture's files, and that the fixture's files are gone at the end; the stored key is not looked at (`n05`) |
 | `test_retry_fixture_failed_setup_changes_nothing` | a second task holds the fixture; the refused setup leaves no file, no device fault, no hook and no listener (`n08`) |
 | `test_retry_suite_end_keeps_network_it_did_not_start` | calls the suite's end with the stack marked as not the suite's: it must stay up (`n22`) |

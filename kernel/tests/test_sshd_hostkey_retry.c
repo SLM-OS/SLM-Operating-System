@@ -483,8 +483,8 @@ static int key_on_disk(struct lfs_mount *files, uint8_t *buf, size_t cap)
     return n;
 }
 
-/* A stored key that loads; its bytes in `key`. (rt_end puts back whatever
- * the file held before, a damaged file included.) */
+/* A stored key that loads; its bytes in `key`. Inside the fixture this is
+ * the fixture's own key file, which rt_end() removes. */
 static bool stored_key(uint8_t key[HOST_KEY_RAW_BUF_LEN])
 {
     if (host_key_load_or_generate(key) == HOST_KEY_OK) {
@@ -1060,9 +1060,9 @@ static void test_retry_fixture_uses_its_own_files(void)
 #endif
 }
 
-/* A setup that fails changes nothing (C6: a failed rt_begin() used to
- * return with a copy of the board's key still in memory; there is no such
- * copy any more, and nothing else is left either). Another task owns the
+/* A setup that fails changes nothing (a failed rt_begin() used to return
+ * with a copy of the board's key still in memory; there is no such copy
+ * any more, and nothing else is left either). Another task owns the
  * SSH test fixture here, so rt_begin() must refuse: with a reason, the
  * device's operations and the three hooks as they were, no file made, and
  * the other task's fixture untouched. */
@@ -1102,6 +1102,7 @@ static void test_retry_fixture_failed_setup_changes_nothing(void)
     if (t == NULL) {
         TEST_FAIL_MESSAGE("no task");
     }
+    const uint32_t gen = t->generation;     /* before the add: see smp.h */
     scheduler_add_task(t);
     for (uint32_t ms = 0; ms < 2000u && !rt_other.ready; ms += 10u) {
         sleep_ms(10);
@@ -1126,9 +1127,15 @@ static void test_retry_fixture_failed_setup_changes_nothing(void)
      * counter shows that no hook of this file ran at all. */
     const uint32_t waits_before = rt.waits;
     uint32_t attempts = 0;
-    const int refused = sshd_autostart_test_start(RETRY_PORT, &attempts);
+    /* Only while the other task's fixture keeps this task out: without it
+     * the start would be a real one, on the board's own key. */
+    const bool asked = other_owns && !began && still_theirs;
+    const int refused = asked ? sshd_autostart_test_start(RETRY_PORT, &attempts) : 0;
     const uint32_t waits_after = rt.waits;
     const bool listening = sshd_listening();
+    if (asked && listening) {
+        (void)sshd_stop();              /* not refused: don't leave it up */
+    }
 
     rt_other.release = true;
     for (uint32_t ms = 0; ms < 2000u && !rt_other.done; ms += 10u) {
@@ -1136,7 +1143,11 @@ static void test_retry_fixture_failed_setup_changes_nothing(void)
     }
     const bool ended = rt_other.done;
     if (!ended) {
-        scheduler_terminate_task(t);
+        /* It holds no lock where it waits (sleep_ms), so a kill ends it. */
+        (void)task_kill(t, gen);
+        for (uint32_t ms = 0; ms < 2000u && !task_is_over(t, gen); ms += 10u) {
+            sleep_ms(10);
+        }
         sshd_test_fixture_forget();
     }
 
@@ -1198,20 +1209,49 @@ static void test_retry_suite_end_keeps_network_it_did_not_start(void)
  * sessions make the whole suite skip. In the boot run, which has no
  * operator and no session, they run on the stack the earlier suites left
  * up, as test_net_shutdown_* in test_net.c do. */
-static const char *net_cycle_would_cut_someone_off(void)
+static const char *net_cycle_skip_reason(bool is_ktest, bool stack_is_the_suites,
+                                         uint32_t telnet_sessions)
 {
     /* Under `ktest` the stack is the operator's unless the fixture brought
      * it up: the test then leaves it alone. (The boot run has no operator:
      * there the tests run on the stack the earlier suites left up.) */
-    if (test_harness_run_is_ktest() && !rt.net_started) {
+    if (is_ktest && !stack_is_the_suites) {
         return "this test restarts the network, and the stack that is up was "
                "not brought up by the suite; run it with the network stopped "
                "(`net stop`, from the serial console)";
     }
-    return (shell_io_tcp_active_count() != 0u)
+    return (telnet_sessions != 0u)
                ? "a telnet session is open and this test restarts the network; "
                  "run it from the serial console with no telnet session open"
                : NULL;
+}
+
+static const char *net_cycle_would_cut_someone_off(void)
+{
+    return net_cycle_skip_reason(test_harness_run_is_ktest(), rt.net_started,
+                                 shell_io_tcp_active_count());
+}
+
+/* The rule itself, case by case: the boot run never has the `ktest` case,
+ * so without this test nothing would show it. */
+static void test_retry_net_cycle_under_ktest_only_on_own_stack(void)
+{
+    const char *ktest_operators = net_cycle_skip_reason(true, false, 0u);
+    const char *ktest_own = net_cycle_skip_reason(true, true, 0u);
+    const char *ktest_own_telnet = net_cycle_skip_reason(true, true, 1u);
+    const char *boot = net_cycle_skip_reason(false, false, 0u);
+    const char *boot_telnet = net_cycle_skip_reason(false, false, 1u);
+
+    TEST_ASSERT_NOT_NULL_MESSAGE(ktest_operators,
+                                 "under ktest the operator's stack would be restarted");
+    TEST_ASSERT_TRUE_MESSAGE(ktest_own == NULL,
+                             "under ktest the suite's own stack is not used");
+    TEST_ASSERT_NOT_NULL_MESSAGE(ktest_own_telnet,
+                                 "a telnet session would be cut off under ktest");
+    TEST_ASSERT_TRUE_MESSAGE(boot == NULL, "the boot run does not use the stack that is up");
+    TEST_ASSERT_NOT_NULL_MESSAGE(boot_telnet, "a telnet session would be cut off");
+    TEST_ASSERT_TRUE_MESSAGE(ktest_operators != ktest_own_telnet,
+                             "the two reasons are told apart");
 }
 
 /* What a command typed in another session during a wait leaves behind. */
@@ -1461,6 +1501,7 @@ int test_suite_sshd_hostkey_retry(void)
     RUN_TEST(test_retry_fixture_leaves_listener_net_init_restores);
     RUN_TEST(test_retry_fixture_skips_only_without_nic_or_carrier);
     RUN_TEST(test_retry_suite_end_keeps_network_it_did_not_start);
+    RUN_TEST(test_retry_net_cycle_under_ktest_only_on_own_stack);
     RUN_TEST(test_host_key_damaged_and_unreadable_have_own_codes);
     RUN_TEST(test_host_key_short_read_is_a_read_failure);
     RUN_TEST(test_host_key_wrong_size_is_damaged_without_a_read);

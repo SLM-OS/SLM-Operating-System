@@ -856,11 +856,14 @@ tests elsewhere that do not keep them yet are listed in #1916.
   on the fixture's task; another task's reads, waits and key reads go
   through unchanged.
 - **The network stack.** The retry suite brings up only a stack that is not
-  initialised and shuts down only that one. Its four tests that take the
+  initialised and shuts down only that one. Its three tests that take the
   stack down and up again run, under `ktest`, only on a stack the suite
   brought up and never while a telnet session is open; in the boot run,
   where nobody else uses the stack, they run on the stack the earlier
-  suites left up.
+  suites left up. The boot run never takes the `ktest` branch, so the rule
+  has tests of its own: `test_retry_net_cycle_under_ktest_only_on_own_stack`
+  (the rule, case by case) and `test_ktest_run_is_told_from_boot_run` (how
+  a `ktest` run is recognised).
 
 Every hook this adds to `kernel/net/ssh/` is compiled only under
 `ENABLE_BOOT_TESTS`; a production image has none of them

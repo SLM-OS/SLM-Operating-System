@@ -74,6 +74,11 @@ int test_filter_from_cmdline(test_filter_t *f, const char *cmdline);
 /* Index of name in f->names, or -1. Exact, case-sensitive match. */
 int test_filter_index_of(const test_filter_t *f, const char *name);
 
+/* Defined in test_harness.c: what `ktest` does to its filter before the
+ * run, and how test_harness_run_is_ktest() recognises such a filter. */
+void test_harness_filter_mark_ktest(test_filter_t *f);
+bool test_harness_filter_is_ktest(const test_filter_t *f);
+
 /* ---- Active filter (one per kernel) ------------------------------------ */
 
 extern test_filter_t       g_test_filter;

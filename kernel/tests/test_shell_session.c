@@ -1417,12 +1417,42 @@ static void test_ktest_guard_reclaimed_from_killed_run(void)
     TEST_ASSERT_EQUAL_UINT32(1, resets_again);
 }
 
+/* A run typed as `ktest` is told from the boot run by its filter: tests
+ * that must leave an operator's state alone (the network-cycling tests of
+ * test_sshd_hostkey_retry.c) ask test_harness_run_is_ktest(). Checked on a
+ * filter of the test's own, marked the way cmd_ktest() marks its filter:
+ * a second `ktest` cannot be started from inside a run. */
+static void test_ktest_run_is_told_from_boot_run(void)
+{
+    test_filter_t f;
+    memset(&f, 0, sizeof(f));
+    const bool unmarked = test_harness_filter_is_ktest(&f);
+    f.active = true;
+    f.source = "build";                 /* a TEST_FILTER= boot run */
+    const bool boot_filtered = test_harness_filter_is_ktest(&f);
+    test_harness_filter_mark_ktest(&f);
+    const bool marked = test_harness_filter_is_ktest(&f);
+    const bool active_when_marked = f.active;
+    f.active = false;                   /* the run has ended */
+    const bool ended = test_harness_filter_is_ktest(&f);
+
+    TEST_ASSERT_FALSE_MESSAGE(unmarked, "an unfiltered boot run counts as ktest");
+    TEST_ASSERT_FALSE_MESSAGE(boot_filtered, "a filtered boot run counts as ktest");
+    TEST_ASSERT_TRUE_MESSAGE(marked, "a ktest run is not recognised");
+    TEST_ASSERT_TRUE(active_when_marked);
+    TEST_ASSERT_FALSE_MESSAGE(ended, "an ended ktest run still counts");
+    /* The live answer agrees with the live filter. */
+    TEST_ASSERT_TRUE(test_harness_run_is_ktest() ==
+                     test_harness_filter_is_ktest(&g_test_filter));
+}
+
 int test_suite_shell_session(void)
 {
     UNITY_BEGIN();
 
     RUN_TEST(test_ktest_refuses_second_run);
     RUN_TEST(test_ktest_guard_reclaimed_from_killed_run);
+    RUN_TEST(test_ktest_run_is_told_from_boot_run);
     RUN_TEST(test_ktest_keeps_network_session_binding);
     RUN_TEST(test_ktest_keeps_unbound_task_unbound);
     RUN_TEST(test_ktest_keeps_console_binding);
