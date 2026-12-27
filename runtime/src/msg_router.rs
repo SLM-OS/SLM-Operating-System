@@ -659,9 +659,9 @@ pub extern "C" fn msg_router_subscribe_running(
 
 /// Call with MSG_ROUTER_LOCK held. The registry lock nests inside it.
 fn may_subscribe(component_idx: i32, runner: Option<u32>) -> bool {
-    match (runner, usize::try_from(component_idx)) {
+    match (runner, u32::try_from(component_idx)) {
         (None, _) => true,
-        (Some(task_id), Ok(idx)) => crate::component::registry::is_running(idx, task_id),
+        (Some(task_id), Ok(idx)) => crate::component::component_is_running(idx, task_id) != 0,
         (Some(_), Err(_)) => false,
     }
 }
