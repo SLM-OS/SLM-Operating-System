@@ -894,7 +894,7 @@ static void test_worker_cpu_stops(void)
     cpu_par_end();
     hold.release = true;
     task_sleep_ms(50);          /* the stopped task exits */
-    cpu_par_cpu_back_for_test(WORKER_CPU);
+    cpu_par_cpu_back(WORKER_CPU);
     TEST_ASSERT_TRUE(ok);
     TEST_ASSERT_EQUAL_UINT32(cpus_online - 1u, lanes);
     expect_pool_works(WORKER_CPU);
@@ -917,7 +917,7 @@ static void test_cpu_stops_with_the_worker_preempted(void)
     hog.out = true;
     TEST_ASSERT_TRUE(test_wait_flag("hog gone", &hog.gone, TEST_WAIT_S(5)) >= 0);
     hold.mode = HOLD_NONE;
-    cpu_par_cpu_back_for_test(WORKER_CPU);
+    cpu_par_cpu_back(WORKER_CPU);
     TEST_ASSERT_TRUE_MESSAGE(gone, "the stranded worker could still run");
     expect_pool_works(WORKER_CPU);
 }
@@ -1772,7 +1772,7 @@ int test_suite_cpu_par(void)
     task_sleep_ms(50);
     hold.mode = HOLD_NONE;
     for (uint32_t c = 0; c < MAX_CPUS; c++) {
-        cpu_par_cpu_back_for_test(c);
+        cpu_par_cpu_back(c);
     }
     unload_tiny();
     cpu_par_reset_stats();
