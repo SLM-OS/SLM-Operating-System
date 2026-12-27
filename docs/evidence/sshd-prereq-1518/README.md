@@ -137,20 +137,22 @@ resetting its fixtures` when it takes a guard over.
 
 ### Round 4 fix-proofs (`fix-proofs/round-4/`)
 
-These are the proofs for the final code and replace rounds 1 to 3. Every
-run is on commit `e34ff08ff`, in a scratch worktree (a detached checkout of
-that commit) with one mutation made through the Edit tool and reverted
-afterwards. Each `.out.log` starts with a header that names the commit, the
+These are the proofs for the final code and replace rounds 1 to 3. The
+runs are on commit `e34ff08ff`, and four (`n07r`, `n08r`, `n40`, `n41`) on
+`67cfd0897`, the review fixes that followed: each in a scratch worktree (a
+detached checkout of the commit) with one mutation made through the Edit
+tool and reverted afterwards. `67cfd0897` changed the three tests that
+`n07` and `n08` are about and added the two tests of `n40` and `n41`; the
+other tests it left as they were, and their proofs were not run again. Each `.out.log` starts with a header that names the commit, the
 diff applied (with its sha256), `git status --porcelain` of the mutated
 tree, the `make` command and its exit code; the rest is
 `build/test-output.log` of that run. In the copies the scratch worktree's
 path is written `<scratch>`. Each `.diff` is the `git diff` of the mutated
 tree.
 
-The commits after `e34ff08ff` change comments in
-`kernel/tests/test_sshd_hostkey_retry.c`, docs and files under
-`docs/evidence/`; `git apply --check` passes for all 37 diffs on the final
-head (rerun after the last merge of `origin/main`, see "Gate runs").
+`git apply --check` passes for all 41 diffs on the final head (checked
+again after the last merge of `origin/main`). The full suites on the final
+head are under "Round 4 gate runs" below.
 
 Unmutated, all pass with none ignored: `fixed-P.out.log` 16 of 16
 (`P.filter`), `fixed-Q.out.log` 16 of 16 (`Q.filter`), `fixed-T.out.log`
@@ -193,8 +195,8 @@ The `n` proofs are new or redone by hand, each run with the tests named
 | `n04` | `passwd.c` gives every task the real password file (C1, C3; replaces `m08`) | `test_passwd_fixture_uses_its_own_file`, `test_user_mgmt_fixture_uses_its_own_file` fail |
 | `n05` | `host_key.c` gives every task the real key files (replaces `m19`, `m20`) | `test_retry_fixture_uses_its_own_files` fails |
 | `n06` | `sshd_autostart.c` gives every task the real `sshd.conf` | `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting` fail |
-| `n07` | `sshd_stop()` closes test-owned slots too (C2) | `test_sshd_stop_leaves_test_slot` fails |
-| `n08` | the fixture keeps no task out of `sshd_start()`/`sshd_stop()` (C2, C6) | `test_fixture_keeps_other_tasks_out_of_sshd`, `test_retry_fixture_failed_setup_changes_nothing` fail |
+| `n07`, `n07r` | `sshd_stop()` closes test-owned slots too (C2); `n07r` is the same mutation on `67cfd0897` | `test_sshd_stop_leaves_test_slot` fails |
+| `n08`, `n08r` | the fixture keeps no task out of `sshd_start()`/`sshd_stop()` (C2, C6); `n08r` is the same mutation on `67cfd0897`, where the helper task no longer acts once it finds itself not kept out | `test_fixture_keeps_other_tasks_out_of_sshd`, `test_retry_fixture_failed_setup_changes_nothing` fail |
 | `n09` | `sshd_test_busy()` does not see a client's connection (C4) | `test_session_fixture_leaves_client_slot` fails; `test_slot_pool_respects_max_sessions` passes (the pool is idle in QEMU) |
 | `n10` | the SSH-session test does not give up the caller's shell lock (`m10` redone) | `test_user_mgmt_refused_in_ssh_session_under_shell_lock` fails |
 | `n13` | a missing key is reported as a read failure (`m13` redone) | `test_autostart_missing_key_is_generated_not_retried`, `test_autostart_entropy_refusal_from_key_load_is_not_retried` fail |
@@ -207,6 +209,15 @@ The `n` proofs are new or redone by hand, each run with the tests named
 | `n32` | a name that starts with `#` is accepted (E9) | only `test_bad_name_leading_hash_is_refused` fails |
 | `n33` | a name with `:` is accepted (E9) | only `test_bad_name_with_colon_is_refused` fails |
 | `n34` | a name with a control character is accepted (E9) | only `test_bad_name_with_control_char_is_refused` fails |
+| `n40` | a `ktest` run is never recognised (`test_harness_filter_is_ktest()` always false), so every `ktest`-only rule is off | `test_ktest_run_is_told_from_boot_run` fails; `test_retry_net_cycle_under_ktest_only_on_own_stack` passes |
+| `n41` | the network-cycling tests do not ask whose stack is up under `ktest` | `test_retry_net_cycle_under_ktest_only_on_own_stack` fails; `test_ktest_run_is_told_from_boot_run` passes |
+
+Not covered by a test: that `cmd_ktest()` calls
+`test_harness_filter_mark_ktest()` at all (a second `ktest` cannot be
+started from inside a run, and `ktest` was not typed on a board in this
+round), and the guard in the helper task of
+`test_fixture_keeps_other_tasks_out_of_sshd` that makes it do nothing when
+it finds no fixture (it matters only when the test has already failed).
 
 Round-3 proofs with no successor, and why: `m07`, `m08`, `m19`, `m20`
 mutated code that no longer exists (the old guard, and fixtures that saved
