@@ -119,10 +119,10 @@ middle of one does not keep the others out.
 3. if the entry sets `.model_name`, makes sure that model is loaded first:
    it waits up to 2 s for an in-flight `model preload`, otherwise loads it
    itself (`mnist`, or a model file by its path), also when that preload
-   fails or is killed. A preload still loading after the 2 s is left to
-   finish: no second load is started, the start fails with a `[WARN]` line,
-   and it can be tried again later. It fails the same way while four preloads
-   of other models are loading;
+   fails or is killed. If the model can't be loaded, the start fails with a
+   `[WARN]` line. A preload still loading after the 2 s is left to finish: no
+   second load is started, the start fails the same way, and it can be tried
+   again later. So it does while four preloads of other models are loading;
 4. registers the component and sets it to `INITIALIZING`;
 5. creates the task at the component's priority, pinned to CPU 0 (where the
    shell runs), and links the task to the registry slot.

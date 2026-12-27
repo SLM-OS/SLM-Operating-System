@@ -180,13 +180,15 @@ static void counter_service_entry(void *arg)
 /* Simple shared mailbox for echo service (avoids IPC queue complexity): one
  * message, for one echo task.
  *
- *   ECHO_EMPTY --sender--> ECHO_WAITS --echo task--> ECHO_ANSWERED --sender--> ECHO_EMPTY
+ *   ECHO_EMPTY --sender--> ECHO_WAITS --echo task--> ECHO_PRINTS --echo task-->
+ *   ECHO_ANSWERED --sender--> ECHO_EMPTY
  *
- * The next message has to wait until the sender of the last one has seen the
- * answer (or is gone), so no answer is lost. A message whose echo task is gone
- * may be replaced: its sender then finds another number. All of it under
- * echo_lock. */
-enum echo_state { ECHO_EMPTY = 0, ECHO_WAITS, ECHO_ANSWERED };
+ * A sender can take its message back only from ECHO_WAITS, so nothing is
+ * printed after its sender gave up. The next message has to wait until the
+ * sender of the last one has seen the answer (or is gone), so no answer is
+ * lost. A message whose echo task is gone may be replaced: its sender then
+ * finds another number. All of it under echo_lock. */
+enum echo_state { ECHO_EMPTY = 0, ECHO_WAITS, ECHO_PRINTS, ECHO_ANSWERED };
 
 static DEFINE_SPINLOCK(echo_lock);
 static struct {
@@ -198,14 +200,15 @@ static struct {
     char data[64];
 } echo_mailbox;
 
-/* The number of the message that waits for the echo task `self`, copied to
- * `data`; 0 if none does. */
-static uint64_t echo_look(uint64_t self, char data[sizeof(echo_mailbox.data)])
+/* The echo task `self` takes the message that waits for it, to print it: its
+ * number, or 0 if none waits. */
+static uint64_t echo_take(uint64_t self, char data[sizeof(echo_mailbox.data)])
 {
     uint64_t number = 0;
     irq_flags_t flags = spin_lock_irqsave(&echo_lock);
     if (echo_mailbox.state == ECHO_WAITS && echo_mailbox.receiver == self) {
         number = echo_mailbox.number;
+        echo_mailbox.state = ECHO_PRINTS;
         for (size_t i = 0; i < sizeof(echo_mailbox.data); i++) {
             data[i] = echo_mailbox.data[i];
         }
@@ -214,12 +217,12 @@ static uint64_t echo_look(uint64_t self, char data[sizeof(echo_mailbox.data)])
     return number;
 }
 
-/* The echo task has printed message `number`. Its sender may have given up. */
+/* The echo task has printed message `number`. */
 static void echo_answer(uint64_t number)
 {
     irq_flags_t flags = spin_lock_irqsave(&echo_lock);
     echo_mailbox.count++;
-    if (echo_mailbox.state == ECHO_WAITS && echo_mailbox.number == number) {
+    if (echo_mailbox.state == ECHO_PRINTS && echo_mailbox.number == number) {
         echo_mailbox.state = ECHO_ANSWERED;
     }
     spin_unlock_irqrestore(&echo_lock, flags);
@@ -233,9 +236,18 @@ static int echo_put(const char *message, uint64_t *number)
     const uint64_t to = __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE);
     int rc = -1;
     if (echo_serves(to)) {
-        const bool in_use =
-            (echo_mailbox.state == ECHO_WAITS && echo_serves(echo_mailbox.receiver)) ||
-            (echo_mailbox.state == ECHO_ANSWERED && !kill_defer_task_gone(echo_mailbox.sender));
+        bool in_use = false;
+        switch (echo_mailbox.state) {
+        case ECHO_EMPTY:
+            break;
+        case ECHO_WAITS:
+        case ECHO_PRINTS:
+            in_use = echo_serves(echo_mailbox.receiver);
+            break;
+        case ECHO_ANSWERED:
+            in_use = !kill_defer_task_gone(echo_mailbox.sender);
+            break;
+        }
         rc = in_use ? 0 : 1;
     }
     if (rc == 1) {
@@ -254,9 +266,9 @@ static int echo_put(const char *message, uint64_t *number)
     return rc;
 }
 
-/* What became of the caller's message `number`: 1 printed, 0 it still waits,
- * -1 its echo task ended first. Except for 0 the mailbox is free afterwards;
- * `give_up` frees it then too, so that nobody prints the message later. */
+/* What became of the caller's message `number`: 1 printed, 0 nothing yet, -1
+ * its echo task ended first, and with `give_up` -2: it still waited and was
+ * taken back. Except for 0 the caller is done with the mailbox. */
 static int echo_result(uint64_t number, bool give_up)
 {
     int rc = -1;
@@ -265,9 +277,9 @@ static int echo_result(uint64_t number, bool give_up)
         if (echo_mailbox.state == ECHO_ANSWERED) {
             rc = 1;
         } else if (echo_serves(echo_mailbox.receiver)) {
-            rc = 0;
+            rc = give_up && echo_mailbox.state == ECHO_WAITS ? -2 : 0;
         }
-        if (rc != 0 || give_up) {
+        if (rc != 0) {
             echo_mailbox.state = ECHO_EMPTY;
         }
     }
@@ -317,7 +329,7 @@ static int echo_serve(uint64_t self, int msg_num)
     if (!kill_defer_enter_unforced()) {
         return -1;
     }
-    const uint64_t number = echo_look(self, data);
+    const uint64_t number = echo_take(self, data);
     if (number != 0u) {
 #if defined(ENABLE_BOOT_TESTS)
         echo_test_point(COMPONENT_ECHO_PRINTS);
@@ -925,13 +937,13 @@ static int spawn_claimed(const struct builtin_component *bc, const char *name)
                         bc->model_name, bc->name);
             return -1;
         }
-        if (model_idx >= 0) {
-            uart_printf("[component] Model '%s' ready (idx %d) for %s\n",
-                        bc->model_name, model_idx, bc->name);
-        } else {
-            uart_printf("[WARN] Failed to preload model '%s' for %s\n",
+        if (model_idx < 0) {
+            uart_printf("[WARN] Model '%s' did not load: %s not started\n",
                         bc->model_name, bc->name);
+            return -1;
         }
+        uart_printf("[component] Model '%s' ready (idx %d) for %s\n",
+                    bc->model_name, model_idx, bc->name);
     }
 
     /* Register in component system */
@@ -1106,13 +1118,13 @@ int component_send_echo(const char *message)
 {
     uint64_t number = 0;
     int put = 0;
-    bool late = false;
 #if defined(ENABLE_BOOT_TESTS)
     echo_test_point(COMPONENT_ECHO_LOOKS);
 #endif
     uint64_t send_start = hw_timeout_start();
-    while (!late) {
-        late = hw_timeout_expired(send_start, 5);
+    for (;;) {
+        /* Late, a message that is being printed is still waited for. */
+        const bool late = hw_timeout_expired(send_start, 5);
         if (put == 0) {
             put = echo_put(message, &number);
 #if defined(ENABLE_BOOT_TESTS)
@@ -1125,22 +1137,23 @@ int component_send_echo(const char *message)
             uart_printf("Echo service not running\n");
             return -1;
         }
-        const int result = put > 0 ? echo_result(number, late) : 0;
+        const int result = put > 0 ? echo_result(number, late) : late ? -2 : 0;
         if (result > 0) {
             uart_printf("Message delivered to echo service\n");
             return 0;
         }
+        if (result == -2) {
+            uart_printf("Echo service did not acknowledge (5s timeout)\n");
+            return -1;
+        }
         if (result < 0) {
-            uart_printf("Echo service ended before it took the message\n");
+            uart_printf("Echo service ended before it printed the message\n");
             return -1;
         }
         /* Not yield(): that would keep the echo task (IDLE) off this CPU if
          * the sender's priority is higher. */
         task_sleep_ms(1);
     }
-
-    uart_printf("Echo service did not acknowledge (5s timeout)\n");
-    return -1;
 }
 
 /*

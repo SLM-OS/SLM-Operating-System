@@ -478,8 +478,11 @@ int model_load_now(const char *name, uint32_t timeout_ms)
         }
         /* Another's load that failed says nothing about one of its own: its
          * task may have been killed. */
-    } while (joined && idx == MODEL_PRELOAD_WAIT_FAILED);
-    return idx;
+        if (!joined || idx != MODEL_PRELOAD_WAIT_FAILED) {
+            return idx;
+        }
+    } while (slm_get_time_ns() < deadline);
+    return MODEL_PRELOAD_WAIT_TIMEOUT;
 }
 
 bool model_preload_get(int slot, struct model_preload_info *out)
