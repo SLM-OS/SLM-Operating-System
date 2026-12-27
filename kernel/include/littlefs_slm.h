@@ -186,6 +186,14 @@ int littlefs_put_file(struct lfs_mount *mnt, const char *path,
 int littlefs_file_open(struct lfs_mount *mnt, const char *path, int flags);
 
 /*
+ * As littlefs_file_open(), and stores the handle in `*record` before the
+ * calling task can be killed: whoever cleans up after the task finds every
+ * handle it got (#1802). `*record` is not changed on failure.
+ */
+int littlefs_file_open_recorded(struct lfs_mount *mnt, const char *path, int flags,
+                                int *record);
+
+/*
  * Close a file.
  *
  * @mnt:    Mount context

@@ -25,9 +25,10 @@
  * on a client that took nothing for SSH_LOCKED_WRITE_LIMIT_MS.
  */
 
-#include "shell_io.h"
+#include "shell_io_ssh.h"
 
 #include "kbuf.h"
+#include "kill_defer.h"
 #include "rng.h"
 #include "shell.h"
 #include "shell_session.h"
@@ -37,6 +38,7 @@
 #include "task.h"
 #include "timer.h"
 #include "uart.h"
+#include "wolf_heap.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -50,6 +52,7 @@ struct ssh_io_ctx {
     WOLFSSH         *ssh;        /* borrowed — owner is sshd_conn */
     volatile bool    closed;     /* set by close() or a failed read/write */
     const volatile bool *peer_closed;   /* set by the TCP layer; sshd_conn's */
+    struct ssh_wolf_call *call;  /* sshd_conn's */
     bool             binary_mode;
     char             read_holdover;
     bool             have_holdover;
@@ -65,6 +68,30 @@ struct ssh_io_alloc {
 /* ---------------------------------------------------------------- */
 /* Vtable ops                                                        */
 /* ---------------------------------------------------------------- */
+
+void shell_io_ssh_wolf_begin(struct ssh_wolf_call *call)
+{
+    while (!kill_defer_enter()) {
+        task_sleep_ms(1);       /* the kill that is pending ends this task */
+    }
+    call->busy = true;
+    wolf_heap_own_begin(call->owner);
+}
+
+void shell_io_ssh_wolf_end(struct ssh_wolf_call *call)
+{
+    wolf_heap_own_end(call->owner);
+    call->busy = false;
+    kill_defer_exit();
+}
+
+static int stream_read(const struct ssh_io_ctx *c, char *dst, uint32_t n)
+{
+    shell_io_ssh_wolf_begin(c->call);
+    const int rc = wolfSSH_stream_read(c->ssh, (uint8_t *)dst, n);
+    shell_io_ssh_wolf_end(c->call);
+    return rc;
+}
 
 /* After wolfSSH_stream_read() returned `rc` <= 0: true when there is only
  * nothing to read yet, false when the session is over.
@@ -96,9 +123,7 @@ static int io_read_buf(struct shell_io *io, char *dst, int max_len)
     }
 
     for (;;) {
-        int rc = wolfSSH_stream_read(c->ssh,
-                                     (uint8_t *)dst + wrote,
-                                     (uint32_t)(max_len - wrote));
+        int rc = stream_read(c, dst + wrote, (uint32_t)(max_len - wrote));
         if (rc > 0) return wrote + rc;
 
         if (read_can_continue(c, rc)) {
@@ -133,7 +158,7 @@ static int io_try_read_char(struct shell_io *io)
     }
 
     char b;
-    int rc = wolfSSH_stream_read(c->ssh, (uint8_t *)&b, 1u);
+    int rc = stream_read(c, &b, 1u);
     if (rc == 1) return (int)(uint8_t)b;
     if (rc > 0)  return (int)(uint8_t)b;   /* defensive — shouldn't happen */
 
@@ -149,8 +174,9 @@ static int io_try_read_char(struct shell_io *io)
  * WS_SOCKET_ERROR_E but leaves ssh->error as it was, usually WS_WANT_READ from
  * the last read: going by wolfSSH_get_error() alone, a writer retried for ever
  * (#1695). */
-static bool write_can_continue(WOLFSSH *ssh, int rc)
+static bool write_can_continue(const struct ssh_io_ctx *c, int rc)
 {
+    WOLFSSH *ssh = c->ssh;
     if (rc == WS_WINDOW_FULL || rc == WS_REKEYING) {
         /* The client has to act first: widen the channel window, or finish
          * the key exchange. Its message is handled only by a receive, and
@@ -158,7 +184,9 @@ static bool write_can_continue(WOLFSSH *ssh, int rc)
          * arrives meanwhile stays in the channel's buffer for the next read. */
         ssh->error = WS_SUCCESS;    /* as wolfSSH_stream_read() does: a key
                                      * exchange fails on an old error */
+        shell_io_ssh_wolf_begin(c->call);
         rc = wolfSSH_worker(ssh, NULL);
+        shell_io_ssh_wolf_end(c->call);
         if (rc == WS_SUCCESS || rc == WS_CHAN_RXD || rc == WS_REKEYING) {
             return true;
         }
@@ -229,13 +257,15 @@ static void io_write(struct shell_io *io, const char *buf, size_t len)
             break;
         }
         uint32_t chunk = (uint32_t)((len - off) < 1024u ? (len - off) : 1024u);
+        shell_io_ssh_wolf_begin(c->call);
         int rc = wolfSSH_stream_send(c->ssh,
                                      (uint8_t *)(buf + off),
                                      chunk);
+        shell_io_ssh_wolf_end(c->call);
         if (rc > 0) {
             off += (size_t)rc;
             taken_at = timer_get_count();
-        } else if (!write_can_continue(c->ssh, rc)) {
+        } else if (!write_can_continue(c, rc)) {
             c->closed = true;
         } else {
             const char *why = locked_write_expired(taken_at);
@@ -298,9 +328,10 @@ static void io_set_binary_mode(struct shell_io *io, bool on)
 /* ---------------------------------------------------------------- */
 
 struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
-                                     const volatile bool *peer_closed)
+                                     const volatile bool *peer_closed,
+                                     struct ssh_wolf_call *call)
 {
-    if (!ssh || !peer_closed) return NULL;
+    if (!ssh || !peer_closed || !call) return NULL;
 
     /* Single kbuf_alloc for the io + ctx pair. The ctx address is
      * derived from the io address (struct shell_io is the first
@@ -315,6 +346,7 @@ struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
     c->ssh           = ssh;
     c->closed        = false;
     c->peer_closed   = peer_closed;
+    c->call          = call;
     c->binary_mode   = false;
     c->have_holdover = false;
     c->read_holdover = 0;
