@@ -1,0 +1,69 @@
+sshd-logins: tester@127.0.0.1:49329, password auth, prompt 'slmos>'
+round   1: 2 of 2 logins ok   [ok 11.0s  ok 21.8s]
+round   2: 3 of 3 logins ok   [ok 16.1s  ok 7.9s  ok 24.3s]
+round   3: 4 of 4 logins ok   [ok 31.6s  ok 6.8s  ok 14.7s  ok 23.4s]
+round   4: 2 of 2 logins ok   [ok 10.1s  ok 20.9s]
+round   5: 3 of 3 logins ok   [ok 10.3s  ok 30.9s  ok 19.9s]
+round   6: 4 of 4 logins ok   [ok 27.6s  ok 19.0s  ok 10.0s  ok 37.0s]
+round   7: 2 of 2 logins ok   [ok 20.9s  ok 9.6s]
+round   8: 3 of 3 logins ok   [ok 29.6s  ok 10.7s  ok 19.9s]
+round   9: 4 of 4 logins ok   [ok 43.0s  ok 10.8s  ok 32.4s  ok 21.5s]
+round  10: 2 of 2 logins ok   [ok 11.0s  ok 21.7s]
+round  11: 3 of 3 logins ok   [ok 9.4s  ok 18.3s  ok 26.4s]
+round  12: 4 of 4 logins ok   [ok 32.9s  ok 16.5s  ok 7.9s  ok 24.7s]
+round  13: 2 of 2 logins ok   [ok 17.5s  ok 8.8s]
+round  14: 3 of 3 logins ok   [ok 17.3s  ok 26.4s  ok 8.7s]
+round  15: 4 of 4 logins ok   [ok 17.3s  ok 8.6s  ok 28.4s  ok 38.0s]
+round  16: 2 of 2 logins ok   [ok 11.6s  ok 23.0s]
+round  17: 3 of 3 logins ok   [ok 11.9s  ok 35.0s  ok 23.5s]
+round  18: 4 of 4 logins ok   [ok 23.6s  ok 35.0s  ok 12.0s  ok 45.9s]
+round  19: 2 of 2 logins ok   [ok 10.7s  ok 21.3s]
+round  20: 3 of 3 logins ok   [ok 10.4s  ok 20.8s  ok 30.1s]
+round  21: 4 of 4 logins ok   [ok 17.2s  ok 27.5s  ok 9.0s  ok 37.3s]
+round  22: 2 of 2 logins ok   [ok 10.4s  ok 20.2s]
+round  23: 3 of 3 logins ok   [ok 28.1s  ok 18.5s  ok 9.4s]
+round  24: 4 of 4 logins ok   [ok 18.1s  ok 25.0s  ok 10.0s  ok 33.6s]
+round  25: 2 of 2 logins ok   [ok 9.1s  ok 19.1s]
+round  26: 3 of 3 logins ok   [ok 18.8s  ok 28.0s  ok 10.2s]
+round  27: 4 of 4 logins ok   [ok 19.8s  ok 9.7s  ok 40.0s  ok 30.7s]
+round  28: 2 of 2 logins ok   [ok 9.2s  ok 18.2s]
+round  29: 3 of 3 logins ok   [ok 20.7s  ok 10.0s  ok 31.5s]
+round  30: 4 of 4 logins ok   [ok 28.0s  ok 19.2s  ok 37.8s  ok 9.9s]
+round  31: 2 of 2 logins ok   [ok 19.3s  ok 9.5s]
+round  32: 3 of 3 logins ok   [ok 26.4s  ok 9.0s  ok 17.9s]
+round  33: 4 of 4 logins ok   [ok 24.2s  ok 32.9s  ok 8.9s  ok 16.7s]
+round  34: 2 of 2 logins ok   [ok 8.2s  ok 16.1s]
+round  35: 3 of 3 logins ok   [ok 9.0s  ok 27.6s  ok 19.3s]
+round  36: 4 of 4 logins ok   [ok 28.5s  ok 18.5s  ok 9.2s  ok 37.6s]
+round  37: 2 of 2 logins ok   [ok 14.2s  ok 7.2s]
+round  38: 3 of 3 logins ok   [ok 9.0s  ok 28.1s  ok 18.1s]
+round  39: 4 of 4 logins ok   [ok 38.1s  ok 18.7s  ok 28.5s  ok 9.8s]
+round  40: 2 of 2 logins ok   [ok 9.0s  ok 18.8s]
+round  41: 3 of 3 logins ok   [ok 9.0s  ok 27.5s  ok 18.4s]
+round  42: 4 of 4 logins ok   [ok 9.3s  ok 27.0s  ok 18.0s  ok 37.1s]
+round  43: 2 of 2 logins ok   [ok 9.5s  ok 19.8s]
+round  44: 3 of 3 logins ok   [ok 11.0s  ok 21.7s  ok 31.2s]
+round  45: 4 of 4 logins ok   [ok 10.2s  ok 36.1s  ok 27.8s  ok 19.6s]
+round  46: 2 of 2 logins ok   [ok 8.9s  ok 17.0s]
+round  47: 3 of 3 logins ok   [ok 8.3s  ok 16.7s  ok 26.8s]
+round  48: 4 of 4 logins ok   [ok 21.1s  ok 14.3s  ok 29.4s  ok 7.6s]
+round  49: 2 of 2 logins ok   [ok 10.6s  ok 18.8s]
+round  50: 3 of 3 logins ok   [ok 10.6s  ok 33.3s  ok 22.0s]
+round  51: 4 of 4 logins ok   [ok 12.0s  ok 23.7s  ok 35.4s  ok 47.2s]
+logins at the same moment: 153 of 153 succeeded within 60 s in 51 rounds (34 of 34 with 2 at once, 51 of 51 with 3 at once, 68 of 68 with 4 at once); slowest 47.2 s
+outcomes: ok 153
+alone 1: ok 9.1s
+alone 2: ok 8.6s
+alone 3: ok 9.8s
+alone 4: ok 8.8s
+alone 5: ok 8.4s
+with 3 guessing clients, login 1: ok 34.3s
+with 3 guessing clients, login 2: ok 35.8s
+         guessing client 1: other: Connection closed by 127.0.0.1 port 49329
+with 3 guessing clients, login 3: ok 36.2s
+with 3 guessing clients, login 4: ok 35.3s
+with 3 guessing clients, login 5: ok 33.3s
+login alone: 9.1 8.6 9.8 8.8 8.4 s (slowest 9.8 s); bound with 3 guessing clients 0.0 s apart: 51.9 s
+right password beside 3 guessing clients: 5 of 5 ok within the bound (34.3 35.8 36.2 35.3 33.3 s)
+wrong-password logins: 20 (denied 19, other 1); checked and denied, by client: 6 7 6
+sshd-logins: PASS

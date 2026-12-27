@@ -1142,11 +1142,12 @@ either fails the run, and so do the console lines `[PASSWD] wc_scrypt failed`, `
 Under TCG on the development host one password check took 7.8 to 14.5 s
 (mean 11.7 s) in the run of 2026-12-26; on the boards a check takes 0.2 to
 0.4 s (Jetson Orin Nano) and 0.5 to 0.6 s (Pi 5). Four logins at once
-therefore use most of sshd's 60 s login deadline under QEMU: in the three
-runs of 2026-12-27 on the final code (builds `f75cff84b`, `5f95dd8ab` and
-`67fd09a2b`) the slowest login of each of the 17 rounds of four took 34.8
-to 57.4 s, 30.7 to 51.1 s and 36.9 to 48.9 s, so the closest round of the
-three runs had 2.6 s to spare. That margin is the host's, not the
+therefore use most of sshd's 60 s login deadline under QEMU: in the five
+runs of 2026-12-27 on the final code (builds `f75cff84b`, `5f95dd8ab`,
+`67fd09a2b`, `efff0b638` and `ed2d90a3a`) the slowest login of each of the
+17 rounds of four took 34.8 to 57.4 s, 30.7 to 51.1 s, 36.9 to 48.9 s,
+28.8 to 45.1 s and 29.4 to 47.2 s, so the closest round of the five runs
+had 2.6 s to spare. That margin is the host's, not the
 kernel's: it shrinks with every other job on the host, and a busier host
 pushes the fourth login past 60 s, which the run reports as a login that
 was not checked and fails. The 4-at-once result under QEMU is therefore
@@ -1160,16 +1161,17 @@ SSHPASS=<password> python3 scripts/sshd-logins.py <board-ip> -u <user> \
     --rounds 51 --guessers 3 --timed 40
 ```
 
-Results of 2026-12-27 (build `67fd09a2b`), raw files in
+Results of 2026-12-27 (build `ed2d90a3a`), raw files in
 `docs/evidence/sshd-logins-1838/`: QEMU 153 of 153 in 51 rounds (34 of 34
 with 2 at once, 51 of 51 with 3, 68 of 68 with 4; the slowest login of a
-round of 4 took 48.9 s) and 5 of 5 beside three guessing clients (44.3 to
-52.8 s against the 60 s deadline; 19 guesses, all checked and denied), on
-a host that other sessions were using (load average 6 to 14);
-jetson-nano-1 153 of 153 (slowest 1.8 s) and 40 of 40 beside three
-guessing clients (228 guesses, all checked and denied), in the clock
-governor's auto mode; pi-5-2 153 of 153 (slowest 3.0 s) and 40 of 40 (223
-guesses: 181 checked and denied, 42 connections reset because all four
+round of 4 took 47.2 s) and 5 of 5 beside three guessing clients (33.3 to
+36.2 s against the 60 s deadline; 20 guesses: 19 checked and denied, 1
+connection closed), on a host that other sessions were using (load average
+6 to 10);
+jetson-nano-1 153 of 153 (slowest 1.6 s) and 40 of 40 beside three
+guessing clients (239 guesses, all checked and denied), in the clock
+governor's auto mode; pi-5-2 153 of 153 (slowest 3.0 s) and 40 of 40 (214
+guesses: 188 checked and denied, 26 connections reset because all four
 session slots were taken). The guessing clients sent the next guess the
 moment the last one was answered. With the queue taken out (an earlier
 build), a 6-round QEMU run let 6 of 18 logins in.

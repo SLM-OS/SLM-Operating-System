@@ -1,0 +1,152 @@
+08:56:08.776 sshd-logins: tester@192.168.4.97:2222, password auth, prompt 'slmos>'
+08:56:11.179 round   1: 3 of 3 logins ok   [ok 1.2s  ok 2.4s  ok 1.8s]
+08:56:13.443 round   2: 3 of 3 logins ok   [ok 1.7s  ok 1.1s  ok 2.2s]
+08:56:15.756 round   3: 3 of 3 logins ok   [ok 2.3s  ok 1.7s  ok 1.1s]
+08:56:18.092 round   4: 3 of 3 logins ok   [ok 1.1s  ok 1.7s  ok 2.3s]
+08:56:18.320 round   5: 0 of 3 logins ok   [other 0.2s  other 0.2s  other 0.2s]
+08:56:18.329            other: Connection closed by 192.168.4.97 port 2222
+08:56:18.350            other: Connection closed by 192.168.4.97 port 2222
+08:56:18.354            other: Connection closed by 192.168.4.97 port 2222
+08:56:18.372 round   6: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:18.375            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.407            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.421            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.478 round   7: 0 of 3 logins ok   [other 0.0s  other 0.1s  other 0.1s]
+08:56:18.494            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.513            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.521            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.536 round   8: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:18.542            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.547            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.551            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.577 round   9: 0 of 3 logins ok   [other 0.1s  other 0.0s  other 0.1s]
+08:56:18.588            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.601            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.633            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.643 round  10: 0 of 3 logins ok   [other 0.0s  other 0.1s  other 0.0s]
+08:56:18.648            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.660            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.671            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.708 round  11: 0 of 3 logins ok   [other 0.1s  other 0.0s  other 0.0s]
+08:56:18.712            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.724            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.736            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.752 round  12: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:18.766            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.776            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.784            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.801 round  13: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:18.807            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.823            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.828            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.848 round  14: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:18.856            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.866            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.874            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.887 round  15: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:18.896            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.909            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.927            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.951 round  16: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.1s]
+08:56:18.958            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.962            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:18.974            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.018 round  17: 0 of 3 logins ok   [other 0.0s  other 0.1s  other 0.0s]
+08:56:19.050            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.056            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.061            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.067 round  18: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.103            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.106            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.109            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.114 round  19: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.135            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.141            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.145            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.160 round  20: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.164            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.187            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.190            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.220 round  21: 0 of 3 logins ok   [other 0.0s  other 0.1s  other 0.0s]
+08:56:19.225            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.231            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.233            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.267 round  22: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.273            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.277            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.282            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.325 round  23: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.340            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.395            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.402            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.424 round  24: 0 of 3 logins ok   [other 0.1s  other 0.0s  other 0.0s]
+08:56:19.427            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.437            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.449            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.492 round  25: 0 of 3 logins ok   [other 0.1s  other 0.0s  other 0.0s]
+08:56:19.510            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.520            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.529            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.554 round  26: 0 of 3 logins ok   [other 0.0s  other 0.1s  other 0.1s]
+08:56:19.562            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.567            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.570            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.586 round  27: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.589            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.600            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.608            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.630 round  28: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.635            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.643            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.654            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.689 round  29: 0 of 3 logins ok   [other 0.1s  other 0.0s  other 0.0s]
+08:56:19.700            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.717            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.720            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.743 round  30: 0 of 3 logins ok   [other 0.1s  other 0.0s  other 0.0s]
+08:56:19.756            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.777            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.780            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.794 round  31: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.805            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.827            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.833            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.871 round  32: 0 of 3 logins ok   [other 0.0s  other 0.1s  other 0.0s]
+08:56:19.882            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.887            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.892            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.905 round  33: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.913            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.917            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.924            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.943 round  34: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.947            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.962            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.965            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.983 round  35: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:19.988            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:19.996            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.001            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.028 round  36: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:20.035            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.040            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.054            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.074 round  37: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:20.079            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.084            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.089            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.113 round  38: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:20.122            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.126            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.131            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.149 round  39: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:20.153            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.159            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.175            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.208 round  40: 0 of 3 logins ok   [other 0.0s  other 0.0s  other 0.0s]
+08:56:20.225            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.240            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.253            other: ssh: connect to host 192.168.4.97 port 2222: Connection refused
+08:56:20.264 logins at the same moment: 12 of 120 succeeded within 60 s in 40 rounds (12 of 120 with 3 at once); slowest 2.4 s
+08:56:20.284 outcomes: ok 12, other 108
+08:56:20.291 sshd-logins: FAIL
