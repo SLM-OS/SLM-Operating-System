@@ -29,8 +29,8 @@
 #   guessers  default 3 (SSHD_MAX_SESSIONS - 1); 0 skips the guess part
 # Exit status: 0 on a pass, 1 on a failure, 2 when a tool is missing.
 #
-# A password check at N=2^15 takes 7.8 to 14.5 s under TCG on the development
-# host (on the boards: 0.2 to 0.4 s on a Jetson Orin Nano, 0.5 to 0.6 s on a
+# A password check at N=2^15 takes 6.7 to 14.5 s under TCG on the development
+# host (on the boards: 0.3 s on a Jetson Orin Nano, 0.5 to 0.6 s on a
 # Pi 5), so four logins at once need most of sshd's 60 s login
 # deadline: the slowest of four took 28.8 to 57.4 s in the recorded runs, and
 # a busier host can push one past 60 s, which fails the run (docs/testing.md

@@ -1,0 +1,45 @@
+jetson-nano-2, 2026-12-27: `sshd stop` and the `sshd start` attempts after it.
+Head build 7ec06d77f (NET_SSHD=ON), one cold boot (56 s off).
+
+Times are UTC. The first stamp of a pair was read with `date` on the
+development host just before the labctl serial_send call was confirmed (or,
+where marked "sent", is the time the call was sent); the second is when the
+call's answer arrived. "After the stop" is counted from the first stamp of
+the stop to the first stamp of the start. The three starts marked "about
+1 s" were sent in one batch with the stop and have no stamp of their own
+before them. The console lines are in jetson-nano-2-7ec06d77f-console.txt,
+the calls in jetson-nano-2-7ec06d77f-labctl-calls.txt.
+
+  stop 1  12:08:23.71 .. 12:08:24.08   "2 sessions asked to end"
+          load: one logged-in session held open, rounds of 3 logins at the
+          same moment (scripts/sshd-logins.py --sizes 3 --pause 0)
+          console: conn 467 ended during its password check (result not
+          used); no check was waiting; sshd status: cancelled=1 reaped=0
+    start answered 12:08:24.97          about 1 s   refused (-4)
+    start 12:09:23.26 .. 12:09:23.68     59.5 s   refused (-4)
+    start 12:10:28.79 .. 12:10:29.26    125.1 s   listening
+    then 18 of 18 logins (stop1-logins-after-restart)
+
+  stop 2  12:10:53.72 .. 12:10:54.00   "1 session asked to end"
+          load: rounds of 4 logins at the same moment, no held session
+          console: conn 499 ended during its password check (result not
+          used); no check was waiting; cancelled=2
+    start answered 12:10:55.03          about 1 s   refused (-4)
+    start 12:11:52.81 (sent) .. 12:11:53.29   59.1 s   refused (-4)
+    start 12:12:59.87 .. 12:13:00.32    126.2 s   listening
+    then 18 of 18 logins (stop2-logins-after-restart)
+
+  stop 3  12:14:41.57 .. 12:14:41.73   "3 sessions asked to end"
+          load: one right-password login at a time beside 3 guessing
+          clients (scripts/sshd-logins.py --guessers 3 --timed 40)
+          console: conn 603 ended before its password check; conn 602
+          while its password check waited for its turn (no check ran);
+          conn 601 during its check (result not used); cancelled=5
+    start answered 12:14:42.71          about 1 s   refused (-4)
+    start 12:15:43.37 (sent) .. 12:15:43.81   61.8 s   refused (-4)
+    start 12:16:47.40 .. 12:16:47.88    125.8 s   listening
+    then 18 of 18 logins (stop3-logins-after-restart)
+
+Totals on this board: 6 of 6 starts within 62 s of a stop refused, 3 of 3
+at about 125 s listening. Final sshd status: accepted=621 kex_ok=355
+kex_fail=261 active=0 timeouts=0 cancelled=5 reaped=0.

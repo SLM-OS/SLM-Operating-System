@@ -1,0 +1,13 @@
+diff --git a/scripts/sshd-logins.py b/scripts/sshd-logins.py
+index 69b884882..49ad652e2 100755
+--- a/scripts/sshd-logins.py
++++ b/scripts/sshd-logins.py
+@@ -251,7 +251,7 @@ def guess_problems(guessers, records, timed, errors):
+     m1 = max(e for _, e in timed)
+     denied = [(g, s, e) for g, s, e, o in records if o == "denied"]
+     for g in range(guessers):
+-        if not any(c == g and overlaps(s, e, m0, m1) for c, s, e in denied):
++        if not any(c == g for c, s, e in denied):
+             msgs.append("guessing client %d had no guess checked (no "
+                         "\"Permission denied\") while the timed logins ran: "
+                         "the queue was not loaded as the bound assumes"

@@ -1,0 +1,3 @@
+11:13:07.405 connected
+11:13:07.419 received 24 bytes: b'SSH-2.0-wolfSSHv1.4.18\r\n'
+11:13:21.248 server closed the connection (FIN)

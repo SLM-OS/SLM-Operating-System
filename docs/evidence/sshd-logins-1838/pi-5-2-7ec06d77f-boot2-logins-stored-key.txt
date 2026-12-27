@@ -1,0 +1,10 @@
+sshd-logins: tester@192.168.4.97:2222, password auth, prompt 'slmos>'
+round   1: 2 of 2 logins ok   [ok 1.0s  ok 1.6s]
+round   2: 3 of 3 logins ok   [ok 1.0s  ok 1.6s  ok 2.1s]
+round   3: 4 of 4 logins ok   [ok 3.0s  ok 1.8s  ok 2.4s  ok 1.2s]
+round   4: 2 of 2 logins ok   [ok 1.2s  ok 1.8s]
+round   5: 3 of 3 logins ok   [ok 1.2s  ok 2.4s  ok 1.8s]
+round   6: 4 of 4 logins ok   [ok 1.2s  ok 1.8s  ok 2.4s  ok 3.0s]
+logins at the same moment: 18 of 18 succeeded within 60 s in 6 rounds (4 of 4 with 2 at once, 6 of 6 with 3 at once, 8 of 8 with 4 at once); slowest 3.0 s
+outcomes: ok 18
+sshd-logins: PASS

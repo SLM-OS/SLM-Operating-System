@@ -1,0 +1,13 @@
+diff --git a/scripts/sshd-logins.py b/scripts/sshd-logins.py
+index 69b884882..9c512e159 100755
+--- a/scripts/sshd-logins.py
++++ b/scripts/sshd-logins.py
+@@ -309,7 +309,7 @@ def run_guess(args, tmp, login_fn=login, clock=time.monotonic):
+                 stop.wait(args.guess_pause)
+         except Exception as e:  # pylint: disable=broad-except
+             with lock:
+-                errors.append("client %d: %r" % (g + 1, e))
++                pass
+ 
+     threads = [threading.Thread(target=guesser, args=(g,))
+                for g in range(args.guessers)]

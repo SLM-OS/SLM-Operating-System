@@ -1,0 +1,8 @@
+sha256 of each image as built (sha256sum on the development host), 2026-12-27.
+The pi-5-2 card hash (labctl sdwire_hash) and the Jetson deploy script's
+on-disk check (first 16 digits) are in the labctl-calls and
+deploy-and-boot-state files.
+
+e3c307c9797536ec5497cff5255c387f982a4f1169ab756c58deeafa52e160a0  7ec06d77f  make kernel PLATFORM=RASPI5 NET_SSHD=ON            (pi-5-2, boots 1 to 3)
+f4a7a32387b14843d8e58e47068cd317bf670432f829ba0cc637c1012fcb20a8  7ec06d77f  make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON  (jetson-nano-2)
+f97b56e571e9ce81d19f5a89d966ee1e5153b25186766a4ca23d2e6c8b2aea2a  02eaf7c81  main, make kernel PLATFORM=RASPI5 NET_SSHD=ON      (pi-5-2, #1900 control)

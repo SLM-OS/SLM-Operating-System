@@ -1,0 +1,1563 @@
+
+========================================
+  SLM-OS v0.4.0 build 20261227105001 (7ec06d77f)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x389710
+  .data:   0x911000 - 0x936e50
+  .bss:    0x940000 - 0x2d6f740
+  End:     0x2d74000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa63000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa5c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa5b003 (covers VA 0xc0000000)
+  L1[64]: 0xa5f003 (covers VA 0x1000000000)
+  L1[65]: 0xa5e003 (covers VA 0x1040000000)
+  L1[110]: 0xa5a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa5d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d74000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d74000 - 0xffe00000
+  Total pages:     1036428 (4145712 KB)
+  Free pages:      1035384 (4141536 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11636 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6154 us; 0 changed, 0 restored in the first 4 KB (hash 0xfbab0bb26e514f7d -> 0xfbab0bb26e514f7d)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+ls /mnt/files/etc
+/mnt/files/etc:
+  ssh/
+slmos> 
+slmos> ls /mnt/files/etc/ssh
+/mnt/files/etc/ssh:
+  host_ed25519_key.pub  (88 bytes)
+  host_ed25519_key  (64 bytes)
+slmos> 
+slmos> adduser tester <password masked>
+adduser tester: ok
+slmos> 
+slmos> [INFO] Task 'sshd-1' (id=11) exiting
+[INFO] Task 'sshd-2' (id=12) exiting
+[INFO] Task 'sshd-3' (id=13) exiting
+[INFO] Task 'sshd-4' (id=14) exiting
+[INFO] Task 'sshd-5' (id=15) exiting
+[INFO] Task 'sshd-7' (id=17) exiting
+[INFO] Task 'sshd-8' (id=18) exiting
+[INFO] Task 'sshd-6' (id=16) exiting
+[INFO] Task 'sshd-9' (id=19) exiting
+[INFO] Task 'sshd-10' (id=20) exiting
+[INFO] Task 'sshd-11' (id=21) exiting
+[INFO] Task 'sshd-12' (id=22) exiting
+[INFO] Task 'sshd-13' (id=23) exiting
+[INFO] Task 'sshd-14' (id=24) exiting
+[INFO] Task 'sshd-15' (id=25) exiting
+[INFO] Task 'sshd-16' (id=26) exiting
+[INFO] Task 'sshd-17' (id=27) exiting
+[INFO] Task 'sshd-18' (id=28) exiting
+[INFO] Task 'sshd-19' (id=29) exiting
+[INFO] Task 'sshd-20' (id=30) exiting
+[INFO] Task 'sshd-21' (id=31) exiting
+[INFO] Task 'sshd-22' (id=32) exiting
+[INFO] Task 'sshd-23' (id=33) exiting
+[INFO] Task 'sshd-24' (id=34) exiting
+[INFO] Task 'sshd-25' (id=35) exiting
+[INFO] Task 'sshd-26' (id=36) exiting
+[INFO] Task 'sshd-27' (id=37) exiting
+[INFO] Task 'sshd-29' (id=39) exiting
+[INFO] Task 'sshd-28' (id=38) exiting
+[INFO] Task 'sshd-30' (id=40) exiting
+[INFO] Task 'sshd-32' (id=42) exiting
+[INFO] Task 'sshd-31' (id=41) exiting
+[INFO] Task 'sshd-33' (id=43) exiting
+[INFO] Task 'sshd-34' (id=44) exiting
+[INFO] Task 'sshd-35' (id=45) exiting
+[INFO] Task 'sshd-36' (id=46) exiting
+[INFO] Task 'sshd-38' (id=48) exiting
+[INFO] Task 'sshd-37' (id=47) exiting
+[INFO] Task 'sshd-39' (id=49) exiting
+[INFO] Task 'sshd-40' (id=50) exiting
+[INFO] Task 'sshd-41' (id=51) exiting
+[INFO] Task 'sshd-42' (id=52) exiting
+[INFO] Task 'sshd-43' (id=53) exiting
+[INFO] Task 'sshd-44' (id=54) exiting
+[INFO] Task 'sshd-45' (id=55) exiting
+[INFO] Task 'sshd-46' (id=56) exiting
+[INFO] Task 'sshd-47' (id=57) exiting
+[INFO] Task 'sshd-50' (id=60) exiting
+[INFO] Task 'sshd-49' (id=59) exiting
+[INFO] Task 'sshd-48' (id=58) exiting
+[INFO] Task 'sshd-51' (id=61) exiting
+[INFO] Task 'sshd-52' (id=62) exiting
+[INFO] Task 'sshd-54' (id=64) exiting
+[INFO] Task 'sshd-53' (id=63) exiting
+[INFO] Task 'sshd-56' (id=66) exiting
+[INFO] Task 'sshd-55' (id=65) exiting
+[INFO] Task 'sshd-57' (id=67) exiting
+[INFO] Task 'sshd-59' (id=69) exiting
+[INFO] Task 'sshd-58' (id=68) exiting
+[INFO] Task 'sshd-61' (id=71) exiting
+[INFO] Task 'sshd-62' (id=72) exiting
+[INFO] Task 'sshd-63' (id=73) exiting
+[INFO] Task 'sshd-60' (id=70) exiting
+[INFO] Task 'sshd-65' (id=75) exiting
+[INFO] Task 'sshd-64' (id=74) exiting
+[INFO] Task 'sshd-66' (id=76) exiting
+[INFO] Task 'sshd-68' (id=78) exiting
+[INFO] Task 'sshd-67' (id=77) exiting
+[INFO] Task 'sshd-70' (id=80) exiting
+[INFO] Task 'sshd-71' (id=81) exiting
+[INFO] Task 'sshd-69' (id=79) exiting
+[INFO] Task 'sshd-72' (id=82) exiting
+[INFO] Task 'sshd-73' (id=83) exiting
+[INFO] Task 'sshd-74' (id=84) exiting
+[INFO] Task 'sshd-75' (id=85) exiting
+[INFO] Task 'sshd-76' (id=86) exiting
+[INFO] Task 'sshd-77' (id=87) exiting
+[INFO] Task 'sshd-78' (id=88) exiting
+[INFO] Task 'sshd-79' (id=89) exiting
+[INFO] Task 'sshd-81' (id=91) exiting
+[INFO] Task 'sshd-80' (id=90) exiting
+[INFO] Task 'sshd-82' (id=92) exiting
+[INFO] Task 'sshd-83' (id=93) exiting
+[INFO] Task 'sshd-84' (id=94) exiting
+[INFO] Task 'sshd-85' (id=95) exiting
+[INFO] Task 'sshd-86' (id=96) exiting
+[INFO] Task 'sshd-87' (id=97) exiting
+[INFO] Task 'sshd-88' (id=98) exiting
+[INFO] Task 'sshd-89' (id=99) exiting
+[INFO] Task 'sshd-90' (id=100) exiting
+[INFO] Task 'sshd-92' (id=102) exiting
+[INFO] Task 'sshd-91' (id=101) exiting
+[INFO] Task 'sshd-94' (id=104) exiting
+[INFO] Task 'sshd-93' (id=103) exiting
+[INFO] Task 'sshd-95' (id=105) exiting
+[INFO] Task 'sshd-96' (id=106) exiting
+[INFO] Task 'sshd-97' (id=107) exiting
+[INFO] Task 'sshd-98' (id=108) exiting
+[INFO] Task 'sshd-99' (id=109) exiting
+[INFO] Task 'sshd-100' (id=110) exiting
+[INFO] Task 'sshd-101' (id=111) exiting
+[INFO] Task 'sshd-102' (id=112) exiting
+[INFO] Task 'sshd-103' (id=113) exiting
+[INFO] Task 'sshd-104' (id=114) exiting
+[INFO] Task 'sshd-106' (id=116) exiting
+[INFO] Task 'sshd-107' (id=117) exiting
+[INFO] Task 'sshd-108' (id=118) exiting
+[INFO] Task 'sshd-105' (id=115) exiting
+[INFO] Task 'sshd-109' (id=119) exiting
+[INFO] Task 'sshd-110' (id=120) exiting
+[INFO] Task 'sshd-111' (id=121) exiting
+[INFO] Task 'sshd-112' (id=122) exiting
+[INFO] Task 'sshd-113' (id=123) exiting
+[INFO] Task 'sshd-115' (id=125) exiting
+[INFO] Task 'sshd-116' (id=126) exiting
+[INFO] Task 'sshd-114' (id=124) exiting
+[INFO] Task 'sshd-117' (id=127) exiting
+[INFO] Task 'sshd-118' (id=128) exiting
+[INFO] Task 'sshd-119' (id=129) exiting
+[INFO] Task 'sshd-120' (id=130) exiting
+[INFO] Task 'sshd-121' (id=131) exiting
+[INFO] Task 'sshd-122' (id=132) exiting
+[INFO] Task 'sshd-124' (id=134) exiting
+[INFO] Task 'sshd-123' (id=133) exiting
+[INFO] Task 'sshd-125' (id=135) exiting
+[INFO] Task 'sshd-126' (id=136) exiting
+[INFO] Task 'sshd-127' (id=137) exiting
+[INFO] Task 'sshd-128' (id=138) exiting
+[INFO] Task 'sshd-129' (id=139) exiting
+[INFO] Task 'sshd-130' (id=140) exiting
+[INFO] Task 'sshd-131' (id=141) exiting
+[INFO] Task 'sshd-132' (id=142) exiting
+[INFO] Task 'sshd-133' (id=143) exiting
+[INFO] Task 'sshd-134' (id=144) exiting
+[INFO] Task 'sshd-135' (id=145) exiting
+[INFO] Task 'sshd-136' (id=146) exiting
+[INFO] Task 'sshd-137' (id=147) exiting
+[INFO] Task 'sshd-138' (id=148) exiting
+[INFO] Task 'sshd-139' (id=149) exiting
+[INFO] Task 'sshd-140' (id=150) exiting
+[INFO] Task 'sshd-141' (id=151) exiting
+[INFO] Task 'sshd-142' (id=152) exiting
+[INFO] Task 'sshd-143' (id=153) exiting
+[INFO] Task 'sshd-144' (id=154) exiting
+[INFO] Task 'sshd-145' (id=155) exiting
+[INFO] Task 'sshd-146' (id=156) exiting
+[INFO] Task 'sshd-147' (id=157) exiting
+[INFO] Task 'sshd-148' (id=158) exiting
+[INFO] Task 'sshd-149' (id=159) exiting
+[INFO] Task 'sshd-150' (id=160) exiting
+[INFO] Task 'sshd-151' (id=161) exiting
+[INFO] Task 'sshd-152' (id=162) exiting
+[INFO] Task 'sshd-153' (id=163) exiting
+[INFO] Task 'sshd-154' (id=164) exiting
+[INFO] Task 'sshd-155' (id=165) exiting
+[INFO] Task 'sshd-156' (id=166) exiting
+[INFO] Task 'sshd-157' (id=167) exiting
+[INFO] Task 'sshd-158' (id=168) exiting
+[INFO] Task 'sshd-159' (id=169) exiting
+[INFO] Task 'sshd-160' (id=170) exiting
+[INFO] Task 'sshd-161' (id=171) exiting
+[INFO] Task 'sshd-162' (id=172) exiting
+[INFO] Task 'sshd-163' (id=173) exiting
+[INFO] Task 'sshd-164' (id=174) exiting
+[INFO] Task 'sshd-165' (id=175) exiting
+[INFO] Task 'sshd-166' (id=176) exiting
+[INFO] Task 'sshd-167' (id=177) exiting
+[INFO] Task 'sshd-168' (id=178) exiting
+[INFO] Task 'sshd-169' (id=179) exiting
+[INFO] Task 'sshd-170' (id=180) exiting
+[INFO] Task 'sshd-171' (id=181) exiting
+[INFO] Task 'sshd-172' (id=182) exiting
+[INFO] Task 'sshd-173' (id=183) exiting
+[INFO] Task 'sshd-174' (id=184) exiting
+[INFO] Task 'sshd-175' (id=185) exiting
+[INFO] Task 'sshd-176' (id=186) exiting
+[INFO] Task 'sshd-177' (id=187) exiting
+[INFO] Task 'sshd-178' (id=188) exiting
+[INFO] Task 'sshd-179' (id=189) exiting
+[INFO] Task 'sshd-180' (id=190) exiting
+[INFO] Task 'sshd-181' (id=191) exiting
+[INFO] Task 'sshd-182' (id=192) exiting
+[INFO] Task 'sshd-183' (id=193) exiting
+[INFO] Task 'sshd-184' (id=194) exiting
+[INFO] Task 'sshd-185' (id=195) exiting
+[INFO] Task 'sshd-186' (id=196) exiting
+[INFO] Task 'sshd-187' (id=197) exiting
+[INFO] Task 'sshd-188' (id=198) exiting
+[INFO] Task 'sshd-189' (id=199) exiting
+[INFO] Task 'sshd-190' (id=200) exiting
+[INFO] Task 'sshd-191' (id=201) exiting
+[INFO] Task 'sshd-192' (id=202) exiting
+[INFO] Task 'sshd-193' (id=203) exiting
+[SSHD] conn 195: peer disconnected during KEX
+[INFO] Task 'sshd-195' (id=205) exiting
+[SSHD] conn 196: peer disconnected during KEX
+[INFO] Task 'sshd-196' (id=206) exiting
+[SSHD] conn 194: peer disconnected during KEX
+[INFO] Task 'sshd-194' (id=204) exiting
+[SSHD] conn 197: peer disconnected during KEX
+[INFO] Task 'sshd-197' (id=207) exiting
+[INFO] Task 'sshd-198' (id=208) exiting
+[SSHD] conn 199: peer disconnected during KEX
+[INFO] Task 'sshd-199' (id=209) exiting
+[SSHD] conn 200: peer disconnected during KEX
+[INFO] Task 'sshd-200' (id=210) exiting
+[SSHD] conn 201: peer disconnected during KEX
+[INFO] Task 'sshd-201' (id=211) exiting
+[SSHD] conn 202: peer disconnected during KEX
+[INFO] Task 'sshd-202' (id=212) exiting
+[SSHD] conn 204: peer disconnected during KEX
+[INFO] Task 'sshd-204' (id=214) exiting
+[INFO] Task 'sshd-203' (id=213) exiting
+[SSHD] conn 205: peer disconnected during KEX
+[INFO] Task 'sshd-205' (id=215) exiting
+[SSHD] conn 206: peer disconnected during KEX
+[INFO] Task 'sshd-206' (id=216) exiting
+[SSHD] conn 207: peer disconnected during KEX
+[INFO] Task 'sshd-207' (id=217) exiting
+[SSHD] conn 208: peer disconnected during KEX
+[INFO] Task 'sshd-208' (id=218) exiting
+[SSHD] conn 210: peer disconnected during KEX
+[INFO] Task 'sshd-210' (id=220) exiting
+[INFO] Task 'sshd-209' (id=219) exiting
+[SSHD] conn 211: peer disconnected during KEX
+[INFO] Task 'sshd-211' (id=221) exiting
+[SSHD] conn 212: peer disconnected during KEX
+[INFO] Task 'sshd-212' (id=222) exiting
+[SSHD] conn 213: peer disconnected during KEX
+[INFO] Task 'sshd-213' (id=223) exiting
+[SSHD] conn 214: peer disconnected during KEX
+[INFO] Task 'sshd-214' (id=224) exiting
+[SSHD] conn 216: peer disconnected during KEX
+[INFO] Task 'sshd-216' (id=226) exiting
+[INFO] Task 'sshd-215' (id=225) exiting
+[SSHD] conn 217: peer disconnected during KEX
+[INFO] Task 'sshd-217' (id=227) exiting
+[SSHD] conn 218: peer disconnected during KEX
+[INFO] Task 'sshd-218' (id=228) exiting
+[SSHD] conn 219: peer disconnected during KEX
+[INFO] Task 'sshd-219' (id=229) exiting
+[SSHD] conn 220: peer disconnected during KEX
+[INFO] Task 'sshd-220' (id=230) exiting
+[INFO] Task 'sshd-221' (id=231) exiting
+[SSHD] conn 222: peer disconnected during KEX
+[INFO] Task 'sshd-222' (id=232) exiting
+[SSHD] conn 223: peer disconnected during KEX
+[INFO] Task 'sshd-223' (id=233) exiting
+[SSHD] conn 224: peer disconnected during KEX
+[INFO] Task 'sshd-224' (id=234) exiting
+[SSHD] conn 225: peer disconnected during KEX
+[INFO] Task 'sshd-225' (id=235) exiting
+[INFO] Task 'sshd-226' (id=236) exiting
+[SSHD] conn 227: peer disconnected during KEX
+[INFO] Task 'sshd-227' (id=237) exiting
+[SSHD] conn 228: peer disconnected during KEX
+[INFO] Task 'sshd-228' (id=238) exiting
+[SSHD] conn 229: peer disconnected during KEX
+[INFO] Task 'sshd-229' (id=239) exiting
+[SSHD] conn 230: peer disconnected during KEX
+[INFO] Task 'sshd-230' (id=240) exiting
+[INFO] Task 'sshd-231' (id=241) exiting
+[SSHD] conn 232: peer disconnected during KEX
+[INFO] Task 'sshd-232' (id=242) exiting
+[SSHD] conn 233: peer disconnected during KEX
+[INFO] Task 'sshd-233' (id=243) exiting
+[SSHD] conn 234: peer disconnected during KEX
+[INFO] Task 'sshd-234' (id=244) exiting
+[SSHD] conn 235: peer disconnected during KEX
+[INFO] Task 'sshd-235' (id=245) exiting
+[SSHD] conn 237: peer disconnected during KEX
+[INFO] Task 'sshd-237' (id=247) exiting
+[INFO] Task 'sshd-236' (id=246) exiting
+[SSHD] conn 238: peer disconnected during KEX
+[INFO] Task 'sshd-238' (id=248) exiting
+[SSHD] conn 239: peer disconnected during KEX
+[INFO] Task 'sshd-239' (id=249) exiting
+[SSHD] conn 240: peer disconnected during KEX
+[INFO] Task 'sshd-240' (id=250) exiting
+[SSHD] conn 241: peer disconnected during KEX
+[INFO] Task 'sshd-241' (id=251) exiting
+[SSHD] conn 243: peer disconnected during KEX
+[INFO] Task 'sshd-243' (id=253) exiting
+[INFO] Task 'sshd-242' (id=252) exiting
+[SSHD] conn 244: peer disconnected during KEX
+[INFO] Task 'sshd-244' (id=254) exiting
+[SSHD] conn 245: peer disconnected during KEX
+[INFO] Task 'sshd-245' (id=255) exiting
+[SSHD] conn 246: peer disconnected during KEX
+[INFO] Task 'sshd-246' (id=256) exiting
+[SSHD] conn 247: peer disconnected during KEX
+[INFO] Task 'sshd-247' (id=257) exiting
+[SSHD] conn 249: peer disconnected during KEX
+[INFO] Task 'sshd-249' (id=259) exiting
+[INFO] Task 'sshd-248' (id=258) exiting
+[SSHD] conn 250: peer disconnected during KEX
+[INFO] Task 'sshd-250' (id=260) exiting
+[SSHD] conn 251: peer disconnected during KEX
+[INFO] Task 'sshd-251' (id=261) exiting
+[SSHD] conn 252: peer disconnected during KEX
+[INFO] Task 'sshd-252' (id=262) exiting
+[SSHD] conn 253: peer disconnected during KEX
+[INFO] Task 'sshd-253' (id=263) exiting
+[INFO] Task 'sshd-254' (id=264) exiting
+[SSHD] conn 255: peer disconnected during KEX
+[INFO] Task 'sshd-255' (id=265) exiting
+[SSHD] conn 256: peer disconnected during KEX
+[INFO] Task 'sshd-256' (id=266) exiting
+[SSHD] conn 257: peer disconnected during KEX
+[INFO] Task 'sshd-257' (id=267) exiting
+[SSHD] conn 258: peer disconnected during KEX
+[INFO] Task 'sshd-258' (id=268) exiting
+[SSHD] conn 260: peer disconnected during KEX
+[INFO] Task 'sshd-260' (id=270) exiting
+[INFO] Task 'sshd-259' (id=269) exiting
+[SSHD] conn 261: peer disconnected during KEX
+[INFO] Task 'sshd-261' (id=271) exiting
+[SSHD] conn 262: peer disconnected during KEX
+[INFO] Task 'sshd-262' (id=272) exiting
+[SSHD] conn 263: peer disconnected during KEX
+[INFO] Task 'sshd-263' (id=273) exiting
+[SSHD] conn 264: peer disconnected during KEX
+[INFO] Task 'sshd-264' (id=274) exiting
+[INFO] Task 'sshd-265' (id=275) exiting
+[SSHD] conn 266: peer disconnected during KEX
+[INFO] Task 'sshd-266' (id=276) exiting
+[SSHD] conn 267: peer disconnected during KEX
+[INFO] Task 'sshd-267' (id=277) exiting
+[SSHD] conn 268: peer disconnected during KEX
+[INFO] Task 'sshd-268' (id=278) exiting
+[SSHD] conn 269: peer disconnected during KEX
+[INFO] Task 'sshd-269' (id=279) exiting
+[SSHD] conn 271: peer disconnected during KEX
+[INFO] Task 'sshd-271' (id=281) exiting
+[INFO] Task 'sshd-270' (id=280) exiting
+[SSHD] conn 272: peer disconnected during KEX
+[INFO] Task 'sshd-272' (id=282) exiting
+[SSHD] conn 273: peer disconnected during KEX
+[INFO] Task 'sshd-273' (id=283) exiting
+[SSHD] conn 274: peer disconnected during KEX
+[INFO] Task 'sshd-274' (id=284) exiting
+[SSHD] conn 275: peer disconnected during KEX
+[INFO] Task 'sshd-275' (id=285) exiting
+[SSHD] conn 277: peer disconnected during KEX
+[INFO] Task 'sshd-277' (id=287) exiting
+[INFO] Task 'sshd-276' (id=286) exiting
+[SSHD] conn 278: peer disconnected during KEX
+[INFO] Task 'sshd-278' (id=288) exiting
+[SSHD] conn 279: peer disconnected during KEX
+[INFO] Task 'sshd-279' (id=289) exiting
+[SSHD] conn 280: peer disconnected during KEX
+[INFO] Task 'sshd-280' (id=290) exiting
+[SSHD] conn 281: peer disconnected during KEX
+[INFO] Task 'sshd-281' (id=291) exiting
+[SSHD] conn 283: peer disconnected during KEX
+[INFO] Task 'sshd-283' (id=293) exiting
+[INFO] Task 'sshd-282' (id=292) exiting
+[SSHD] conn 284: peer disconnected during KEX
+[INFO] Task 'sshd-284' (id=294) exiting
+[SSHD] conn 285: peer disconnected during KEX
+[INFO] Task 'sshd-285' (id=295) exiting
+[SSHD] conn 286: peer disconnected during KEX
+[INFO] Task 'sshd-286' (id=296) exiting
+[SSHD] conn 287: peer disconnected during KEX
+[INFO] Task 'sshd-287' (id=297) exiting
+[INFO] Task 'sshd-288' (id=298) exiting
+[SSHD] conn 289: peer disconnected during KEX
+[INFO] Task 'sshd-289' (id=299) exiting
+[SSHD] conn 290: peer disconnected during KEX
+[INFO] Task 'sshd-290' (id=300) exiting
+[SSHD] conn 291: peer disconnected during KEX
+[INFO] Task 'sshd-291' (id=301) exiting
+[SSHD] conn 292: peer disconnected during KEX
+[INFO] Task 'sshd-292' (id=302) exiting
+[SSHD] conn 294: peer disconnected during KEX
+[INFO] Task 'sshd-294' (id=304) exiting
+[INFO] Task 'sshd-293' (id=303) exiting
+[SSHD] conn 295: peer disconnected during KEX
+[INFO] Task 'sshd-295' (id=305) exiting
+[SSHD] conn 296: peer disconnected during KEX
+[INFO] Task 'sshd-296' (id=306) exiting
+[SSHD] conn 297: peer disconnected during KEX
+[INFO] Task 'sshd-297' (id=307) exiting
+[SSHD] conn 298: peer disconnected during KEX
+[INFO] Task 'sshd-298' (id=308) exiting
+[INFO] Task 'sshd-299' (id=309) exiting
+[SSHD] conn 300: peer disconnected during KEX
+[INFO] Task 'sshd-300' (id=310) exiting
+[SSHD] conn 301: peer disconnected during KEX
+[INFO] Task 'sshd-301' (id=311) exiting
+[SSHD] conn 302: peer disconnected during KEX
+[INFO] Task 'sshd-302' (id=312) exiting
+[SSHD] conn 303: peer disconnected during KEX
+[INFO] Task 'sshd-303' (id=313) exiting
+[INFO] Task 'sshd-304' (id=314) exiting
+[SSHD] conn 305: peer disconnected during KEX
+[INFO] Task 'sshd-305' (id=315) exiting
+[SSHD] conn 306: peer disconnected during KEX
+[INFO] Task 'sshd-306' (id=316) exiting
+[SSHD] conn 307: peer disconnected during KEX
+[INFO] Task 'sshd-307' (id=317) exiting
+[SSHD] conn 308: peer disconnected during KEX
+[INFO] Task 'sshd-308' (id=318) exiting
+[SSHD] conn 310: peer disconnected during KEX
+[INFO] Task 'sshd-310' (id=320) exiting
+[INFO] Task 'sshd-309' (id=319) exiting
+[SSHD] conn 311: peer disconnected during KEX
+[INFO] Task 'sshd-311' (id=321) exiting
+[SSHD] conn 312: peer disconnected during KEX
+[INFO] Task 'sshd-312' (id=322) exiting
+[SSHD] conn 313: peer disconnected during KEX
+[INFO] Task 'sshd-313' (id=323) exiting
+[SSHD] conn 314: peer disconnected during KEX
+[INFO] Task 'sshd-314' (id=324) exiting
+[INFO] Task 'sshd-315' (id=325) exiting
+[SSHD] conn 316: peer disconnected during KEX
+[INFO] Task 'sshd-316' (id=326) exiting
+[SSHD] conn 317: peer disconnected during KEX
+[INFO] Task 'sshd-317' (id=327) exiting
+[SSHD] conn 318: peer disconnected during KEX
+[INFO] Task 'sshd-318' (id=328) exiting
+[SSHD] conn 319: peer disconnected during KEX
+[INFO] Task 'sshd-319' (id=329) exiting
+[INFO] Task 'sshd-320' (id=330) exiting
+[SSHD] conn 321: peer disconnected during KEX
+[INFO] Task 'sshd-321' (id=331) exiting
+[SSHD] conn 322: peer disconnected during KEX
+[INFO] Task 'sshd-322' (id=332) exiting
+[SSHD] conn 323: peer disconnected during KEX
+[INFO] Task 'sshd-323' (id=333) exiting
+[SSHD] conn 324: peer disconnected during KEX
+[INFO] Task 'sshd-324' (id=334) exiting
+[SSHD] conn 326: peer disconnected during KEX
+[INFO] Task 'sshd-326' (id=336) exiting
+[INFO] Task 'sshd-325' (id=335) exiting
+[SSHD] conn 327: peer disconnected during KEX
+[INFO] Task 'sshd-327' (id=337) exiting
+[SSHD] conn 328: peer disconnected during KEX
+[INFO] Task 'sshd-328' (id=338) exiting
+[SSHD] conn 329: peer disconnected during KEX
+[INFO] Task 'sshd-329' (id=339) exiting
+[SSHD] conn 330: peer disconnected during KEX
+[INFO] Task 'sshd-330' (id=340) exiting
+[INFO] Task 'sshd-331' (id=341) exiting
+[SSHD] conn 332: peer disconnected during KEX
+[INFO] Task 'sshd-332' (id=342) exiting
+[SSHD] conn 333: peer disconnected during KEX
+[INFO] Task 'sshd-333' (id=343) exiting
+[SSHD] conn 334: peer disconnected during KEX
+[INFO] Task 'sshd-334' (id=344) exiting
+[SSHD] conn 335: peer disconnected during KEX
+[INFO] Task 'sshd-335' (id=345) exiting
+[SSHD] conn 337: peer disconnected during KEX
+[INFO] Task 'sshd-337' (id=347) exiting
+[INFO] Task 'sshd-336' (id=346) exiting
+[SSHD] conn 338: peer disconnected during KEX
+[INFO] Task 'sshd-338' (id=348) exiting
+[SSHD] conn 339: peer disconnected during KEX
+[INFO] Task 'sshd-339' (id=349) exiting
+[SSHD] conn 340: peer disconnected during KEX
+[INFO] Task 'sshd-340' (id=350) exiting
+[SSHD] conn 341: peer disconnected during KEX
+[INFO] Task 'sshd-341' (id=351) exiting
+[INFO] Task 'sshd-342' (id=352) exiting
+[SSHD] conn 343: peer disconnected during KEX
+[INFO] Task 'sshd-343' (id=353) exiting
+[SSHD] conn 344: peer disconnected during KEX
+[INFO] Task 'sshd-344' (id=354) exiting
+[SSHD] conn 345: peer disconnected during KEX
+[INFO] Task 'sshd-345' (id=355) exiting
+[SSHD] conn 346: peer disconnected during KEX
+[INFO] Task 'sshd-346' (id=356) exiting
+[SSHD] conn 348: peer disconnected during KEX
+[INFO] Task 'sshd-348' (id=358) exiting
+[INFO] Task 'sshd-347' (id=357) exiting
+[SSHD] conn 349: peer disconnected during KEX
+[INFO] Task 'sshd-349' (id=359) exiting
+[SSHD] conn 350: peer disconnected during KEX
+[INFO] Task 'sshd-350' (id=360) exiting
+[SSHD] conn 351: peer disconnected during KEX
+[INFO] Task 'sshd-351' (id=361) exiting
+[SSHD] conn 352: peer disconnected during KEX
+[INFO] Task 'sshd-352' (id=362) exiting
+[INFO] Task 'sshd-353' (id=363) exiting
+[SSHD] conn 354: peer disconnected during KEX
+[INFO] Task 'sshd-354' (id=364) exiting
+[SSHD] conn 355: peer disconnected during KEX
+[INFO] Task 'sshd-355' (id=365) exiting
+[SSHD] conn 356: peer disconnected during KEX
+[INFO] Task 'sshd-356' (id=366) exiting
+[SSHD] conn 357: peer disconnected during KEX
+[INFO] Task 'sshd-357' (id=367) exiting
+[SSHD] conn 359: peer disconnected during KEX
+[INFO] Task 'sshd-359' (id=369) exiting
+[INFO] Task 'sshd-358' (id=368) exiting
+[SSHD] conn 360: peer disconnected during KEX
+[INFO] Task 'sshd-360' (id=370) exiting
+[SSHD] conn 361: peer disconnected during KEX
+[INFO] Task 'sshd-361' (id=371) exiting
+[SSHD] conn 362: peer disconnected during KEX
+[INFO] Task 'sshd-362' (id=372) exiting
+[SSHD] conn 363: peer disconnected during KEX
+[INFO] Task 'sshd-363' (id=373) exiting
+[INFO] Task 'sshd-364' (id=374) exiting
+[SSHD] conn 365: peer disconnected during KEX
+[INFO] Task 'sshd-365' (id=375) exiting
+[SSHD] conn 366: peer disconnected during KEX
+[INFO] Task 'sshd-366' (id=376) exiting
+[SSHD] conn 367: peer disconnected during KEX
+[INFO] Task 'sshd-367' (id=377) exiting
+[SSHD] conn 368: peer disconnected during KEX
+[INFO] Task 'sshd-368' (id=378) exiting
+[SSHD] conn 370: peer disconnected during KEX
+[INFO] Task 'sshd-370' (id=380) exiting
+[INFO] Task 'sshd-369' (id=379) exiting
+[SSHD] conn 371: peer disconnected during KEX
+[INFO] Task 'sshd-371' (id=381) exiting
+[SSHD] conn 372: peer disconnected during KEX
+[INFO] Task 'sshd-372' (id=382) exiting
+[SSHD] conn 373: peer disconnected during KEX
+[INFO] Task 'sshd-373' (id=383) exiting
+[SSHD] conn 374: peer disconnected during KEX
+[INFO] Task 'sshd-374' (id=384) exiting
+[INFO] Task 'sshd-375' (id=385) exiting
+[SSHD] conn 376: peer disconnected during KEX
+[INFO] Task 'sshd-376' (id=386) exiting
+[SSHD] conn 377: peer disconnected during KEX
+[INFO] Task 'sshd-377' (id=387) exiting
+[SSHD] conn 378: peer disconnected during KEX
+[INFO] Task 'sshd-378' (id=388) exiting
+[SSHD] conn 379: peer disconnected during KEX
+[INFO] Task 'sshd-379' (id=389) exiting
+[SSHD] conn 381: peer disconnected during KEX
+[INFO] Task 'sshd-381' (id=391) exiting
+[INFO] Task 'sshd-380' (id=390) exiting
+[SSHD] conn 382: peer disconnected during KEX
+[INFO] Task 'sshd-382' (id=392) exiting
+[SSHD] conn 383: peer disconnected during KEX
+[INFO] Task 'sshd-383' (id=393) exiting
+[SSHD] conn 384: peer disconnected during KEX
+[INFO] Task 'sshd-384' (id=394) exiting
+[SSHD] conn 385: peer disconnected during KEX
+[INFO] Task 'sshd-385' (id=395) exiting
+[INFO] Task 'sshd-386' (id=396) exiting
+[SSHD] conn 387: peer disconnected during KEX
+[INFO] Task 'sshd-387' (id=397) exiting
+[SSHD] conn 388: peer disconnected during KEX
+[INFO] Task 'sshd-388' (id=398) exiting
+[SSHD] conn 389: peer disconnected during KEX
+[INFO] Task 'sshd-389' (id=399) exiting
+[SSHD] conn 390: peer disconnected during KEX
+[INFO] Task 'sshd-390' (id=400) exiting
+[INFO] Task 'sshd-391' (id=401) exiting
+[SSHD] conn 392: peer disconnected during KEX
+[INFO] Task 'sshd-392' (id=402) exiting
+[SSHD] conn 393: peer disconnected during KEX
+[INFO] Task 'sshd-393' (id=403) exiting
+[SSHD] conn 394: peer disconnected during KEX
+[INFO] Task 'sshd-394' (id=404) exiting
+[SSHD] conn 395: peer disconnected during KEX
+[INFO] Task 'sshd-395' (id=405) exiting
+[SSHD] conn 397: peer disconnected during KEX
+[INFO] Task 'sshd-397' (id=407) exiting
+[INFO] Task 'sshd-396' (id=406) exiting
+[SSHD] conn 398: peer disconnected during KEX
+[INFO] Task 'sshd-398' (id=408) exiting
+[SSHD] conn 399: peer disconnected during KEX
+[INFO] Task 'sshd-399' (id=409) exiting
+[SSHD] conn 400: peer disconnected during KEX
+[INFO] Task 'sshd-400' (id=410) exiting
+[SSHD] conn 401: peer disconnected during KEX
+[INFO] Task 'sshd-401' (id=411) exiting
+[SSHD] conn 403: peer disconnected during KEX
+[INFO] Task 'sshd-403' (id=413) exiting
+[INFO] Task 'sshd-402' (id=412) exiting
+[SSHD] conn 404: peer disconnected during KEX
+[INFO] Task 'sshd-404' (id=414) exiting
+[SSHD] conn 405: peer disconnected during KEX
+[INFO] Task 'sshd-405' (id=415) exiting
+[SSHD] conn 406: peer disconnected during KEX
+[INFO] Task 'sshd-406' (id=416) exiting
+[SSHD] conn 407: peer disconnected during KEX
+[INFO] Task 'sshd-407' (id=417) exiting
+[SSHD] conn 409: peer disconnected during KEX
+[INFO] Task 'sshd-409' (id=419) exiting
+[INFO] Task 'sshd-408' (id=418) exiting
+[SSHD] conn 410: peer disconnected during KEX
+[INFO] Task 'sshd-410' (id=420) exiting
+[SSHD] conn 411: peer disconnected during KEX
+[INFO] Task 'sshd-411' (id=421) exiting
+[SSHD] conn 412: peer disconnected during KEX
+[INFO] Task 'sshd-412' (id=422) exiting
+[SSHD] conn 413: peer disconnected during KEX
+[INFO] Task 'sshd-413' (id=423) exiting
+[SSHD] conn 415: peer disconnected during KEX
+[INFO] Task 'sshd-415' (id=425) exiting
+[INFO] Task 'sshd-414' (id=424) exiting
+[SSHD] conn 416: peer disconnected during KEX
+[INFO] Task 'sshd-416' (id=426) exiting
+[SSHD] conn 417: peer disconnected during KEX
+[INFO] Task 'sshd-417' (id=427) exiting
+[SSHD] conn 418: peer disconnected during KEX
+[INFO] Task 'sshd-418' (id=428) exiting
+[SSHD] conn 419: peer disconnected during KEX
+[INFO] Task 'sshd-419' (id=429) exiting
+[INFO] Task 'sshd-421' (id=431) exiting
+[INFO] Task 'sshd-422' (id=432) exiting
+[INFO] Task 'sshd-423' (id=433) exiting
+[INFO] Task 'sshd-424' (id=434) exiting
+[INFO] Task 'sshd-425' (id=435) exiting
+[INFO] Task 'sshd-426' (id=436) exiting
+sshd stop
+[SSHD] stopped; 4 sessions asked to end
+slmos> 
+slmos> [SSHD] conn 428: ended before login (sshd stop, or its task was killed), while its password check waited for its turn; no check ran
+[SSHD] conn 428: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[SSHD] conn 429: ended before login (sshd stop, or its task was killed), while its password check waited for its turn; no check ran
+[INFO] Task 'sshd-420' (id=430) exiting
+[INFO] Task 'sshd-428' (id=438) exiting
+[SSHD] conn 429: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-429' (id=439) exiting
+[SSHD] conn 427: ended before login (sshd stop, or its task was killed), during its password check; the result was not used
+[SSHD] conn 427: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-427' (id=437) exiting
+sshd start
+sshd: listen on port 2222 failed
+Command returned error: -4
+slmos> 
+slmos> sshd status
+sshd: stopped port=0 accepted=429 kex_ok=240 kex_fail=186 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=3 reaped=0
+slmos> 
+slmos> sshd start
+sshd: listen on port 2222 failed
+Command returned error: -4
+slmos> 
+slmos> sshd start
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos> 
+slmos> [INFO] Task 'sshd-430' (id=440) exiting
+[INFO] Task 'sshd-431' (id=441) exiting
+[INFO] Task 'sshd-433' (id=443) exiting
+[INFO] Task 'sshd-432' (id=442) exiting
+[INFO] Task 'sshd-434' (id=444) exiting
+[INFO] Task 'sshd-436' (id=446) exiting
+[INFO] Task 'sshd-435' (id=445) exiting
+[INFO] Task 'sshd-438' (id=448) exiting
+[INFO] Task 'sshd-437' (id=447) exiting
+[INFO] Task 'sshd-439' (id=449) exiting
+[INFO] Task 'sshd-440' (id=450) exiting
+[INFO] Task 'sshd-441' (id=451) exiting
+[INFO] Task 'sshd-442' (id=452) exiting
+[INFO] Task 'sshd-443' (id=453) exiting
+[INFO] Task 'sshd-444' (id=454) exiting
+[INFO] Task 'sshd-445' (id=455) exiting
+[INFO] Task 'sshd-446' (id=456) exiting
+[INFO] Task 'sshd-447' (id=457) exiting
+[INFO] Task 'sshd-449' (id=459) exiting
+[INFO] Task 'sshd-450' (id=460) exiting
+sshd stop
+[SSHD] stopped; 2 sessions asked to end
+slmos> 
+slmos> [INFO] Task 'sshd-448' (id=458) exiting
+[SSHD] conn 451: ended before login (sshd stop, or its task was killed), during its password check; the result was not used
+[SSHD] conn 451: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-451' (id=461) exiting
+sshd status
+sshd: stopped port=0 accepted=451 kex_ok=261 kex_fail=186 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=4 reaped=0
+slmos> 
+slmos> sshd start
+sshd: listen on port 2222 failed
+Command returned error: -4
+slmos> 
+slmos> sshd start
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos> 
+slmos> [INFO] Task 'sshd-452' (id=462) exiting
+[INFO] Task 'sshd-453' (id=463) exiting
+[INFO] Task 'sshd-454' (id=464) exiting
+[INFO] Task 'sshd-455' (id=465) exiting
+[INFO] Task 'sshd-456' (id=466) exiting
+[INFO] Task 'sshd-457' (id=467) exiting
+[INFO] Task 'sshd-458' (id=468) exiting
+[INFO] Task 'sshd-459' (id=469) exiting
+[INFO] Task 'sshd-460' (id=470) exiting
+[INFO] Task 'sshd-461' (id=471) exiting
+[INFO] Task 'sshd-462' (id=472) exiting
+[INFO] Task 'sshd-463' (id=473) exiting
+[INFO] Task 'sshd-464' (id=474) exiting
+[INFO] Task 'sshd-465' (id=475) exiting
+[INFO] Task 'sshd-466' (id=476) exiting
+[INFO] Task 'sshd-467' (id=477) exiting
+[INFO] Task 'sshd-468' (id=478) exiting
+[INFO] Task 'sshd-469' (id=479) exiting
+[INFO] Task 'sshd-471' (id=481) exiting
+[INFO] Task 'sshd-472' (id=482) exiting
+[INFO] Task 'sshd-473' (id=483) exiting
+[INFO] Task 'sshd-475' (id=485) exiting
+[INFO] Task 'sshd-476' (id=486) exiting
+[INFO] Task 'sshd-474' (id=484) exiting
+[INFO] Task 'sshd-477' (id=487) exiting
+sshd stop
+[SSHD] stopped; 3 sessions asked to end
+slmos> 
+slmos> [INFO] Task 'sshd-470' (id=480) exiting
+[SSHD] conn 479: ended before login (sshd stop, or its task was killed), while its password check waited for its turn; no check ran
+[SSHD] conn 479: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-479' (id=489) exiting
+[SSHD] conn 478: ended before login (sshd stop, or its task was killed), during its password check; the result was not used
+[SSHD] conn 478: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-478' (id=488) exiting
+sshd status
+sshd: stopped port=0 accepted=479 kex_ok=287 kex_fail=186 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=6 reaped=0
+slmos> 
+slmos> sshd start
+sshd: listen on port 2222 failed
+Command returned error: -4
+slmos> 
+slmos> sshd start
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos> 
+slmos> [INFO] Task 'sshd-480' (id=490) exiting
+[INFO] Task 'sshd-481' (id=491) exiting
+[INFO] Task 'sshd-482' (id=492) exiting
+[INFO] Task 'sshd-483' (id=493) exiting
+[INFO] Task 'sshd-484' (id=494) exiting
+[INFO] Task 'sshd-485' (id=495) exiting
+[INFO] Task 'sshd-486' (id=496) exiting
+[INFO] Task 'sshd-487' (id=497) exiting
+[INFO] Task 'sshd-488' (id=498) exiting
+[INFO] Task 'sshd-490' (id=500) exiting
+[INFO] Task 'sshd-489' (id=499) exiting
+[INFO] Task 'sshd-491' (id=501) exiting
+[INFO] Task 'sshd-492' (id=502) exiting
+[INFO] Task 'sshd-493' (id=503) exiting
+[INFO] Task 'sshd-494' (id=504) exiting
+[INFO] Task 'sshd-495' (id=505) exiting
+[INFO] Task 'sshd-496' (id=506) exiting
+[INFO] Task 'sshd-497' (id=507) exiting
+sshd status
+sshd: running port=2222 accepted=497 kex_ok=305 kex_fail=186 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=6 reaped=0
+slmos> 
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227105001, sha 7ec06d77f)
+staged image:   none
+active kernel:  kernel_2712.img (9137816 bytes)
+slmos> 
+slmos> shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+========================================
+  SLM-OS v0.4.0 build 20261227105001 (7ec06d77f)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x389710
+  .data:   0x911000 - 0x936e50
+  .bss:    0x940000 - 0x2d6f740
+  End:     0x2d74000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa63000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa5c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa5b003 (covers VA 0xc0000000)
+  L1[64]: 0xa5f003 (covers VA 0x1000000000)
+  L1[65]: 0xa5e003 (covers VA 0x1040000000)
+  L1[110]: 0xa5a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa5d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d74000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d74000 - 0xffe00000
+  Total pages:     1036428 (4145712 KB)
+  Free pages:      1035384 (4141536 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11636 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6167 us; 0 changed, 0 restored in the first 4 KB (hash 0xccfc0641641b4ccb -> 0xccfc0641641b4ccb)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[WARN] mailbox: slow reply to tag 0x00038001, 102 ms
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+[INFO] Task 'sshd-2' (id=12) exiting
+[INFO] Task 'sshd-1' (id=11) exiting
+[INFO] Task 'sshd-3' (id=13) exiting
+[INFO] Task 'sshd-4' (id=14) exiting
+[INFO] Task 'sshd-5' (id=15) exiting
+[INFO] Task 'sshd-6' (id=16) exiting
+[INFO] Task 'sshd-7' (id=17) exiting
+[INFO] Task 'sshd-8' (id=18) exiting
+[INFO] Task 'sshd-9' (id=19) exiting
+[INFO] Task 'sshd-10' (id=20) exiting
+[INFO] Task 'sshd-11' (id=21) exiting
+[INFO] Task 'sshd-12' (id=22) exiting
+[INFO] Task 'sshd-13' (id=23) exiting
+[INFO] Task 'sshd-14' (id=24) exiting
+[INFO] Task 'sshd-16' (id=26) exiting
+[INFO] Task 'sshd-17' (id=27) exiting
+[INFO] Task 'sshd-18' (id=28) exiting
+[INFO] Task 'sshd-15' (id=25) exiting
+[INFO] Task 'sshd-21' (id=31) exiting
+[INFO] Task 'sshd-22' (id=32) exiting
+[INFO] Task 'sshd-23' (id=33) exiting
+[INFO] Task 'sshd-24' (id=34) exiting
+[INFO] Task 'sshd-25' (id=35) exiting
+[INFO] Task 'sshd-26' (id=36) exiting
+[INFO] Task 'sshd-28' (id=38) exiting
+[INFO] Task 'sshd-27' (id=37) exiting
+sshd stop
+[SSHD] stopped; 4 sessions asked to end
+slmos> 
+slmos> [SSHD] conn 20: ended before login (sshd stop, or its task was killed), before its password check
+[SSHD] conn 20: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-19' (id=29) exiting
+[SSHD] conn 29: ended before login (sshd stop, or its task was killed), before its password check
+[SSHD] conn 30: ended before login (sshd stop, or its task was killed), before its password check
+[SSHD] conn 30: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-20' (id=30) exiting
+[SSHD] conn 29: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-30' (id=40) exiting
+[INFO] Task 'sshd-29' (id=39) exiting
+sshd start
+sshd: listen on port 2222 failed
+Command returned error: -4
+slmos> 
+slmos> sshd start
+sshd: listen on port 2222 failed
+Command returned error: -4
+slmos> 
+slmos> sshd start
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos> 
+slmos> sshd status
+sshd: running port=2222 accepted=30 kex_ok=27 kex_fail=0 active=0 cancelled=3 reaped=0
+slmos> 
+slmos> [INFO] Task 'sshd-31' (id=41) exiting
+[INFO] Task 'sshd-32' (id=42) exiting
+[INFO] Task 'sshd-34' (id=44) exiting
+[INFO] Task 'sshd-35' (id=45) exiting
+[INFO] Task 'sshd-33' (id=43) exiting
+[INFO] Task 'sshd-36' (id=46) exiting
+[INFO] Task 'sshd-37' (id=47) exiting
+[INFO] Task 'sshd-38' (id=48) exiting
+[INFO] Task 'sshd-39' (id=49) exiting
+[INFO] Task 'sshd-40' (id=50) exiting
+[INFO] Task 'sshd-41' (id=51) exiting
+[INFO] Task 'sshd-42' (id=52) exiting
+[INFO] Task 'sshd-43' (id=53) exiting
+[INFO] Task 'sshd-44' (id=54) exiting
+[INFO] Task 'sshd-45' (id=55) exiting
+[INFO] Task 'sshd-46' (id=56) exiting
+[INFO] Task 'sshd-48' (id=58) exiting
+[INFO] Task 'sshd-47' (id=57) exiting
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+========================================
+  SLM-OS v0.4.0 build 20261227110422 (02eaf7c81)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x386f30
+  .data:   0x90e000 - 0x933e50
+  .bss:    0x940000 - 0x2d6f480
+  End:     0x2d74000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa63000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa5c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa5b003 (covers VA 0xc0000000)
+  L1[64]: 0xa5f003 (covers VA 0x1000000000)
+  L1[65]: 0xa5e003 (covers VA 0x1040000000)
+  L1[110]: 0xa5a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa5d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d74000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d74000 - 0xffe00000
+  Total pages:     1036428 (4145712 KB)
+  Free pages:      1035384 (4141536 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11636 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6172 us; 0 changed, 0 restored in the first 4 KB (hash 0xb6a4e1467938edbd -> 0xb6a4e1467938edbd)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 4: peer disconnected during KEX
+[INFO] Task 'sshd-4' (id=14) exiting
+[INFO] Task 'sshd-3' (id=13) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 6: peer disconnected during KEX
+[INFO] Task 'sshd-6' (id=16) exiting
+[INFO] Task 'sshd-5' (id=15) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 8: peer disconnected during KEX
+[INFO] Task 'sshd-8' (id=18) exiting
+[INFO] Task 'sshd-7' (id=17) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 9: peer disconnected during KEX
+[INFO] Task 'sshd-9' (id=19) exiting
+[INFO] Task 'sshd-10' (id=20) exiting
+[PASSWD] wc_scrypt failed: rc=-125 (log2_n=15 r=8 p=1)
+[SSHD] conn 12: peer disconnected during KEX
+[INFO] Task 'sshd-12' (id=22) exiting
+[INFO] Task 'sshd-11' (id=21) exiting
+sshd stop
+[SSHD] stopped
+slmos> 
+slmos> [SSHD] conn 2: wolfSSH_accept fatal err=-1069 (ssh pointer was null)
+[INFO] Task 'sshd-2' (id=12) exiting
+sshd start
+sshd: listen on port 2222 failed
+Command returned error: -4
+slmos> 
+slmos> sshd start
+sshd: listen on port 2222 failed
+Command returned error: -4
+slmos> 
+slmos> sshd start
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos> 
+slmos> sshd status
+sshd: running port=2222 accepted=12 kex_ok=6 kex_fail=6 active=0 timeouts=0 last_err=-1069 last_cpu=0
+slmos> 
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227110422, sha 02eaf7c81)
+staged image:   none
+active kernel:  kernel_2712.img (9125528 bytes)
+slmos> 
+slmos> rm /mnt/files/etc/passwd
+Removed /mnt/files/etc/passwd
+slmos> 
+slmos> rm /mnt/files/etc/ssh/host_ed25519_key
+Removed /mnt/files/etc/ssh/host_ed25519_key
+slmos> 
+slmos> rm /mnt/files/etc/ssh/host_ed25519_key.pub
+Removed /mnt/files/etc/ssh/host_ed25519_key.pub
+slmos> 
+slmos> ls /mnt/files/etc/ssh
+/mnt/files/etc/ssh:
+slmos> 
+slmos> shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.

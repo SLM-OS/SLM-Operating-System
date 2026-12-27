@@ -17,19 +17,33 @@ the same run. No other form of them (hex, base64, command lines, the
 `bytes_hex` plans of confirmation calls, which the call records leave
 out) is in this directory; the QEMU consoles were masked by the test
 script before they were copied. Later runs use new random passwords,
-masked before any commit.
+masked before any commit: the runs of `7ec06d77f` used two more (one on
+pi-5-2, one on jetson-nano-2), which were masked in every form (clear
+text, hex with and without spaces, base64) in the scratch copies before
+the files were copied here, so no commit holds them.
 
-The directory holds three generations of files:
+In the files of `7ec06d77f`, paths of the session's scratch directory
+(the scratch worktrees the builds and mutations ran in) were shortened to
+the part below it, and jetson-nano-2's MAC address in its bare 12-digit
+form and its SSD's serial number in the UEFI boot menu were replaced by
+hand (`<mac>`, `<serial>`).
 
-- **Final head, `ed2d90a3a`.** The code of this change is commit
-  `09bebc4f8` (the fixes of review round 1) and has not changed since;
-  `ed2d90a3a` is that code with `origin/main` (`0a4f80a0e`, #1909) merged
-  in. Every gate, the live QEMU run and both board runs under "Final head"
-  below were made from a clean tree at `ed2d90a3a`, so their banners read
-  `ed2d90a3a` with no `-dirty` mark. The commits after it change only docs
-  and this directory. These files carry `ed2d90a3a` in their names; the
-  fix-proofs carry `round2-`.
-- **The same code on four earlier merges of `main`** (`f75cff84b`,
+The directory holds four generations of files:
+
+- **Final head, `7ec06d77f`.** The code after review round 2: commits
+  `6c1938014`, `099636168` and `7ec06d77f` on top of a merge of
+  `origin/main` (`02eaf7c81`, #1901). Every gate, the live QEMU run and
+  both board runs under "Final head" below were made from a clean tree at
+  `7ec06d77f` (banners `7ec06d77f`, no `-dirty` mark). The commit after it
+  changes only docs, a comment in `scripts/test-sshd-logins.sh` and this
+  directory. These files carry `7ec06d77f` in their names; the fix-proofs
+  carry `round3-`.
+- **Round 1 code on its last merge, `ed2d90a3a`.** Commit `09bebc4f8`
+  (the fixes of review round 1) with `origin/main` (`0a4f80a0e`, #1909)
+  merged in. Its gates, live QEMU run and board runs are under "Round 1
+  code" below; their fix-proofs carry `round2-`. `docs/` quotes from them
+  only where it names the build.
+- **The round 1 code on four earlier merges of `main`** (`f75cff84b`,
   `5f95dd8ab`, `67fd09a2b`, `efff0b638`). `main` moved four times while
   the runs were being made, and each time the gates, the QEMU run and the
   board runs were made again on the new merge. They are listed under
@@ -39,7 +53,121 @@ The directory holds three generations of files:
   first review round and are listed under "Earlier builds" at the end.
   Nothing in `docs/` quotes a number from them any more.
 
-## Final head (`ed2d90a3a`, clean tree, 2026-12-27)
+## Final head (`7ec06d77f`, clean tree, 2026-12-27)
+
+`images-sha256.txt` has the sha256 of each board image as built.
+
+### Gates
+
+| File | What |
+|---|---|
+| `gate-7ec06d77f-status.txt` | head, number of uncommitted files, start time, host load, and the end time of each gate. The count reads 0 at the start and 2 at the end: `docs/ssh.md` and this README were edited at about 11:21 UTC, during `check-braces` and after both `make test` runs had ended (11:21:01) |
+| `gate-7ec06d77f-make-test.log`, `-make-test-console.log` | `bash -lc 'make test'`: exit 0, `PASSED - All tests passed` |
+| `gate-7ec06d77f-make-test-NET_SSHD.log`, `-NET_SSHD-console.log` | `bash -lc 'make test NET_SSHD=ON'`: exit 0; console banner `7ec06d77f` |
+| `gate-7ec06d77f-check-braces.log` | `bash -lc 'make check-braces'`: 0 violations |
+
+The three ran one after the other (10:44 to 11:22 UTC) while other
+sessions built and tested on the host (load average about 7). CI on
+`7ec06d77f`: 141 of 141 checks passed.
+
+### QEMU ARM64: `make test-sshd-logins`
+
+`qemu-7ec06d77f-logins.txt`, `-console.log`, `-host-load.txt` (11:20 to
+11:57 UTC, exit 0). PASS: 153 of 153 logins in 51 rounds (34 of 34 with 2
+at once, 51 of 51 with 3, 68 of 68 with 4). The slowest login of a round
+took 15.7 to 26.6 s with 2 at once, 23.7 to 40.2 s with 3 and 32.2 to
+51.5 s with 4, so the closest round had 8.5 s to spare against the 60 s
+deadline. One check took 7.7 to 13.4 s (mean 10.9 s; the differences
+between the logins of a round, 102 values). A login alone took 8.5 to
+12.5 s; 5 of 5 logins beside three guessing clients took 30.9 to 45.9 s
+(bound 60.0 s); 21 guesses: 19 checked and denied (6, 6 and 7 by client; 6,
+6 and 6 during the 190.8 s of the timed logins) and 2 connections closed
+by the server. No `[ERROR]` or `PANIC` line on the console. The host was
+not idle: load average 5.2 to 14.2 in the 5-minute samples. The `qemu=`
+column read 1 to 2 and counts this run's own QEMU, so 0 to 1 other QEMU
+ran beside it; that other one was this session's own (the test-kernel
+runs of the fix-proofs below).
+
+### pi-5-2 (cold boots from the SD card)
+
+| File | What |
+|---|---|
+| `pi-5-2-7ec06d77f-labctl-calls.txt` | every labctl call with its raw result, from the health check and the claim to the release: custody block (the card matched the last fingerprint), `sdwire_info`, the kernel swap, `sdwire_hash` of the kernel on the card (`e3c307c97975...`, the build's sha256), `ls /mnt/files/etc` before `adduser` (only `ssh/`: no `passwd` file was there to keep), each console command, the clean-up, `record_change` and the release statement |
+| `-console-3-boots.txt` | the board's console over the whole run. Boot 1: banner `7ec06d77f`, `slmos>` after 18.0 s, host key generated and saved; the only `[ERROR]` line is the known pcie1 link-training one (#1622). Boot 2: `host key: loaded from /mnt/files/etc/ssh/host_ed25519_key`. Boot 3: the `main` build of the #1900 control |
+| `-logins.txt` | 153 of 153 in 51 rounds, slowest 3.0 s; alone 1.0 to 1.3 s; 40 of 40 beside three guessing clients (`--guess-pause 0`), 1.8 to 2.5 s against a bound of 9.4 s; 210 guesses: 186 checked and denied (62, 62, 62 by client; 61, 61, 62 during the 127.1 s of the timed logins), 24 connections reset because all four session slots were taken |
+| `-stop{1,2,3}-held-session.txt`, `-logins-during-stop.txt`, `-logins-after-restart.txt` | three `sshd stop` calls from the console with one open shell session and rounds of 3 logins running. Stop 1 ended two checks that waited for their turn and one in progress (`cancelled=3`), stop 2 one in progress (it came 2 s after the first round began, nothing was waiting), stop 3 one waiting and one in progress (`cancelled=6`). 18 of 18 logins after each restart. Last `sshd status`: `accepted=497 kex_ok=305 kex_fail=186 active=0 cancelled=6 reaped=0`, no `pw_not_checked` field |
+| `-boot2-logins-stored-key.txt` | second cold boot: the stored host key was loaded and 18 of 18 logins with the stored `passwd` succeeded (#1890) |
+| `-stop-start-times.txt` | every stop and every `sshd start` after it, with times: the #1900 table for this board, the control included |
+| `-ctl-head-*.txt`, `pi-5-2-main-02eaf7c81-ctl-main-*.txt` | the #1900 control (below) |
+
+The run removed its `passwd` file and both host-key files from the card's
+store, restored the board's own kernel (card hash equal to the one found)
+and left the board off, as found.
+
+### jetson-nano-2 (UEFI-direct, cold boot through `--session --no-reboot`)
+
+jetson-nano-1 was held by another task, so this run used jetson-nano-2.
+Clock governor in auto mode (not `clocks fixed`); SD Linux power mode 25W
+before and after.
+
+| File | What |
+|---|---|
+| `jetson-nano-2-7ec06d77f-labctl-calls.txt` | every labctl call with its raw result: health check, claim and custody block (the board matched the last fingerprint), the F11 boot-manager steps to SD Linux, `power_read` around the power-off and power-on, `kernel status` (`sha 7ec06d77f`), `clocks` at the start and at the end (730 MHz CPU, 204 MHz EMC, idle; 5 and 41 clock changes), `ifconfig`, `ls /mnt/files/etc`, each console command, `record_change`, the release statement |
+| `-deploy-and-boot-state.txt` | `nvpmodel -q`, `jetson-uefi-deploy.sh --check` before and after (the same; an `SLMOS.efi.prev` that an earlier holder left was there before and was not touched), the session deploy (`SESSION.efi sha256=f4a7a32387b14843`, the build's) and `--session-clear` |
+| `-console.txt` | the board's console from before the deploy to the end: the cold boot after 56 s off (`power_off` answered at about 12:01:04, `power_on` sent at about 12:02:03, by the session's clock; the two `power_read` calls around them were 56.1 s apart by labctl's `server_time`, 12:01:06.7 and 12:02:02.9), `Boot-mode : Coldboot`, banner `7ec06d77f`, `slmos>` 41.7 s after the capture began, no `[ERROR]` line, and every console line of the login and stop runs |
+| `-logins.txt` | 153 of 153 in 51 rounds, slowest 1.6 s; alone 0.7 s; 40 of 40 beside three guessing clients (`--guess-pause 0`), 0.9 to 1.4 s against a bound of 6.4 s; 234 guesses: 226 checked and denied (76, 75, 75 by client; 74, 74, 74 during the 85.6 s of the timed logins), 8 connections reset |
+| `-stop1-*`, `-stop2-*`, `-stop3-*` | three `sshd stop` calls. Stops 1 and 2 (rounds of 3 beside a held session; rounds of 4) each ended one check in progress and none that waited: a check takes 0.3 s on this board, so the queue is seldom occupied. Stop 3 was sent while three guessing clients kept the queue full and ended one connection before its check, one that waited for its turn and one in progress (`cancelled=5`). 18 of 18 logins after each restart. Last `sshd status`: `accepted=621 kex_ok=355 kex_fail=261 active=0 cancelled=5 reaped=0` |
+| `-stop-start-times.txt` | every stop and every `sshd start` after it, with times |
+
+The `logins-during-stop` files end in `FAIL` on purpose: the logins after
+the stop are refused, which is what the stop is for. One console line of
+stop 3 has stray bytes in it (#1908).
+
+### #1900 control: `sshd start` after a stop, `main` against this change
+
+On pi-5-2, a `main` build (`02eaf7c81`, NET_SSHD=ON) and the head build
+each ran with one logged-in session held open, one connection that had
+sent nothing (`-preauth-connection.txt`) and rounds of 2 logins, then
+`sshd stop`, then `sshd start` at about 5 s, 60 s and 125 s:
+
+| Build | +5 s | +60 s | +125 s |
+|---|---|---|---|
+| `main` `02eaf7c81` | refused (5.0 s) | refused (59.9 s) | listening (125.0 s) |
+| head `7ec06d77f` | refused (5.0 s) | refused (60.1 s) | listening (125.1 s) |
+
+So the refusal is on `main` and is not caused by this change. Over all
+stops of the final-head runs: pi-5-2 7 of 7 starts within 120 s refused
+and 5 of 5 at about 125 s listening; jetson-nano-2 6 of 6 within 62 s
+refused and 3 of 3 at about 125 s listening. The `main` build also shows
+the defect this change fixes (`1 of 2 logins ok ... Permission denied` in
+`-ctl-main-logins-during-stop.txt`).
+
+### Fix-proofs of review round 2 (`round3-proof-*`)
+
+Each `.diff` takes one fix (or one property a test must hold) out; each
+applies to `7ec06d77f` (`git apply --check`). Each `.log` is the run of
+the named tests with the diff applied, made in a scratch worktree at
+`099636168`, the commit before the merge of `main` and the console-line
+commit (first line of the log: `commit under test`; kernel banners read
+`099636168-dirty`). `round3-proof-baseline-no-mutation.log` is the same
+test selection without a diff: exit 0, 14 tests pass.
+
+| Diff | What it takes out | Test that fails with it |
+|---|---|---|
+| `c1-no-recheck-with-turn` | the second look at the cancel request once the turn is taken | `test_cancel_seen_with_the_turn_taken_derives_nothing` |
+| `c2-reaper-skips-logged-in` | reclaiming the slot of a logged-in session whose task is gone | `test_dead_logged_in_sessions_give_everything_back` |
+| `c3-queue-ignores-lost-client` | a waiter whose client has gone leaves the queue | `test_lost_client_gives_up_its_place_in_the_queue` |
+| `c4-unknown-user-asks-for-main-buffer-only` | every scrypt request refused is "no memory" for all | `test_each_scrypt_request_refused_is_nomem_for_all` |
+| `c5-stop-during-read-wait-is-kex-failure` | a stop while waiting for the client counts as a stop | `test_stop_while_waiting_for_the_client_is_a_stop` |
+| `c6-denials-outside-the-measured-interval-count`, `c6-guessing-thread-failure-ignored`, `c6-final-status-read-failure-ignored`, `c7-logins-alone-not-held-to-the-limit` | checks of `scripts/sshd-logins.py` and `scripts/test-sshd-logins.sh` | `scripts/tests/test-sshd-logins.sh` (the self-test) |
+| `c8-disconnect-send-result-dropped` | the result of sending the disconnect message is reported | `test_stop_during_queued_check` |
+| `c9-shrink-stays-when-it-cannot-move`, `move-shrunk-block-never-moves` | a shrunk block leaves the large region, or the shrink fails | `test_shrink_that_cannot_leave_the_large_region_fails`, `test_large_region_boundary_is_the_requested_size` |
+| `e5-turn-not-in-queue-order` | the turn goes in queue order | `test_guessing_checks_do_not_keep_right_password_out`: with 3 guessing tasks 10 checks ran ahead of the first right-password check (the bound is 3) |
+| `e6-no-turn-reported-as-wrong-password` | a check that got no turn is reported as busy | `test_check_without_turn_reports_busy` (expected -12, got -3) |
+| `kill-turn-is-a-flag-not-a-pi-mutex` | the task whose turn it is cannot be killed in the middle of it | `test_killed_waiter_does_not_block_the_queue` |
+| `wipe-password-copy-not-wiped` | the session's copy of the password is wiped when it ends early | `test_stop_during_queued_check`, `test_kill_of_queued_session_keeps_nothing` |
+
+## Round 1 code on its last merge (`ed2d90a3a`, clean tree, 2026-12-27)
 
 ### Gates
 
@@ -64,8 +192,9 @@ login alone took 8.4 to 9.8 s; 5 of 5 logins beside three guessing clients
 took 33.3 to 36.2 s (bound 51.9 s); 20 guesses, 19 checked and denied (6,
 7 and 6 by client) and 1 connection closed by the server. No `[ERROR]` or
 `PANIC` line on the console. The host was not idle: load average 6.1 to
-9.9 over the run, and 1 to 3 QEMU processes of other sessions at each
-5-minute sample (the `qemu=` column counts this run's own QEMU too).
+9.9 over the run. The `qemu=` column of the 5-minute samples read 1 to 3
+and counts this run's own QEMU, so 0 to 2 QEMU processes of other sessions
+ran beside it.
 
 ### jetson-nano-1 (UEFI-direct, cold boot through `--session --no-reboot`)
 
@@ -77,7 +206,7 @@ before and after (`-sd-linux-state-before.txt`, `-after.txt`).
 | `jetson-nano-1-ed2d90a3a-labctl-calls.txt` | every labctl call of the run with its raw result: claim and custody block, `power_read` (labctl's `server_time`) around the power-off and power-on, the boot capture's preview, `kernel status`, each console command, `record_change`, the release statement |
 | `-check-before.txt`, `-check-after.txt` | `jetson-uefi-deploy.sh --check`: the same before and after |
 | `-deploy.txt` | session deploy: `SESSION.efi sha256=0e7c82e823b59284`, the build's |
-| `-boot-capture.txt` | the cold boot, 58.5 s between labctl's two `server_time` values (08:35:14 before the power-off, 08:36:12 before the power-on): `Boot-mode : Coldboot`, banner `ed2d90a3a`, `slmos>` after 34.1 s, no `[ERROR]` line; `[WARN]` lines are the RAM-disk notice and the three known USB hub lines (#1852). `kernel status` printed `sha ed2d90a3a` |
+| `-boot-capture.txt` | the cold boot after 56.5 s off, from the answer of the `power_off` call (08:35:17.7) to the sending of the `power_on` call (08:36:14.2), both by the session's clock; the two `power_read` calls around them were 58.5 s apart by labctl's `server_time`: `Boot-mode : Coldboot`, banner `ed2d90a3a`, `slmos>` after 34.1 s, no `[ERROR]` line; `[WARN]` lines are the RAM-disk notice and the three known USB hub lines (#1852). `kernel status` printed `sha ed2d90a3a` |
 | `-logins.txt` | 153 of 153 in 51 rounds, slowest 1.6 s; alone 0.6 to 0.7 s; 40 of 40 beside three guessing clients (`--guess-pause 0`), 0.9 to 1.6 s against a bound of 6.5 s; 239 guesses, all checked and denied (80, 79, 80 by client) |
 | `-held-session-during-stop.txt`, `-logins-during-stop.txt`, `-logins-after-restart.txt` | first `sshd stop` from the console with one open shell session and rounds of 3 logins running: `4 sessions asked to end`, `active=0`, the shell session closed. `sshd start` right after it worked, and 18 of 18 logins followed |
 | `-held-session-during-stop-2.txt`, `-logins-during-stop-2.txt`, `-logins-after-restart-2.txt` | second stop: `3 sessions asked to end`, `cancelled=2 reaped=0`. `sshd start` right after it was refused (#1900), the one 2 min 28 s later worked, and 18 of 18 logins followed. Last `sshd status`: `accepted=555 kex_ok=311 kex_fail=242 active=0 cancelled=2 reaped=0`, no `pw_not_checked` field |
@@ -90,7 +219,7 @@ before and after (`-sd-linux-state-before.txt`, `-after.txt`).
 | `pi-5-2-ed2d90a3a-labctl-calls.txt` | every labctl call with its raw result: claim and custody block (another holder since the last claim; the card matched the last fingerprint), `sdwire_info`, the kernel swap, `sdwire_hash` of the kernel on the card (`22b4b8e2c5683d58...`, the build's sha256), the boot capture (`slmos>` after 18.2 s, banner `ed2d90a3a`; the only `[ERROR]` is the known pcie1 link-training line, #1622), `kernel status`, each console command, the clean-up (test user and host key removed, `shutdown`, the kernel renamed back, its hash `26495c0bdb1f38ff...` as found), the release statement |
 | `-logins.txt` | 153 of 153 in 51 rounds, slowest 3.0 s; alone 1.0 to 1.3 s; 40 of 40 beside three guessing clients (`--guess-pause 0`), 1.8 to 2.5 s against a bound of 9.4 s; 214 guesses: 188 checked and denied (63, 62, 63 by client), 26 connections reset because all four session slots were taken |
 | `-held-session-during-stop.txt`, `-logins-during-stop.txt`, `-logins-after-restart.txt` | first `sshd stop`: `4 sessions asked to end`, `active=0`. `sshd start` right after it worked; 18 of 18 logins followed |
-| `-held-session-during-stop-2.txt`, `-logins-during-stop-2.txt`, `-logins-after-restart-2.txt` | second stop: `3 sessions asked to end`, `cancelled=1 reaped=0`. `sshd start` 2 min later was refused (#1900), the one 4 min 11 s after the stop worked, and 18 of 18 logins followed. Last `sshd status`: `accepted=489 kex_ok=297 kex_fail=191 active=0 cancelled=1 reaped=0`, no `pw_not_checked` field |
+| `-held-session-during-stop-2.txt`, `-logins-during-stop-2.txt`, `-logins-after-restart-2.txt` | second stop: `3 sessions asked to end`, `cancelled=1 reaped=0`. `sshd start` 2 min later was refused (#1900), the one 4 min 17 s after the stop worked, and 18 of 18 logins followed. Last `sshd status`: `accepted=489 kex_ok=297 kex_fail=191 active=0 cancelled=1 reaped=0`, no `pw_not_checked` field |
 
 The `logins-during-stop` files end in `FAIL` on purpose: the logins after
 the stop are refused, which is what the stop is for. The stray console
