@@ -846,6 +846,8 @@ set(KERNEL_SOURCES
     kernel/gpu/slm_prog.c
     # Cold channel state for dispatchers (#1171): pure.
     kernel/gpu/gpu_chan_state.c
+    # Circuit breaker for pipeline dispatches (#552, #1870): pure.
+    kernel/gpu/gpu_breaker.c
     # Sched-MLP / eviction-MLP GPU pipelines on the same channel + the
     # per-kind handoff store (#1092): pure code. The eviction weights
     # are generated from the Rust model (see the generator block below).
