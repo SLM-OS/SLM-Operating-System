@@ -101,11 +101,18 @@ exec /bin/sleep "$@"'
 #                    starts (the connection dropped after the upload);
 #   SSH_FAIL_RM=1    so does the call that deletes the staging directory;
 #   SCP_FAIL_AT=<n>  the n-th scp of the run fails.
+# Review round 2, C2:
+#   SCP_CORRUPT_AT=<n>  the n-th scp of the run delivers a damaged copy
+#                       (one byte more), and reports success;
+#   SSH_PROBE_HOOK=<cmd>  run when the script probes for the board, that
+#                       is after its host-side checks and before the
+#                       upload: what a file changed during the wait is.
 # scp also logs the mode and the name of the directory it copies into
 # (/usr/bin/stat: `stat` on PATH is a stub).
 cat > "$T/sshshim" <<'SHIM'
 #!/usr/bin/env bash
 echo "ssh-call" >> "$T_LOG"
+if [ "$*" = true ] && [ -n "${SSH_PROBE_HOOK:-}" ]; then bash -c "$SSH_PROBE_HOOK"; fi
 case "$*" in
     "bash -s "*) [ -z "${SSH_FAIL_MAIN:-}" ] || { echo "ssh-main-failed" >> "$T_LOG"; exit 255; } ;;
     "rm -rf "*)  [ -z "${SSH_FAIL_RM:-}" ] || { echo "ssh-rm-failed" >> "$T_LOG"; exit 255; } ;;
@@ -121,6 +128,7 @@ n=$(cat "$T_DIR/scp_count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$T
 d=$(dirname "$dst")
 echo "scp-dir $(/usr/bin/stat -c %a "$d") ${d##*/}" >> "$T_LOG"
 cp "$1" "$dst"
+[ "${SCP_CORRUPT_AT:-0}" != "$n" ] || { echo "scp-corrupted" >> "$T_LOG"; printf 'X' >> "$dst"; }
 SHIM
 
 # drop_caches is a FIFO. Every stub logs through it as well, so the log has
@@ -693,6 +701,96 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     if run --ssh-state 192.0.2.1 "$T/linked" && cmp -s "$SD/host_ed25519_key" "$T/esp/slmos/ssh/host_ed25519_key"; then
         ok "--ssh-state: a link to a good key file is copied"
     else fail "--ssh-state: link to a good key file"; show; fi
+
+    # Review round 2, C2: what reaches the ESP is what the host checked,
+    # and a write that fails leaves the files in use as they were. The
+    # board holds $SD's files; $T/state2 holds another key and user.
+    python3 -I "$STATE" keygen "$T/state2" > /dev/null 2>&1 \
+        && SLMOS_SSH_STATE_TEST_LOG2N=4 python3 -I "$STATE" adduser "$T/state2" other --password-file "$T/pw" > /dev/null 2>&1 \
+        || fail "could not make a second state directory"
+    board_has() {  # <dir>: the ESP's two files are <dir>'s, and no .new is left
+        cmp -s "$1/host_ed25519_key" "$T/esp/slmos/ssh/host_ed25519_key" \
+            && cmp -s "$1/passwd" "$T/esp/slmos/ssh/passwd" \
+            && [ -z "$(ls "$T/esp/slmos/ssh" | grep -v -x -e host_ed25519_key -e passwd)" ]
+    }
+    no_copies_left() {  # no staged copy on the board, no snapshot on the host
+        [ -z "$(ls -A "$T/rtmp" | grep slmos-ssh)" ] && [ -z "$(ls -A "$T" | grep slmos-ssh-snap)" ]
+    }
+    install_sd() {
+        reset
+        run --ssh-state 192.0.2.1 "$SD" && board_has "$SD" || { fail "--ssh-state: could not install the working files"; show; }
+        : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count"
+    }
+    # A replacement goes on as <name>.new, is read back, then renamed.
+    install_sd
+    if run --ssh-state 192.0.2.1 "$T/state2" && board_has "$T/state2" && no_copies_left \
+       && grep -q "slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back" "$T/out" \
+       && grep -q "slmos/ssh/passwd.new absent (fresh mount" "$T/out" \
+       && [ "$(grep -c '^mount ro=0' "$LOG")" = 2 ] && [ "$(grep -c '^mount ro=1' "$LOG")" = 2 ]; then
+        ok "--ssh-state: replacements are written under temporary names, read back, then renamed; no copy left"
+    else fail "--ssh-state: replace through temporary names"; show; ls -la "$T/esp/slmos/ssh" "$T"; fi
+    # A staged copy that is not the file the host checked: exit 8 before
+    # the ESP is mounted for writing; both files in use stay.
+    for n in 1 2; do
+        install_sd
+        SCP_CORRUPT_AT=$n run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+        if [ "$rc" = 8 ] && has '^scp-corrupted' && grep -q "STAGING_MISMATCH: .*nothing on it changed" "$T/out" \
+           && ! has '^mount ro=0' && board_has "$SD" && no_copies_left; then
+            ok "--ssh-state: a damaged staged copy (upload $n) stops the run (exit 8) before any write; both files in use are intact"
+        else fail "--ssh-state: staging mismatch at upload $n (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+    done
+    # The directory changes after the checks, while the run waits for the
+    # board: the checked snapshot is what is uploaded and installed.
+    install_sd
+    cp -r "$T/state2" "$T/state3"
+    if SSH_PROBE_HOOK="printf garbage > '$T/state3/host_ed25519_key'; printf garbage > '$T/state3/passwd'" \
+           run --ssh-state 192.0.2.1 "$T/state3" \
+       && [ "$(cat "$T/state3/passwd")" = garbage ] && board_has "$T/state2" && no_copies_left; then
+        ok "--ssh-state: files that change in the directory during the wait do not reach the ESP (the checked snapshot does)"
+    else fail "--ssh-state: source changed during the wait (rc=$?)"; show; ls -la "$T/esp/slmos/ssh"; fi
+    # The temporary files are lost on the way to the drive (a fresh
+    # read-only mount does not show them): the files in use stay.
+    install_sd
+    cp -r "$T/esp/." "$T/esp-stale/"
+    STALE_RO=1 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" = 1 ] && grep -q "temporary file(s) .*They were deleted; the files in use were not replaced" "$T/out" \
+       && board_has "$SD" && no_copies_left; then
+        ok "--ssh-state: a lost write of the temporary files (exit 1) leaves both files in use intact"
+    else fail "--ssh-state: lost write of the temporary files (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh"; fi
+    # A staged image is compared the same way, before the ESP is written.
+    reset
+    SCP_CORRUPT_AT=1 run 192.0.2.1 "$T/new.efi"; rc=$?
+    if [ "$rc" = 8 ] && grep -q "STAGING_MISMATCH" "$T/out" && ! has '^mount ro=0' && ! has '^bootnext' \
+       && cmp -s "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi"; then
+        ok "deploy: a damaged staged image stops the run (exit 8) before any write, no BootNext"
+    else fail "deploy: staged image mismatch (rc=$rc)"; show; fi
+    rm -f "$T/rtmp/slmos-uefi.efi"   # a staged image is not a secret: it stays
+
+    # Review round 2, C5: a whole, valid user file with no user line.
+    # --ssh-state takes it, and --check lists it and exits 0.
+    mkdir "$T/nousers"; cp "$SD/host_ed25519_key" "$T/nousers/"
+    printf '# nobody yet\n\n# still nobody\n' > "$T/payload"
+    envelope2 "$T/nousers/passwd" "$T/payload"
+    reset
+    if run --ssh-state 192.0.2.1 "$T/nousers" && board_has "$T/nousers"; then
+        ok "--ssh-state: a user file with comments only is installed"
+    else fail "--ssh-state: comment-only user file"; show; fi
+    : > "$LOG"; rm -f "$T/fsck_count"
+    run --check 192.0.2.1; rc=$?
+    if [ "$rc" = 0 ] && grep -q "slmos/ssh/passwd .*no users (comments or blank lines only)" "$T/out" \
+       && grep -q "slmos/ssh/host_ed25519_key .*fingerprint $fp\$" "$T/out" && grep -q '^efi: BootOrder' "$T/out"; then
+        ok "--check: a comment-only user file is listed as no users, exit 0, and the listing goes on to the boot variables"
+    else fail "--check: comment-only user file (rc=$rc)"; show; fi
+
+    # The remote cleanup removes only the staging directory that
+    # --ssh-state made (mktemp name), never the directory a --put file
+    # was staged in, even when that directory is left empty.
+    reset
+    mkdir "$T/rtmp-put"
+    if JUD_RTMP="$T/rtmp-put" run --put 192.0.2.1 "$SD/passwd" slmos/ssh/passwd \
+       && cmp -s "$SD/passwd" "$T/esp/slmos/ssh/passwd" && [ -d "$T/rtmp-put" ] && [ -z "$(ls -A "$T/rtmp-put")" ]; then
+        ok "--put into slmos/ssh: the staged copy is deleted and its staging directory is kept"
+    else fail "--put into slmos/ssh: staging directory"; show; ls -la "$T/rtmp-put" 2>&1; fi
 
     mkdir "$T/emptystate"
     refuse "--ssh-state with an empty directory" "neither host_ed25519_key nor passwd" --ssh-state 192.0.2.1 "$T/emptystate"

@@ -42,7 +42,18 @@
 # <dir> does not have is removed from the ESP; a <dir> with neither is a
 # usage error; so is a name in <dir> that is there but is not a regular
 # readable file (a directory, a dangling link): nothing on the board is
-# changed. The copies are staged in a new root-only directory under the
+# changed. The two files are read from <dir> once, into a private
+# snapshot on the host (a new 0700 directory, deleted on every exit);
+# the checks, the hashes and the upload all use that snapshot, so a
+# change in <dir> while the run waits for the board cannot reach the ESP
+# unchecked. On the board each staged copy is compared with the hash of
+# the checked file before the ESP is mounted for writing
+# (STAGING_MISMATCH, exit 8: the ESP is as it was; this comparison is
+# made for a staged image and a --put file too). A replacement is
+# written as <name>.new, flushed and read back from a fresh mount, and
+# only then renamed over the file in use; a file <dir> lacks is deleted
+# after that. A failed or lost write therefore leaves the files in use
+# as they were. The copies are staged in a new root-only directory under the
 # board's /dev/shm (RAM, not the SD card), deleted by the remote script
 # on every exit and once more by this script when it ends; if the board
 # cannot be reached for that, the run fails with STAGED_COPIES_LEFT and
@@ -134,6 +145,8 @@
 # --put, is not a PE image; refused on the host, nothing copied),
 # 7 = SSH_STATE_REFUSED (--ssh-state: a file in the directory would be
 # refused at boot; nothing copied),
+# 8 = STAGING_MISMATCH (a copy that reached the board is not the file
+# the host hashed; the ESP was not mounted for writing),
 # 2 = usage (including --no-reboot outside --session, or with
 # BOOT=none; no board IP; an option after the board IP; surplus or
 # missing arguments), 1 = anything else (fsck, checksum, ssh, missing entry).
@@ -244,6 +257,14 @@ RTMP_SECRET="${JUD_RTMP:-/dev/shm}"
 
 die() { echo "jetson-uefi-deploy: $*" >&2; exit 2; }
 
+# --ssh-state: the private local snapshot of <dir>'s two files (a private
+# key and password hashes). Deleted on every exit of this script.
+SNAP=""
+unsnap() {
+    case "$SNAP" in */slmos-ssh-snap.??????????) rm -rf -- "$SNAP" ;; esac
+    SNAP=""
+}
+
 # Refuse anything that is not a PE32+ image: the firmware would just
 # skip it and boot the next entry, which looks like a silent hang of
 # SLM-OS. Exit 6, NOT_PE, before anything is copied to the board.
@@ -279,6 +300,10 @@ D=EFI/SLMOS
 # Remote operations, applied in order; the remote side records what each
 # path must hold afterwards and checks it from a fresh mount:
 #   cp:<remote tmp>:<esp path>:<sha256>   copy
+#   new:<remote tmp>:<esp path>:<sha256>  replace: written as <esp path>.new,
+#                                         flushed and read back from a fresh
+#                                         mount first, then renamed over
+#                                         <esp path> (--ssh-state)
 #   rm:<esp path>                         delete (absent is fine)
 #   mv:<from>:<to>                        rename; <from> must exist
 #   bak:<file>:<backup>:<policy>          rename <file> to <backup> (policy above)
@@ -367,36 +392,55 @@ case "$MODE" in
         done
         [ "${#present[@]}" -gt 0 ] \
             || die "$SRC_DIR has neither host_ed25519_key nor passwd (make them with scripts/slmos-ssh-state.py; --ssh-state-clear removes both from the ESP)"
+        # A private snapshot (review round 2, C2). Each file is read from
+        # <dir> once, here. The checks, the hashes and the upload below
+        # all use the snapshot, so a file that changes in <dir> while the
+        # run waits for the board (up to WAIT_SECS) cannot reach the ESP
+        # unchecked. A new 0700 directory, deleted on every exit.
+        SNAP=$(umask 077 && mktemp -d "${TMPDIR:-${XDG_RUNTIME_DIR:-/tmp}}/slmos-ssh-snap.XXXXXXXXXX") \
+            || { SNAP=""; die "could not make a private snapshot directory; nothing on the board was changed"; }
+        trap unsnap EXIT
+        present=()
+        for f in "${SSH_PRESENT[@]}"; do
+            cp -- "$SRC_DIR/$f" "$SNAP/$f" \
+                || die "could not read $SRC_DIR/$f; nothing on the board was changed"
+            present+=("$SNAP/$f")
+        done
         # The kernel's own checks, on the host: a file the boot would
         # refuse is never copied.
         # SSH_STATE_UNCHECKED=1 copies it all the same: only for testing
-        # the boot's refusal on a board.
+        # the boot's refusal on a board. (The tools are given the
+        # snapshot; their messages name <dir>, where the files came from.)
         ssh_unchecked=0
-        if ! python3 -I "$ROOT/scripts/slmos-ssh-state.py" check "${present[@]}" >&2; then
+        if ! checked=$(python3 -I "$ROOT/scripts/slmos-ssh-state.py" check "${present[@]}" 2>&1); then
+            [ -z "$checked" ] || printf '%s\n' "${checked//"$SNAP"/"$SRC_DIR"}" >&2
             if [ "${SSH_STATE_UNCHECKED:-}" != 1 ]; then
                 echo "jetson-uefi-deploy: SSH_STATE_REFUSED: a file in $SRC_DIR would be refused at boot; nothing was copied" >&2
                 exit 7
             fi
             ssh_unchecked=1
             echo "ssh-state: SSH_STATE_UNCHECKED=1: copying a file the boot will refuse (refusal test only)"
+        elif [ -n "$checked" ]; then
+            printf '%s\n' "${checked//"$SNAP"/"$SRC_DIR"}" >&2
         fi
-        # After a passed check `show` cannot fail; if it does, the files
-        # changed under the run or the tool is broken: stop, nothing copied.
-        if shown=$(python3 -I "$ROOT/scripts/slmos-ssh-state.py" show "$SRC_DIR" 2>&1); then
-            sed 's/^/ssh-state: /' <<< "$shown"
+        # After a passed check `show` cannot fail (both read the same
+        # snapshot); if it does, the tool is broken: stop, nothing copied.
+        if shown=$(python3 -I "$ROOT/scripts/slmos-ssh-state.py" show "$SNAP" 2>&1); then
+            sed 's/^/ssh-state: /' <<< "${shown//"$SNAP"/"$SRC_DIR"}"
         elif [ "$ssh_unchecked" = 1 ]; then
-            sed 's/^/ssh-state: /' <<< "$shown"
+            sed 's/^/ssh-state: /' <<< "${shown//"$SNAP"/"$SRC_DIR"}"
         else
-            sed 's/^/ssh-state: /' <<< "$shown" >&2
+            sed 's/^/ssh-state: /' <<< "${shown//"$SNAP"/"$SRC_DIR"}" >&2
             echo "jetson-uefi-deploy: SSH_STATE_REFUSED: slmos-ssh-state.py show failed on $SRC_DIR after its check passed; nothing was copied" >&2
             exit 7
         fi
-        # The hashes are taken now; the staging paths and the operations
-        # are made once the board has given a private staging directory.
+        # The hashes are taken now, from the snapshot; the staging paths
+        # and the operations are made once the board has given a private
+        # staging directory.
         SSH_SUMS=()
         for f in "${SSH_PRESENT[@]}"; do
-            s=$(sha256sum "$SRC_DIR/$f" | cut -d' ' -f1)
-            [[ "$s" =~ ^[0-9a-f]{64}$ ]] || die "could not hash $SRC_DIR/$f; nothing on the board was changed"
+            s=$(sha256sum "$SNAP/$f" | cut -d' ' -f1)
+            [[ "$s" =~ ^[0-9a-f]{64}$ ]] || die "could not hash the snapshot of $SRC_DIR/$f; nothing on the board was changed"
             SSH_SUMS+=("$s")
         done
         ;;
@@ -436,6 +480,7 @@ STAGE=""
 unstage_remote() {
     local rc=$? try
     trap - EXIT
+    unsnap
     [ -n "$STAGE" ] || exit "$rc"
     for try in 1 2 3; do
         if "${SSH[@]}" "rm -rf -- $(printf '%q' "$STAGE") && [ ! -e $(printf '%q' "$STAGE") ]" 2>/dev/null; then
@@ -460,8 +505,8 @@ if [ "$MODE" = ssh-state ]; then
     esac
     for ((i = 0; i < ${#SSH_PRESENT[@]}; i++)); do
         f=${SSH_PRESENT[i]}
-        UPLOAD+=("$SRC_DIR/$f" "$STAGE/$f")
-        OPS+=("cp:$STAGE/$f:$SSH_DIR/$f:${SSH_SUMS[i]}")
+        UPLOAD+=("$SNAP/$f" "$STAGE/$f")
+        OPS+=("new:$STAGE/$f:$SSH_DIR/$f:${SSH_SUMS[i]}")
     done
     for f in "${SSH_ABSENT[@]}"; do
         echo "ssh-state: no $f in $SRC_DIR: removing it from the ESP"
@@ -494,7 +539,7 @@ reboot_delay="${JUD_REBOOT_DELAY:-1}"
 staged_secret=()
 for op in "$@"; do
     IFS=: read -r kind a b _ <<< "$op"
-    case "$kind:$b" in cp:slmos/ssh/*) staged_secret+=("$a") ;; esac
+    case "$kind:$b" in cp:slmos/ssh/*|new:slmos/ssh/*) staged_secret+=("$a") ;; esac
 done
 unstage() {
     local f
@@ -665,9 +710,17 @@ if [ "$mode" = check ]; then
         if [ "$bad" -ne 0 ]; then
             note="$lines user(s); a name has other characters than A-Z a-z 0-9 . _ -, so no names shown"; return
         fi
+        # A whole, valid file with no user line (comments or blank lines
+        # only): the boot takes it and has no users. Said here, before
+        # the name list: with no line left, the grep below exits 1, and
+        # under pipefail and set -e that ended --check with exit 1
+        # (review round 2, C5).
+        if [ "$lines" -eq 0 ]; then
+            note="no users (comments or blank lines only): the boot takes it, and every SSH login is refused"; return
+        fi
         # The line shape is checked above; the cost values and repeated
         # names are not (scripts/slmos-ssh-state.py check does both).
-        note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ') (line shape checked; cost values and repeated names are not checked here)"
+        note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ' || true) (line shape checked; cost values and repeated names are not checked here)"
     }
     ssh_seen=0
     for f in "$mnt"/slmos/ssh/*; do
@@ -690,6 +743,68 @@ if [ "$mode" = check ]; then
     exit 0
 fi
 
+# Every staged file is compared with the hash of what the host validated
+# before the ESP is mounted for writing (review round 2, C2): an upload
+# that arrived damaged, or a file that changed on the host after its
+# checks, stops the run here with the ESP as it was.
+for op in "$@"; do
+    IFS=: read -r kind a b c <<< "$op"
+    case "$kind" in
+        cp|new)
+            got=$(sha256sum "$a" 2>/dev/null | cut -d' ' -f1) || got=""
+            if [ "$got" != "$c" ]; then
+                echo "STAGING_MISMATCH: the copy of $b that reached the board (sha256 ${got:0:16}) is not the file the host checked (${c:0:16}). The ESP was not mounted for writing: nothing on it changed" >&2
+                exit 8
+            fi ;;
+    esac
+done
+
+# `new` operations, first half (review round 2, C2): each replacement is
+# written beside the file in use, as <name>.new, pushed to the drive and
+# read back from a fresh read-only mount. Only when every one of them
+# holds what the host checked does the loop below rename them over the
+# files in use and run the deletions. A write that failed or was lost
+# therefore leaves the files in use as they were.
+new_paths=()
+for op in "$@"; do
+    IFS=: read -r kind a b c <<< "$op"
+    [ "$kind" != new ] || new_paths+=("$b")
+done
+if [ "${#new_paths[@]}" -gt 0 ]; then
+    mount "$esp_dev" "$mnt"
+    for op in "$@"; do
+        IFS=: read -r kind a b c <<< "$op"
+        [ "$kind" = new ] || continue
+        mkdir -p "$mnt/$(dirname "$b")"
+        rm -f "$mnt/$b.new"
+        cp "$a" "$mnt/$b.new"
+    done
+    sync
+    umount "$mnt"
+    flush_esp
+    fsck_or_die "AFTER the temporary files were written (the files in use were not replaced; ${new_paths[*]/%/.new} may be left on the ESP)"
+    mount -o ro "$esp_dev" "$mnt"
+    bad=""
+    for op in "$@"; do
+        IFS=: read -r kind a b c <<< "$op"
+        [ "$kind" = new ] || continue
+        got=$(sha "$b.new")
+        [ "$got" = "$c" ] || bad="$bad $b.new (${got:0:16}, expected ${c:0:16})"
+    done
+    umount "$mnt"
+    if [ -n "$bad" ]; then
+        # Take the temporary files off again; the files in use stay.
+        mount "$esp_dev" "$mnt"
+        for b in "${new_paths[@]}"; do rm -f "$mnt/$b.new"; done
+        sync
+        umount "$mnt"
+        flush_esp
+        echo "checksum mismatch on ESP for the temporary file(s)$bad (fresh mount). They were deleted; the files in use were not replaced" >&2
+        exit 1
+    fi
+    echo "esp: ${new_paths[*]/%/.new} written and read back (fresh mount, caches dropped); renaming"
+fi
+
 declare -A expect
 order=()
 want_path() { [ -n "${expect[$1]+x}" ] || order+=("$1"); expect[$1]=$2; }
@@ -698,6 +813,7 @@ for op in "$@"; do
     IFS=: read -r kind a b c <<< "$op"
     case "$kind" in
         cp) mkdir -p "$mnt/$(dirname "$b")"; cp "$a" "$mnt/$b"; want_path "$b" "$c" ;;
+        new) mv -f "$mnt/$b.new" "$mnt/$b"; want_path "$b" "$c"; want_path "$b.new" absent ;;
         rm) rm -f "$mnt/$a"; rmdir "$mnt/$(dirname "$a")" 2>/dev/null || true; want_path "$a" absent ;;
         mv) s=$(sha "$a"); [ "$s" != absent ] || { echo "esp: $a missing, cannot rename" >&2; exit 1; }
             mv "$mnt/$a" "$mnt/$b"; want_path "$b" "$s"; want_path "$a" absent ;;
