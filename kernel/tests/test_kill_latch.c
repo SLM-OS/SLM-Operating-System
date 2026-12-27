@@ -1124,6 +1124,18 @@ static void wait_asleep(const char *name)
                              "the task did not come to its wait");
 }
 
+static bool task_there(void *name)
+{
+    return find_task(name) != NULL;
+}
+
+/* component_starter() has started its component, or fails in 5 s. */
+static bool classifier_starts(void)
+{
+    return test_wait_until("component started", task_there, "digit_classifie",
+                           TEST_WAIT_S(5)) >= 0;
+}
+
 /* A component that waits for a preload which is then killed loads the model
  * itself: it must not start without it. */
 static void test_component_loads_after_a_killed_preload(void)
@@ -1140,10 +1152,8 @@ static void test_component_loads_after_a_killed_preload(void)
     TEST_ASSERT_NOT_NULL(start_on_cpu1("comp_starter", component_starter, &gen));
     wait_asleep("comp_starter");
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_preload(ticket));
-    task_sleep_ms(300);
-    TEST_ASSERT_TRUE_MESSAGE(rust_model_find("mnist") >= 0,
+    TEST_ASSERT_TRUE_MESSAGE(classifier_starts() && rust_model_find("mnist") >= 0,
                              "a component did not load the model of a killed preload (#1869)");
-    TEST_ASSERT_NOT_NULL(find_task("digit_classifie"));
 }
 
 /* While a component waits for its model it has no registry entry: another
@@ -1163,9 +1173,9 @@ static void test_component_wait_holds_no_slot(void)
     wait_asleep("comp_starter");
     const int entry = component_find("digit_classifier");
     model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
-    task_sleep_ms(300);
+    const bool started = classifier_starts();
     TEST_ASSERT_EQUAL_INT(-1, entry);
-    TEST_ASSERT_NOT_NULL(find_task("digit_classifie"));
+    TEST_ASSERT_TRUE(started);
 }
 
 /* A model that can't be loaded: the start must fail, not leave a component

@@ -1125,7 +1125,7 @@ int component_send_echo(const char *message)
     for (;;) {
         /* Late, a message that is being printed is still waited for. */
         const bool late = hw_timeout_expired(send_start, 5);
-        if (put == 0) {
+        if (put == 0 && !late) {
             put = echo_put(message, &number);
 #if defined(ENABLE_BOOT_TESTS)
             if (put > 0) {
