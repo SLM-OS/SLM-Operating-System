@@ -1016,7 +1016,8 @@ int shell_getc(void)
     if (sess && sess->io) {
         return session_next_byte(sess, true);
     }
-    /* uart_getc polls with yield(); count that wait as idle (#1047). */
+    /* uart_getc polls, yielding or sleeping in between (input_wait.h);
+     * count that wait as idle (#1047). */
     bool paused = shell_mutation_pause();
     uint8_t prev = task_input_wait_begin();
     int c = (int)(unsigned char)uart_getc();
