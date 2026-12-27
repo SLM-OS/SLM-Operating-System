@@ -1773,6 +1773,7 @@ static const char *phase_name(int phase)
     case SSHD_PHASE_NOT_CHECKED:   return "not-checked";
     case SSHD_PHASE_RESULT_UNUSED: return "result-unused";
     case SSHD_PHASE_ANSWERED:      return "answered";
+    case SSHD_PHASE_ACCEPTED:      return "accepted";
     case SSHD_PHASE_DONE:          return "done";
     default:                       return "-";
     }
@@ -2091,9 +2092,12 @@ static bool kdf_deriving(void *ctx)
 
 /*
  * A reason to end that arrives while the session's own derivation runs, or
- * after the login was accepted and the rest of the handshake is under way:
- * the derivation cannot be interrupted, its result is not used (a right
- * password does not log in), and the console line says so (C7).
+ * after the password was accepted and the rest of the handshake is under
+ * way: the derivation cannot be interrupted, its result is not used (a
+ * right password does not log in), and the console line says where the
+ * login was (C7). "Accepted" is not "a request was answered, waiting for
+ * the next": the line of a session that ends there must not read like a
+ * failed password.
  */
 static void test_session_ended_during_its_check_or_after_it(void)
 {
@@ -2103,26 +2107,49 @@ static void test_session_ended_during_its_check_or_after_it(void)
 
     unsigned bad = 0;
     bool left_queue = false;
-    static const enum end_how hows[3] = { HOW_STOP, HOW_RESET, HOW_KILL };
-    for (unsigned i = 0; i < 6u; i++) {
-        const bool in_check = (i < 3u);
-        /* The kill request waits for the task to leave its section, so
-         * how_do returns only when the session has ended. */
-        const enum end_how how = hows[i % 3u];
+    /* Where the login is when the reason comes:
+     *   CHECK     in its own derivation, which takes 1500 ms here;
+     *   ACCEPTED  the password was accepted and the client has not opened
+     *             its session yet: the accept steps want to read, as
+     *             wolfSSH_accept's do (a client that authenticates and
+     *             then opens nothing stays here until the deadline);
+     *   DONE      inside the step that ends the handshake. */
+    enum { AT_CHECK, AT_ACCEPTED, AT_DONE, AT_COUNT };
+    static const char *const at_name[AT_COUNT] = {
+        "derivation running", "password accepted, session not opened",
+        "last step of the login",
+    };
+    static const int at_phase[AT_COUNT] = {
+        SSHD_PHASE_RESULT_UNUSED, SSHD_PHASE_ACCEPTED, SSHD_PHASE_DONE,
+    };
+    /* The kill request waits for the task to leave its section, so how_do
+     * returns only when the session has ended. The deadline of the two
+     * other places is in test_session_result_after_deadline_is_not_used. */
+    static const struct { int at; enum end_how how; } cases[] = {
+        { AT_CHECK, HOW_STOP }, { AT_CHECK, HOW_RESET }, { AT_CHECK, HOW_KILL },
+        { AT_ACCEPTED, HOW_STOP }, { AT_ACCEPTED, HOW_RESET },
+        { AT_ACCEPTED, HOW_FIN_UNREAD }, { AT_ACCEPTED, HOW_KILL },
+        { AT_ACCEPTED, HOW_DEADLINE },
+        { AT_DONE, HOW_STOP }, { AT_DONE, HOW_RESET }, { AT_DONE, HOW_KILL },
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        const int at = cases[i].at;
+        const bool in_check = (at == AT_CHECK);
+        const enum end_how how = cases[i].how;
         l = (struct sshd_test_login){ .user = "zoe", .pw = "right-pw",
-                                      .after_auth_ms = in_check ? 0u : 1500u };
+            .after_auth_ms = (at == AT_DONE) ? 1500u : 0u,
+            .open_wait_ms = (at == AT_ACCEPTED) ? 20000u : 0u };
         sessions_reset();
         sshd_test_release_all_slots();
         kdf.dwell_ms = in_check ? 1500u : 0u;
         passwd_test_kdf_hook = kdf_hook;
         struct sshd_stats before, after;
         sshd_get_stats(&before);
-        sshd_test_set_preauth_ms(30000u);
+        sshd_test_set_preauth_ms(how == HOW_DEADLINE ? 1500u : 30000u);
         bool up = sshd_test_login_start(&l) &&
-            wait_sleeping(in_check ? "derivation running" : "login accepted",
-                          in_check ? kdf_deriving : login_answered,
+            wait_sleeping(at_name[at], in_check ? kdf_deriving : login_answered,
                           in_check ? NULL : (void *)&l, TEST_WAIT_S(60)) >= 0;
-        if (up) {
+        if (up && how != HOW_DEADLINE) {
             task_sleep_ms(50);
             how_do(how, &l);
         }
@@ -2131,12 +2158,13 @@ static void test_session_ended_during_its_check_or_after_it(void)
         uint32_t runs = kdf.runs;
         sshd_get_stats(&after);
         struct end_expect e;
-        how_expect(how, in_check ? SSHD_PHASE_RESULT_UNUSED : SSHD_PHASE_DONE, &e);
-        char what[64];
-        uart_snprintf(what, sizeof(what), "%s, %s:",
-                      in_check ? "derivation running" : "login accepted",
-                      how_name[how]);
-        if (!over || !end_row(what, &l, &before, &after, &e) || runs != 1u) bad++;
+        how_expect(how, at_phase[at], &e);
+        char what[80];
+        uart_snprintf(what, sizeof(what), "%s, %s:", at_name[at], how_name[how]);
+        if (!over || !end_row(what, &l, &before, &after, &e) || runs != 1u ||
+            l.authed) {
+            bad++;
+        }
         if (in_check) left_queue = left_queue || l.left_queue;
     }
     sessions_reset();

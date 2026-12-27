@@ -1132,12 +1132,12 @@ with a random password on the console, starts sshd and runs
   get in. The logins measured alone are held to the 60 s too. The guesses
   must have loaded the queue while the timed logins ran: every guessing
   client needs a guess answered `Permission denied` (a checked password)
-  that overlaps the measured interval, from the start of the first timed
-  login to the shell prompt of the last, and every timed login needs one
-  beside it, between its own start and its prompt. That is the time held
-  against the bound; the client's close after the prompt is not, so a
-  guess checked only then does not count. Guesses checked only before or
-  after do not count either. A guess that
+  within the measured interval, from the start of the first timed login
+  to the shell prompt of the last, and every timed login needs one beside
+  it, answered between its own start and its prompt. That is the time
+  held against the bound; the client's close after the prompt is not, so
+  a guess answered only then does not count, even if it began before the
+  prompt. Guesses checked only before or after do not count either. A guess that
   ends "not checked" fails the run, and so does a guessing client or a
   login whose thread failed.
 

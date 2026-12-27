@@ -438,7 +438,7 @@ static int sshd_userauth_passwd(uint8_t auth_type,
     (void)ctx;
     return WOLFSSH_USERAUTH_SUCCESS;
 #else
-    /* The connection (wolfSSH_SetUserAuthCtx in on_accept). */
+    /* The connection (wolfSSH_SetUserAuthCtx in conn_bind_ssh). */
     struct sshd_conn *c = (struct sshd_conn *)ctx;
     if (c == NULL) {
         /* No session to take the deadline from or to record the outcome
@@ -522,7 +522,8 @@ static int sshd_userauth_passwd(uint8_t auth_type,
      * ending (auth_not_checked). */
     enum sshd_end why = conn_end_reason(c);
     if (why == SSHD_END_NONE && derived) {
-        c->phase = SSHD_PHASE_ANSWERED;
+        c->phase = (rc == PASSWD_OK) ? SSHD_PHASE_ACCEPTED
+                                     : SSHD_PHASE_ANSWERED;
         return sshd_auth_result(rc);
     }
     if (why == SSHD_END_NONE) {
@@ -928,6 +929,15 @@ static void sshd_orphans_release(void)
     }
 }
 
+/* Whether dead sessions' shell sessions still wait to be released. */
+static bool sshd_orphans_pending(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    const bool pending = g_orphan_count != 0u;
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return pending;
+}
+
 static err_t on_tcp_recv(void *arg, struct tcp_pcb *pcb,
                          struct pbuf *p, err_t err)
 {
@@ -1065,8 +1075,11 @@ static const char *sshd_phase_text(uint8_t phase)
     case SSHD_PHASE_RESULT_UNUSED:
         return "during its password check; the result was not used";
     case SSHD_PHASE_ANSWERED:
-        return "after an authentication request was answered, waiting for "
+        return "after an authentication request was refused, waiting for "
                "the next";
+    case SSHD_PHASE_ACCEPTED:
+        return "after its password was accepted, before the client opened "
+               "its session";
     case SSHD_PHASE_DONE:
         return "as the login finished";
     }
@@ -1173,12 +1186,13 @@ static bool sshd_session_preauth(struct sshd_conn *c)
 {
     if (!kill_defer_enter()) {
         /* A kill is pending already: take nothing, give the slot back. */
+        const unsigned id = (unsigned)c->session_id;
         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
         g_sessions_cancelled++;
         conn_close_locked(c);
         spin_unlock_irqrestore(&g_mod_lock, flags);
-        uart_printf("[SSHD] a session ended before login: its task was "
-                    "killed before the session began\r\n");
+        uart_printf("[SSHD] conn %u: ended before login: its task was "
+                    "killed, before the session began\r\n", id);
         return false;
     }
 
@@ -1242,10 +1256,15 @@ static bool sshd_session_preauth(struct sshd_conn *c)
                         (not_checked == PASSWD_E_NOMEM)
                             ? "no memory for scrypt"
                             : (c->phase == SSHD_PHASE_RESULT_UNUSED)
-                                ? "no result from scrypt before the login "
-                                  "deadline"
-                                : "no turn for scrypt before the login "
-                                  "deadline",
+                                ? "no result from the check before the "
+                                  "login deadline"
+                                : (why == SSHD_END_NONE)
+                                    /* PASSWD_E_BUSY with time left: every
+                                     * place in the queue was taken. */
+                                    ? "no place in the queue for password "
+                                      "checks"
+                                    : "no turn for scrypt before the login "
+                                      "deadline",
                         (unsigned)reason);
             (void)sshd_send_disconnect(c, reason);
             break;
@@ -1408,6 +1427,15 @@ static void sshd_session_task(void *arg)
      * #199e flips the default-on flip behind the bootstrap gate after
      * #199d. */
     int attached = conn_shell_attach(c);
+    /* No shell session free, while dead sessions' ones still wait to be
+     * released: sshd_orphans_release() returns at once when another task
+     * is at it, so give that task a moment (1 s at most) and try again. */
+    for (int tries = 0; attached == CONN_SHELL_NO_SESSION && tries < 100 &&
+                        sshd_orphans_pending(); tries++) {
+        sleep_ms(10);
+        sshd_orphans_release();
+        attached = conn_shell_attach(c);
+    }
     if (attached != 0) {
         if (attached == CONN_SHELL_NO_SESSION) {
             const char *msg = "sshd: session pool exhausted\r\n";
@@ -2139,6 +2167,12 @@ static int sshd_test_accept_step(struct sshd_conn *c)
 
     if (l->no_request || l->steps != 0u) {
         l->steps++;
+        /* Accepted, and the client has opened its session by now? */
+        if (l->accepted &&
+            sshd_preauth_expired_ms(l->accepted_at, timer_get_count(),
+                                    timer_get_frequency(), l->open_wait_ms)) {
+            return WS_SUCCESS;
+        }
         ssh->error = WS_WANT_READ;
         return WS_FATAL_ERROR;
     }
@@ -2170,6 +2204,14 @@ static int sshd_test_accept_step(struct sshd_conn *c)
     l->auth_calls++;
     if (answer == WOLFSSH_USERAUTH_SUCCESS) {
         l->auth_answer = SSHD_TEST_AUTH_SUCCESS;
+        if (l->open_wait_ms != 0u) {
+            /* The client's channel open and shell request are still to
+             * come: this step and the next ones want to read. */
+            l->accepted_at = timer_get_count();
+            l->accepted = true;
+            ssh->error = WS_WANT_READ;
+            return WS_FATAL_ERROR;
+        }
         /* The client's remaining messages (channel open) take this long. */
         if (l->after_auth_ms != 0u) {
             task_sleep_ms(l->after_auth_ms);
@@ -2208,6 +2250,8 @@ bool sshd_test_login_start(struct sshd_test_login *l)
     l->disconnect_attempts = 0;
     l->disconnects_sent = 0;
     l->steps = 0;
+    l->accepted = false;
+    l->accepted_at = 0;
     l->end_reason = -1;
     l->end_phase = -1;
 

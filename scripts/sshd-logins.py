@@ -21,7 +21,7 @@ or a board:
            3 s and within --limit: a check waits for at most the G checks
            queued before it. No guess may get in. The guesses must have
            been checked while the timed logins ran: every guessing client
-           needs a guess answered "Permission denied" that overlaps the
+           needs a guess answered "Permission denied" within the
            measured interval (first timed login's start to the last one's
            shell prompt), every timed login needs one beside it (between
            its start and its prompt, the time that is measured, not while
@@ -217,8 +217,12 @@ def alone_problems(alone, limit):
     return msgs
 
 
-def overlaps(a0, a1, b0, b1):
-    return a0 < b1 and b0 < a1
+def answered_within(end, b0, b1):
+    """A guess is checked when it is answered, at its end: whether that
+    moment lies in the interval. A guess that only began before a login's
+    prompt and was answered after it was checked too late to have been in
+    that login's way."""
+    return b0 <= end <= b1
 
 
 def guess_problems(guessers, records, timed, errors):
@@ -256,13 +260,14 @@ def guess_problems(guessers, records, timed, errors):
     m1 = max(e for _, e in timed)
     denied = [(g, s, e) for g, s, e, o in records if o == "denied"]
     for g in range(guessers):
-        if not any(c == g and overlaps(s, e, m0, m1) for c, s, e in denied):
+        if not any(c == g and answered_within(e, m0, m1)
+                   for c, _, e in denied):
             msgs.append("guessing client %d had no guess checked (no "
                         "\"Permission denied\") while the timed logins ran: "
                         "the queue was not loaded as the bound assumes"
                         % (g + 1))
     for i, (s0, e0) in enumerate(timed, 1):
-        if not any(overlaps(s, e, s0, e0) for _, s, e in denied):
+        if not any(answered_within(e, s0, e0) for _, _, e in denied):
             msgs.append("no guess was checked while timed login %d ran" % i)
     return msgs
 
@@ -362,8 +367,8 @@ def run_guess(args, tmp, login_fn=login, clock=time.monotonic):
         " ".join(str(n) for n in denied_by)))
     m0 = min(s for s, _ in timed)
     m1 = max(e for _, e in timed)
-    during = [sum(1 for c, s, e, o in records
-                  if c == g and o == "denied" and overlaps(s, e, m0, m1))
+    during = [sum(1 for c, _, e, o in records
+                  if c == g and o == "denied" and answered_within(e, m0, m1))
               for g in range(args.guessers)]
     print("of those, checked and denied while the timed logins ran (%.1f s), "
           "by client: %s" % (m1 - m0, " ".join(str(n) for n in during)))
@@ -409,6 +414,12 @@ def self_test():
                               [(1, 10.0, 90.0, "denied")], timed, [])))
     check("a timed login with no guess checked beside it fails",
           bool(guess_problems(3, [r for r in during if r[1] < 111.0], timed,
+                              [])))
+    check("a guess begun before a timed login's prompt and answered after "
+          "it does not count for that login",
+          bool(guess_problems(3, [(g, 105.0, 110.5, "denied")
+                                  for g in range(3)] +
+                              [r for r in during if r[1] >= 111.0], timed,
                               [])))
     check("guesses that only overlap as \"other\" fail",
           bool(guess_problems(3, [(g, s, e, "other") for g, s, e, _ in during],

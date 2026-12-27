@@ -435,8 +435,9 @@ stop, kill, transport, deadline):
 | an authentication request arrives when the session must end already | `as an authentication request arrived; it was not answered` | s/k/t/d, for a password and for requests that would have been refused without a check: `test_reason_to_end_found_inside_an_accept_step` |
 | the password waits for its turn | `with a password waiting to be checked; no check ran` | s: `test_stop_during_queued_check`; k: `test_kill_of_queued_session_keeps_nothing`; t: `test_lost_client_gives_up_its_place_in_the_queue`, `test_lost_connection_with_unread_bytes_leaves_the_queue`; d: see "password not checked" below |
 | the session's own scrypt derivation runs | `during its password check; the result was not used` | s/k/t: `test_session_ended_during_its_check_or_after_it`; d: see below |
-| a request was answered (wrong password, unknown user, refused request) | `after an authentication request was answered, waiting for the next` | s/k/t/d: `test_session_ended_after_an_answer_by_each_reason`, `test_stop_while_waiting_for_the_client_is_a_stop` |
-| the password was right and the rest of the handshake runs or has just ended | `as the login finished` | s/k/t: `test_session_ended_during_its_check_or_after_it`; d: `test_session_result_after_deadline_is_not_used` |
+| a request was refused (wrong password, unknown user, a request refused without a check) | `after an authentication request was refused, waiting for the next` | s/k/t/d: `test_session_ended_after_an_answer_by_each_reason`, `test_stop_while_waiting_for_the_client_is_a_stop` |
+| the password was accepted and the client has not opened its session yet (channel open, shell request); a client that authenticates and opens nothing stays here until the deadline | `after its password was accepted, before the client opened its session` | s/k/t/d: `test_session_ended_during_its_check_or_after_it` |
+| inside the step that ends the handshake | `as the login finished` | s/k/t: `test_session_ended_during_its_check_or_after_it`; d: `test_session_result_after_deadline_is_not_used` |
 
 In the two password phases nothing is sent to the client as an answer: a
 session that must end returns no "wrong password" and no "accepted",
@@ -453,8 +454,10 @@ reason to end:
   disconnect reason 12 tried, or 7 for no memory; console line
   `[SSHD] conn <n>: password not checked (<why>), ending the connection
   with disconnect reason <r>; not a wrong password`, where `<why>` is `no
-  turn for scrypt before the login deadline`, `no result from scrypt
-  before the login deadline` or `no memory for scrypt`
+  turn for scrypt before the login deadline`, `no result from the check
+  before the login deadline`, `no memory for scrypt` or, when all 16
+  places in the queue were taken, `no place in the queue for password
+  checks`
   (`test_session_deadline_ends_the_wait`,
   `test_session_result_after_deadline_is_not_used`,
   `test_session_without_memory_is_disconnected`).
@@ -462,8 +465,8 @@ reason to end:
   SSH). Counter `kex_fail`; sshd sends nothing of its own; console line
   `[SSHD] conn <n>: wolfSSH_accept fatal err=<e> (<name>)`.
 - **The task was killed before the session began.** Counter `cancelled`;
-  nothing is sent; console line `[SSHD] a session ended before login: its
-  task was killed before the session began`.
+  nothing is sent; console line `[SSHD] conn <n>: ended before login: its
+  task was killed, before the session began`.
 
 After login none of this applies: a logged-in session ends when its shell
 does, when its client goes away or at `sshd stop`, and the deadline no

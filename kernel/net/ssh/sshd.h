@@ -55,13 +55,18 @@ enum sshd_phase {
                                    request yet */
     SSHD_PHASE_AUTH_ENTRY,      /* a request arrived and was not looked at:
                                    the session had to end already */
-    SSHD_PHASE_AUTH_CHECK,      /* in the password queue or in the check */
+    SSHD_PHASE_AUTH_CHECK,      /* in the password queue or in the check;
+                                   never the phase a session ends in, the
+                                   callback sets another before it returns */
     SSHD_PHASE_NOT_CHECKED,     /* the check came back without a
                                    derivation: no turn, or no memory */
     SSHD_PHASE_RESULT_UNUSED,   /* the check ran; its result came too late
                                    to be used */
-    SSHD_PHASE_ANSWERED,        /* a request was answered; waiting for the
-                                   client's next message */
+    SSHD_PHASE_ANSWERED,        /* a request was answered with a failure;
+                                   waiting for the client's next message */
+    SSHD_PHASE_ACCEPTED,        /* the password was accepted; the client
+                                   has not opened its session yet (channel
+                                   open, shell request) */
     SSHD_PHASE_DONE,            /* wolfSSH_accept reported the login done */
 };
 

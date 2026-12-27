@@ -1465,7 +1465,8 @@ static const struct net_listen_service net_listen_services[] = {
     /* Listener only: the sessions' connections are aborted below, and each
      * session task then ends its session itself: one in the shell at its
      * next read or write, one before login at its next look, also while
-     * its password check waits for a turn (sshd.c conn_peer_gone). */
+     * its password check waits for a turn (sshd.c conn_end_reason,
+     * SSHD_END_TRANSPORT). */
     { "sshd",      sshd_listening, sshd_listen_port,
       sshd_release_listener, sshd_start },
 #endif

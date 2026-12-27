@@ -114,8 +114,14 @@ struct sshd_test_login {
     /* Set by the test. */
     const char *user;
     const char *pw;
-    uint32_t    after_auth_ms;      /* time the handshake takes after a
-                                       success answer */
+    uint32_t    after_auth_ms;      /* time the step that ends the handshake
+                                       takes after a success answer, inside
+                                       the step */
+    uint32_t    open_wait_ms;       /* time the client takes to open its
+                                       session after a success answer: the
+                                       steps in between want to read, as
+                                       wolfSSH_accept's do until the channel
+                                       open and the shell request are in */
     bool        hold_after_auth;    /* after a login: take a shell session
                                        and shell I/O object, as a logged-in
                                        session does, and keep them until
@@ -159,6 +165,9 @@ struct sshd_test_login {
                                                session tried to send */
     volatile uint32_t disconnects_sent;     /* ... that the send side took */
     volatile uint32_t steps;        /* accept steps taken */
+    volatile bool     accepted;     /* open_wait_ms: the password was
+                                       accepted, at timer count accepted_at */
+    uint64_t          accepted_at;
     volatile int      end_reason;   /* enum sshd_end (sshd.h) the session
                                        was ended for, and enum sshd_phase it
                                        was in then; -1: it was not ended
