@@ -114,6 +114,12 @@ void kill_defer_set_bound_ms(uint32_t ms);
 #define KILL_DEFER_NO_TASK  UINT64_MAX
 uint64_t kill_defer_task_token(void);
 
+/* The same name for another task: `t` with the generation its creator read
+ * right after creating it (before the task could end and its slot be used
+ * again). KILL_DEFER_NO_TASK if `t` is not a task slot. Reads nothing of
+ * the task. */
+uint64_t kill_defer_task_token_of(const struct task *t, uint32_t generation);
+
 /* The same for `t`, a task that the caller created and has not queued yet. */
 uint64_t kill_defer_token_of(const struct task *t);
 

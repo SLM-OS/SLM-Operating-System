@@ -1,0 +1,86 @@
+commit under test: 09963616839317c5f0ac58741d73770747cb66ec with move-shrunk-block-never-moves.diff applied
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF TEST_FILTER=test_shrink_that_cannot_leave_the_large_region_fails,test_large_region_boundary_is_the_requested_size,test_large_request_falls_back_small_one_does_not
+5:  SLM-OS v0.4.0 build 20261227111900 (099636168-dirty)
+6:  Small Language Model Operating System
+15:  Valid:     yes
+16:  RAM:       0x40000000 - 0x80000000 (1024 MB)
+17:  UART:      0x9000000 (IRQ 33)
+18:  GIC dist:  0x8000000
+19:  GIC cpu:   0x8010000
+20:  CPUs:      4
+21:  Timer IRQ: 30
+22:  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+25:  .text:   0x40000000 - 0x40371da0
+26:  .data:   0x408c0000 - 0x408ea200
+27:  .bss:    0x408f0000 - 0x429d5320
+28:  End:     0x429e0000
+29:  RAM:     0x40000000 - 0x80000000 (1024 MB)
+37:  L1 table at: 0x4094f000
+38:  Blocks mapped: 1403
+39:  Bytes mapped: 2806 MB
+40:  L1[0]: 0x4094a003 (covers VA 0x0)
+41:  L1[1]: 0x4094b003 (covers VA 0x40000000)
+42:  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+45:  [PASS] virt_to_phys(0x40000000) = 0x40000000
+46:  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+47:  [PASS] is_mapped(0x40000000) = true
+48:  [PASS] is_mapped(0xc0000000) = false
+49:  [PASS] Write via TTBR1, read via TTBR0 works
+50:  [SKIP] Dynamic map test: all RAM mapped at boot
+58:  Heap range:      0x429e0000 - 0x80000000
+59:  Total pages:     251424 (1005696 KB)
+60:  Free pages:      251424 (1005696 KB)
+61:  Used pages:      0 (0 KB)
+62:  Reserved:        10720 pages (kernel)
+64:  Free list distribution:
+65:    Order  5 (  128 KB): 1 blocks
+66:    Order  9 ( 2048 KB): 1 blocks
+67:    Order 10 ( 4096 KB): 1 blocks
+68:    Order 12 (16384 KB): 1 blocks
+69:    Order 14 (65536 KB): 1 blocks
+70:    Order 15 (131072 KB): 1 blocks
+71:    Order 16 (262144 KB): 1 blocks
+72:    Order 17 (524288 KB): 1 blocks
+74:  Operations:
+75:    Allocations: 0
+76:    Frees:       0
+77:    Splits:      0
+78:    Merges:      0
+95:  [PASS] Spinlock initialized unlocked
+96:  [PASS] spin_lock acquires lock
+97:  [PASS] spin_trylock returns 0 when lock held
+98:  [PASS] spin_unlock releases lock
+99:  [PASS] spin_trylock returns 1 when lock free
+100:  [PASS] Ticket lock acquire/release works
+101:  [PASS] IRQ save/restore works
+102:  [PASS] IRQ-safe spinlock works
+103:  [PASS] Memory barriers execute without fault
+110:  [PASS] All 4 CPUs online
+111:  [PASS] CPU 0 online flag set
+112:  [PASS] CPU 1 online flag set
+113:  [PASS] CPU 2 online flag set
+114:  [PASS] CPU 3 online flag set
+115:  [PASS] CPU logical map valid
+116:  [PASS] Boot CPU MPIDR correct (0x0)
+161:[FILTER] tests=test_shrink_that_cannot_leave_the_large_region_fails,test_large_region_boundary_is_the_requested_size,test_large_request_falls_back_small_one_does_not repeat=1 source=build index=3887
+163:  [ITER 1/1]  [PASS] test_large_request_falls_back_small_one_does_not (2600 us)
+164:  1 MB - 1 small: 1, 1 MB - 15 small: 1, 2 MB large: 1, shrunk to 4 KB small: 0 (bytes kept: 1), 4 MB shrunk to 2 MB in place: 1
+165:    FAILED at kernel/tests/test_wolf_heap.c:283 - a large block shrunk to 4 KB stayed in the large-block region
+166:  [ITER 1/1]  [FAIL] test_large_region_boundary_is_the_requested_size (2021 us)
+167:  small-block region full (26 blocks held, 4 KB more refused: 1): shrink of a 2 MB block to 4 KB returned a block, bytes kept 1; 32 MB after its owner freed it: fits; the same shrink with room again moved the block out: 0
+168:    FAILED at kernel/tests/test_wolf_heap.c:353 - a large block was made small inside the large-block region
+169:  [ITER 1/1]  [FAIL] test_shrink_that_cannot_leave_the_large_region_fails (2368 us)
+171:[FILTER] Summary
+172:[FILTER] [FAIL] test_shrink_that_cannot_leave_the_large_region_fails: runs=1 passed=0 failed=1 ignored=0 us min=2368 avg=2368 max=2368
+173:[FILTER] [FAIL] test_large_region_boundary_is_the_requested_size: runs=1 passed=0 failed=1 ignored=0 us min=2021 avg=2021 max=2021
+174:[FILTER] [PASS] test_large_request_falls_back_small_one_does_not: runs=1 passed=1 failed=0 ignored=0 us min=2600 avg=2600 max=2600
+183:[PDW] [PASS] no unexpected witness report
+189:[FAIL] 2 total failure(s)
+--- end of make output ---
+  [ITER 1/1]  [FAIL] test_large_region_boundary_is_the_requested_size (2021 us)
+  [ITER 1/1]  [FAIL] test_shrink_that_cannot_leave_the_large_region_fails (2368 us)
+[FILTER] [FAIL] test_shrink_that_cannot_leave_the_large_region_fails: runs=1 passed=0 failed=1 ignored=0 us min=2368 avg=2368 max=2368
+[FILTER] [FAIL] test_large_region_boundary_is_the_requested_size: runs=1 passed=0 failed=1 ignored=0 us min=2021 avg=2021 max=2021
+[FAIL] 2 total failure(s)
+make: *** [Makefile:2382: test] Error 1
+make exit status: 2

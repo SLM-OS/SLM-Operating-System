@@ -1,0 +1,6 @@
+$ scripts/jetson-uefi-deploy.sh --session --no-reboot <ip> slmos.bin   (2026-12-27T15:59:25Z); local sha256 108da7a85e46ad51dd252d954e96046e84d734dfe50ae6f281430738d8b8c513
+esp: EFI/SLMOS/SESSION.efi sha256=108da7a85e46ad51 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+efi: created Boot000A 'SLM-OS Session' -> \EFI\SLMOS\SESSION.efi (not in BootOrder)
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+exit status: 0

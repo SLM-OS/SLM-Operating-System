@@ -1,0 +1,14 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index b38a5a7a7..0d9eeee20 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1006,9 +1006,6 @@ static bool sshd_session_preauth(struct sshd_conn *c)
+              * at the top of the loop: `sshd stop` also closes the TCP
+              * side, and the test below would count the session as a
+              * client that went away. */
+-            if (conn_asked_to_end(c)) {
+-                continue;
+-            }
+             /* If peer hung up while we were waiting, get out. */
+             if (conn_peer_gone(c)) {
+                 sshd_session_peer_gone(c, err);

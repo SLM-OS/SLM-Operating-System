@@ -1,0 +1,1 @@
+sshd: running port=2222 accepted=474 kex_ok=217 kex_fail=237 active=0 timeouts=0 last_err=-1010 last_cpu=0 pw_not_checked=20

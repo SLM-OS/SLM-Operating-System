@@ -1,0 +1,1503 @@
+
+========================================
+  SLM-OS v0.4.0 build 20261227192109 (47e29a97d)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB at 0x2efec700: read reservations and /chosen
+Platform constants (platform.h, not the device tree):
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+From the device tree:
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x38c5f0
+  .data:   0x912000 - 0x938458
+  .bss:    0x940000 - 0x2d6fb40
+  End:     0x2d74000
+  RAM window: 0x0 - 0x100000000 (4096 MB, platform.h)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa63000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa5c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa5b003 (covers VA 0xc0000000)
+  L1[64]: 0xa5f003 (covers VA 0x1000000000)
+  L1[65]: 0xa5e003 (covers VA 0x1040000000)
+  L1[110]: 0xa5a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa5d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d74000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d74000 - 0xffe00000
+  Total pages:     1036428 (4145712 KB)
+  Free pages:      1035384 (4141536 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11636 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6167 us; 0 changed, 0 restored in the first 4 KB (hash 0x308afccba6189b27 -> 0x308afccba6189b27)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-1c1b8543-20fc8e8fbafd8eff/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (see 'model preload-status')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 32×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227192109, sha 47e29a97d)
+staged image:   none
+active kernel:  kernel_2712.img (9143456 bytes)
+slmos> 
+slmos> sshd fingerprint
+SHA256:kzKemrBNOqbGfBEE2+NHEkHH0H2+mHy7/JahUagkFh4
+slmos> 
+slmos> adduser tester <password masked>
+adduser tester: ok
+slmos> 
+slmos> [INFO] Task 'sshd-1' (id=11) exiting
+[INFO] Task 'sshd-2' (id=12) exiting
+[INFO] Task 'sshd-4' (id=14) exiting
+[INFO] Task 'sshd-5' (id=15) exiting
+[INFO] Task 'sshd-3' (id=13) exiting
+[INFO] Task 'sshd-6' (id=16) exiting
+[INFO] Task 'sshd-7' (id=17) exiting
+[INFO] Task 'sshd-8' (id=18) exiting
+[INFO] Task 'sshd-9' (id=19) exiting
+[INFO] Task 'sshd-10' (id=20) exiting
+[INFO] Task 'sshd-11' (id=21) exiting
+[INFO] Task 'sshd-14' (id=24) exiting
+[INFO] Task 'sshd-12' (id=22) exiting
+[INFO] Task 'sshd-13' (id=23) exiting
+[INFO] Task 'sshd-15' (id=25) exiting
+[INFO] Task 'sshd-16' (id=26) exiting
+[INFO] Task 'sshd-17' (id=27) exiting
+[INFO] Task 'sshd-18' (id=28) exiting
+[INFO] Task 'sshd-19' (id=29) exiting
+[INFO] Task 'sshd-20' (id=30) exiting
+[INFO] Task 'sshd-21' (id=31) exiting
+[INFO] Task 'sshd-22' (id=32) exiting
+[INFO] Task 'sshd-23' (id=33) exiting
+[INFO] Task 'sshd-24' (id=34) exiting
+[INFO] Task 'sshd-25' (id=35) exiting
+[INFO] Task 'sshd-26' (id=36) exiting
+[INFO] Task 'sshd-27' (id=37) exiting
+[INFO] Task 'sshd-28' (id=38) exiting
+[INFO] Task 'sshd-29' (id=39) exiting
+[INFO] Task 'sshd-31' (id=41) exiting
+[INFO] Task 'sshd-30' (id=40) exiting
+[INFO] Task 'sshd-32' (id=42) exiting
+[INFO] Task 'sshd-33' (id=43) exiting
+[INFO] Task 'sshd-34' (id=44) exiting
+[INFO] Task 'sshd-35' (id=45) exiting
+[INFO] Task 'sshd-36' (id=46) exiting
+[INFO] Task 'sshd-37' (id=47) exiting
+[INFO] Task 'sshd-38' (id=48) exiting
+[INFO] Task 'sshd-41' (id=51) exiting
+[INFO] Task 'sshd-39' (id=49) exiting
+[INFO] Task 'sshd-40' (id=50) exiting
+[INFO] Task 'sshd-42' (id=52) exiting
+[INFO] Task 'sshd-43' (id=53) exiting
+[INFO] Task 'sshd-44' (id=54) exiting
+[INFO] Task 'sshd-45' (id=55) exiting
+[INFO] Task 'sshd-46' (id=56) exiting
+[INFO] Task 'sshd-47' (id=57) exiting
+[INFO] Task 'sshd-48' (id=58) exiting
+[INFO] Task 'sshd-49' (id=59) exiting
+[INFO] Task 'sshd-50' (id=60) exiting
+[INFO] Task 'sshd-54' (id=64) exiting
+[INFO] Task 'sshd-51' (id=61) exiting
+[INFO] Task 'sshd-52' (id=62) exiting
+[INFO] Task 'sshd-53' (id=63) exiting
+[INFO] Task 'sshd-55' (id=65) exiting
+[INFO] Task 'sshd-56' (id=66) exiting
+[INFO] Task 'sshd-57' (id=67) exiting
+[INFO] Task 'sshd-58' (id=68) exiting
+[INFO] Task 'sshd-59' (id=69) exiting
+[INFO] Task 'sshd-60' (id=70) exiting
+[INFO] Task 'sshd-61' (id=71) exiting
+[INFO] Task 'sshd-62' (id=72) exiting
+[INFO] Task 'sshd-63' (id=73) exiting
+[INFO] Task 'sshd-64' (id=74) exiting
+[INFO] Task 'sshd-65' (id=75) exiting
+[INFO] Task 'sshd-67' (id=77) exiting
+[INFO] Task 'sshd-68' (id=78) exiting
+[INFO] Task 'sshd-66' (id=76) exiting
+[INFO] Task 'sshd-69' (id=79) exiting
+[INFO] Task 'sshd-70' (id=80) exiting
+[INFO] Task 'sshd-71' (id=81) exiting
+[INFO] Task 'sshd-72' (id=82) exiting
+[INFO] Task 'sshd-73' (id=83) exiting
+[INFO] Task 'sshd-74' (id=84) exiting
+[INFO] Task 'sshd-75' (id=85) exiting
+[INFO] Task 'sshd-77' (id=87) exiting
+[INFO] Task 'sshd-76' (id=86) exiting
+[INFO] Task 'sshd-79' (id=89) exiting
+[INFO] Task 'sshd-80' (id=90) exiting
+[INFO] Task 'sshd-78' (id=88) exiting
+[INFO] Task 'sshd-81' (id=91) exiting
+[INFO] Task 'sshd-82' (id=92) exiting
+[INFO] Task 'sshd-83' (id=93) exiting
+[INFO] Task 'sshd-85' (id=95) exiting
+[INFO] Task 'sshd-86' (id=96) exiting
+[INFO] Task 'sshd-84' (id=94) exiting
+[INFO] Task 'sshd-87' (id=97) exiting
+[INFO] Task 'sshd-88' (id=98) exiting
+[INFO] Task 'sshd-89' (id=99) exiting
+[INFO] Task 'sshd-90' (id=100) exiting
+[INFO] Task 'sshd-91' (id=101) exiting
+[INFO] Task 'sshd-92' (id=102) exiting
+[INFO] Task 'sshd-94' (id=104) exiting
+[INFO] Task 'sshd-95' (id=105) exiting
+[INFO] Task 'sshd-93' (id=103) exiting
+[INFO] Task 'sshd-96' (id=106) exiting
+[INFO] Task 'sshd-97' (id=107) exiting
+[INFO] Task 'sshd-98' (id=108) exiting
+[INFO] Task 'sshd-99' (id=109) exiting
+[INFO] Task 'sshd-100' (id=110) exiting
+[INFO] Task 'sshd-101' (id=111) exiting
+[INFO] Task 'sshd-102' (id=112) exiting
+[INFO] Task 'sshd-103' (id=113) exiting
+[INFO] Task 'sshd-104' (id=114) exiting
+[INFO] Task 'sshd-105' (id=115) exiting
+[INFO] Task 'sshd-107' (id=117) exiting
+[INFO] Task 'sshd-108' (id=118) exiting
+[INFO] Task 'sshd-106' (id=116) exiting
+[INFO] Task 'sshd-109' (id=119) exiting
+[INFO] Task 'sshd-110' (id=120) exiting
+[INFO] Task 'sshd-111' (id=121) exiting
+[INFO] Task 'sshd-113' (id=123) exiting
+[INFO] Task 'sshd-112' (id=122) exiting
+[INFO] Task 'sshd-114' (id=124) exiting
+[INFO] Task 'sshd-116' (id=126) exiting
+[INFO] Task 'sshd-117' (id=127) exiting
+[INFO] Task 'sshd-115' (id=125) exiting
+[INFO] Task 'sshd-118' (id=128) exiting
+[INFO] Task 'sshd-119' (id=129) exiting
+[INFO] Task 'sshd-120' (id=130) exiting
+[INFO] Task 'sshd-121' (id=131) exiting
+[INFO] Task 'sshd-122' (id=132) exiting
+[INFO] Task 'sshd-123' (id=133) exiting
+[INFO] Task 'sshd-125' (id=135) exiting
+[INFO] Task 'sshd-126' (id=136) exiting
+[INFO] Task 'sshd-124' (id=134) exiting
+[INFO] Task 'sshd-127' (id=137) exiting
+[INFO] Task 'sshd-128' (id=138) exiting
+[INFO] Task 'sshd-129' (id=139) exiting
+[INFO] Task 'sshd-130' (id=140) exiting
+[INFO] Task 'sshd-131' (id=141) exiting
+[INFO] Task 'sshd-132' (id=142) exiting
+[INFO] Task 'sshd-133' (id=143) exiting
+[INFO] Task 'sshd-134' (id=144) exiting
+[INFO] Task 'sshd-135' (id=145) exiting
+[INFO] Task 'sshd-136' (id=146) exiting
+[INFO] Task 'sshd-137' (id=147) exiting
+[INFO] Task 'sshd-138' (id=148) exiting
+[INFO] Task 'sshd-139' (id=149) exiting
+[INFO] Task 'sshd-140' (id=150) exiting
+[INFO] Task 'sshd-142' (id=152) exiting
+[INFO] Task 'sshd-143' (id=153) exiting
+[INFO] Task 'sshd-144' (id=154) exiting
+[INFO] Task 'sshd-141' (id=151) exiting
+[INFO] Task 'sshd-145' (id=155) exiting
+[INFO] Task 'sshd-146' (id=156) exiting
+[INFO] Task 'sshd-147' (id=157) exiting
+[INFO] Task 'sshd-148' (id=158) exiting
+[INFO] Task 'sshd-149' (id=159) exiting
+[INFO] Task 'sshd-150' (id=160) exiting
+[INFO] Task 'sshd-151' (id=161) exiting
+[INFO] Task 'sshd-153' (id=163) exiting
+[INFO] Task 'sshd-152' (id=162) exiting
+[INFO] Task 'sshd-154' (id=164) exiting
+[INFO] Task 'sshd-155' (id=165) exiting
+[INFO] Task 'sshd-156' (id=166) exiting
+[INFO] Task 'sshd-157' (id=167) exiting
+[INFO] Task 'sshd-158' (id=168) exiting
+[INFO] Task 'sshd-159' (id=169) exiting
+[INFO] Task 'sshd-160' (id=170) exiting
+[INFO] Task 'sshd-161' (id=171) exiting
+[INFO] Task 'sshd-162' (id=172) exiting
+[INFO] Task 'sshd-163' (id=173) exiting
+[INFO] Task 'sshd-164' (id=174) exiting
+[INFO] Task 'sshd-165' (id=175) exiting
+[INFO] Task 'sshd-166' (id=176) exiting
+[INFO] Task 'sshd-167' (id=177) exiting
+[INFO] Task 'sshd-168' (id=178) exiting
+[INFO] Task 'sshd-169' (id=179) exiting
+[INFO] Task 'sshd-170' (id=180) exiting
+[INFO] Task 'sshd-171' (id=181) exiting
+[INFO] Task 'sshd-172' (id=182) exiting
+[INFO] Task 'sshd-173' (id=183) exiting
+[INFO] Task 'sshd-174' (id=184) exiting
+[INFO] Task 'sshd-175' (id=185) exiting
+[INFO] Task 'sshd-176' (id=186) exiting
+[INFO] Task 'sshd-177' (id=187) exiting
+[INFO] Task 'sshd-178' (id=188) exiting
+[INFO] Task 'sshd-179' (id=189) exiting
+[INFO] Task 'sshd-180' (id=190) exiting
+[INFO] Task 'sshd-181' (id=191) exiting
+[INFO] Task 'sshd-182' (id=192) exiting
+[INFO] Task 'sshd-183' (id=193) exiting
+[INFO] Task 'sshd-184' (id=194) exiting
+[INFO] Task 'sshd-185' (id=195) exiting
+[INFO] Task 'sshd-186' (id=196) exiting
+[INFO] Task 'sshd-187' (id=197) exiting
+[INFO] Task 'sshd-188' (id=198) exiting
+[INFO] Task 'sshd-189' (id=199) exiting
+[INFO] Task 'sshd-190' (id=200) exiting
+[INFO] Task 'sshd-191' (id=201) exiting
+[INFO] Task 'sshd-192' (id=202) exiting
+[INFO] Task 'sshd-193' (id=203) exiting
+[SSHD] conn 194: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-194' (id=204) exiting
+[SSHD] conn 195: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-195' (id=205) exiting
+[SSHD] conn 196: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-196' (id=206) exiting
+[SSHD] conn 197: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-197' (id=207) exiting
+[INFO] Task 'sshd-198' (id=208) exiting
+[SSHD] conn 199: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-199' (id=209) exiting
+[SSHD] conn 200: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-200' (id=210) exiting
+[SSHD] conn 201: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-201' (id=211) exiting
+[SSHD] conn 203: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-203' (id=213) exiting
+[INFO] Task 'sshd-202' (id=212) exiting
+[SSHD] conn 204: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-204' (id=214) exiting
+[SSHD] conn 205: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-205' (id=215) exiting
+[SSHD] conn 206: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-206' (id=216) exiting
+[INFO] Task 'sshd-207' (id=217) exiting
+[SSHD] conn 208: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-208' (id=218) exiting
+[SSHD] conn 209: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-209' (id=219) exiting
+[SSHD] conn 210: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-210' (id=220) exiting
+[INFO] Task 'sshd-211' (id=221) exiting
+[SSHD] conn 212: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-212' (id=222) exiting
+[SSHD] conn 213: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-213' (id=223) exiting
+[SSHD] conn 214: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-214' (id=224) exiting
+[INFO] Task 'sshd-215' (id=225) exiting
+[SSHD] conn 216: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-216' (id=226) exiting
+[SSHD] conn 217: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-217' (id=227) exiting
+[SSHD] conn 218: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-218' (id=228) exiting
+[SSHD] conn 220: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-220' (id=230) exiting
+[INFO] Task 'sshd-219' (id=229) exiting
+[SSHD] conn 221: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-221' (id=231) exiting
+[SSHD] conn 222: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-222' (id=232) exiting
+[SSHD] conn 223: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-223' (id=233) exiting
+[INFO] Task 'sshd-224' (id=234) exiting
+[SSHD] conn 225: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-225' (id=235) exiting
+[SSHD] conn 226: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-226' (id=236) exiting
+[SSHD] conn 227: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-227' (id=237) exiting
+[INFO] Task 'sshd-228' (id=238) exiting
+[SSHD] conn 229: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-229' (id=239) exiting
+[SSHD] conn 230: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-230' (id=240) exiting
+[SSHD] conn 231: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-231' (id=241) exiting
+[INFO] Task 'sshd-232' (id=242) exiting
+[SSHD] conn 233: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-233' (id=243) exiting
+[SSHD] conn 234: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-234' (id=244) exiting
+[SSHD] conn 235: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-235' (id=245) exiting
+[INFO] Task 'sshd-236' (id=246) exiting
+[SSHD] conn 237: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-237' (id=247) exiting
+[SSHD] conn 238: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-238' (id=248) exiting
+[SSHD] conn 239: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-239' (id=249) exiting
+[INFO] Task 'sshd-240' (id=250) exiting
+[SSHD] conn 241: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-241' (id=251) exiting
+[SSHD] conn 242: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-242' (id=252) exiting
+[SSHD] conn 243: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-243' (id=253) exiting
+[INFO] Task 'sshd-244' (id=254) exiting
+[SSHD] conn 245: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-245' (id=255) exiting
+[SSHD] conn 246: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-246' (id=256) exiting
+[SSHD] conn 247: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-247' (id=257) exiting
+[INFO] Task 'sshd-248' (id=258) exiting
+[SSHD] conn 249: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-249' (id=259) exiting
+[SSHD] conn 250: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-250' (id=260) exiting
+[SSHD] conn 251: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-251' (id=261) exiting
+[INFO] Task 'sshd-252' (id=262) exiting
+[SSHD] conn 253: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-253' (id=263) exiting
+[SSHD] conn 254: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-254' (id=264) exiting
+[SSHD] conn 255: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-255' (id=265) exiting
+[INFO] Task 'sshd-256' (id=266) exiting
+[SSHD] conn 257: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-257' (id=267) exiting
+[SSHD] conn 258: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-258' (id=268) exiting
+[SSHD] conn 259: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-259' (id=269) exiting
+[INFO] Task 'sshd-260' (id=270) exiting
+[SSHD] conn 261: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-261' (id=271) exiting
+[SSHD] conn 262: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-262' (id=272) exiting
+[SSHD] conn 263: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-263' (id=273) exiting
+[INFO] Task 'sshd-264' (id=274) exiting
+[SSHD] conn 265: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-265' (id=275) exiting
+[SSHD] conn 266: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-266' (id=276) exiting
+[SSHD] conn 267: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-267' (id=277) exiting
+[INFO] Task 'sshd-268' (id=278) exiting
+[SSHD] conn 269: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-269' (id=279) exiting
+[SSHD] conn 270: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-270' (id=280) exiting
+[SSHD] conn 271: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-271' (id=281) exiting
+[INFO] Task 'sshd-272' (id=282) exiting
+[SSHD] conn 273: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-273' (id=283) exiting
+[SSHD] conn 274: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-274' (id=284) exiting
+[SSHD] conn 275: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-275' (id=285) exiting
+[SSHD] conn 277: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-277' (id=287) exiting
+[INFO] Task 'sshd-276' (id=286) exiting
+[SSHD] conn 278: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-278' (id=288) exiting
+[SSHD] conn 279: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-279' (id=289) exiting
+[SSHD] conn 280: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-280' (id=290) exiting
+[INFO] Task 'sshd-281' (id=291) exiting
+[SSHD] conn 282: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-282' (id=292) exiting
+[SSHD] conn 283: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-283' (id=293) exiting
+[SSHD] conn 284: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-284' (id=294) exiting
+[INFO] Task 'sshd-285' (id=295) exiting
+[SSHD] conn 286: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-286' (id=296) exiting
+[SSHD] conn 287: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-287' (id=297) exiting
+[SSHD] conn 288: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-288' (id=298) exiting
+[INFO] Task 'sshd-289' (id=299) exiting
+[SSHD] conn 290: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-290' (id=300) exiting
+[SSHD] conn 291: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-291' (id=301) exiting
+[SSHD] conn 292: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-292' (id=302) exiting
+[SSHD] conn 294: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-294' (id=304) exiting
+[INFO] Task 'sshd-293' (id=303) exiting
+[SSHD] conn 295: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-295' (id=305) exiting
+[SSHD] conn 296: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-296' (id=306) exiting
+[SSHD] conn 297: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-297' (id=307) exiting
+[INFO] Task 'sshd-298' (id=308) exiting
+[SSHD] conn 299: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-299' (id=309) exiting
+[SSHD] conn 300: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-300' (id=310) exiting
+[SSHD] conn 301: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-301' (id=311) exiting
+[INFO] Task 'sshd-302' (id=312) exiting
+[SSHD] conn 303: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-303' (id=313) exiting
+[SSHD] conn 304: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-304' (id=314) exiting
+[SSHD] conn 305: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-305' (id=315) exiting
+[INFO] Task 'sshd-306' (id=316) exiting
+[SSHD] conn 307: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-307' (id=317) exiting
+[SSHD] conn 308: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-308' (id=318) exiting
+[SSHD] conn 309: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-309' (id=319) exiting
+[INFO] Task 'sshd-310' (id=320) exiting
+[SSHD] conn 311: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-311' (id=321) exiting
+[SSHD] conn 312: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-312' (id=322) exiting
+[SSHD] conn 313: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-313' (id=323) exiting
+[INFO] Task 'sshd-314' (id=324) exiting
+[SSHD] conn 315: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-315' (id=325) exiting
+[SSHD] conn 316: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-316' (id=326) exiting
+[SSHD] conn 317: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-317' (id=327) exiting
+[INFO] Task 'sshd-318' (id=328) exiting
+[SSHD] conn 319: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-319' (id=329) exiting
+[SSHD] conn 320: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-320' (id=330) exiting
+[SSHD] conn 321: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-321' (id=331) exiting
+[INFO] Task 'sshd-322' (id=332) exiting
+[SSHD] conn 323: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-323' (id=333) exiting
+[SSHD] conn 324: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-324' (id=334) exiting
+[SSHD] conn 325: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-325' (id=335) exiting
+[SSHD] conn 327: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-327' (id=337) exiting
+[INFO] Task 'sshd-326' (id=336) exiting
+[SSHD] conn 328: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-328' (id=338) exiting
+[SSHD] conn 329: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-329' (id=339) exiting
+[SSHD] conn 330: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-330' (id=340) exiting
+[INFO] Task 'sshd-331' (id=341) exiting
+[SSHD] conn 332: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-332' (id=342) exiting
+[SSHD] conn 333: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-333' (id=343) exiting
+[SSHD] conn 334: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-334' (id=344) exiting
+[INFO] Task 'sshd-335' (id=345) exiting
+[SSHD] conn 336: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-336' (id=346) exiting
+[SSHD] conn 337: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-337' (id=347) exiting
+[SSHD] conn 338: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-338' (id=348) exiting
+[INFO] Task 'sshd-339' (id=349) exiting
+[SSHD] conn 340: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-340' (id=350) exiting
+[SSHD] conn 341: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-341' (id=351) exiting
+[SSHD] conn 342: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-342' (id=352) exiting
+[INFO] Task 'sshd-343' (id=353) exiting
+[SSHD] conn 344: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-344' (id=354) exiting
+[SSHD] conn 345: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-345' (id=355) exiting
+[SSHD] conn 346: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-346' (id=356) exiting
+[SSHD] conn 348: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-348' (id=358) exiting
+[INFO] Task 'sshd-347' (id=357) exiting
+[SSHD] conn 349: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-349' (id=359) exiting
+[SSHD] conn 350: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-350' (id=360) exiting
+[SSHD] conn 351: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-351' (id=361) exiting
+[INFO] Task 'sshd-352' (id=362) exiting
+[SSHD] conn 353: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-353' (id=363) exiting
+[SSHD] conn 354: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-354' (id=364) exiting
+[SSHD] conn 355: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-355' (id=365) exiting
+[INFO] Task 'sshd-356' (id=366) exiting
+[SSHD] conn 357: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-357' (id=367) exiting
+[SSHD] conn 358: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-358' (id=368) exiting
+[SSHD] conn 359: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-359' (id=369) exiting
+[INFO] Task 'sshd-360' (id=370) exiting
+[SSHD] conn 361: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-361' (id=371) exiting
+[SSHD] conn 362: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-362' (id=372) exiting
+[SSHD] conn 363: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-363' (id=373) exiting
+[INFO] Task 'sshd-365' (id=375) exiting
+[INFO] Task 'sshd-366' (id=376) exiting
+[INFO] Task 'sshd-367' (id=377) exiting
+[INFO] Task 'sshd-368' (id=378) exiting
+[INFO] Task 'sshd-369' (id=379) exiting
+[INFO] Task 'sshd-370' (id=380) exiting
+[INFO] Task 'sshd-371' (id=381) exiting
+[INFO] Task 'sshd-372' (id=382) exiting
+[INFO] Task 'sshd-373' (id=383) exiting
+[INFO] Task 'sshd-374' (id=384) exiting
+[INFO] Task 'sshd-375' (id=385) exiting
+[INFO] Task 'sshd-376' (id=386) exiting
+[INFO] Task 'sshd-377' (id=387) exiting
+[INFO] Task 'sshd-378' (id=388) exiting
+[INFO] Task 'sshd-379' (id=389) exiting
+[INFO] Task 'sshd-380' (id=390) exiting
+[INFO] Task 'sshd-381' (id=391) exiting
+[INFO] Task 'sshd-382' (id=392) exiting
+[INFO] Task 'sshd-383' (id=393) exiting
+[INFO] Task 'sshd-384' (id=394) exiting
+[INFO] Task 'sshd-385' (id=395) exiting
+[INFO] Task 'sshd-386' (id=396) exiting
+[INFO] Task 'sshd-387' (id=397) exiting
+[INFO] Task 'sshd-388' (id=398) exiting
+[INFO] Task 'sshd-389' (id=399) exiting
+[INFO] Task 'sshd-390' (id=400) exiting
+[INFO] Task 'sshd-391' (id=401) exiting
+[INFO] Task 'sshd-392' (id=402) exiting
+[INFO] Task 'sshd-393' (id=403) exiting
+[INFO] Task 'sshd-394' (id=404) exiting
+[INFO] Task 'sshd-395' (id=405) exiting
+[INFO] Task 'sshd-396' (id=406) exiting
+[INFO] Task 'sshd-397' (id=407) exiting
+[INFO] Task 'sshd-398' (id=408) exiting
+[INFO] Task 'sshd-399' (id=409) exiting
+[INFO] Task 'sshd-400' (id=410) exiting
+[INFO] Task 'sshd-401' (id=411) exiting
+[INFO] Task 'sshd-402' (id=412) exiting
+[INFO] Task 'sshd-403' (id=413) exiting
+[INFO] Task 'sshd-404' (id=414) exiting
+[INFO] Task 'sshd-405' (id=415) exiting
+[INFO] Task 'sshd-406' (id=416) exiting
+[SSHD] conn 407: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-407' (id=417) exiting
+[SSHD] conn 408: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-408' (id=418) exiting
+[SSHD] conn 409: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-409' (id=419) exiting
+[SSHD] conn 410: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-410' (id=420) exiting
+[SSHD] conn 411: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-411' (id=421) exiting
+[SSHD] conn 412: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-412' (id=422) exiting
+[SSHD] conn 413: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-413' (id=423) exiting
+[SSHD] conn 414: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-414' (id=424) exiting
+[SSHD] conn 415: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-415' (id=425) exiting
+sshd stop
+[SSHD] stopped; 4 session(s) disconnected, each ends when its current command does
+slmos> 
+slmos> [SSHD] conn 418: ended before login: sshd stop, during key exchange or before an authentication request
+[INFO] Task 'sshd-364' (id=374) exiting
+[SSHD] conn 417: ended before login: sshd stop, with a password waiting to be checked; no check ran
+[SSHD] conn 418: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-418' (id=428) exiting
+[SSHD] conn 417: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-417' (id=427) exiting
+[SSHD] conn 416: ended before login: sshd stop, during its password check; the result was not used
+[SSHD] conn 416: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+[INFO] Task 'sshd-416' (id=426) exiting
+sshd status
+sshd: stopped port=0 accepted=418 kex_ok=276 kex_fail=139 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=3 reaped=0
+slmos> 
+slmos> sshd start
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos> 
+slmos> [SSHD] conn 419: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-419' (id=429) exiting
+[SSHD] conn 420: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-420' (id=430) exiting
+[SSHD] conn 421: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-421' (id=431) exiting
+[INFO] Task 'sshd-422' (id=432) exiting
+[SSHD] conn 423: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-423' (id=433) exiting
+[SSHD] conn 424: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-424' (id=434) exiting
+[SSHD] conn 425: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-425' (id=435) exiting
+[SSHD] conn 426: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-426' (id=436) exiting
+[INFO] Task 'sshd-427' (id=437) exiting
+[SSHD] conn 428: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-428' (id=438) exiting
+[SSHD] conn 429: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-429' (id=439) exiting
+[SSHD] conn 430: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-430' (id=440) exiting
+[SSHD] conn 431: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-431' (id=441) exiting
+[INFO] Task 'sshd-432' (id=442) exiting
+[SSHD] conn 433: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-433' (id=443) exiting
+[SSHD] conn 434: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-434' (id=444) exiting
+[SSHD] conn 435: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-435' (id=445) exiting
+[SSHD] conn 436: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-436' (id=446) exiting
+[SSHD] conn 438: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-438' (id=448) exiting
+[INFO] Task 'sshd-437' (id=447) exiting
+[SSHD] conn 439: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-439' (id=449) exiting
+[SSHD] conn 440: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-440' (id=450) exiting
+[SSHD] conn 441: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-441' (id=451) exiting
+[SSHD] conn 442: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-442' (id=452) exiting
+[SSHD] conn 444: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-444' (id=454) exiting
+[INFO] Task 'sshd-443' (id=453) exiting
+[SSHD] conn 445: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-445' (id=455) exiting
+[SSHD] conn 446: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-446' (id=456) exiting
+[SSHD] conn 447: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-447' (id=457) exiting
+[SSHD] conn 448: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-448' (id=458) exiting
+[INFO] Task 'sshd-449' (id=459) exiting
+[SSHD] conn 450: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-450' (id=460) exiting
+[SSHD] conn 451: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-451' (id=461) exiting
+[SSHD] conn 452: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-452' (id=462) exiting
+[SSHD] conn 453: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-453' (id=463) exiting
+[SSHD] conn 455: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-455' (id=465) exiting
+[INFO] Task 'sshd-454' (id=464) exiting
+[SSHD] conn 456: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-456' (id=466) exiting
+[SSHD] conn 457: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-457' (id=467) exiting
+[SSHD] conn 458: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-458' (id=468) exiting
+[SSHD] conn 459: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-459' (id=469) exiting
+[INFO] Task 'sshd-460' (id=470) exiting
+[SSHD] conn 461: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-461' (id=471) exiting
+[SSHD] conn 462: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-462' (id=472) exiting
+[SSHD] conn 463: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-463' (id=473) exiting
+[SSHD] conn 464: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-464' (id=474) exiting
+[INFO] Task 'sshd-465' (id=475) exiting
+[SSHD] conn 466: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-466' (id=476) exiting
+[SSHD] conn 467: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-467' (id=477) exiting
+[SSHD] conn 468: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-468' (id=478) exiting
+[SSHD] conn 469: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-469' (id=479) exiting
+[INFO] Task 'sshd-470' (id=480) exiting
+[SSHD] conn 471: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-471' (id=481) exiting
+[SSHD] conn 472: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-472' (id=482) exiting
+[SSHD] conn 473: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-473' (id=483) exiting
+[SSHD] conn 474: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-474' (id=484) exiting
+[INFO] Task 'sshd-475' (id=485) exiting
+[SSHD] conn 476: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-476' (id=486) exiting
+[SSHD] conn 477: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-477' (id=487) exiting
+[SSHD] conn 478: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-478' (id=488) exiting
+[SSHD] conn 479: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-479' (id=489) exiting
+[INFO] Task 'sshd-480' (id=490) exiting
+[SSHD] conn 481: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-481' (id=491) exiting
+[SSHD] conn 482: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-482' (id=492) exiting
+[SSHD] conn 483: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-483' (id=493) exiting
+[SSHD] conn 484: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-484' (id=494) exiting
+[INFO] Task 'sshd-485' (id=495) exiting
+[SSHD] conn 486: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-486' (id=496) exiting
+[SSHD] conn 487: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-487' (id=497) exiting
+[SSHD] conn 488: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-488' (id=498) exiting
+[SSHD] conn 489: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-489' (id=499) exiting
+[SSHD] conn 491: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-491' (id=501) exiting
+[INFO] Task 'sshd-490' (id=500) exiting
+[SSHD] conn 492: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-492' (id=502) exiting
+[SSHD] conn 493: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-493' (id=503) exiting
+[SSHD] conn 494: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-494' (id=504) exiting
+[SSHD] conn 495: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-495' (id=505) exiting
+[SSHD] conn 497: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-497' (id=507) exiting
+[INFO] Task 'sshd-496' (id=506) exiting
+[SSHD] conn 498: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-498' (id=508) exiting
+[SSHD] conn 499: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-499' (id=509) exiting
+[SSHD] conn 500: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-500' (id=510) exiting
+[SSHD] conn 501: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-501' (id=511) exiting
+[INFO] Task 'sshd-502' (id=512) exiting
+[SSHD] conn 503: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-503' (id=513) exiting
+[SSHD] conn 504: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-504' (id=514) exiting
+[SSHD] conn 505: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-505' (id=515) exiting
+[SSHD] conn 506: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-506' (id=516) exiting
+[INFO] Task 'sshd-507' (id=517) exiting
+[SSHD] conn 508: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-508' (id=518) exiting
+[SSHD] conn 509: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-509' (id=519) exiting
+[SSHD] conn 510: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-510' (id=520) exiting
+[SSHD] conn 511: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-511' (id=521) exiting
+[SSHD] conn 513: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-513' (id=523) exiting
+[INFO] Task 'sshd-512' (id=522) exiting
+[SSHD] conn 514: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-514' (id=524) exiting
+[SSHD] conn 515: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-515' (id=525) exiting
+[SSHD] conn 516: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-516' (id=526) exiting
+[SSHD] conn 517: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-517' (id=527) exiting
+[INFO] Task 'sshd-518' (id=528) exiting
+[SSHD] conn 519: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-519' (id=529) exiting
+[SSHD] conn 520: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-520' (id=530) exiting
+[SSHD] conn 521: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-521' (id=531) exiting
+[SSHD] conn 522: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-522' (id=532) exiting
+[SSHD] conn 524: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-524' (id=534) exiting
+[INFO] Task 'sshd-523' (id=533) exiting
+[SSHD] conn 525: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-525' (id=535) exiting
+[SSHD] conn 526: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-526' (id=536) exiting
+[SSHD] conn 527: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-527' (id=537) exiting
+[SSHD] conn 528: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-528' (id=538) exiting
+[SSHD] conn 530: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-530' (id=540) exiting
+[INFO] Task 'sshd-529' (id=539) exiting
+[SSHD] conn 531: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-531' (id=541) exiting
+[SSHD] conn 532: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-532' (id=542) exiting
+[SSHD] conn 533: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-533' (id=543) exiting
+[SSHD] conn 534: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-534' (id=544) exiting
+[INFO] Task 'sshd-535' (id=545) exiting
+[SSHD] conn 536: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-536' (id=546) exiting
+[SSHD] conn 537: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-537' (id=547) exiting
+[SSHD] conn 538: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-538' (id=548) exiting
+[SSHD] conn 539: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-539' (id=549) exiting
+[INFO] Task 'sshd-540' (id=550) exiting
+[SSHD] conn 541: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-541' (id=551) exiting
+[SSHD] conn 542: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-542' (id=552) exiting
+[SSHD] conn 543: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-543' (id=553) exiting
+[SSHD] conn 544: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-544' (id=554) exiting
+[INFO] Task 'sshd-545' (id=555) exiting
+[SSHD] conn 546: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-546' (id=556) exiting
+[SSHD] conn 547: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-547' (id=557) exiting
+[SSHD] conn 548: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-548' (id=558) exiting
+[SSHD] conn 549: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-549' (id=559) exiting
+[SSHD] conn 551: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-551' (id=561) exiting
+[INFO] Task 'sshd-550' (id=560) exiting
+[SSHD] conn 552: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-552' (id=562) exiting
+[SSHD] conn 553: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-553' (id=563) exiting
+[SSHD] conn 554: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-554' (id=564) exiting
+[SSHD] conn 555: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-555' (id=565) exiting
+[INFO] Task 'sshd-556' (id=566) exiting
+[SSHD] conn 557: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-557' (id=567) exiting
+[SSHD] conn 558: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-558' (id=568) exiting
+[SSHD] conn 559: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-559' (id=569) exiting
+[SSHD] conn 560: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-560' (id=570) exiting
+[SSHD] conn 562: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-562' (id=572) exiting
+[INFO] Task 'sshd-561' (id=571) exiting
+[SSHD] conn 563: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-563' (id=573) exiting
+[SSHD] conn 564: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-564' (id=574) exiting
+[SSHD] conn 565: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-565' (id=575) exiting
+[SSHD] conn 566: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-566' (id=576) exiting
+[INFO] Task 'sshd-567' (id=577) exiting
+[SSHD] conn 568: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-568' (id=578) exiting
+[SSHD] conn 569: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-569' (id=579) exiting
+[SSHD] conn 570: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-570' (id=580) exiting
+[SSHD] conn 571: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-571' (id=581) exiting
+[SSHD] conn 573: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-573' (id=583) exiting
+[INFO] Task 'sshd-572' (id=582) exiting
+[SSHD] conn 574: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-574' (id=584) exiting
+[SSHD] conn 575: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-575' (id=585) exiting
+[SSHD] conn 576: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-576' (id=586) exiting
+[SSHD] conn 577: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-577' (id=587) exiting
+[SSHD] conn 579: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-579' (id=589) exiting
+[INFO] Task 'sshd-578' (id=588) exiting
+[SSHD] conn 580: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-580' (id=590) exiting
+[SSHD] conn 581: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-581' (id=591) exiting
+[SSHD] conn 582: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-582' (id=592) exiting
+[SSHD] conn 583: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-583' (id=593) exiting
+[INFO] Task 'sshd-584' (id=594) exiting
+[INFO] Task 'sshd-585' (id=595) exiting
+[INFO] Task 'sshd-586' (id=596) exiting
+[INFO] Task 'sshd-587' (id=597) exiting
+[INFO] Task 'sshd-588' (id=598) exiting
+[INFO] Task 'sshd-589' (id=599) exiting
+[INFO] Task 'sshd-591' (id=601) exiting
+[INFO] Task 'sshd-592' (id=602) exiting
+[INFO] Task 'sshd-590' (id=600) exiting
+[INFO] Task 'sshd-593' (id=603) exiting
+[INFO] Task 'sshd-594' (id=604) exiting
+[INFO] Task 'sshd-595' (id=605) exiting
+[INFO] Task 'sshd-596' (id=606) exiting
+[INFO] Task 'sshd-597' (id=607) exiting
+[INFO] Task 'sshd-598' (id=608) exiting
+[INFO] Task 'sshd-599' (id=609) exiting
+[INFO] Task 'sshd-601' (id=611) exiting
+[INFO] Task 'sshd-600' (id=610) exiting
+[INFO] Task 'sshd-603' (id=613) exiting
+[INFO] Task 'sshd-604' (id=614) exiting
+[INFO] Task 'sshd-605' (id=615) exiting
+[INFO] Task 'sshd-606' (id=616) exiting
+[INFO] Task 'sshd-607' (id=617) exiting
+[INFO] Task 'sshd-608' (id=618) exiting
+[INFO] Task 'sshd-609' (id=619) exiting
+[INFO] Task 'sshd-610' (id=620) exiting
+[INFO] Task 'sshd-611' (id=621) exiting
+[INFO] Task 'sshd-612' (id=622) exiting
+[INFO] Task 'sshd-613' (id=623) exiting
+[INFO] Task 'sshd-614' (id=624) exiting
+[INFO] Task 'sshd-615' (id=625) exiting
+[INFO] Task 'sshd-616' (id=626) exiting
+[INFO] Task 'sshd-617' (id=627) exiting
+[INFO] Task 'sshd-618' (id=628) exiting
+[INFO] Task 'sshd-619' (id=629) exiting
+[INFO] Task 'sshd-620' (id=630) exiting
+[INFO] Task 'sshd-621' (id=631) exiting
+[INFO] Task 'sshd-622' (id=632) exiting
+[INFO] Task 'sshd-623' (id=633) exiting
+[INFO] Task 'sshd-624' (id=634) exiting
+[INFO] Task 'sshd-625' (id=635) exiting
+[INFO] Task 'sshd-626' (id=636) exiting
+[INFO] Task 'sshd-627' (id=637) exiting
+[INFO] Task 'sshd-628' (id=638) exiting
+[INFO] Task 'sshd-629' (id=639) exiting
+[INFO] Task 'sshd-630' (id=640) exiting
+[INFO] Task 'sshd-631' (id=641) exiting
+[INFO] Task 'sshd-632' (id=642) exiting
+[INFO] Task 'sshd-633' (id=643) exiting
+[INFO] Task 'sshd-634' (id=644) exiting
+[INFO] Task 'sshd-635' (id=645) exiting
+[INFO] Task 'sshd-636' (id=646) exiting
+[INFO] Task 'sshd-637' (id=647) exiting
+[INFO] Task 'sshd-638' (id=648) exiting
+[INFO] Task 'sshd-639' (id=649) exiting
+[INFO] Task 'sshd-640' (id=650) exiting
+[INFO] Task 'sshd-641' (id=651) exiting
+[INFO] Task 'sshd-642' (id=652) exiting
+[INFO] Task 'sshd-643' (id=653) exiting
+[INFO] Task 'sshd-644' (id=654) exiting
+[SSHD] conn 645: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-645' (id=655) exiting
+[SSHD] conn 646: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-646' (id=656) exiting
+[SSHD] conn 647: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-647' (id=657) exiting
+[SSHD] conn 648: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-648' (id=658) exiting
+[SSHD] conn 649: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-649' (id=659) exiting
+[SSHD] conn 650: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-650' (id=660) exiting
+[SSHD] conn 651: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-651' (id=661) exiting
+[SSHD] conn 652: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-652' (id=662) exiting
+net restart
+Restarting network. If you ran this over telnet, your session is about to end.
+[INFO] Shutting down network subsystem...
+[INFO] Network interface eth0 detached
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[SSHD] conn 655: ended before login: the connection was lost or closed by the client, during key exchange or before an authentication request
+[INFO] Task 'sshd-655' (id=665) exiting
+[INFO] Task 'sshd-602' (id=612) exiting
+[SSHD] conn 654: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+[INFO] Network subsystem shut down
+Re-initializing network...
+[INFO] Initializing network subsystem...
+[INFO] lwIP subsystem already initialized — re-attaching netifs only
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01100 rx=0xffe01180)
+[INFO] Task 'sshd-654' (id=664) exiting
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[SSHD] conn 653: ended before login: the connection was lost or closed by the client, during its password check; the result was not used
+[INFO] Task 'sshd-653' (id=663) exiting
+[INFO]   PHY link up (BMSR=0x796d after 37×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[INFO] net: telnetd listening again on port 2323
+[SSHD] listening on port 2222
+[INFO] net: sshd listening again on port 2222
+Network restarted
+slmos> 
+slmos> [WARN] DHCP timeout on eth0 after 10012 ms; falling back to static IP
+sshd status
+sshd: running port=2222 accepted=655 kex_ok=367 kex_fail=285 active=0 timeouts=0 last_err=-1096 last_cpu=0 cancelled=3 reaped=0
+slmos> 
+slmos> net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 10.0.2.15
+    Link: connected
+    DHCP bound at: 8.063595 s (boot clock)
+    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
+    RX 16178 pkts 2573005 bytes (dropped 0)  TX 12373 pkts 1668318 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 
+slmos> shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+========================================
+  SLM-OS v0.4.0 build 20261227192109 (47e29a97d)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB at 0x2efec700: read reservations and /chosen
+Platform constants (platform.h, not the device tree):
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+From the device tree:
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x38c5f0
+  .data:   0x912000 - 0x938458
+  .bss:    0x940000 - 0x2d6fb40
+  End:     0x2d74000
+  RAM window: 0x0 - 0x100000000 (4096 MB, platform.h)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xa63000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xa5c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xa5b003 (covers VA 0xc0000000)
+  L1[64]: 0xa5f003 (covers VA 0x1000000000)
+  L1[65]: 0xa5e003 (covers VA 0x1040000000)
+  L1[110]: 0xa5a003 (covers VA 0x1b80000000)
+  L1[124]: 0xa5d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79978 bytes) is clear of every free block (heap starts 0x2d74000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2d74000 - 0xffe00000
+  Total pages:     1036428 (4145712 KB)
+  Free pages:      1035384 (4141536 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11636 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6153 us; 0 changed, 0 restored in the first 4 KB (hash 0x39aef2b3d6747753 -> 0x39aef2b3d6747753)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-1c1b8543-20fc8e8fbafd8eff/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (see 'model preload-status')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x2800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0
+sshd fingerprint
+SHA256:kzKemrBNOqbGfBEE2+NHEkHH0H2+mHy7/JahUagkFh4
+slmos> 
+slmos> [INFO] Task 'sshd-1' (id=11) exiting
+[INFO] Task 'sshd-2' (id=12) exiting
+[INFO] Task 'sshd-3' (id=13) exiting
+[INFO] Task 'sshd-4' (id=14) exiting
+[INFO] Task 'sshd-5' (id=15) exiting
+[INFO] Task 'sshd-9' (id=19) exiting
+[INFO] Task 'sshd-6' (id=16) exiting
+[INFO] Task 'sshd-7' (id=17) exiting
+[INFO] Task 'sshd-8' (id=18) exiting
+[INFO] Task 'sshd-10' (id=20) exiting
+[INFO] Task 'sshd-11' (id=21) exiting
+[INFO] Task 'sshd-12' (id=22) exiting
+[INFO] Task 'sshd-13' (id=23) exiting
+[INFO] Task 'sshd-14' (id=24) exiting
+[INFO] Task 'sshd-15' (id=25) exiting
+[INFO] Task 'sshd-16' (id=26) exiting
+[INFO] Task 'sshd-17' (id=27) exiting
+[INFO] Task 'sshd-18' (id=28) exiting
+sshd status
+sshd: running port=2222 accepted=18 kex_ok=18 kex_fail=0 active=0
+slmos> 
+slmos> rm /mnt/files/etc/passwd
+Removed /mnt/files/etc/passwd
+slmos> 
+slmos> rm /mnt/files/etc/ssh/host_ed25519_key
+Removed /mnt/files/etc/ssh/host_ed25519_key
+slmos> 
+slmos> rm /mnt/files/etc/ssh/host_ed25519_key.pub
+Removed /mnt/files/etc/ssh/host_ed25519_key.pub
+slmos> 
+slmos> ls /mnt/files/etc
+/mnt/files/etc:
+  ssh/
+slmos> 
+slmos> ls /mnt/files/etc/ssh
+/mnt/files/etc/ssh:
+slmos> 
+slmos> shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.

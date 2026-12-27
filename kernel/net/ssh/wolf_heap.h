@@ -22,6 +22,18 @@ void *wolf_heap_alloc(size_t size);
 void  wolf_heap_free(void *p);
 void *wolf_heap_realloc(void *p, size_t size);
 
+#if defined(ENABLE_BOOT_TESTS)
+#include <stdint.h>
+struct task;
+/* Tests: watch the requests task `t` makes from now on (wolf_heap_alloc,
+ * and a wolf_heap_realloc that needs a new block), and refuse the
+ * `fail_nth` of them (1 is the next; 0: none). t == NULL: stop. */
+void     wolf_heap_test_watch(const struct task *t, uint32_t fail_nth);
+/* How many requests the watched task made, and the sizes of the first
+ * `cap` (16 at most are kept). */
+uint32_t wolf_heap_test_seen(size_t *sizes, uint32_t cap);
+#endif
+
 /* Whose memory it is, for an SSH session killed inside wolfSSH: its object may
  * be half changed, so nothing can walk it to free what it holds (#1802).
  * What the calling task allocates between begin and end belongs to `owner`

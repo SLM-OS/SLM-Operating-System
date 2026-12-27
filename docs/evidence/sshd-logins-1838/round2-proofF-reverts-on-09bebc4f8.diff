@@ -1,0 +1,37 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 7abbc4c9c..8938ab29b 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -560,7 +560,7 @@ static int kdf_enter(const struct passwd_wait *w)
+             return kdf_give_up(ticket, PASSWD_E_BUSY);
+         }
+ 
+-        if (idx == 0) {
++        if (idx == 0 || true) {     /* MUTATION: the lock without the order */
+ #if defined(ENABLE_BOOT_TESTS)
+             if (passwd_test_before_turn_hook) {
+                 passwd_test_before_turn_hook();
+@@ -571,7 +571,7 @@ static int kdf_enter(const struct passwd_wait *w)
+                  * the look above and here: test again, with the turn. */
+                 flags = spin_lock_irqsave(&g_kdf_q_lock);
+                 idx = kdf_find_locked(ticket);
+-                bool mine = (idx == 0) &&
++                bool mine = (idx >= 0) &&   /* MUTATION */
+                             !passwd_wait_over(w, timer_get_count());
+                 if (idx >= 0) kdf_remove_locked((uint32_t)idx);
+                 if (mine) {
+diff --git a/kernel/net/ssh/wolf_heap.c b/kernel/net/ssh/wolf_heap.c
+index 5d1a386cb..dbba2c27f 100644
+--- a/kernel/net/ssh/wolf_heap.c
++++ b/kernel/net/ssh/wolf_heap.c
+@@ -171,7 +171,9 @@ static void *alloc_locked(size_t size)
+     size = align_up(size);
+ 
+     if (!large) {
+-        return alloc_from(g_head, size);
++        /* MUTATION: no region kept for large requests */
++        void *s = alloc_from(g_large_head, size);
++        return (s != NULL) ? s : alloc_from(g_head, size);
+     }
+     void *p = alloc_from(g_large_head, size);
+     return (p != NULL) ? p : alloc_from(g_head, size);

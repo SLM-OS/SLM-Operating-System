@@ -1,0 +1,11 @@
+diff --git a/scripts/sshd-logins.py b/scripts/sshd-logins.py
+index 142b43a7d..485142419 100755
+--- a/scripts/sshd-logins.py
++++ b/scripts/sshd-logins.py
+@@ -340,5 +340,5 @@ def run_guess(args, tmp, login_fn=login, clock=time.monotonic):
+         # was left, and a guess checked in that time was not checked beside
+         # the login.
+-        timed.append((s, s + t))
++        timed.append((s, clock()))
+         within = o == "ok" and t <= bound
+         print("with %d guessing clients, login %d: %s %.1fs%s" % (

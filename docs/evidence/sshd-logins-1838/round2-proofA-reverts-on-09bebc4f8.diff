@@ -1,0 +1,82 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 7abbc4c9c..da8b46974 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -529,8 +529,7 @@ static int kdf_enter(const struct passwd_wait *w)
+      * not refuse everyone for good. */
+     kdf_reap_locked();
+     /* A limit that has run out takes no place and no turn. */
+-    if (passwd_wait_over(w, timer_get_count()) ||
+-        g_kdf_q_len == KDF_QUEUE_CAP) {
++    if (g_kdf_q_len == KDF_QUEUE_CAP) {
+         g_kdf_stats.busy++;
+         spin_unlock_irqrestore(&g_kdf_q_lock, flags);
+         return PASSWD_E_BUSY;
+@@ -556,10 +555,6 @@ static int kdf_enter(const struct passwd_wait *w)
+         }
+         /* Before the turn is tried: a waiter that wakes after its limit
+          * must not start a derivation because the turn happens to be free. */
+-        if (passwd_wait_over(w, now)) {
+-            return kdf_give_up(ticket, PASSWD_E_BUSY);
+-        }
+-
+         if (idx == 0) {
+ #if defined(ENABLE_BOOT_TESTS)
+             if (passwd_test_before_turn_hook) {
+@@ -571,8 +566,7 @@ static int kdf_enter(const struct passwd_wait *w)
+                  * the look above and here: test again, with the turn. */
+                 flags = spin_lock_irqsave(&g_kdf_q_lock);
+                 idx = kdf_find_locked(ticket);
+-                bool mine = (idx == 0) &&
+-                            !passwd_wait_over(w, timer_get_count());
++                bool mine = (idx == 0);
+                 if (idx >= 0) kdf_remove_locked((uint32_t)idx);
+                 if (mine) {
+                     g_kdf_stats.runs++;
+@@ -587,7 +581,9 @@ static int kdf_enter(const struct passwd_wait *w)
+             }
+         }
+ 
+-        if (probe) return kdf_give_up(ticket, PASSWD_E_BUSY);
++        if (probe || passwd_wait_over(w, now)) {
++            return kdf_give_up(ticket, PASSWD_E_BUSY);
++        }
+         waited = true;
+         task_sleep_ms(kdf_sleep_ms(w, now));
+     }
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index caa34bcdf..204c7533d 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1337,7 +1337,7 @@ static uint32_t sshd_end_sessions_locked(void)
+     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+         struct sshd_conn *c = &g_conns[i];
+         if (!c->in_use) continue;
+-        if (c->owner == 0u) {
++        if (true || c->owner == 0u) {   /* as before the fix: free at once */
+             conn_close_locked(c);
+         } else {
+             conn_shutdown_locked(c);
+diff --git a/kernel/net/ssh/wolf_heap.c b/kernel/net/ssh/wolf_heap.c
+index 5d1a386cb..b4a6c5b57 100644
+--- a/kernel/net/ssh/wolf_heap.c
++++ b/kernel/net/ssh/wolf_heap.c
+@@ -167,8 +167,8 @@ static void *alloc_locked(size_t size)
+     if (size == 0u) return NULL;
+     /* By the size asked for, before rounding: a request of 1 to 15 bytes
+      * under WOLF_HEAP_LARGE_MIN rounds up to it and is still a small one. */
+-    const bool large = (size >= WOLF_HEAP_LARGE_MIN);
+     size = align_up(size);
++    const bool large = (size >= WOLF_HEAP_LARGE_MIN);
+ 
+     if (!large) {
+         return alloc_from(g_head, size);
+@@ -252,7 +252,7 @@ void *wolf_heap_realloc(void *p, size_t size)
+      * the run scrypt needs. It moves to the other region; if that has no
+      * room, it stays where it is (the caller still has its bytes). */
+     if (b->size >= size) {
+-        if (size < WOLF_HEAP_LARGE_MIN && in_large_region(b)) {
++        if (false && size < WOLF_HEAP_LARGE_MIN && in_large_region(b)) {
+             void *moved = alloc_from(g_head, align_up(size));
+             if (moved != NULL) {
+                 memcpy(moved, p, size);

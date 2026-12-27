@@ -1,0 +1,129 @@
+commit under test: aa5af6525573de9f4969e5b40ee38d8af46c4c17 with r3-a1-no-look-in-receive-hook.diff applied
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_reason_to_end_found_inside_an_accept_step
+5:  SLM-OS v0.4.0 build 20261227160127 (aa5af6525-dirty)
+6:  Small Language Model Operating System
+15:  RAM:       0x40000000 - 0x80000000 (1024 MB)
+16:  UART:      0x9000000 (IRQ 33)
+17:  GIC dist:  0x8000000
+18:  GIC cpu:   0x8010000
+19:  CPUs:      4
+20:  Timer IRQ: 30
+22:  /memreserve/: none
+23:  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+26:  .text:   0x40000000 - 0x40385fc8
+27:  .data:   0x408e0000 - 0x4090b200
+28:  .bss:    0x40910000 - 0x429f5580
+29:  End:     0x42a00000
+30:  RAM window: 0x40000000 - 0x80000000 (1024 MB, platform.h)
+38:  L1 table at: 0x4096f000
+39:  Blocks mapped: 1403
+40:  Bytes mapped: 2806 MB
+41:  L1[0]: 0x4096a003 (covers VA 0x0)
+42:  L1[1]: 0x4096b003 (covers VA 0x40000000)
+43:  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+46:  [PASS] virt_to_phys(0x40000000) = 0x40000000
+47:  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+48:  [PASS] is_mapped(0x40000000) = true
+49:  [PASS] is_mapped(0xc0000000) = false
+50:  [PASS] Write via TTBR1, read via TTBR0 works
+51:  [SKIP] Dynamic map test: all RAM mapped at boot
+59:  Heap range:      0x42a00000 - 0x80000000
+60:  Total pages:     251392 (1005568 KB)
+61:  Free pages:      251392 (1005568 KB)
+62:  Used pages:      0 (0 KB)
+63:  Reserved:        10752 pages (kernel)
+65:  Free list distribution:
+66:    Order  9 ( 2048 KB): 1 blocks
+67:    Order 10 ( 4096 KB): 1 blocks
+68:    Order 12 (16384 KB): 1 blocks
+69:    Order 14 (65536 KB): 1 blocks
+70:    Order 15 (131072 KB): 1 blocks
+71:    Order 16 (262144 KB): 1 blocks
+72:    Order 17 (524288 KB): 1 blocks
+74:  Operations:
+75:    Allocations: 0
+76:    Frees:       0
+77:    Splits:      0
+78:    Merges:      0
+95:  [PASS] Spinlock initialized unlocked
+96:  [PASS] spin_lock acquires lock
+97:  [PASS] spin_trylock returns 0 when lock held
+98:  [PASS] spin_unlock releases lock
+99:  [PASS] spin_trylock returns 1 when lock free
+100:  [PASS] Ticket lock acquire/release works
+101:  [PASS] IRQ save/restore works
+102:  [PASS] IRQ-safe spinlock works
+103:  [PASS] Memory barriers execute without fault
+110:  [PASS] All 4 CPUs online
+111:  [PASS] CPU 0 online flag set
+112:  [PASS] CPU 1 online flag set
+113:  [PASS] CPU 2 online flag set
+114:  [PASS] CPU 3 online flag set
+115:  [PASS] CPU logical map valid
+116:  [PASS] Boot CPU MPIDR correct (0x0)
+161:[FILTER] tests=test_reason_to_end_found_inside_an_accept_step repeat=1 source=build index=3982
+168:slmos> [SSHD] conn 1: ended before login: sshd stop, as an authentication request arrived; it was not answered
+169:[SSHD] conn 1: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+171:  stop, then a request without a password: stop/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 2
+172:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 1, derivations 0
+173:[SSHD] conn 2: ended before login: sshd stop, as an authentication request arrived; it was not answered
+174:[SSHD] conn 2: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+176:  stop, then a password too long: stop/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 2
+177:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 1, derivations 0
+178:[SSHD] conn 3: ended before login: sshd stop, as an authentication request arrived; it was not answered
+179:[SSHD] conn 3: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+181:  stop, then another method's request: stop/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 2
+182:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 1, derivations 0
+183:[SSHD] conn 4: ended before login: sshd stop, as an authentication request arrived; it was not answered
+184:[SSHD] conn 4: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+186:  stop, then a password: stop/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 2
+187:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 1, derivations 0
+188:[SSHD] conn 5: ended before login: its task was killed, as an authentication request arrived; it was not answered
+189:[SSHD] conn 5: disconnect message sent, reason 11
+191:  kill, then a password: kill/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer 2
+192:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 1, derivations 0
+193:[SSHD] conn 6: ended before login: its task was killed, as an authentication request arrived; it was not answered
+194:[SSHD] conn 6: disconnect message sent, reason 11
+196:  kill, then a request without one: kill/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer 2
+197:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 1, derivations 0
+198:[SSHD] conn 7: ended before login: the connection was lost or closed by the client, as an authentication request arrived; it was not answered
+200:  reset, then a password: transport/auth-entry cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2
+201:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 1, derivations 0
+202:[SSHD] conn 8: ended before login: the connection was lost or closed by the client, as an authentication request arrived; it was not answered
+204:  FIN, then a password: transport/auth-entry cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2
+205:      read before the reason 2, after it 2 with 6 bytes still unread; callback calls 1, derivations 0
+206:[SSHD] conn 9: ended before login: no login before its deadline of 1500 ms, as an authentication request arrived; it was not answered
+207:[SSHD] conn 9: disconnect message sent, reason 12
+209:  deadline, then a password: deadline/auth-entry cancelled +0 kex_fail +1 timeouts +1 pw_not_checked +0, disconnect tried 1 sent 1 reason 12, answer 2
+210:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 1, derivations 0
+211:[SSHD] conn 10: ended before login: no login before its deadline of 1500 ms, as an authentication request arrived; it was not answered
+212:[SSHD] conn 10: disconnect message sent, reason 12
+214:  deadline, then a request without one: deadline/auth-entry cancelled +0 kex_fail +1 timeouts +1 pw_not_checked +0, disconnect tried 1 sent 1 reason 12, answer 2
+215:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 1, derivations 0
+216:[SSHD] conn 11: ended before login: sshd stop, during key exchange or before an authentication request
+217:[SSHD] conn 11: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+219:  stop; the step fails, socket error: stop/kex cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer -1
+220:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 0, derivations 0
+221:[SSHD] conn 12: ended before login: the connection was lost or closed by the client, during key exchange or before an authentication request
+223:  reset; the step fails, socket error: transport/kex cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer -1
+224:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 0, derivations 0
+225:[SSHD] conn 13: ended before login: its task was killed, during key exchange or before an authentication request
+226:[SSHD] conn 13: disconnect message sent, reason 11
+228:  kill; the step fails, socket error: kill/kex cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer -1
+229:      read before the reason 2, after it 2 with 0 bytes still unread; callback calls 0, derivations 0
+230:[SSHD] conn 14: wolfSSH_accept fatal err=-1009 (socket error)
+232:  the step fails with no reason to end: kex_fail +1, cancelled +0, ended for -
+233:    FAILED at <scratch>/mut/kernel/tests/test_passwd.c:2078 - a reason to end found inside an accept step was not acted on as the table in docs/ssh.md says (rows marked above)
+234:  [ITER 1/1]  [FAIL] test_reason_to_end_found_inside_an_accept_step (4422566 us)
+236:[FILTER] Summary
+237:[FILTER] [FAIL] test_reason_to_end_found_inside_an_accept_step: runs=1 passed=0 failed=1 ignored=0 us min=4422566 avg=4422566 max=4422566
+246:[PDW] [PASS] no unexpected witness report
+252:[FAIL] 1 total failure(s)
+--- end of make output ---
+=============
+FAILED - Test failures detected:
+  [ITER 1/1]  [FAIL] test_reason_to_end_found_inside_an_accept_step (4422566 us)
+[FILTER] [FAIL] test_reason_to_end_found_inside_an_accept_step: runs=1 passed=0 failed=1 ignored=0 us min=4422566 avg=4422566 max=4422566
+[FAIL] 1 total failure(s)
+make: *** [Makefile:2392: test] Error 1
+make exit status: 2

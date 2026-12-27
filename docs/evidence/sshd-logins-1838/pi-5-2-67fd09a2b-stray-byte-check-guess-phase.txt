@@ -1,0 +1,32 @@
+sshd-logins: tester@192.168.4.97:2222, password auth, prompt 'slmos>'
+alone 1: ok 1.2s
+alone 2: ok 1.2s
+alone 3: ok 1.2s
+alone 4: ok 1.2s
+alone 5: ok 1.3s
+alone 6: ok 1.2s
+alone 7: ok 1.2s
+alone 8: ok 1.2s
+alone 9: ok 1.2s
+alone 10: ok 1.2s
+         guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+         guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+with 3 guessing clients, login 1: ok 2.3s
+         guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+         guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+with 3 guessing clients, login 2: ok 2.5s
+with 3 guessing clients, login 3: ok 1.8s
+with 3 guessing clients, login 4: ok 1.9s
+         guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+with 3 guessing clients, login 5: ok 2.4s
+with 3 guessing clients, login 6: ok 1.8s
+         guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+with 3 guessing clients, login 7: ok 1.9s
+with 3 guessing clients, login 8: ok 2.4s
+         guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+with 3 guessing clients, login 9: ok 1.9s
+with 3 guessing clients, login 10: ok 1.9s
+login alone: 1.2 1.2 1.2 1.2 1.3 1.2 1.2 1.2 1.2 1.2 s (slowest 1.3 s); bound with 3 guessing clients 0.0 s apart: 9.3 s
+right password beside 3 guessing clients: 10 of 10 ok within the bound (2.3 2.5 1.8 1.9 2.4 1.8 1.9 2.4 1.9 1.9 s)
+wrong-password logins: 54 (denied 47, other 7); checked and denied, by client: 16 16 15
+sshd-logins: PASS

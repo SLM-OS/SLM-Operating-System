@@ -1,0 +1,20 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index cfd0f20d1..e77a6023b 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -920,6 +920,7 @@ static struct shell_io *conn_io_create(struct sshd_conn *c)
+ static void conn_release(struct sshd_conn *c, bool own_task)
+ {
+     if (c->sess) shell_session_close_resources(c->sess);
++    if (!own_task) session_reap_done();
+ #if defined(ENABLE_BOOT_TESTS)
+     if (g_test_release_hook != NULL) {
+         g_test_release_hook(own_task ? SSHD_TEST_AT_DETACH
+@@ -935,7 +936,6 @@ static void conn_release(struct sshd_conn *c, bool own_task)
+     if (own_task) {
+         session_reap_unwatch(&c->reap);
+     } else {
+-        session_reap_done();
+         g_sessions_reaped++;    /* `sshd status` reaped= (#1838) */
+     }
+     conn_close_locked(c);

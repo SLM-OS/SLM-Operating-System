@@ -1,0 +1,14 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index b38a5a7a7..ce183c033 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -858,7 +858,8 @@ static int sshd_accept_step(struct sshd_conn *c)
+  */
+ static bool sshd_send_disconnect(struct sshd_conn *c, uint32_t reason)
+ {
+-    bool sent = (SendDisconnect(c->ssh, reason) == WS_SUCCESS);
++    (void)SendDisconnect(c->ssh, reason);
++    bool sent = true;
+ #if defined(ENABLE_BOOT_TESTS)
+     if (c->test != NULL) {
+         c->test->disconnect_attempts++;

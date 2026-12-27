@@ -95,6 +95,15 @@ int net_init_failure_code(const int *rcs, int n);
 bool net_stack_initialized(void);
 
 /**
+ * Initialize the lwIP stack if this boot has not done so yet (no
+ * interface is attached). net_init calls it; so does test code that
+ * needs an lwIP buffer before the network is brought up.
+ *
+ * @return true when this call ran the initialization
+ */
+bool net_stack_init_once(void);
+
+/**
  * Tear down the network subsystem so it can be re-initialized
  * without a reboot. Use case: TCP/lwIP wedge recovery — pbuf pool
  * stuck, RX-stall watchdog ALARMED, telnet sessions unresponsive.

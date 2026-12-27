@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 02da8d5e6..bed900caf 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1207,7 +1207,6 @@ static bool sshd_session_preauth(struct sshd_conn *c)
+         g_sessions_cancelled++;
+         spin_unlock_irqrestore(&g_mod_lock, flags);
+         conn_reset(c);
+-        conn_release(c, true);
+         uart_printf("[SSHD] conn %u: ended before login: its task was "
+                     "killed, before the session began\r\n", id);
+         return false;

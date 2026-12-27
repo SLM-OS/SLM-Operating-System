@@ -1,0 +1,11 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 5fc469948..dba4fe2c2 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -556,5 +556,5 @@ static int kdf_enter(const struct passwd_wait *w)
+         if (idx < 0) return kdf_give_up(ticket, PASSWD_E_BUSY);
+         if (!probe && w->cancelled != NULL && w->cancelled(w->ctx)) {
+-            return kdf_give_up(ticket, PASSWD_E_CANCELLED);
++            return kdf_give_up(ticket, PASSWD_E_BUSY);
+         }
+         /* Before the turn is tried: a waiter that wakes after its limit

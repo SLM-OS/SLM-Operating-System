@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index b38a5a7a7..d117a915c 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -328,7 +328,7 @@ static bool conn_peer_gone(struct sshd_conn *c)
+  * or its client is gone. */
+ static bool conn_cancelled(struct sshd_conn *c)
+ {
+-    return conn_asked_to_end(c) || conn_peer_gone(c);
++    return conn_asked_to_end(c);
+ }
+ 
+ /* The password queue's question on each look, and with the turn taken:

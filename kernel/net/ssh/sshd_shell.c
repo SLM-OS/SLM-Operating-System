@@ -67,6 +67,24 @@ static void print_status(void)
                             (unsigned)st.kex_timeouts,
                             st.last_kex_err, (unsigned)st.last_kex_cpu);
     }
+    /* Logins whose password could not be checked (#1838); shown only when
+     * there were any, so the usual line is unchanged. */
+    n = (int)strlen(buf);
+    if (st.auth_not_checked > 0u && (size_t)n < sizeof(buf)) {
+        (void)uart_snprintf(buf + n, sizeof(buf) - (size_t)n,
+                            " pw_not_checked=%u",
+                            (unsigned)st.auth_not_checked);
+    }
+    /* Sessions ended before login by `sshd stop` or a kill, and slots given
+     * back for a session task that was gone; shown only when there were any. */
+    n = (int)strlen(buf);
+    if ((st.sessions_cancelled > 0u || st.sessions_reaped > 0u) &&
+        (size_t)n < sizeof(buf)) {
+        (void)uart_snprintf(buf + n, sizeof(buf) - (size_t)n,
+                            " cancelled=%u reaped=%u",
+                            (unsigned)st.sessions_cancelled,
+                            (unsigned)st.sessions_reaped);
+    }
     shell_printf("%s\r\n", buf);
 }
 

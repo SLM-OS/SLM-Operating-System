@@ -41,6 +41,8 @@ static const char *result_str(int rc)
     case PASSWD_E_KDF:        return "kdf failure";
     case PASSWD_E_COST:       return "passwd entry cost factor too high (corrupt /etc/passwd?)";
     case PASSWD_E_TOO_BIG:    return "/mnt/files/etc/passwd is too large to change; nothing changed";
+    case PASSWD_E_BUSY:       return "busy with other password checks; nothing changed, try again";
+    case PASSWD_E_NOMEM:      return "no memory for the password hash; nothing changed";
     default:                  return "unknown";
     }
 }

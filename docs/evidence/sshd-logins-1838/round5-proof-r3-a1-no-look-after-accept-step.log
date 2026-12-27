@@ -1,0 +1,123 @@
+commit under test: 47e29a97d8d8cc5912ad7445ade8df132ce79751 with r3-a1-no-look-after-accept-step.diff applied
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_net_init_live,test_reason_to_end_found_inside_an_accept_step
+5:  SLM-OS v0.4.0 build 20261227211916 (47e29a97d-dirty)
+6:  Small Language Model Operating System
+15:  RAM:       0x40000000 - 0x80000000 (1024 MB)
+16:  UART:      0x9000000 (IRQ 33)
+17:  GIC dist:  0x8000000
+18:  GIC cpu:   0x8010000
+19:  CPUs:      4
+20:  Timer IRQ: 30
+22:  /memreserve/: none
+23:  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+26:  .text:   0x40000000 - 0x4038afc8
+27:  .data:   0x408e0000 - 0x4090b400
+28:  .bss:    0x40910000 - 0x429f6740
+29:  End:     0x42a00000
+30:  RAM window: 0x40000000 - 0x80000000 (1024 MB, platform.h)
+38:  L1 table at: 0x4096f000
+39:  Blocks mapped: 1403
+40:  Bytes mapped: 2806 MB
+41:  L1[0]: 0x4096a003 (covers VA 0x0)
+42:  L1[1]: 0x4096b003 (covers VA 0x40000000)
+43:  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+46:  [PASS] virt_to_phys(0x40000000) = 0x40000000
+47:  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+48:  [PASS] is_mapped(0x40000000) = true
+49:  [PASS] is_mapped(0xc0000000) = false
+50:  [PASS] Write via TTBR1, read via TTBR0 works
+51:  [SKIP] Dynamic map test: all RAM mapped at boot
+59:  Heap range:      0x42a00000 - 0x80000000
+60:  Total pages:     251392 (1005568 KB)
+61:  Free pages:      251392 (1005568 KB)
+62:  Used pages:      0 (0 KB)
+63:  Reserved:        10752 pages (kernel)
+65:  Free list distribution:
+66:    Order  9 ( 2048 KB): 1 blocks
+67:    Order 10 ( 4096 KB): 1 blocks
+68:    Order 12 (16384 KB): 1 blocks
+69:    Order 14 (65536 KB): 1 blocks
+70:    Order 15 (131072 KB): 1 blocks
+71:    Order 16 (262144 KB): 1 blocks
+72:    Order 17 (524288 KB): 1 blocks
+74:  Operations:
+75:    Allocations: 0
+76:    Frees:       0
+77:    Splits:      0
+78:    Merges:      0
+95:  [PASS] Spinlock initialized unlocked
+96:  [PASS] spin_lock acquires lock
+97:  [PASS] spin_trylock returns 0 when lock held
+98:  [PASS] spin_unlock releases lock
+99:  [PASS] spin_trylock returns 1 when lock free
+100:  [PASS] Ticket lock acquire/release works
+101:  [PASS] IRQ save/restore works
+102:  [PASS] IRQ-safe spinlock works
+103:  [PASS] Memory barriers execute without fault
+110:  [PASS] All 4 CPUs online
+111:  [PASS] CPU 0 online flag set
+112:  [PASS] CPU 1 online flag set
+113:  [PASS] CPU 2 online flag set
+114:  [PASS] CPU 3 online flag set
+115:  [PASS] CPU logical map valid
+116:  [PASS] Boot CPU MPIDR correct (0x0)
+161:[FILTER] tests=test_net_init_live,test_reason_to_end_found_inside_an_accept_step repeat=1 source=build index=4002
+168:slmos> [SSHD] conn 1: wolfSSH_accept fatal err=-1096 (userauth is still pending (callback would block))
+170:  stop, then a request without a password: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2   <-- NOT AS EXPECTED
+171:      read before the reason 2, after it -1 with 0 bytes still unread; callback calls 1, derivations 0
+172:[SSHD] conn 2: wolfSSH_accept fatal err=-1096 (userauth is still pending (callback would block))
+174:  stop, then a password too long: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2   <-- NOT AS EXPECTED
+175:      read before the reason 2, after it -1 with 0 bytes still unread; callback calls 1, derivations 0
+176:[SSHD] conn 3: wolfSSH_accept fatal err=-1096 (userauth is still pending (callback would block))
+178:  stop, then another method's request: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2   <-- NOT AS EXPECTED
+179:      read before the reason 2, after it -1 with 0 bytes still unread; callback calls 1, derivations 0
+180:[SSHD] conn 4: wolfSSH_accept fatal err=-1096 (userauth is still pending (callback would block))
+182:  stop, then a password: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2   <-- NOT AS EXPECTED
+183:      read before the reason 2, after it -1 with 0 bytes still unread; callback calls 1, derivations 0
+184:[SSHD] conn 5: wolfSSH_accept fatal err=-1096 (userauth is still pending (callback would block))
+186:  kill, then a password: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2   <-- NOT AS EXPECTED
+187:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+188:[SSHD] conn 6: wolfSSH_accept fatal err=-1096 (userauth is still pending (callback would block))
+190:  kill, then a request without one: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2   <-- NOT AS EXPECTED
+191:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+192:[SSHD] conn 7: wolfSSH_accept fatal err=-1096 (userauth is still pending (callback would block))
+194:  reset, then a password: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2   <-- NOT AS EXPECTED
+195:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+196:[SSHD] conn 8: wolfSSH_accept fatal err=-1096 (userauth is still pending (callback would block))
+198:  FIN, then a password: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2   <-- NOT AS EXPECTED
+199:      read before the reason 2, after it -1 with 8 bytes still unread; callback calls 1, derivations 0
+200:[SSHD] conn 9: ended before login: no login before its deadline of 1500 ms, as an authentication request arrived; it was not answered
+201:[SSHD] conn 9: disconnect message sent, reason 12
+203:  deadline, then a password: deadline/auth-entry cancelled +0 kex_fail +1 timeouts +1 pw_not_checked +0, disconnect tried 1 sent 1 reason 12, answer 2
+204:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+205:[SSHD] conn 10: ended before login: no login before its deadline of 1500 ms, as an authentication request arrived; it was not answered
+206:[SSHD] conn 10: disconnect message sent, reason 12
+208:  deadline, then a request without one: deadline/auth-entry cancelled +0 kex_fail +1 timeouts +1 pw_not_checked +0, disconnect tried 1 sent 1 reason 12, answer 2
+209:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+210:[SSHD] conn 11: wolfSSH_accept fatal err=-1009 (socket error)
+212:  stop; the step fails, socket error: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer -1   <-- NOT AS EXPECTED
+213:      read before the reason 2, after it -1 with 0 bytes still unread; callback calls 0, derivations 0
+214:[SSHD] conn 12: wolfSSH_accept fatal err=-1009 (socket error)
+216:  reset; the step fails, socket error: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer -1   <-- NOT AS EXPECTED
+217:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 0, derivations 0
+218:[SSHD] conn 13: wolfSSH_accept fatal err=-1009 (socket error)
+220:  kill; the step fails, socket error: -/- cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer -1   <-- NOT AS EXPECTED
+221:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 0, derivations 0
+222:[SSHD] conn 14: wolfSSH_accept fatal err=-1009 (socket error)
+224:  the step fails with no reason to end: kex_fail +1, cancelled +0, ended for -
+225:    FAILED at <scratch>/mut/kernel/tests/test_passwd.c:2245 - a reason to end found inside an accept step was not acted on as the table in docs/ssh.md says (rows marked above)
+226:  [ITER 1/1]  [FAIL] test_reason_to_end_found_inside_an_accept_step (4469161 us)
+244:  [ITER 1/1]  [PASS] test_net_init_live (16216 us)
+246:[FILTER] Summary
+247:[FILTER] [PASS] test_net_init_live: runs=1 passed=1 failed=0 ignored=0 us min=16216 avg=16216 max=16216
+248:[FILTER] [FAIL] test_reason_to_end_found_inside_an_accept_step: runs=1 passed=0 failed=1 ignored=0 us min=4469161 avg=4469161 max=4469161
+257:[PDW] [PASS] no unexpected witness report
+263:[FAIL] 1 total failure(s)
+--- end of make output ---
+=============
+FAILED - Test failures detected:
+  [ITER 1/1]  [FAIL] test_reason_to_end_found_inside_an_accept_step (4469161 us)
+[FILTER] [FAIL] test_reason_to_end_found_inside_an_accept_step: runs=1 passed=0 failed=1 ignored=0 us min=4469161 avg=4469161 max=4469161
+[FAIL] 1 total failure(s)
+make: *** [Makefile:2392: test] Error 1
+make exit status: 2

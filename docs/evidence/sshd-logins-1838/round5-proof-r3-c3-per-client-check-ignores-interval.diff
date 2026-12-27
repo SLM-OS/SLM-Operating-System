@@ -1,0 +1,11 @@
+diff --git a/scripts/sshd-logins.py b/scripts/sshd-logins.py
+index 142b43a7d..485142419 100755
+--- a/scripts/sshd-logins.py
++++ b/scripts/sshd-logins.py
+@@ -261,5 +261,5 @@ def guess_problems(guessers, records, timed, errors):
+     denied = [(g, s, e) for g, s, e, o in records if o == "denied"]
+     for g in range(guessers):
+-        if not any(c == g and answered_within(e, m0, m1)
++        if not any(c == g
+                    for c, _, e in denied):
+             msgs.append("guessing client %d had no guess checked (no "

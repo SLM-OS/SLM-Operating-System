@@ -1,0 +1,22 @@
+sshd-logins: tester@127.0.0.1:60417, password auth, prompt 'slmos>'
+round   1: 1 of 2 logins ok   [ok 12.8s  denied 0.3s]
+           denied: tester@127.0.0.1: Permission denied (password).
+round   2: 1 of 3 logins ok   [ok 12.5s  denied 0.1s  denied 0.3s]
+           denied: tester@127.0.0.1: Permission denied (password).
+           denied: tester@127.0.0.1: Permission denied (password).
+round   3: 1 of 4 logins ok   [denied 0.2s  denied 0.2s  ok 11.9s  denied 0.2s]
+           denied: tester@127.0.0.1: Permission denied (password).
+           denied: tester@127.0.0.1: Permission denied (password).
+           denied: tester@127.0.0.1: Permission denied (password).
+round   4: 1 of 2 logins ok   [ok 9.7s  denied 0.2s]
+           denied: tester@127.0.0.1: Permission denied (password).
+round   5: 1 of 3 logins ok   [denied 0.2s  ok 7.9s  denied 0.2s]
+           denied: tester@127.0.0.1: Permission denied (password).
+           denied: tester@127.0.0.1: Permission denied (password).
+round   6: 1 of 4 logins ok   [ok 7.3s  denied 0.2s  denied 0.1s  denied 0.2s]
+           denied: tester@127.0.0.1: Permission denied (password).
+           denied: tester@127.0.0.1: Permission denied (password).
+           denied: tester@127.0.0.1: Permission denied (password).
+logins at the same moment: 6 of 18 succeeded in 6 rounds (2 of 4 with 2 at once, 2 of 6 with 3 at once, 2 of 8 with 4 at once)
+outcomes: denied 12, ok 6
+sshd-logins: FAIL

@@ -1,0 +1,71 @@
+pi-5-2, 2026-12-27: `sshd stop` and the `sshd start` attempts after it.
+
+Times are UTC, read with `date` on the development host just before and
+just after each labctl serial_send call (the call itself returned in under
+0.1 s each time). "After the stop" is counted from the first stamp of the
+stop to the first stamp of the start. The console lines are in
+pi-5-2-7ec06d77f-console-3-boots.txt, the calls in
+pi-5-2-7ec06d77f-labctl-calls.txt.
+
+Head build 7ec06d77f (NET_SSHD=ON), boot 1
+  load at each stop: one logged-in session held open, rounds of 3 logins
+  at the same moment running (scripts/sshd-logins.py --sizes 3 --pause 0)
+
+  stop 1  11:03:55.95 .. 11:03:56.10   "4 sessions asked to end"
+          console: conn 428 and conn 429 ended while their password check
+          waited for its turn (no check ran); conn 427 during its check
+          (result not used); sshd status: cancelled=3 reaped=0
+    start 11:03:58.67 by labctl's clock (the claim stamp of that call's
+          result; no `date` stamp was taken before it, the one after it
+          reads 11:03:59.09)              about 2.7 s   refused (-4)
+    start 11:04:55.47 .. 11:04:55.98     59.5 s   refused (-4)
+    start 11:06:01.28 .. 11:06:01.79    125.3 s   listening
+    then 18 of 18 logins (stop1-logins-after-restart)
+
+  stop 2  11:06:42.87 .. 11:06:43.24   "2 sessions asked to end"
+          console: conn 451 ended during its check (result not used); no
+          check was waiting (the stop came 2 s after the first round
+          began); cancelled=4
+    start 11:08:22.47 .. 11:08:23.07     99.6 s   refused (-4)
+    start 11:08:48.25 .. 11:08:48.78    125.4 s   listening
+    then 18 of 18 logins (stop2-logins-after-restart)
+
+  stop 3  11:09:17.20 .. 11:09:17.38   "3 sessions asked to end"
+          console: conn 479 ended while its check waited for its turn;
+          conn 478 during its check; cancelled=6
+    start 11:09:47.20                    30.0 s   refused (-4)
+    start 11:11:22.12 .. 11:11:22.62    124.9 s   listening
+    then 18 of 18 logins (stop3-logins-after-restart)
+
+Head build 7ec06d77f, boot 2 (host key loaded from the card's store)
+  #1900 control load: one logged-in session held open, one connection
+  that had sent nothing (scripts not in the repository: it connects, reads
+  the server's banner and waits), rounds of 2 logins at the same moment
+
+  stop    11:13:21.08 .. 11:13:21.34   "4 sessions asked to end"
+          the silent connection got the server's FIN at 11:13:21.248;
+          console: three connections ended before their password check
+    start 11:13:26.11 .. 11:13:26.56      5.0 s   refused (-4)
+    start 11:14:21.14                    60.1 s   refused (-4)
+    start 11:15:26.14                   125.1 s   listening
+    then 18 of 18 logins (ctl-head-logins-after-restart)
+
+main build 02eaf7c81 (NET_SSHD=ON, kernel sha256 f97b56e571e9...), one boot
+  the same control load (on main, logins at the same moment fail for lack
+  of heap, which is the defect #1838 fixes: round 4 was 1 of 2)
+
+  stop    11:16:52.11 .. 11:16:52.25   "[SSHD] stopped"
+          the silent connection got the server's FIN at 11:16:52.162
+    start 11:16:57.09                     5.0 s   refused (-4)
+    start 11:17:52.03                    59.9 s   refused (-4)
+    start 11:18:57.14                   125.0 s   listening
+
+Refused means: `sshd: listen on port 2222 failed`, `Command returned
+error: -4`. Listening means: `[SSHD] listening on port 2222`.
+
+Totals on pi-5-2 in this run: 8 `sshd start` attempts within 120 s of a
+stop, all 8 refused (6 on the head build: 2, 1 and 1 after the three
+stops of boot 1 and 2 in boot 2; 2 on main). An earlier version of this
+file said 7 and 5: a miscount, the rows above were always these. 5 attempts 124.9 to
+125.4 s after a stop, all 5 accepted (4 on the head build, 1 on main).
+Every stop here closed at least one connection from the server's side.

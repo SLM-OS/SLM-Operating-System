@@ -1,0 +1,106 @@
+commit under test: aa5af6525573de9f4969e5b40ee38d8af46c4c17, no mutation
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_cancel_seen_with_the_turn_taken_derives_nothing,test_each_scrypt_request_refused_is_nomem_for_all,test_shrink_that_cannot_leave_the_large_region_fails,test_guessing_checks_do_not_keep_right_password_out,test_check_without_turn_reports_busy,test_killed_waiter_does_not_block_the_queue,test_large_region_boundary_is_the_requested_size,test_large_request_falls_back_small_one_does_not
+5:  SLM-OS v0.4.0 build 20261227152037 (aa5af6525)
+6:  Small Language Model Operating System
+15:  RAM:       0x40000000 - 0x80000000 (1024 MB)
+16:  UART:      0x9000000 (IRQ 33)
+17:  GIC dist:  0x8000000
+18:  GIC cpu:   0x8010000
+19:  CPUs:      4
+20:  Timer IRQ: 30
+22:  /memreserve/: none
+23:  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+26:  .text:   0x40000000 - 0x40385fc8
+27:  .data:   0x408e0000 - 0x4090b200
+28:  .bss:    0x40910000 - 0x429f5580
+29:  End:     0x42a00000
+30:  RAM window: 0x40000000 - 0x80000000 (1024 MB, platform.h)
+38:  L1 table at: 0x4096f000
+39:  Blocks mapped: 1403
+40:  Bytes mapped: 2806 MB
+41:  L1[0]: 0x4096a003 (covers VA 0x0)
+42:  L1[1]: 0x4096b003 (covers VA 0x40000000)
+43:  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+46:  [PASS] virt_to_phys(0x40000000) = 0x40000000
+47:  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+48:  [PASS] is_mapped(0x40000000) = true
+49:  [PASS] is_mapped(0xc0000000) = false
+50:  [PASS] Write via TTBR1, read via TTBR0 works
+51:  [SKIP] Dynamic map test: all RAM mapped at boot
+59:  Heap range:      0x42a00000 - 0x80000000
+60:  Total pages:     251392 (1005568 KB)
+61:  Free pages:      251392 (1005568 KB)
+62:  Used pages:      0 (0 KB)
+63:  Reserved:        10752 pages (kernel)
+65:  Free list distribution:
+66:    Order  9 ( 2048 KB): 1 blocks
+67:    Order 10 ( 4096 KB): 1 blocks
+68:    Order 12 (16384 KB): 1 blocks
+69:    Order 14 (65536 KB): 1 blocks
+70:    Order 15 (131072 KB): 1 blocks
+71:    Order 16 (262144 KB): 1 blocks
+72:    Order 17 (524288 KB): 1 blocks
+74:  Operations:
+75:    Allocations: 0
+76:    Frees:       0
+77:    Splits:      0
+78:    Merges:      0
+95:  [PASS] Spinlock initialized unlocked
+96:  [PASS] spin_lock acquires lock
+97:  [PASS] spin_trylock returns 0 when lock held
+98:  [PASS] spin_unlock releases lock
+99:  [PASS] spin_trylock returns 1 when lock free
+100:  [PASS] Ticket lock acquire/release works
+101:  [PASS] IRQ save/restore works
+102:  [PASS] IRQ-safe spinlock works
+103:  [PASS] Memory barriers execute without fault
+110:  [PASS] All 4 CPUs online
+111:  [PASS] CPU 0 online flag set
+112:  [PASS] CPU 1 online flag set
+113:  [PASS] CPU 2 online flag set
+114:  [PASS] CPU 3 online flag set
+115:  [PASS] CPU logical map valid
+116:  [PASS] Boot CPU MPIDR correct (0x0)
+161:[FILTER] tests=test_cancel_seen_with_the_turn_taken_derives_nothing,test_each_scrypt_request_refused_is_nomem_for_all,test_shrink_that_cannot_leave_the_large_region_fails,test_guessing_checks_do_not_keep_right_password_out,test_check_without_turn_reports_busy,test_killed_waiter_does_not_block_the_queue,test_large_region_boundary_is_the_requested_size,test_large_request_falls_back_small_one_does_not repeat=1 source=build index=3982
+169:  [ITER 1/1]  [PASS] test_check_without_turn_reports_busy (1271885 us)
+170:  3 guessing tasks (18 wrong-password checks): right password rc 0 0 0 0 0, checks ahead 2 3 3 3 3, 1512 1325 1413 1458 1645 ms; at most 1 at a time
+171:  [ITER 1/1]  [PASS] test_guessing_checks_do_not_keep_right_password_out (8950181 us)
+172:  killed waiter: kill of the holder rc -4, of the waiter rc 0; next check rc 0 after 642 ms, 1 dropped from the queue, holder rc 0
+173:  [ITER 1/1]  [PASS] test_killed_waiter_does_not_block_the_queue (882855 us)
+174:  reason to stop arrives just before the turn is taken: known user rc -14 (asked 2 times), unknown user rc -14 (asked 2 times), 0 derivations, cancelled +2, 0 left in the queue; next check rc 0
+175:  [ITER 1/1]  [PASS] test_cancel_seen_with_the_turn_taken_derives_nothing (665689 us)
+176:  heap requests of one check: known user 3 (1024, 1048576, 1024 bytes ...), unknown user 3 (1024, 1048576, 1024 bytes ...)
+177:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+178:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+179:  request 1 (1024 bytes) refused: right password rc -13, wrong password rc -13, unknown user rc -13
+180:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+181:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+182:  request 2 (1048576 bytes) refused: right password rc -13, wrong password rc -13, unknown user rc -13
+183:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+184:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+185:  request 3 (1024 bytes) refused: right password rc -13, wrong password rc -13, unknown user rc -13
+186:  [ITER 1/1]  [PASS] test_each_scrypt_request_refused_is_nomem_for_all (1262406 us)
+187:  [ITER 1/1]  [PASS] test_large_request_falls_back_small_one_does_not (823 us)
+188:  1 MB - 1 small: 1, 1 MB - 15 small: 1, 2 MB large: 1, shrunk to 4 KB small: 1 (bytes kept: 1), 4 MB shrunk to 2 MB in place: 1
+189:  [ITER 1/1]  [PASS] test_large_region_boundary_is_the_requested_size (2750 us)
+190:  small-block region full (26 blocks held, 4 KB more refused: 1): shrink of a 2 MB block to 4 KB failed, bytes kept 1; 32 MB after its owner freed it: fits; the same shrink with room again moved the block out: 1
+191:  [ITER 1/1]  [PASS] test_shrink_that_cannot_leave_the_large_region_fails (3474 us)
+193:[FILTER] Summary
+194:[FILTER] [PASS] test_cancel_seen_with_the_turn_taken_derives_nothing: runs=1 passed=1 failed=0 ignored=0 us min=665689 avg=665689 max=665689
+195:[FILTER] [PASS] test_each_scrypt_request_refused_is_nomem_for_all: runs=1 passed=1 failed=0 ignored=0 us min=1262406 avg=1262406 max=1262406
+196:[FILTER] [PASS] test_shrink_that_cannot_leave_the_large_region_fails: runs=1 passed=1 failed=0 ignored=0 us min=3474 avg=3474 max=3474
+197:[FILTER] [PASS] test_guessing_checks_do_not_keep_right_password_out: runs=1 passed=1 failed=0 ignored=0 us min=8950181 avg=8950181 max=8950181
+198:[FILTER] [PASS] test_check_without_turn_reports_busy: runs=1 passed=1 failed=0 ignored=0 us min=1271885 avg=1271885 max=1271885
+199:[FILTER] [PASS] test_killed_waiter_does_not_block_the_queue: runs=1 passed=1 failed=0 ignored=0 us min=882855 avg=882855 max=882855
+200:[FILTER] [PASS] test_large_region_boundary_is_the_requested_size: runs=1 passed=1 failed=0 ignored=0 us min=2750 avg=2750 max=2750
+201:[FILTER] [PASS] test_large_request_falls_back_small_one_does_not: runs=1 passed=1 failed=0 ignored=0 us min=823 avg=823 max=823
+210:[PDW] [PASS] no unexpected witness report
+216:[PASS] All test suites passed!
+--- end of make output ---
+[PASS] a closed file, then sync+cut, was read in boot 6
+[PASS] an open file, then sync+cut, was read in boot 6
+[PASS] /mnt/files/p1551.txt written in boot 1 was read in boot 6
+[PASS] kernel_2712.img on the boot partition is unchanged
+[PASS] config.txt on the boot partition is unchanged
+[PASS] the kernel added only slmstore/files.lfs to the boot partition
+make exit status: 0

@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index cfd0f20d1..64ae3c3cb 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1232,7 +1232,7 @@ static bool sshd_session_preauth(struct sshd_conn *c)
+         err = (ret == WS_SUCCESS) ? WS_SUCCESS : wolfSSH_get_error(c->ssh);
+         if (ret == WS_SUCCESS) c->phase = SSHD_PHASE_DONE;
+         why = conn_end_reason(c);
+-        if (why != SSHD_END_NONE && why != SSHD_END_DEADLINE) {
++        if (false) {
+             killed = (why == SSHD_END_KILL);
+             sshd_session_end(c, why, err);
+             break;

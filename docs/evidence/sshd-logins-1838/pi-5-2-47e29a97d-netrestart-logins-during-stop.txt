@@ -1,0 +1,283 @@
+19:53:35.571 sshd-logins: tester@192.168.4.97:2222, password auth, prompt 'slmos>'
+19:53:37.532 round   1: 2 of 2 logins ok   [ok 1.3s  ok 1.9s]
+19:53:38.532 logins at the same moment: 2 of 2 succeeded within 60 s in 1 rounds (2 of 2 with 2 at once); slowest 1.9 s
+19:53:38.534 outcomes: ok 2
+19:53:39.404 alone 1: ok 0.8s
+19:53:41.661 alone 2: ok 1.2s
+19:53:43.922 alone 3: ok 1.2s
+19:53:45.795 alone 4: ok 0.8s
+19:53:48.053 alone 5: ok 1.2s
+19:53:50.274 alone 6: ok 1.2s
+19:53:52.157 alone 7: ok 0.9s
+19:53:54.390 alone 8: ok 1.2s
+19:53:56.626 alone 9: ok 1.2s
+19:53:58.477 alone 10: ok 0.8s
+19:54:00.754 alone 11: ok 1.2s
+19:54:02.983 alone 12: ok 1.2s
+19:54:04.873 alone 13: ok 0.9s
+19:54:07.123 alone 14: ok 1.2s
+19:54:09.391 alone 15: ok 1.3s
+19:54:11.676 alone 16: ok 1.3s
+19:54:13.497 alone 17: ok 0.8s
+19:54:15.751 alone 18: ok 1.2s
+19:54:18.036 alone 19: ok 1.3s
+19:54:20.280 alone 20: ok 1.2s
+19:54:22.132 alone 21: ok 0.8s
+19:54:24.376 alone 22: ok 1.2s
+19:54:26.409 alone 23: ok 1.0s
+19:54:28.694 alone 24: ok 1.3s
+19:54:30.555 alone 25: ok 0.8s
+19:54:32.771 alone 26: ok 1.2s
+19:54:35.057 alone 27: ok 1.3s
+19:54:36.908 alone 28: ok 0.8s
+19:54:39.133 alone 29: ok 1.2s
+19:54:41.389 alone 30: ok 1.2s
+19:54:43.232 alone 31: ok 0.8s
+19:54:45.507 alone 32: ok 1.2s
+19:54:47.773 alone 33: ok 1.2s
+19:54:50.030 alone 34: ok 1.2s
+19:54:52.295 alone 35: ok 1.2s
+19:54:54.137 alone 36: ok 0.8s
+19:54:56.393 alone 37: ok 1.2s
+19:54:58.457 alone 38: ok 1.0s
+19:55:00.732 alone 39: ok 1.2s
+19:55:02.766 alone 40: ok 1.0s
+19:55:05.063 with 3 guessing clients, login 1: other 0.0s   <-- FAIL
+19:55:05.065          Connection reset by 192.168.4.97 port 2222
+19:55:05.538          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:55:06.085 with 3 guessing clients, login 2: other 0.0s   <-- FAIL
+19:55:06.087          Connection reset by 192.168.4.97 port 2222
+19:55:06.113          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:55:06.702          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:55:07.126 with 3 guessing clients, login 3: other 0.0s   <-- FAIL
+19:55:07.128          Connection reset by 192.168.4.97 port 2222
+19:55:08.157 with 3 guessing clients, login 4: other 0.0s   <-- FAIL
+19:55:08.159          Connection reset by 192.168.4.97 port 2222
+19:55:08.461          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:55:09.189 with 3 guessing clients, login 5: other 0.0s   <-- FAIL
+19:55:09.190          Connection reset by 192.168.4.97 port 2222
+19:55:09.422          guessing client 1: other: Connection reset by 192.168.4.97 port 2222
+19:55:09.424          guessing client 2: other: Connection reset by 192.168.4.97 port 2222
+19:55:09.427          guessing client 3: other: Connection reset by 192.168.4.97 port 2222
+19:55:29.437          guessing client 1: other: 
+19:55:29.442          guessing client 2: other: 
+19:55:29.446          guessing client 3: other: 
+19:55:30.198 with 3 guessing clients, login 6: other 20.0s   <-- FAIL
+19:55:30.200          
+19:55:43.718 with 3 guessing clients, login 7: other 12.5s   <-- FAIL
+19:55:43.720          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:43.722          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:43.724          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:43.727          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:46.800 with 3 guessing clients, login 8: other 2.1s   <-- FAIL
+19:55:46.809          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:46.817          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:46.823          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:46.827          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:49.925          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:49.928          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:49.930          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:49.932 with 3 guessing clients, login 9: other 2.1s   <-- FAIL
+19:55:49.934          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:53.009          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:53.017          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:53.026          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:53.031 with 3 guessing clients, login 10: other 2.1s   <-- FAIL
+19:55:53.036          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:56.142 with 3 guessing clients, login 11: other 2.1s   <-- FAIL
+19:55:56.145          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:56.149          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:56.153          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:56.156          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:59.274          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:59.282 with 3 guessing clients, login 12: other 2.1s   <-- FAIL
+19:55:59.289          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:59.298          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:55:59.303          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:02.416          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:02.425          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:02.432 with 3 guessing clients, login 13: other 2.1s   <-- FAIL
+19:56:02.438          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:02.441          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:05.552          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:05.561          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:05.570 with 3 guessing clients, login 14: other 2.1s   <-- FAIL
+19:56:05.578          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:05.582          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:08.691 with 3 guessing clients, login 15: other 2.1s   <-- FAIL
+19:56:08.699          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:08.709          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:08.715          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:08.719          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:11.750 with 3 guessing clients, login 16: other 2.1s   <-- FAIL
+19:56:11.752          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:11.755          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:11.757          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:11.759          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:14.823          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:14.825 with 3 guessing clients, login 17: other 2.1s   <-- FAIL
+19:56:14.827          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:14.829          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:14.831          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:17.894          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:17.896          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:17.898 with 3 guessing clients, login 18: other 2.1s   <-- FAIL
+19:56:17.900          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:17.902          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:20.965          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:20.966          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:20.968 with 3 guessing clients, login 19: other 2.1s   <-- FAIL
+19:56:20.970          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:20.972          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:24.035          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:24.037          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:24.039 with 3 guessing clients, login 20: other 2.1s   <-- FAIL
+19:56:24.041          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:24.043          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:27.109          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:27.111          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:27.113          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:27.115 with 3 guessing clients, login 21: other 2.1s   <-- FAIL
+19:56:27.117          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:30.189          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:30.197          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:30.207          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:30.213 with 3 guessing clients, login 22: other 2.1s   <-- FAIL
+19:56:30.217          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:33.265          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:33.274          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:33.283 with 3 guessing clients, login 23: other 2.1s   <-- FAIL
+19:56:33.289          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:33.293          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:36.322          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:36.324 with 3 guessing clients, login 24: other 2.1s   <-- FAIL
+19:56:36.325          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:36.329          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:36.331          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:39.395          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:39.397          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:39.401          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:39.404 with 3 guessing clients, login 25: other 2.1s   <-- FAIL
+19:56:39.406          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:42.467          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:42.469          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:42.471          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:42.473 with 3 guessing clients, login 26: other 2.1s   <-- FAIL
+19:56:42.475          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:45.540          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:45.542 with 3 guessing clients, login 27: other 2.1s   <-- FAIL
+19:56:45.543          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:45.548          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:45.549          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:48.611          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:48.613          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:48.615 with 3 guessing clients, login 28: other 2.1s   <-- FAIL
+19:56:48.617          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:48.620          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:51.692 with 3 guessing clients, login 29: other 2.1s   <-- FAIL
+19:56:51.700          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:51.707          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:51.713          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:51.717          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:54.820          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:54.822 with 3 guessing clients, login 30: other 2.1s   <-- FAIL
+19:56:54.825          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:54.826          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:54.828          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:57.897          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:57.901          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:57.905 with 3 guessing clients, login 31: other 2.1s   <-- FAIL
+19:56:57.909          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:56:57.912          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:00.971          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:00.973          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:00.975          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:00.976 with 3 guessing clients, login 32: other 2.1s   <-- FAIL
+19:57:00.978          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:04.041          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:04.043          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:04.045          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:04.047 with 3 guessing clients, login 33: other 2.1s   <-- FAIL
+19:57:04.049          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:07.111          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:07.114          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:07.116 with 3 guessing clients, login 34: other 2.1s   <-- FAIL
+19:57:07.119          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:07.122          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:10.183 with 3 guessing clients, login 35: other 2.1s   <-- FAIL
+19:57:10.185          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:10.187          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:10.188          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:10.190          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:13.256 with 3 guessing clients, login 36: other 2.1s   <-- FAIL
+19:57:13.257          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:13.260          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:13.262          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:13.264          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:16.332          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:16.334          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:16.336 with 3 guessing clients, login 37: other 2.1s   <-- FAIL
+19:57:16.338          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:16.340          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:19.395          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:19.397          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:19.399          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:19.403 with 3 guessing clients, login 38: other 2.1s   <-- FAIL
+19:57:19.404          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:22.467          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:22.469          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:22.472          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:22.474 with 3 guessing clients, login 39: other 2.1s   <-- FAIL
+19:57:22.476          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:25.538          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:25.541          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:25.543 with 3 guessing clients, login 40: other 2.1s   <-- FAIL
+19:57:25.545          ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:25.547          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:28.614          guessing client 3: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:28.616          guessing client 2: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:28.618          guessing client 1: other: ssh: connect to host 192.168.4.97 port 2222: No route to host
+19:57:28.620 login alone: 0.8 1.2 1.2 0.8 1.2 1.2 0.9 1.2 1.2 0.8 1.2 1.2 0.9 1.2 1.3 1.3 0.8 1.2 1.3 1.2 0.8 1.2 1.0 1.3 0.8 1.2 1.3 0.8 1.2 1.2 0.8 1.2 1.2 1.2 1.2 0.8 1.2 1.0 1.2 1.0 s (slowest 1.3 s); bound with 3 guessing clients 0.0 s apart: 9.3 s
+19:57:28.622 right password beside 3 guessing clients: 0 of 40 ok within the bound (0.0 0.0 0.0 0.0 0.0 20.0 12.5 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 2.1 s)
+19:57:28.624 wrong-password logins: 123 (denied 8, other 115); checked and denied, by client: 2 3 3
+19:57:28.626 of those, checked and denied while the timed logins ran (140.5 s), by client: 2 2 3
+19:57:28.629 guess: no guess was checked while timed login 1 ran
+19:57:28.631 guess: no guess was checked while timed login 3 ran
+19:57:28.633 guess: no guess was checked while timed login 4 ran
+19:57:28.635 guess: no guess was checked while timed login 5 ran
+19:57:28.636 guess: no guess was checked while timed login 6 ran
+19:57:28.638 guess: no guess was checked while timed login 7 ran
+19:57:28.640 guess: no guess was checked while timed login 8 ran
+19:57:28.642 guess: no guess was checked while timed login 9 ran
+19:57:28.643 guess: no guess was checked while timed login 10 ran
+19:57:28.645 guess: no guess was checked while timed login 11 ran
+19:57:28.647 guess: no guess was checked while timed login 12 ran
+19:57:28.649 guess: no guess was checked while timed login 13 ran
+19:57:28.651 guess: no guess was checked while timed login 14 ran
+19:57:28.653 guess: no guess was checked while timed login 15 ran
+19:57:28.654 guess: no guess was checked while timed login 16 ran
+19:57:28.656 guess: no guess was checked while timed login 17 ran
+19:57:28.658 guess: no guess was checked while timed login 18 ran
+19:57:28.660 guess: no guess was checked while timed login 19 ran
+19:57:28.661 guess: no guess was checked while timed login 20 ran
+19:57:28.663 guess: no guess was checked while timed login 21 ran
+19:57:28.665 guess: no guess was checked while timed login 22 ran
+19:57:28.666 guess: no guess was checked while timed login 23 ran
+19:57:28.668 guess: no guess was checked while timed login 24 ran
+19:57:28.670 guess: no guess was checked while timed login 25 ran
+19:57:28.672 guess: no guess was checked while timed login 26 ran
+19:57:28.674 guess: no guess was checked while timed login 27 ran
+19:57:28.675 guess: no guess was checked while timed login 28 ran
+19:57:28.677 guess: no guess was checked while timed login 29 ran
+19:57:28.679 guess: no guess was checked while timed login 30 ran
+19:57:28.680 guess: no guess was checked while timed login 31 ran
+19:57:28.682 guess: no guess was checked while timed login 32 ran
+19:57:28.684 guess: no guess was checked while timed login 33 ran
+19:57:28.686 guess: no guess was checked while timed login 34 ran
+19:57:28.688 guess: no guess was checked while timed login 35 ran
+19:57:28.689 guess: no guess was checked while timed login 36 ran
+19:57:28.691 guess: no guess was checked while timed login 37 ran
+19:57:28.693 guess: no guess was checked while timed login 38 ran
+19:57:28.695 guess: no guess was checked while timed login 39 ran
+19:57:28.697 guess: no guess was checked while timed login 40 ran
+19:57:28.698 sshd-logins: FAIL

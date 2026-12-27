@@ -1,0 +1,467 @@
+labctl MCP calls on jetson-nano-2, in order. "sent" and "answered" are this session's own clock (UTC);
+power_read results carry labctl's server_time. Confirmation round trips are left out.
+
+=== run_health_check({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:21:16.412Z, answered 2026-12-27T19:21:22.157Z
+[
+  {
+    "sbc": "jetson-nano-2",
+    "ping": false,
+    "serial": true,
+    "power": "off",
+    "status": "offline"
+  }
+]
+
+=== bindings_list({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:21:17.088Z, answered 2026-12-27T19:21:22.194Z
+[
+  {
+    "purpose": "recovery_mode",
+    "shape": {
+      "mode": "latch",
+      "active": "closed",
+      "momentary_pulse_ms": null,
+      "sample_phase": "pre_power"
+    },
+    "desired_state": "released",
+    "notes": null,
+    "sbc_name": "jetson-nano-2",
+    "actuator_name": "relay-a",
+    "channel_index": 1
+  }
+]
+
+=== actuation_status({"sbc_name": "jetson-nano-2", "purpose": "recovery_mode"})
+    sent 2026-12-27T19:23:21.894Z, answered 2026-12-27T19:23:21.918Z
+{
+  "binding": {
+    "sbc": "jetson-nano-2",
+    "purpose": "recovery_mode",
+    "shape_mode": "latch",
+    "shape_active": "closed",
+    "sample_phase": "pre_power",
+    "momentary_pulse_ms": null,
+    "desired_state": "released"
+  },
+  "actuator": {
+    "name": "relay-a",
+    "driver": "lcus1_serial",
+    "device_path": "/dev/lab/relay-a"
+  },
+  "channel": {
+    "index": 1,
+    "default_state": "open",
+    "last_state": "open",
+    "last_changed_at": "2026-12-27T16:19:30.000000Z",
+    "cycle_count": 14
+  }
+}
+
+=== claim_sbc({"sbc_name": "jetson-nano-2", "hold": "session", "reason": "deploy-and-test: #1838 concurrent SSH logins, merged head 47e29a97d (PR #1892), one cold boot with login runs", "agent_name": "claude-code-sshd-logins-1838", "custody_id": "sshd-logins-1838", "context": {"branch": "fix/1838-concurrent-ssh-logins", "issue": "1838"}})
+    sent 2026-12-27T19:25:14.640Z, answered 2026-12-27T19:25:14.758Z
+{"status": "claimed", "sbc_name": "jetson-nano-2", "claim": {"agent_name": "claude-code-sshd-logins-1838", "session_kind": "mcp-stdio", "reason": "deploy-and-test: #1838 concurrent SSH logins, merged head 47e29a97d (PR #1892), one cold boot with login runs", "acquired_at": "2026-12-27T19:25:14.682846Z", "expires_at": "2026-12-27T19:55:14.682846Z", "last_activity": "2026-12-27T19:25:14.682846Z", "duration_seconds": 1800, "renewal_count": 0, "is_active": true, "hold": "session", "custody_id": "sshd-logins-1838", "time_remaining_seconds": 1799, "context": {"branch": "fix/1838-concurrent-ssh-logins", "issue": "1838"}, "sbc_name": "jetson-nano-2"}, "custody": {"activity_since_your_release": false, "baseline": "2026-12-27T16:21:20.817714Z", "history_complete": true}, "session_hold": "Held while this MCP session lasts: the server keeps it alive and ends it when the session ends, with no release statement (if the server stops without ending it, it expires 30 min later). Release it with release_sbc when done."}
+
+=== power_on({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:25:19.909Z, answered 2026-12-27T19:25:21.338Z
+Power ON: jetson-nano-2
+
+=== serial_capture({"port_name": "jetson-nano-2", "timeout": 60, "until_pattern": "Boot Manager", "tail": 1})
+    sent 2026-12-27T19:25:20.909Z, answered 2026-12-27T19:25:38.852Z
+[Captured 3 lines in 17.1s, pattern 'Boot Manager' matched]
+F11   to enter Boot Manager Menu.
+Enter to continue boot.
+.
+
+=== serial_send({"port_name": "jetson-nano-2", "keys": ["F11", "F11", "F11", "F11", "F11"], "capture_timeout": 8, "capture_until": "UEFI SD Device"})
+    sent 2026-12-27T19:25:22.186Z, answered 2026-12-27T19:25:41.295Z
+[Captured 1 lines in 1.4s, pattern 'UEFI SD Device' matched]
+[2J[01;01H[1m[37m[44m[05;14H/---------------------------------------------------\[06;14H|                                                   |[07;14H|---------------------------------------------------|[08;14H|                                                   |[09;14H|                                                   |[10;14H|                                                   |[11;14H|                                                   |[12;14H|                                                   |[13;14H|                                                   |[14;14H|                                                   |[15;14H|                                                   |[16;14H|                                                   |[17;14H|---------------------------------------------------|[18;14H|                                                   |[19;14H|                                                   |[20;14H|                                                   |[21;14H\---------------------------------------------------/[06;27HPlease select boot device:[08;15HSLM-OS Direct[09;15HUEFI SD Device[10;15HUEFI SPCC M.2 PCIe SSD <serial> 1[11;15HUEFI Shell[12;15HUEFI PXEv6 (MAC:<mac>)[13;15HUEFI HTTPv6 (MAC:<mac>)[14;15HUEFI PXEv4 (MAC:<mac>)[15;15HUEFI HTTPv4 (MAC:<mac>)[16;15HEnter Setup[18;28H^ and v to move selection[19;27HENTER to select boot device[20;35HESC to exit[0m[37m[40m[1m[37m[40m[08;15HSLM-OS Direct[0m[37m[40m
+
+=== serial_send({"port_name": "jetson-nano-2", "keys": ["Down", "Enter"], "capture_timeout": 5})
+    sent 2026-12-27T19:25:43.127Z, answered 2026-12-27T19:25:48.745Z
+[Captured 1 lines in 5.0s, timeout]
+[1m[37m[44m[13DSLM-OS Direct[1m[37m[40m[09;15HUEFI SD Device[0m[37m[40m[2J[01;01HL4TLauncher: Attempting Direct Boot
+
+=== record_change({"sbc_name": "jetson-nano-2", "category": "boot", "description": "Session deploy: wrote \\EFI\\SLMOS\\SESSION.efi (sha256 3c3dc57b6599526e, build 47e29a97d NET_SSHD=ON), created Boot000A 'SLM-OS Session' (outside BootOrder), set BootNext=000A; SD Linux powered off", "revert_hint": "scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.5 (from SD Linux)"})
+    sent 2026-12-27T19:26:41.633Z, answered 2026-12-27T19:26:41.702Z
+{"status": "recorded", "sbc_name": "jetson-nano-2", "change": {"id": 760, "claim_id": 1318, "category": "boot", "description": "Session deploy: wrote \\EFI\\SLMOS\\SESSION.efi (sha256 3c3dc57b6599526e, build 47e29a97d NET_SSHD=ON), created Boot000A 'SLM-OS Session' (outside BootOrder), set BootNext=000A; SD Linux powered off", "revert_hint": "scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.5 (from SD Linux)", "actor": "mcp-stdio:3459619-1798392276", "recorded_at": "2026-12-27T19:26:41.668902Z"}}
+
+=== power_read({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:26:42.078Z, answered 2026-12-27T19:26:42.299Z
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 120.002,
+  "amps": 0.0,
+  "outlet_on": true,
+  "measured_at": "2026-12-27T19:26:42.289919Z",
+  "server_time": "2026-12-27T19:26:42.290436Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+
+=== power_off({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:26:43.849Z, answered 2026-12-27T19:26:45.244Z
+Power OFF: jetson-nano-2
+
+=== power_read({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:26:44.126Z, answered 2026-12-27T19:26:45.486Z
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 119.824,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T19:26:45.477243Z",
+  "server_time": "2026-12-27T19:26:45.477784Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+
+=== power_read({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:27:33.748Z, answered 2026-12-27T19:27:34.136Z
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 120.531,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T19:27:34.129314Z",
+  "server_time": "2026-12-27T19:27:34.130316Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+
+=== power_on({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:27:34.158Z, answered 2026-12-27T19:27:35.748Z
+Power ON: jetson-nano-2
+
+=== serial_capture({"port_name": "jetson-nano-2", "timeout": 180, "until_pattern": "slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:"})
+    sent 2026-12-27T19:27:34.992Z, answered 2026-12-27T19:28:18.709Z
+(long capture, 1408 lines in 42.6 s, pattern matched at slmos>: saved as its own file, the console file of this run)
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "kernel status", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:28:32.055Z, answered 2026-12-27T19:28:32.895Z
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227192303, sha 47e29a97d)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "ifconfig", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:28:33.389Z, answered 2026-12-27T19:28:34.292Z
+[Captured 7 lines in 0.0s, pattern 'slmos>' matched]
+ifconfig
+eth0: flags=UP,DHCP(bound),DEFAULT
+     ether <mac>
+     inet 192.168.4.5  netmask 255.255.255.0
+     gateway 192.168.4.1
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "adduser tester <password masked>", "capture_until": "slmos>", "capture_timeout": 20})
+    sent 2026-12-27T19:28:34.778Z, answered 2026-12-27T19:28:36.220Z
+[Captured 4 lines in 0.6s, pattern 'slmos>' matched]
+wdtu{er��yѕɁ<password masked>
+adduser tester: ok
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "sshd status", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:28:35.944Z, answered 2026-12-27T19:28:37.072Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: running port=2222 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "sshd status", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:32:03.537Z, answered 2026-12-27T19:32:04.354Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: running port=2222 accepted=377 kex_ok=233 kex_fail=144 active=0 timeouts=0 last_err=-1010 last_cpu=0
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "sshd stop", "capture_until": "slmos>", "capture_timeout": 30})
+    sent 2026-12-27T19:33:22.046Z, answered 2026-12-27T19:33:22.615Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd stop
+[SSHD] stopped; 4 session(s) disconnected, each ends when its current command does
+slmos>
+slmos> [SSHD] conn 445: ended before login: sshd stop, during key exchange or before an authentication request
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "sshd status", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:33:26.336Z, answered 2026-12-27T19:33:27.226Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: stopped port=0 accepted=446 kex_ok=277 kex_fail=166 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=3 reaped=0
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "sshd start", "capture_until": "slmos>", "capture_timeout": 15})
+    sent 2026-12-27T19:33:27.668Z, answered 2026-12-27T19:33:28.685Z
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+sshd start
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos>
+slmos>
+
+=== power_read({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:33:27.947Z, answered 2026-12-27T19:33:28.890Z
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 6.262,
+  "volts": 119.917,
+  "amps": 0.098,
+  "outlet_on": true,
+  "measured_at": "2026-12-27T19:33:28.884157Z",
+  "server_time": "2026-12-27T19:33:28.884499Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "net restart", "capture_until": "slmos>", "capture_timeout": 60})
+    sent 2026-12-27T19:37:28.855Z, answered 2026-12-27T19:37:29.528Z
+[Captured 26 lines in 0.2s, pattern 'slmos>' matched]
+net restart
+Restarting network. If you ran this over telnet, your session is about to end.
+[INFO] Shutting down network subsystem...
+[INFO] Network interface eth0 detached
+[INFO] Network interface initialized: eth0 (rtl8168)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[SSHD] conn 716: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+[INFO] Task 'sshd-716' (id=729) exiting
+[INFO] Task 'sshd-651' (id=664) exiting
+[SSHD] conn 717: ended before login: the connection was lost or closed by the client, during key exchange or before an authentication request
+[INFO] Network subsystem shut down
+Re-initializing network...
+[INFO] Initializing network subsystem...
+[INFO] lwIP subsystem already initialized — re-attaching netifs only
+[INFO] Task 'sshd-717' (id=730) exiting
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[INFO] net: telnetd listening again on port 2323
+[SSHD] listening on port 2222
+[INFO] net: sshd listening again on port 2222
+Network restarted
+slmos>
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.5 GW=192.168.4.1 Mask=255.255.255.0
+
+=== serial_capture({"port_name": "jetson-nano-2", "timeout": 20})
+    sent 2026-12-27T19:37:29.299Z, answered 2026-12-27T19:37:49.630Z
+[Captured 107 lines in 20.0s, timeout]
+[SSHD] conn 715: ended before login: the connection was lost or closed by the client, during its password check; the result was not used
+[INFO] Task 'sshd-715' (id=728) exiting
+[INFO] Task 'sshd-718' (id=731) exiting
+[SSHD] conn 719: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-719' (id=732) exiting
+[SSHD] conn 720: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-720' (id=733) exiting
+[SSHD] conn 721: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-721' (id=734) exiting
+[SSHD] conn 722: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-722' (id=735) exiting
+[SSHD] conn 723: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-723' (id=736) exiting
+[SSHD] conn 724: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-724' (id=737) exiting
+[INFO] Task 'sshd-725' (id=738) exiting
+[SSHD] conn 726: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-726' (id=739) exiting
+[SSHD] conn 727: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-727' (id=740) exiting
+[SSHD] conn 728: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-728' (id=741) exiting
+[SSHD] conn 729: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-729' (id=742) exiting
+[SSHD] conn 730: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-730' (id=743) exiting
+[SSHD] conn 731: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-731' (id=744) exiting
+[INFO] Task 'sshd-732' (id=745) exiting
+[SSHD] conn 733: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-733' (id=746) exiting
+[SSHD] conn 734: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-734' (id=747) exiting
+[SSHD] conn 735: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-735' (id=748) exiting
+[SSHD] conn 736: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-736' (id=749) exiting
+[SSHD] conn 737: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-737' (id=750) exiting
+[SSHD] conn 738: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-738' (id=751) exiting
+[INFO] Task 'sshd-739' (id=752) exiting
+[SSHD] conn 740: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-740' (id=753) exiting
+[SSHD] conn 741: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-741' (id=754) exiting
+[SSHD] conn 742: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-742' (id=755) exiting
+[SSHD] conn 743: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-743' (id=756) exiting
+[SSHD] conn 744: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-744' (id=757) exiting
+[INFO] Task 'sshd-746' (id=759) exiting
+[SSHD] conn 745: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-745' (id=758) exiting
+[SSHD] conn 747: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-747' (id=760) exiting
+[SSHD] conn 748: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-748' (id=761) exiting
+[SSHD] conn 749: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-749' (id=762) exiting
+[SSHD] conn 750: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-750' (id=763) exiting
+[INFO] Task 'sshd-752' (id=765) exiting
+[SSHD] conn 751: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-751' (id=764) exiting
+[SSHD] conn 753: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-753' (id=766) exiting
+[SSHD] conn 754: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-754' (id=767) exiting
+[SSHD] conn 755: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-755' (id=768) exiting
+[SSHD] conn 756: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-756' (id=769) exiting
+[SSHD] conn 757: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-757' (id=770) exiting
+[INFO] Task 'sshd-758' (id=771) exiting
+[SSHD] conn 759: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-759' (id=772) exiting
+[SSHD] conn 760: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-760' (id=773) exiting
+[SSHD] conn 761: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-761' (id=774) exiting
+[SSHD] conn 762: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-762' (id=775) exiting
+[SSHD] conn 763: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-763' (id=776) exiting
+[INFO] Task 'sshd-765' (id=778) exiting
+[SSHD] conn 764: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-764' (id=777) exiting
+[SSHD] conn 766: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-766' (id=779) exiting
+[SSHD] conn 767: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-767' (id=780) exiting
+[SSHD] conn 768: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-768' (id=781) exiting
+[SSHD] conn 769: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-769' (id=782) exiting
+[SSHD] conn 770: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-770' (id=783) exiting
+[INFO] Task 'sshd-771' (id=784) exiting
+[SSHD] conn 772: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-772' (id=785) exiting
+[SSHD] conn 773: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-773' (id=786) exiting
+[SSHD] conn 774: ended before login: the connection was lost or closed by the client, after an authentication request was refused, waiting for the next
+[INFO] Task 'sshd-774' (id=787) exiting
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "sshd status", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T19:40:06.817Z, answered 2026-12-27T19:40:07.676Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: running port=2222 accepted=950 kex_ok=417 kex_fail=530 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=3 reaped=0
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-2", "data": "shutdown", "capture_until": "Powering off", "capture_timeout": 15})
+    sent 2026-12-27T19:40:08.096Z, answered 2026-12-27T19:40:08.664Z
+[Captured 5 lines in 0.0s, pattern 'Powering off' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 45 s, then power on.
+Never use a quick power cycle after this: the board can stay silent (#1329).
+
+=== power_off({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:40:18.035Z, answered 2026-12-27T19:40:19.431Z
+Power OFF: jetson-nano-2
+
+=== power_read({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:40:18.316Z, answered 2026-12-27T19:40:19.651Z
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 119.63,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T19:40:19.644830Z",
+  "server_time": "2026-12-27T19:40:19.645312Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+
+=== power_read({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:41:11.773Z, answered 2026-12-27T19:41:12.020Z
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 119.618,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T19:41:12.015444Z",
+  "server_time": "2026-12-27T19:41:12.015835Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 1
+  }
+}
+
+=== power_on({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:41:13.275Z, answered 2026-12-27T19:41:14.750Z
+Power ON: jetson-nano-2
+
+=== serial_capture({"port_name": "jetson-nano-2", "timeout": 60, "until_pattern": "Boot Manager", "tail": 1})
+    sent 2026-12-27T19:41:14.276Z, answered 2026-12-27T19:41:31.951Z
+[Captured 3 lines in 16.8s, pattern 'Boot Manager' matched]
+F11   to enter Boot Manager Menu.
+Enter to continue boot.
+.
+
+=== serial_send({"port_name": "jetson-nano-2", "keys": ["F11", "F11", "F11", "F11", "F11"], "capture_timeout": 8, "capture_until": "UEFI SD Device"})
+    sent 2026-12-27T19:41:15.554Z, answered 2026-12-27T19:41:34.398Z
+[Captured 1 lines in 1.4s, pattern 'UEFI SD Device' matched]
+[2J[01;01H[1m[37m[44m[05;14H/---------------------------------------------------\[06;14H|                                                   |[07;14H|---------------------------------------------------|[08;14H|                                                   |[09;14H|                                                   |[10;14H|                                                   |[11;14H|                                                   |[12;14H|                                                   |[13;14H|                                                   |[14;14H|                                                   |[15;14H|                                                   |[16;14H|                                                   |[17;14H|---------------------------------------------------|[18;14H|                                                   |[19;14H|                                                   |[20;14H|                                                   |[21;14H\---------------------------------------------------/[06;27HPlease select boot device:[08;15HSLM-OS Direct[09;15HUEFI SD Device[10;15HUEFI SPCC M.2 PCIe SSD <serial> 1[11;15HUEFI Shell[12;15HUEFI PXEv6 (MAC:<mac>)[13;15HUEFI HTTPv6 (MAC:<mac>)[14;15HUEFI PXEv4 (MAC:<mac>)[15;15HUEFI HTTPv4 (MAC:<mac>)[16;15HEnter Setup[18;28H^ and v to move selection[19;27HENTER to select boot device[20;35HESC to exit[0m[37m[40m[1m[37m[40m[08;15HSLM-OS Direct[0m[37m[40m
+
+=== serial_send({"port_name": "jetson-nano-2", "keys": ["Down", "Enter"], "capture_timeout": 5})
+    sent 2026-12-27T19:41:36.366Z, answered 2026-12-27T19:41:41.938Z
+[Captured 1 lines in 5.0s, timeout]
+[1m[37m[44m[13DSLM-OS Direct[1m[37m[40m[09;15HUEFI SD Device[0m[37m[40m[2J[01;01HL4TLauncher: Attempting Direct Boot
+
+=== record_change({"sbc_name": "jetson-nano-2", "category": "boot", "description": "reverted: --session-clear deleted \\EFI\\SLMOS\\SESSION.efi and Boot000A 'SLM-OS Session'; BootNext was consumed by the test boot. --check after equals --check before. SD Linux powered off cleanly."})
+    sent 2026-12-27T19:42:24.111Z, answered 2026-12-27T19:42:24.174Z
+{"status": "recorded", "sbc_name": "jetson-nano-2", "change": {"id": 761, "claim_id": 1318, "category": "boot", "description": "reverted: --session-clear deleted \\EFI\\SLMOS\\SESSION.efi and Boot000A 'SLM-OS Session'; BootNext was consumed by the test boot. --check after equals --check before. SD Linux powered off cleanly.", "revert_hint": null, "actor": "mcp-stdio:3459619-1798392276", "recorded_at": "2026-12-27T19:42:24.141349Z"}}
+
+=== power_off({"sbc_name": "jetson-nano-2"})
+    sent 2026-12-27T19:42:26.284Z, answered 2026-12-27T19:42:27.843Z
+Power OFF: jetson-nano-2
+
+=== release_sbc({"sbc_name": "jetson-nano-2", "summary": "#1838 (PR #1892) merged head 47e29a97d, NET_SSHD=ON: session deploy with --session --no-reboot (SESSION.efi sha 3c3dc57b6599526e, Boot000A 'SLM-OS Session', BootNext), one cold boot (47 s off) to slmos>, SSH login runs, sshd stop and net restart under load, SLM-OS shutdown, 52 s off, SD Linux via F11. Reverted: --session-clear removed SESSION.efi and Boot000A; BootNext consumed. --check after equals before. Found and left as accepted by the owner (not made by this run): 10-entry BootOrder and SLMOS.efi.prev. nvpmodel 25W before and after, unchanged. No change left on the board.", "functional_state": "A plain power-on boots UEFI-direct SLM-OS from SLMOS.efi (BootOrder 0009 'SLM-OS Direct' first); SD Linux through F11 -> 'UEFI SD Device'. The board is off now (SD Linux powered off cleanly, then outlet off), as found.", "functional": "yes", "fingerprint": {"SLMOS.efi sha256": "96acf75bb19ad09e", "SLMOS.efi.prev": "b56eb010c6ec4785", "SESSION.efi": "absent", "BootOrder": "0009,0001,0008,0007,0003,0005,0002,0004,0000,0006", "BootNext": "unset", "SLM-OS entries": "Boot0009 SLM-OS Direct, Boot000E SLM-OS NVMe", "BOOTAA64.efi": "absent", "nvpmodel": "25W (mode 1)", "running": "off"}})
+    sent 2026-12-27T19:42:32.327Z, answered 2026-12-27T19:42:32.412Z
+{"status": "released", "sbc_name": "jetson-nano-2", "statement": {"summary": "#1838 (PR #1892) merged head 47e29a97d, NET_SSHD=ON: session deploy with --session --no-reboot (SESSION.efi sha 3c3dc57b6599526e, Boot000A 'SLM-OS Session', BootNext), one cold boot (47 s off) to slmos>, SSH login runs, sshd stop and net restart under load, SLM-OS shutdown, 52 s off, SD Linux via F11. Reverted: --session-clear removed SESSION.efi and Boot000A; BootNext consumed. --check after equals before. Found and left as accepted by the owner (not made by this run): 10-entry BootOrder and SLMOS.efi.prev. nvpmodel 25W before and after, unchanged. No change left on the board.", "functional_state": "A plain power-on boots UEFI-direct SLM-OS from SLMOS.efi (BootOrder 0009 'SLM-OS Direct' first); SD Linux through F11 -> 'UEFI SD Device'. The board is off now (SD Linux powered off cleanly, then outlet off), as found.", "functional": "yes", "fingerprint": {"SLMOS.efi sha256": "96acf75bb19ad09e", "SLMOS.efi.prev": "b56eb010c6ec4785", "SESSION.efi": "absent", "BootOrder": "0009,0001,0008,0007,0003,0005,0002,0004,0000,0006", "BootNext": "unset", "SLM-OS entries": "Boot0009 SLM-OS Direct, Boot000E SLM-OS NVMe", "BOOTAA64.efi": "absent", "nvpmodel": "25W (mode 1)", "running": "off"}}, "observed": {"power": {"state": "off", "at": "2026-12-27T19:42:27.801000Z", "source": "action"}, "relays": [{"purpose": "recovery_mode", "actuator": "relay-a", "channel": 1, "state": "open"}], "sdwire": null, "image_flashed": null}}
+

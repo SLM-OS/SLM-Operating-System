@@ -1,0 +1,16 @@
+diff --git a/kernel/net/ssh/wolf_heap.c b/kernel/net/ssh/wolf_heap.c
+index 78f74fb7b..3dc64ad16 100644
+--- a/kernel/net/ssh/wolf_heap.c
++++ b/kernel/net/ssh/wolf_heap.c
+@@ -336,10 +336,7 @@ void wolf_heap_free_owner(uint16_t owner)
+     for (;;) {
+         irq_flags_t flags = spin_lock_irqsave(&g_lock);
+         /* Both regions (#1838): scrypt's buffer is in the large one. */
+-        struct wolf_block *b = g_large_head;
+-        while (b != NULL && (b->is_free || b->owner != owner)) {
+-            b = b->next;
+-        }
++        struct wolf_block *b = NULL;
+         for (struct wolf_block *s = g_head; b == NULL && s != NULL; s = s->next) {
+             if (!s->is_free && s->owner == owner) b = s;
+         }

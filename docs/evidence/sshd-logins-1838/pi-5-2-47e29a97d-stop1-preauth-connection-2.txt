@@ -1,0 +1,2 @@
+19:51:14.856 connected
+19:51:14.866 connection ended: [Errno 104] Connection reset by peer

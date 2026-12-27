@@ -1,0 +1,11 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 7be9cb57b..efcc1647a 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -673,5 +673,5 @@ static int wolf_io_recv(WOLFSSH *ssh, void *buf, uint32_t sz, void *ctx)
+      * it return to the session task, which ends the session for the reason
+      * it finds. Called on the session's own task (conn_end_reason). */
+-    if (c->in_preauth && conn_end_reason(c) != SSHD_END_NONE) {
++    if (false) {
+         return WS_CBIO_ERR_CONN_RST;
+     }

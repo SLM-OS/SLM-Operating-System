@@ -1,0 +1,24 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 7be9cb57b..efcc1647a 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1359,4 +1359,8 @@ static void conn_shell_detach(struct sshd_conn *c)
+     shell_session_unbind(task_current());
+     shell_session_close(c->sess);
++    struct shell_session *sess = c->sess;
++    struct shell_io *io = c->io;
++    c->sess = NULL;
++    c->io   = NULL;
+ #if defined(ENABLE_BOOT_TESTS)
+     if (g_test_release_hook != NULL) {
+@@ -1365,8 +1369,6 @@ static void conn_shell_detach(struct sshd_conn *c)
+ #endif
+     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+-    shell_session_release(c->sess);
+-    c->sess = NULL;
+-    shell_io_ssh_destroy(c->io);
+-    c->io   = NULL;
++    shell_session_release(sess);
++    shell_io_ssh_destroy(io);
+     spin_unlock_irqrestore(&g_mod_lock, flags);
+ }

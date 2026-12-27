@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index b38a5a7a7..b3f43a435 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -709,7 +709,7 @@ static void conns_reap_locked(void)
+ {
+     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+         struct sshd_conn *c = &g_conns[i];
+-        if (!c->in_use || c->owner == 0u ||
++        if (!c->in_use || c->owner == 0u || c->authed ||
+             !kill_defer_task_gone(c->owner)) {
+             continue;
+         }

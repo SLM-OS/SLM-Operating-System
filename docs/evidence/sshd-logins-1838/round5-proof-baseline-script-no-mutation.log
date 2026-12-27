@@ -1,0 +1,4 @@
+commit under test: 47e29a97d8d8cc5912ad7445ade8df132ce79751, no mutation
+$ bash scripts/tests/test-sshd-logins.sh
+PASS: test-sshd-logins self-tests (32 checks)
+exit status: 0

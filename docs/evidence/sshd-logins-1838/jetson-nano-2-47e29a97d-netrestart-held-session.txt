@@ -1,0 +1,12 @@
+19:36:18.930 Warning: Permanently added '[192.168.4.5]:2222' (ED25519) to the list of known hosts.
+19:36:19.678 
+19:36:19.680 SLM-OS Debug Shell (ssh)
+19:36:19.682 Type 'help' for available commands.
+19:36:19.684 
+19:36:21.909 slmos> kernel status
+19:36:21.911 running kernel: SLM-OS 0.4.0 (build 20261227192303, sha 47e29a97d)
+19:36:21.913 boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+19:36:23.899 slmos> uptime
+19:36:23.901 Uptime: 0:08:46
+19:37:29.362 slmos> client_loop: send disconnect: Broken pipe
+19:39:43.899 [ssh ended, pipe status 255]

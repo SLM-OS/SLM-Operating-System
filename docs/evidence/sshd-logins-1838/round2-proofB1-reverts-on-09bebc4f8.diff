@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 7abbc4c9c..331a790dc 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -471,7 +471,7 @@ static void kdf_reap_locked(void)
+ {
+     uint32_t i = 0;
+     while (i < g_kdf_q_len) {
+-        if (kill_defer_task_gone(g_kdf_q[i].owner)) {
++        if (false && kill_defer_task_gone(g_kdf_q[i].owner)) {
+             kdf_remove_locked(i);
+             g_kdf_stats.evicted++;
+         } else {

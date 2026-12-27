@@ -1,0 +1,223 @@
+commit under test: aa5af6525573de9f4969e5b40ee38d8af46c4c17, no mutation
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_lost_client_gives_up_its_place_in_the_queue,test_stop_while_waiting_for_the_client_is_a_stop,test_session_login_and_failure_answers,test_stop_during_queued_check,test_kill_of_queued_session_keeps_nothing,test_lost_connection_with_unread_bytes_leaves_the_queue,test_reason_to_end_found_inside_an_accept_step,test_session_ended_during_its_check_or_after_it,test_slot_of_dead_session_task_is_given_back,test_release_survives_a_kill_at_each_boundary,test_dead_logged_in_sessions_give_everything_back,test_session_ended_during_key_exchange_by_each_reason
+5:  SLM-OS v0.4.0 build 20261227151145 (aa5af6525)
+6:  Small Language Model Operating System
+15:  RAM:       0x40000000 - 0x80000000 (1024 MB)
+16:  UART:      0x9000000 (IRQ 33)
+17:  GIC dist:  0x8000000
+18:  GIC cpu:   0x8010000
+19:  CPUs:      4
+20:  Timer IRQ: 30
+22:  /memreserve/: none
+23:  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+26:  .text:   0x40000000 - 0x40385fc8
+27:  .data:   0x408e0000 - 0x4090b200
+28:  .bss:    0x40910000 - 0x429f5580
+29:  End:     0x42a00000
+30:  RAM window: 0x40000000 - 0x80000000 (1024 MB, platform.h)
+38:  L1 table at: 0x4096f000
+39:  Blocks mapped: 1403
+40:  Bytes mapped: 2806 MB
+41:  L1[0]: 0x4096a003 (covers VA 0x0)
+42:  L1[1]: 0x4096b003 (covers VA 0x40000000)
+43:  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+46:  [PASS] virt_to_phys(0x40000000) = 0x40000000
+47:  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+48:  [PASS] is_mapped(0x40000000) = true
+49:  [PASS] is_mapped(0xc0000000) = false
+50:  [PASS] Write via TTBR1, read via TTBR0 works
+51:  [SKIP] Dynamic map test: all RAM mapped at boot
+59:  Heap range:      0x42a00000 - 0x80000000
+60:  Total pages:     251392 (1005568 KB)
+61:  Free pages:      251392 (1005568 KB)
+62:  Used pages:      0 (0 KB)
+63:  Reserved:        10752 pages (kernel)
+65:  Free list distribution:
+66:    Order  9 ( 2048 KB): 1 blocks
+67:    Order 10 ( 4096 KB): 1 blocks
+68:    Order 12 (16384 KB): 1 blocks
+69:    Order 14 (65536 KB): 1 blocks
+70:    Order 15 (131072 KB): 1 blocks
+71:    Order 16 (262144 KB): 1 blocks
+72:    Order 17 (524288 KB): 1 blocks
+74:  Operations:
+75:    Allocations: 0
+76:    Frees:       0
+77:    Splits:      0
+78:    Merges:      0
+95:  [PASS] Spinlock initialized unlocked
+96:  [PASS] spin_lock acquires lock
+97:  [PASS] spin_trylock returns 0 when lock held
+98:  [PASS] spin_unlock releases lock
+99:  [PASS] spin_trylock returns 1 when lock free
+100:  [PASS] Ticket lock acquire/release works
+101:  [PASS] IRQ save/restore works
+102:  [PASS] IRQ-safe spinlock works
+103:  [PASS] Memory barriers execute without fault
+110:  [PASS] All 4 CPUs online
+111:  [PASS] CPU 0 online flag set
+112:  [PASS] CPU 1 online flag set
+113:  [PASS] CPU 2 online flag set
+114:  [PASS] CPU 3 online flag set
+115:  [PASS] CPU logical map valid
+116:  [PASS] Boot CPU MPIDR correct (0x0)
+161:[FILTER] tests=test_lost_client_gives_up_its_place_in_the_queue,test_stop_while_waiting_for_the_client_is_a_stop,test_session_login_and_failure_answers,test_stop_during_queued_check,test_kill_of_queued_session_keeps_nothing,test_lost_connection_with_unread_bytes_leaves_the_queue,test_reason_to_end_found_inside_an_accept_step,test_session_ended_during_its_check_or_after_it,test_slot_of_dead_session_task_is_given_back,test_release_survives_a_kill_at_each_boundary,test_dead_logged_in_sessions_give_everything_back,test_session_ended_during_key_exchange_by_each_reason repeat=1 source=build inde
+169:[SSHD] conn 3: ended before login: no login before its deadline of 8000 ms, after an authentication request was refused, waiting for the next
+170:[SSHD] conn 3: disconnect message sent, reason 12
+172:[SSHD] conn 2: ended before login: no login before its deadline of 8000 ms, after an authentication request was refused, waiting for the next
+173:[SSHD] conn 2: disconnect message sent, reason 12
+175:  session task: right password answer 0 authed 1; wrong password answer 1 authed 0 disconnect 12; unknown user answer 1 authed 0 disconnect 12
+176:  [ITER 1/1]  [PASS] test_session_login_and_failure_answers (8245963 us)
+177:[SSHD] conn 4: ended before login: sshd stop, with a password waiting to be checked; no check ran
+178:[SSHD] conn 4: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+180:  sshd stop with a check queued: 1 asked to end; right after it slot held 1, wolfSSH object kept 1, 3 of 4 slots free; then answer 2 authed 0, 1 derivation, holder rc 0
+181:  [ITER 1/1]  [PASS] test_stop_during_queued_check (849710 us)
+182:[SSHD] conn 5: ended before login: its task was killed, with a password waiting to be checked; no check ran
+183:[SSHD] conn 5: disconnect message sent, reason 11
+185:  kill of a session with its check queued: kill rc 0; slot free 1, callback answer 2, disconnect 11, 0 left in the queue, cancelled +1, reaped +0
+186:  [ITER 1/1]  [PASS] test_kill_of_queued_session_keeps_nothing (701035 us)
+187:  session task stopped by task_kill (rc 0) with its check queued: slot free 1, reaped +1; next check rc 0, 1 place dropped
+188:  password copy in the slot: with the check queued 1, with the task dead and the slot not yet reclaimed (held 1) 1, after the reaper 0
+189:  [ITER 1/1]  [PASS] test_slot_of_dead_session_task_is_given_back (1088762 us)
+190:[SSHD] conn 7: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+192:[SSHD] conn 8: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+194:[SSHD] conn 9: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+196:  3 clients lost with their checks queued (2 resets, 1 FIN) while another check holds the turn: sessions over 1 with the turn still held 1, 1 derivation, 0 left in the queue; kex_fail +3, cancelled +0, pw_not_checked +0; disconnect messages tried 0 0 0; password copies wiped 1 1 1
+197:  [ITER 1/1]  [PASS] test_lost_client_gives_up_its_place_in_the_queue (759708 us)
+198:[SSHD] conn 10: ended before login: sshd stop, after an authentication request was refused, waiting for the next
+199:[SSHD] conn 10: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+201:  sshd stop while a session waits for its client: answer 1, 1 asked to end; cancelled +1, kex_fail +0; disconnect messages tried 1, sent 0
+202:  [ITER 1/1]  [PASS] test_stop_while_waiting_for_the_client_is_a_stop (559490 us)
+203:  kbuf regions (one per shell I/O object): 0 before, 4 with the sessions logged in, 0 after
+208:  4 logged-in sessions killed, then a new connection's look: all slots were taken 1, 4 killed, 0 asked to end; 4 of 4 slots free, shell sessions in use 0 -> 4 -> 0, 4 orphans released, reaped +4; then 4 of 4 new logins
+209:  kbuf regions (one per shell I/O object): 0 before, 4 with the sessions logged in, 0 after
+214:  4 logged-in sessions killed, then what sshd stop does to the sessions: all slots were taken 1, 4 killed, 0 asked to end; 4 of 4 slots free, shell sessions in use 0 -> 4 -> 0, 4 orphans released, reaped +4; then 4 of 4 new logins
+215:  kbuf regions (one per shell I/O object): 0 before, 4 with the sessions logged in, 0 after
+220:  4 logged-in sessions killed, then sshd_stop() with no listener: all slots were taken 1, 4 killed, 0 asked to end; 4 of 4 slots free, shell sessions in use 0 -> 4 -> 0, 4 orphans released, reaped +4; then 4 of 4 new logins
+221:  [ITER 1/1]  [PASS] test_dead_logged_in_sessions_give_everything_back (7556635 us)
+222:[SSHD] conn 35: ended before login: sshd stop, during key exchange or before an authentication request
+223:[SSHD] conn 35: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+225:  key exchange, sshd stop: stop/kex cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer -1
+226:[SSHD] conn 36: ended before login: its task was killed, during key exchange or before an authentication request
+227:[SSHD] conn 36: disconnect message sent, reason 11
+229:  key exchange, kill request: kill/kex cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer -1
+230:[SSHD] conn 37: ended before login: the connection was lost or closed by the client, during key exchange or before an authentication request
+232:  key exchange, connection reset: transport/kex cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer -1
+233:[SSHD] conn 38: ended before login: the connection was lost or closed by the client, during key exchange or before an authentication request
+235:  key exchange, FIN with bytes unread: transport/kex cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer -1
+236:[SSHD] conn 39: ended before login: no login before its deadline of 1500 ms, during key exchange or before an authentication request
+237:[SSHD] conn 39: disconnect message sent, reason 12
+239:  key exchange, deadline: deadline/kex cancelled +0 kex_fail +1 timeouts +1 pw_not_checked +0, disconnect tried 1 sent 1 reason 12, answer -1
+240:  [ITER 1/1]  [PASS] test_session_ended_during_key_exchange_by_each_reason (1757100 us)
+241:[SSHD] conn 40: ended before login: sshd stop, as an authentication request arrived; it was not answered
+242:[SSHD] conn 40: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+244:  stop, then a request without a password: stop/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 2
+245:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+246:[SSHD] conn 41: ended before login: sshd stop, as an authentication request arrived; it was not answered
+247:[SSHD] conn 41: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+249:  stop, then a password too long: stop/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 2
+250:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+251:[SSHD] conn 42: ended before login: sshd stop, as an authentication request arrived; it was not answered
+252:[SSHD] conn 42: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+254:  stop, then another method's request: stop/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 2
+255:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+256:[SSHD] conn 43: ended before login: sshd stop, as an authentication request arrived; it was not answered
+257:[SSHD] conn 43: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+259:  stop, then a password: stop/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 2
+260:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+261:[SSHD] conn 44: ended before login: its task was killed, as an authentication request arrived; it was not answered
+262:[SSHD] conn 44: disconnect message sent, reason 11
+264:  kill, then a password: kill/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer 2
+265:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+266:[SSHD] conn 45: ended before login: its task was killed, as an authentication request arrived; it was not answered
+267:[SSHD] conn 45: disconnect message sent, reason 11
+269:  kill, then a request without one: kill/auth-entry cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer 2
+270:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+271:[SSHD] conn 46: ended before login: the connection was lost or closed by the client, as an authentication request arrived; it was not answered
+273:  reset, then a password: transport/auth-entry cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2
+274:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+275:[SSHD] conn 47: ended before login: the connection was lost or closed by the client, as an authentication request arrived; it was not answered
+277:  FIN, then a password: transport/auth-entry cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2
+278:      read before the reason 2, after it -1 with 8 bytes still unread; callback calls 1, derivations 0
+279:[SSHD] conn 48: ended before login: no login before its deadline of 1500 ms, as an authentication request arrived; it was not answered
+280:[SSHD] conn 48: disconnect message sent, reason 12
+282:  deadline, then a password: deadline/auth-entry cancelled +0 kex_fail +1 timeouts +1 pw_not_checked +0, disconnect tried 1 sent 1 reason 12, answer 2
+283:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+284:[SSHD] conn 49: ended before login: no login before its deadline of 1500 ms, as an authentication request arrived; it was not answered
+285:[SSHD] conn 49: disconnect message sent, reason 12
+287:  deadline, then a request without one: deadline/auth-entry cancelled +0 kex_fail +1 timeouts +1 pw_not_checked +0, disconnect tried 1 sent 1 reason 12, answer 2
+288:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 1, derivations 0
+289:[SSHD] conn 50: ended before login: sshd stop, during key exchange or before an authentication request
+290:[SSHD] conn 50: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+292:  stop; the step fails, socket error: stop/kex cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer -1
+293:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 0, derivations 0
+294:[SSHD] conn 51: ended before login: the connection was lost or closed by the client, during key exchange or before an authentication request
+296:  reset; the step fails, socket error: transport/kex cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer -1
+297:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 0, derivations 0
+298:[SSHD] conn 52: ended before login: its task was killed, during key exchange or before an authentication request
+299:[SSHD] conn 52: disconnect message sent, reason 11
+301:  kill; the step fails, socket error: kill/kex cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer -1
+302:      read before the reason 2, after it -1 with 2 bytes still unread; callback calls 0, derivations 0
+303:[SSHD] conn 53: wolfSSH_accept fatal err=-1009 (socket error)
+305:  the step fails with no reason to end: kex_fail +1, cancelled +0, ended for -
+306:  [ITER 1/1]  [PASS] test_reason_to_end_found_inside_an_accept_step (4416129 us)
+307:[SSHD] conn 54: ended before login: sshd stop, during its password check; the result was not used
+308:[SSHD] conn 54: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+310:  derivation running, sshd stop: stop/result-unused cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 2
+311:[SSHD] conn 55: ended before login: the connection was lost or closed by the client, during its password check; the result was not used
+313:  derivation running, connection reset: transport/result-unused cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 2
+314:[SSHD] conn 56: ended before login: its task was killed, during its password check; the result was not used
+315:[SSHD] conn 56: disconnect message sent, reason 11
+317:  derivation running, kill request: kill/result-unused cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer 2
+318:[SSHD] conn 57: ended before login: sshd stop, after its password was accepted, before the client opened its session
+319:[SSHD] conn 57: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+321:  password accepted, session not opened, sshd stop: stop/accepted cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 0
+322:[SSHD] conn 58: ended before login: the connection was lost or closed by the client, after its password was accepted, before the client opened its session
+324:  password accepted, session not opened, connection reset: transport/accepted cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 0
+325:[SSHD] conn 59: ended before login: the connection was lost or closed by the client, after its password was accepted, before the client opened its session
+327:  password accepted, session not opened, FIN with bytes unread: transport/accepted cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 0
+328:[SSHD] conn 60: ended before login: its task was killed, after its password was accepted, before the client opened its session
+329:[SSHD] conn 60: disconnect message sent, reason 11
+331:  password accepted, session not opened, kill request: kill/accepted cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer 0
+332:[SSHD] conn 61: ended before login: no login before its deadline of 1500 ms, after its password was accepted, before the client opened its session
+333:[SSHD] conn 61: disconnect message sent, reason 12
+335:  password accepted, session not opened, deadline: deadline/accepted cancelled +0 kex_fail +1 timeouts +1 pw_not_checked +0, disconnect tried 1 sent 1 reason 12, answer 0
+336:[SSHD] conn 62: ended before login: sshd stop, as the login finished
+337:[SSHD] conn 62: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+339:  last step of the login, sshd stop: stop/done cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 0 reason 11, answer 0
+340:[SSHD] conn 63: ended before login: the connection was lost or closed by the client, as the login finished
+342:  last step of the login, connection reset: transport/done cancelled +0 kex_fail +1 timeouts +0 pw_not_checked +0, disconnect tried 0 sent 0 reason 0, answer 0
+343:[SSHD] conn 64: ended before login: its task was killed, as the login finished
+344:[SSHD] conn 64: disconnect message sent, reason 11
+346:  last step of the login, kill request: kill/done cancelled +1 kex_fail +0 timeouts +0 pw_not_checked +0, disconnect tried 1 sent 1 reason 11, answer 0
+347:  [ITER 1/1]  [PASS] test_session_ended_during_its_check_or_after_it (14478055 us)
+348:[SSHD] conn 65: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+350:[SSHD] conn 66: ended before login: the connection was lost or closed by the client, with a password waiting to be checked; no check ran
+352:  2 connections reset with their checks queued and bytes unread: ring 6 bytes / pending buffer 1, "all read" 0 0; sessions over 1 with the turn still held 1, 1 derivation, 0 left in the queue, kex_fail +2; ended for transport/not-checked and transport/not-checked
+353:  [ITER 1/1]  [PASS] test_lost_connection_with_unread_bytes_leaves_the_queue (606867 us)
+354:  task killed in the release of a dead session's things: on record at the kill 1; shell sessions in use 0 -> 1 -> 0, kbuf regions 0 -> 1 -> 0, 1 released by the next look, 4 of 4 slots free
+355:  task killed in a session's own teardown: on record at the kill 1; shell sessions in use 0 -> 1 -> 0, kbuf regions 0 -> 1 -> 0, 1 released by the next look, 4 of 4 slots free
+356:  [ITER 1/1]  [PASS] test_release_survives_a_kill_at_each_boundary (881428 us)
+358:[FILTER] Summary
+359:[FILTER] [PASS] test_lost_client_gives_up_its_place_in_the_queue: runs=1 passed=1 failed=0 ignored=0 us min=759708 avg=759708 max=759708
+360:[FILTER] [PASS] test_stop_while_waiting_for_the_client_is_a_stop: runs=1 passed=1 failed=0 ignored=0 us min=559490 avg=559490 max=559490
+361:[FILTER] [PASS] test_session_login_and_failure_answers: runs=1 passed=1 failed=0 ignored=0 us min=8245963 avg=8245963 max=8245963
+362:[FILTER] [PASS] test_stop_during_queued_check: runs=1 passed=1 failed=0 ignored=0 us min=849710 avg=849710 max=849710
+363:[FILTER] [PASS] test_kill_of_queued_session_keeps_nothing: runs=1 passed=1 failed=0 ignored=0 us min=701035 avg=701035 max=701035
+364:[FILTER] [PASS] test_lost_connection_with_unread_bytes_leaves_the_queue: runs=1 passed=1 failed=0 ignored=0 us min=606867 avg=606867 max=606867
+365:[FILTER] [PASS] test_reason_to_end_found_inside_an_accept_step: runs=1 passed=1 failed=0 ignored=0 us min=4416129 avg=4416129 max=4416129
+366:[FILTER] [PASS] test_session_ended_during_its_check_or_after_it: runs=1 passed=1 failed=0 ignored=0 us min=14478055 avg=14478055 max=14478055
+367:[FILTER] [PASS] test_slot_of_dead_session_task_is_given_back: runs=1 passed=1 failed=0 ignored=0 us min=1088762 avg=1088762 max=1088762
+368:[FILTER] [PASS] test_release_survives_a_kill_at_each_boundary: runs=1 passed=1 failed=0 ignored=0 us min=881428 avg=881428 max=881428
+369:[FILTER] [PASS] test_dead_logged_in_sessions_give_everything_back: runs=1 passed=1 failed=0 ignored=0 us min=7556635 avg=7556635 max=7556635
+370:[FILTER] [PASS] test_session_ended_during_key_exchange_by_each_reason: runs=1 passed=1 failed=0 ignored=0 us min=1757100 avg=1757100 max=1757100
+379:[PDW] [PASS] no unexpected witness report
+385:[PASS] All test suites passed!
+--- end of make output ---
+[PASS] a closed file, then sync+cut, was read in boot 6
+[PASS] an open file, then sync+cut, was read in boot 6
+[PASS] /mnt/files/p1551.txt written in boot 1 was read in boot 6
+[PASS] kernel_2712.img on the boot partition is unchanged
+[PASS] config.txt on the boot partition is unchanged
+[PASS] the kernel added only slmstore/files.lfs to the boot partition
+make exit status: 0

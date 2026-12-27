@@ -1,0 +1,72 @@
+sshd-logins: tester@127.0.0.1:41567, password auth, prompt 'slmos>'
+round   1: 2 of 2 logins ok   [ok 15.0s  ok 8.0s]
+round   2: 3 of 3 logins ok   [ok 7.4s  ok 15.1s  ok 22.7s]
+round   3: 4 of 4 logins ok   [ok 22.9s  ok 30.7s  ok 7.3s  ok 14.9s]
+round   4: 2 of 2 logins ok   [ok 7.9s  ok 14.8s]
+round   5: 3 of 3 logins ok   [ok 7.2s  ok 21.9s  ok 14.3s]
+round   6: 4 of 4 logins ok   [ok 21.8s  ok 30.2s  ok 14.1s  ok 7.0s]
+round   7: 2 of 2 logins ok   [ok 10.4s  ok 22.2s]
+round   8: 3 of 3 logins ok   [ok 35.6s  ok 11.9s  ok 23.8s]
+round   9: 4 of 4 logins ok   [ok 30.1s  ok 8.3s  ok 22.3s  ok 15.3s]
+round  10: 2 of 2 logins ok   [ok 18.4s  ok 9.3s]
+round  11: 3 of 3 logins ok   [ok 21.1s  ok 11.6s  ok 30.6s]
+round  12: 4 of 4 logins ok   [ok 18.5s  ok 9.4s  ok 29.2s  ok 40.2s]
+round  13: 2 of 2 logins ok   [ok 16.4s  ok 7.8s]
+round  14: 3 of 3 logins ok   [ok 10.7s  ok 21.9s  ok 32.2s]
+round  15: 4 of 4 logins ok   [ok 13.6s  ok 28.8s  ok 6.9s  ok 21.6s]
+round  16: 2 of 2 logins ok   [ok 7.3s  ok 14.7s]
+round  17: 3 of 3 logins ok   [ok 7.2s  ok 22.7s  ok 15.5s]
+round  18: 4 of 4 logins ok   [ok 34.1s  ok 17.0s  ok 25.9s  ok 7.9s]
+round  19: 2 of 2 logins ok   [ok 16.9s  ok 8.8s]
+round  20: 3 of 3 logins ok   [ok 10.3s  ok 19.6s  ok 30.1s]
+round  21: 4 of 4 logins ok   [ok 9.5s  ok 18.7s  ok 34.7s  ok 26.4s]
+round  22: 2 of 2 logins ok   [ok 17.5s  ok 8.4s]
+round  23: 3 of 3 logins ok   [ok 20.0s  ok 28.6s  ok 10.3s]
+round  24: 4 of 4 logins ok   [ok 28.2s  ok 38.4s  ok 18.5s  ok 9.9s]
+round  25: 2 of 2 logins ok   [ok 19.0s  ok 10.3s]
+round  26: 3 of 3 logins ok   [ok 21.4s  ok 10.4s  ok 32.4s]
+round  27: 4 of 4 logins ok   [ok 45.0s  ok 11.5s  ok 22.5s  ok 33.2s]
+round  28: 2 of 2 logins ok   [ok 22.5s  ok 11.4s]
+round  29: 3 of 3 logins ok   [ok 11.4s  ok 22.4s  ok 33.8s]
+round  30: 4 of 4 logins ok   [ok 34.2s  ok 11.7s  ok 45.1s  ok 23.0s]
+round  31: 2 of 2 logins ok   [ok 22.3s  ok 11.2s]
+round  32: 3 of 3 logins ok   [ok 34.2s  ok 22.8s  ok 11.4s]
+round  33: 4 of 4 logins ok   [ok 22.8s  ok 11.4s  ok 32.8s  ok 43.1s]
+round  34: 2 of 2 logins ok   [ok 22.7s  ok 11.6s]
+round  35: 3 of 3 logins ok   [ok 23.5s  ok 34.6s  ok 11.7s]
+round  36: 4 of 4 logins ok   [ok 40.4s  ok 31.4s  ok 20.7s  ok 9.9s]
+round  37: 2 of 2 logins ok   [ok 10.4s  ok 21.4s]
+round  38: 3 of 3 logins ok   [ok 23.1s  ok 11.9s  ok 33.7s]
+round  39: 4 of 4 logins ok   [ok 15.9s  ok 8.2s  ok 24.6s  ok 32.6s]
+round  40: 2 of 2 logins ok   [ok 8.5s  ok 17.1s]
+round  41: 3 of 3 logins ok   [ok 8.5s  ok 17.3s  ok 27.9s]
+round  42: 4 of 4 logins ok   [ok 27.4s  ok 35.5s  ok 9.5s  ok 18.4s]
+round  43: 2 of 2 logins ok   [ok 20.7s  ok 9.7s]
+round  44: 3 of 3 logins ok   [ok 15.9s  ok 24.7s  ok 8.2s]
+round  45: 4 of 4 logins ok   [ok 31.7s  ok 39.1s  ok 11.5s  ok 22.4s]
+round  46: 2 of 2 logins ok   [ok 8.4s  ok 16.8s]
+round  47: 3 of 3 logins ok   [ok 9.1s  ok 25.8s  ok 17.9s]
+round  48: 4 of 4 logins ok   [ok 16.5s  ok 8.0s  ok 24.2s  ok 31.7s]
+round  49: 2 of 2 logins ok   [ok 7.9s  ok 14.6s]
+round  50: 3 of 3 logins ok   [ok 21.0s  ok 7.1s  ok 13.9s]
+round  51: 4 of 4 logins ok   [ok 19.2s  ok 28.6s  ok 10.2s  ok 38.2s]
+logins at the same moment: 153 of 153 succeeded within 60 s in 51 rounds (34 of 34 with 2 at once, 51 of 51 with 3 at once, 68 of 68 with 4 at once); slowest 45.1 s
+outcomes: ok 153
+alone 1: ok 8.3s
+alone 2: ok 8.6s
+alone 3: ok 7.7s
+alone 4: ok 7.5s
+alone 5: ok 8.0s
+         guessing client 2: other: Connection closed by 127.0.0.1 port 41567
+with 3 guessing clients, login 1: ok 25.9s
+         guessing client 1: other: Connection closed by 127.0.0.1 port 41567
+with 3 guessing clients, login 2: ok 31.5s
+with 3 guessing clients, login 3: ok 32.4s
+with 3 guessing clients, login 4: ok 42.1s
+         guessing client 2: other: Connection closed by 127.0.0.1 port 41567
+         guessing client 3: other: Connection closed by 127.0.0.1 port 41567
+with 3 guessing clients, login 5: ok 41.6s
+login alone: 8.3 8.6 7.7 7.5 8.0 s (slowest 8.6 s); bound with 3 guessing clients 0.0 s apart: 46.1 s
+right password beside 3 guessing clients: 5 of 5 ok within the bound (25.9 31.5 32.4 42.1 41.6 s)
+wrong-password logins: 22 (denied 18, other 4); checked and denied, by client: 6 6 6
+sshd-logins: PASS

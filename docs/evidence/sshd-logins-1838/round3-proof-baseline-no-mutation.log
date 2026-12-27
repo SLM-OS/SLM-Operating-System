@@ -1,0 +1,139 @@
+commit under test: 09963616839317c5f0ac58741d73770747cb66ec, no mutation
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF TEST_FILTER=test_cancel_seen_with_the_turn_taken_derives_nothing,test_dead_logged_in_sessions_give_everything_back,test_lost_client_gives_up_its_place_in_the_queue,test_each_scrypt_request_refused_is_nomem_for_all,test_stop_while_waiting_for_the_client_is_a_stop,test_stop_during_queued_check,test_shrink_that_cannot_leave_the_large_region_fails,test_large_region_boundary_is_the_requested_size,test_large_request_falls_back_small_one_does_not,test_guessing_checks_do_not_keep_right_password_out,test_check_without_turn_reports_busy,test_killed_waiter_does_not_block_the_queue,test_kill_of_queued_session_keeps_nothing,test_session_login_and_failure_answers
+5:  SLM-OS v0.4.0 build 20261227102919 (099636168)
+6:  Small Language Model Operating System
+15:  Valid:     yes
+16:  RAM:       0x40000000 - 0x80000000 (1024 MB)
+17:  UART:      0x9000000 (IRQ 33)
+18:  GIC dist:  0x8000000
+19:  GIC cpu:   0x8010000
+20:  CPUs:      4
+21:  Timer IRQ: 30
+22:  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+25:  .text:   0x40000000 - 0x40371da0
+26:  .data:   0x408c0000 - 0x408ea200
+27:  .bss:    0x408f0000 - 0x429d5330
+28:  End:     0x429e0000
+29:  RAM:     0x40000000 - 0x80000000 (1024 MB)
+37:  L1 table at: 0x4094f000
+38:  Blocks mapped: 1403
+39:  Bytes mapped: 2806 MB
+40:  L1[0]: 0x4094a003 (covers VA 0x0)
+41:  L1[1]: 0x4094b003 (covers VA 0x40000000)
+42:  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+45:  [PASS] virt_to_phys(0x40000000) = 0x40000000
+46:  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+47:  [PASS] is_mapped(0x40000000) = true
+48:  [PASS] is_mapped(0xc0000000) = false
+49:  [PASS] Write via TTBR1, read via TTBR0 works
+50:  [SKIP] Dynamic map test: all RAM mapped at boot
+58:  Heap range:      0x429e0000 - 0x80000000
+59:  Total pages:     251424 (1005696 KB)
+60:  Free pages:      251424 (1005696 KB)
+61:  Used pages:      0 (0 KB)
+62:  Reserved:        10720 pages (kernel)
+64:  Free list distribution:
+65:    Order  5 (  128 KB): 1 blocks
+66:    Order  9 ( 2048 KB): 1 blocks
+67:    Order 10 ( 4096 KB): 1 blocks
+68:    Order 12 (16384 KB): 1 blocks
+69:    Order 14 (65536 KB): 1 blocks
+70:    Order 15 (131072 KB): 1 blocks
+71:    Order 16 (262144 KB): 1 blocks
+72:    Order 17 (524288 KB): 1 blocks
+74:  Operations:
+75:    Allocations: 0
+76:    Frees:       0
+77:    Splits:      0
+78:    Merges:      0
+95:  [PASS] Spinlock initialized unlocked
+96:  [PASS] spin_lock acquires lock
+97:  [PASS] spin_trylock returns 0 when lock held
+98:  [PASS] spin_unlock releases lock
+99:  [PASS] spin_trylock returns 1 when lock free
+100:  [PASS] Ticket lock acquire/release works
+101:  [PASS] IRQ save/restore works
+102:  [PASS] IRQ-safe spinlock works
+103:  [PASS] Memory barriers execute without fault
+110:  [PASS] All 4 CPUs online
+111:  [PASS] CPU 0 online flag set
+112:  [PASS] CPU 1 online flag set
+113:  [PASS] CPU 2 online flag set
+114:  [PASS] CPU 3 online flag set
+115:  [PASS] CPU logical map valid
+116:  [PASS] Boot CPU MPIDR correct (0x0)
+161:[FILTER] tests=test_cancel_seen_with_the_turn_taken_derives_nothing,test_dead_logged_in_sessions_give_everything_back,test_lost_client_gives_up_its_place_in_the_queue,test_each_scrypt_request_refused_is_nomem_for_all,test_stop_while_waiting_for_the_client_is_a_stop,test_stop_during_queued_check,test_shrink_that_cannot_leave_the_large_region_fails,test_large_region_boundary_is_the_requested_size,test_large_request_falls_back_small_one_does_not,test_guessing_checks_do_not_keep_right_password_out,test_check_without_turn_reports_busy,test_killed_waiter_does_not_block_the_queue,test_kill_of_que
+169:  [ITER 1/1]  [PASS] test_check_without_turn_reports_busy (1186480 us)
+170:  3 guessing tasks (18 wrong-password checks): right password rc 0 0 0 0 0, checks ahead 2 3 3 3 3, 1280 1433 1508 1662 1796 ms; at most 1 at a time
+171:  [ITER 1/1]  [PASS] test_guessing_checks_do_not_keep_right_password_out (9299683 us)
+172:  killed waiter: kill of the holder rc -4, of the waiter rc 0; next check rc 0 after 596 ms, 1 dropped from the queue, holder rc 0
+173:  [ITER 1/1]  [PASS] test_killed_waiter_does_not_block_the_queue (945242 us)
+175:[SSHD] conn 2: no KEX/auth within 8000 ms, dropping
+177:[SSHD] conn 3: no KEX/auth within 8000 ms, dropping
+179:  session task: right password answer 0 authed 1; wrong password answer 1 authed 0 disconnect 0; unknown user answer 1 authed 0 disconnect 0
+180:  [ITER 1/1]  [PASS] test_session_login_and_failure_answers (8265634 us)
+181:[SSHD] conn 4: ended before login (sshd stop, or its task was killed)
+182:[SSHD] conn 4: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+184:  sshd stop with a check queued: 1 asked to end; right after it slot held 1, wolfSSH object kept 1, 3 of 4 slots free; then answer 2 authed 0, 1 derivation, holder rc 0
+185:  [ITER 1/1]  [PASS] test_stop_during_queued_check (546330 us)
+186:[SSHD] conn 5: ended before login (sshd stop, or its task was killed)
+187:[SSHD] conn 5: disconnect message sent, reason 11
+189:  kill of a session with its check queued: kill rc 0; slot free 1, callback answer 2, disconnect 11, 0 left in the queue, cancelled +1, reaped +0
+190:  [ITER 1/1]  [PASS] test_kill_of_queued_session_keeps_nothing (615855 us)
+191:  reason to stop arrives just before the turn is taken: known user rc -14 (asked 2 times), unknown user rc -14 (asked 2 times), 0 derivations, cancelled +2, 0 left in the queue; next check rc 0
+192:  [ITER 1/1]  [PASS] test_cancel_seen_with_the_turn_taken_derives_nothing (438186 us)
+193:  heap requests of one check: known user 3 (1024, 1048576, 1024 bytes ...), unknown user 3 (1024, 1048576, 1024 bytes ...)
+194:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+195:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+196:  request 1 (1024 bytes) refused: right password rc -13, wrong password rc -13, unknown user rc -13
+197:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+198:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+199:  request 2 (1048576 bytes) refused: right password rc -13, wrong password rc -13, unknown user rc -13
+200:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+201:[PASSWD] wc_scrypt failed: rc=-125 (log2_n=10 r=8 p=1)
+202:  request 3 (1024 bytes) refused: right password rc -13, wrong password rc -13, unknown user rc -13
+203:  [ITER 1/1]  [PASS] test_each_scrypt_request_refused_is_nomem_for_all (606794 us)
+204:[SSHD] conn 6: peer disconnected during KEX
+206:[SSHD] conn 7: peer disconnected during KEX
+208:[SSHD] conn 8: peer disconnected during KEX
+210:  3 clients lost with their checks queued (2 resets, 1 FIN) while another check holds the turn: sessions over 1 with the turn still held 1, 1 derivation, 0 left in the queue; kex_fail +3, cancelled +0, pw_not_checked +0; disconnect messages tried 0 0 0; password copies wiped 1 1 1
+211:  [ITER 1/1]  [PASS] test_lost_client_gives_up_its_place_in_the_queue (470655 us)
+212:[SSHD] conn 9: ended before login (sshd stop, or its task was killed)
+213:[SSHD] conn 9: disconnect message (reason 11) not sent: the connection is closed already, or takes no data
+215:  sshd stop while a session waits for its client: answer 1, 1 asked to end; cancelled +1, kex_fail +0; disconnect messages tried 1, sent 0
+216:  [ITER 1/1]  [PASS] test_stop_while_waiting_for_the_client_is_a_stop (463202 us)
+217:  kbuf regions (one per shell I/O object): 0 before, 4 with the sessions logged in, 0 after
+222:  4 logged-in sessions killed, then a new connection's look: all slots were taken 1, 4 killed, 0 asked to end; 4 of 4 slots free, shell sessions in use 0 -> 4 -> 0, 4 orphans released, reaped +4; then 4 of 4 new logins
+223:  kbuf regions (one per shell I/O object): 0 before, 4 with the sessions logged in, 0 after
+228:  4 logged-in sessions killed, then sshd stop: all slots were taken 1, 4 killed, 0 asked to end; 4 of 4 slots free, shell sessions in use 0 -> 4 -> 0, 4 orphans released, reaped +4; then 4 of 4 new logins
+229:  [ITER 1/1]  [PASS] test_dead_logged_in_sessions_give_everything_back (3909662 us)
+230:  [ITER 1/1]  [PASS] test_large_request_falls_back_small_one_does_not (432 us)
+231:  1 MB - 1 small: 1, 1 MB - 15 small: 1, 2 MB large: 1, shrunk to 4 KB small: 1 (bytes kept: 1), 4 MB shrunk to 2 MB in place: 1
+232:  [ITER 1/1]  [PASS] test_large_region_boundary_is_the_requested_size (1318 us)
+233:  small-block region full (26 blocks held, 4 KB more refused: 1): shrink of a 2 MB block to 4 KB failed, bytes kept 1; 32 MB after its owner freed it: fits; the same shrink with room again moved the block out: 1
+234:  [ITER 1/1]  [PASS] test_shrink_that_cannot_leave_the_large_region_fails (1818 us)
+236:[FILTER] Summary
+237:[FILTER] [PASS] test_cancel_seen_with_the_turn_taken_derives_nothing: runs=1 passed=1 failed=0 ignored=0 us min=438186 avg=438186 max=438186
+238:[FILTER] [PASS] test_dead_logged_in_sessions_give_everything_back: runs=1 passed=1 failed=0 ignored=0 us min=3909662 avg=3909662 max=3909662
+239:[FILTER] [PASS] test_lost_client_gives_up_its_place_in_the_queue: runs=1 passed=1 failed=0 ignored=0 us min=470655 avg=470655 max=470655
+240:[FILTER] [PASS] test_each_scrypt_request_refused_is_nomem_for_all: runs=1 passed=1 failed=0 ignored=0 us min=606794 avg=606794 max=606794
+241:[FILTER] [PASS] test_stop_while_waiting_for_the_client_is_a_stop: runs=1 passed=1 failed=0 ignored=0 us min=463202 avg=463202 max=463202
+242:[FILTER] [PASS] test_stop_during_queued_check: runs=1 passed=1 failed=0 ignored=0 us min=546330 avg=546330 max=546330
+243:[FILTER] [PASS] test_shrink_that_cannot_leave_the_large_region_fails: runs=1 passed=1 failed=0 ignored=0 us min=1818 avg=1818 max=1818
+244:[FILTER] [PASS] test_large_region_boundary_is_the_requested_size: runs=1 passed=1 failed=0 ignored=0 us min=1318 avg=1318 max=1318
+245:[FILTER] [PASS] test_large_request_falls_back_small_one_does_not: runs=1 passed=1 failed=0 ignored=0 us min=432 avg=432 max=432
+246:[FILTER] [PASS] test_guessing_checks_do_not_keep_right_password_out: runs=1 passed=1 failed=0 ignored=0 us min=9299683 avg=9299683 max=9299683
+247:[FILTER] [PASS] test_check_without_turn_reports_busy: runs=1 passed=1 failed=0 ignored=0 us min=1186480 avg=1186480 max=1186480
+248:[FILTER] [PASS] test_killed_waiter_does_not_block_the_queue: runs=1 passed=1 failed=0 ignored=0 us min=945242 avg=945242 max=945242
+249:[FILTER] [PASS] test_kill_of_queued_session_keeps_nothing: runs=1 passed=1 failed=0 ignored=0 us min=615855 avg=615855 max=615855
+250:[FILTER] [PASS] test_session_login_and_failure_answers: runs=1 passed=1 failed=0 ignored=0 us min=8265634 avg=8265634 max=8265634
+259:[PDW] [PASS] no unexpected witness report
+265:[PASS] All test suites passed!
+--- end of make output ---
+[PASS] a closed file, then sync+cut, was read in boot 6
+[PASS] an open file, then sync+cut, was read in boot 6
+[PASS] /mnt/files/p1551.txt written in boot 1 was read in boot 6
+[PASS] kernel_2712.img on the boot partition is unchanged
+[PASS] config.txt on the boot partition is unchanged
+[PASS] the kernel added only slmstore/files.lfs to the boot partition
+make exit status: 0

@@ -33,14 +33,66 @@ enum sshd_status_code {
     SSHD_E_ENTROPY      = -6,   /* jitter-only boot entropy: refused (#1648) */
 };
 
+/*
+ * Why a session that has not logged in yet must end now, in the order in
+ * which the reasons are looked for (`sshd stop` also resets the
+ * connection, so it is asked about first). The table of what each reason
+ * does in each phase is in docs/ssh.md ("How a session ends before login").
+ */
+enum sshd_end {
+    SSHD_END_NONE = 0,
+    SSHD_END_STOP,          /* `sshd stop` */
+    SSHD_END_KILL,          /* a kill of the session task, as a request
+                               (kill_defer.h) */
+    SSHD_END_TRANSPORT,     /* the TCP connection is lost (reset, keepalive,
+                               `net restart`), or the client closed it */
+    SSHD_END_DEADLINE,      /* the pre-auth deadline has passed */
+};
+
+/* Where a login is; set by the session task as it goes. */
+enum sshd_phase {
+    SSHD_PHASE_KEX = 0,         /* key exchange, or no authentication
+                                   request yet */
+    SSHD_PHASE_AUTH_ENTRY,      /* a request arrived and was not looked at:
+                                   the session had to end already */
+    SSHD_PHASE_AUTH_CHECK,      /* in the password queue or in the check;
+                                   never the phase a session ends in, the
+                                   callback sets another before it returns */
+    SSHD_PHASE_NOT_CHECKED,     /* the check came back without a
+                                   derivation: no turn, or no memory */
+    SSHD_PHASE_RESULT_UNUSED,   /* the check ran; its result came too late
+                                   to be used */
+    SSHD_PHASE_ANSWERED,        /* a request was answered with a failure;
+                                   waiting for the client's next message */
+    SSHD_PHASE_ACCEPTED,        /* the password was accepted; the client
+                                   has not opened its session yet (channel
+                                   open, shell request) */
+    SSHD_PHASE_DONE,            /* wolfSSH_accept reported the login done */
+};
+
 struct sshd_stats {
     bool     running;
     uint16_t port;
     uint32_t connections_accepted;
     uint32_t kex_completed;          /* connections that reached WS_SUCCESS */
-    uint32_t kex_failed;             /* connections that errored during accept */
-    uint32_t kex_timeouts;           /* of kex_failed: hit the pre-auth deadline */
-    uint32_t active;                 /* currently open sessions */
+    uint32_t kex_failed;             /* connections that ended before login
+                                      * by a wolfSSH error, a lost or closed
+                                      * connection, or the deadline */
+    uint32_t kex_timeouts;           /* of kex_failed: ended by the pre-auth
+                                      * deadline (SSHD_END_DEADLINE) */
+    uint32_t auth_not_checked;       /* logins ended because a password was
+                                      * waiting or being checked and got no
+                                      * turn, or no result, before the
+                                      * deadline, or no memory; not counted
+                                      * in kex_failed (#1838) */
+    uint32_t sessions_cancelled;     /* ended before login by `sshd stop` or
+                                      * a kill request for the session task */
+    uint32_t sessions_reaped;        /* slots given back for a session task
+                                      * that was gone without closing its
+                                      * slot, before or after login */
+    uint32_t active;                 /* currently open sessions; after `sshd
+                                      * stop` it falls as the session tasks
+                                      * finish */
     /* Diagnostics surfaced for `sshd status` so operators can debug
      * a KEX failure even when the session task's uart_printf is
      * silenced by the Jetson cross-CPU UART policy. Last-failure

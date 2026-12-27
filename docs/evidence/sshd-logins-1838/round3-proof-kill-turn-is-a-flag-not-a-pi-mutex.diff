@@ -1,0 +1,40 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 5fc469948..47975ef9b 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -439,7 +439,7 @@ static DEFINE_SPINLOCK(g_kdf_q_lock);
+ static struct kdf_waiter g_kdf_q[KDF_QUEUE_CAP];    /* [0] is served next */
+ static uint32_t          g_kdf_q_len;
+ static uint32_t          g_kdf_ticket;
+-static pi_mutex_t        g_kdf_mutex = PI_MUTEX_INIT;
++static bool              g_kdf_turn_taken;   /* MUTATION: a flag, not a pi_mutex */
+ static struct passwd_kdf_stats g_kdf_stats;         /* under g_kdf_q_lock */
+ 
+ static uint64_t kdf_elapsed_ms(uint64_t from, uint64_t to, uint64_t freq)
+@@ -569,7 +569,7 @@ static int kdf_enter(const struct passwd_wait *w)
+                 passwd_test_before_turn_hook();
+             }
+ #endif
+-            if (pi_mutex_trylock(&g_kdf_mutex)) {
++            if (!__atomic_test_and_set(&g_kdf_turn_taken, __ATOMIC_ACQUIRE)) {
+                 /* The task may have been off its CPU for any time between
+                  * the look above and here: test again, with the turn. That
+                  * goes for the caller's own reason to stop too (a server
+@@ -592,7 +592,7 @@ static int kdf_enter(const struct passwd_wait *w)
+                 }
+                 spin_unlock_irqrestore(&g_kdf_q_lock, flags);
+                 if (mine) return PASSWD_OK;
+-                pi_mutex_unlock(&g_kdf_mutex);
++                __atomic_clear(&g_kdf_turn_taken, __ATOMIC_RELEASE);
+                 return stop ? PASSWD_E_CANCELLED : PASSWD_E_BUSY;
+             }
+         }
+@@ -605,7 +605,7 @@ static int kdf_enter(const struct passwd_wait *w)
+ 
+ static void kdf_exit(void)
+ {
+-    pi_mutex_unlock(&g_kdf_mutex);
++    __atomic_clear(&g_kdf_turn_taken, __ATOMIC_RELEASE);
+ }
+ 
+ static void kdf_count_nomem(void)

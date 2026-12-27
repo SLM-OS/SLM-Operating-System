@@ -723,28 +723,267 @@ matches what OpenSSH 6.8+ prompts for on first connection.
 ### Hardening
 
 DoS resistance is a partial gap. Every wrong-password attempt runs
-one scrypt (N=2^15, r=8, p=1, a 32 MB working buffer; its time on the
-boards has not been measured), and there's no per-IP rate limit or
+one scrypt (N=2^15, r=8, p=1, a 32 MB working buffer; one check took
+0.3 s on jetson-nano-2 and 0.5 to 0.6 s on pi-5-2 on build `47e29a97d`,
+2026-12-27, read from the step between the logins of a simultaneous
+round, 102 values per board, in the `-47e29a97d-logins.txt` files of
+`docs/evidence/sshd-logins-1838/`), and there's no per-IP rate limit or
 connection-rate cap (#896). Slot occupancy is bounded: a
 connection that hasn't finished KEX and auth within 60 s
 (`SSHD_PREAUTH_TIMEOUT_S`) is dropped, so idle connects can no
 longer hold every slot (#1067).
 
-Unknown usernames are rejected without running scrypt, so they
-answer faster than a wrong password, by one scrypt's time, and are
-distinguishable by timing (the wire response is the same). Equalising that by
-running scrypt for unknown users was considered and rejected: each
-scrypt needs 32 MB of the 48 MB wolfssl heap, so it would let any
-username burn one scrypt and 32 MB per attempt and block concurrent
-legitimate logins. It belongs with per-IP backoff, below.
+Unknown usernames are rejected without running scrypt, so when a
+password check could be done they answer faster than a wrong password,
+by one scrypt's time, and are distinguishable by timing (the wire
+response is the same). Equalising that by running scrypt for unknown
+users was considered and rejected: each scrypt needs 32 MB of the 48 MB
+wolfssl heap, so it would let any username burn one scrypt and 32 MB per
+attempt and delay concurrent legitimate logins by a whole check. It
+belongs with per-IP backoff, below.
+
+That decision stands, and since #1838 it no longer makes the two kinds
+of name differ in what they are told when a check cannot be done. A
+login for an unknown name takes its turn in the same queue as a real
+check and, in its turn, makes the three heap requests that scrypt makes
+(1 KB, the 32 MB working buffer, 1 KB; all three held together, as
+scrypt holds them) and gives them straight back (`unknown_user_in_turn`
+in `kernel/net/ssh/passwd.c`; no derivation, a few microseconds).
+`test_each_scrypt_request_refused_is_nomem_for_all` refuses each of the
+three requests in turn and checks that a known and an unknown name get
+the same result; it reads the sizes scrypt asks for from a real
+derivation, so a wolfCrypt update that changes them fails the test. So
+with no turn before the login
+deadline, with no memory for scrypt, or after `sshd stop` or a kill, an
+unknown name gets the same disconnect as a known one (reason 12, 7 or
+11, "Password checks run one at a time" below), not the failure answer
+that a known name would not have got. What remains distinguishable is
+timing, in two forms. When the check can be done, an unknown name is
+answered sooner by one scrypt's time (above). And near the deadline the
+two can end differently for the same reason: a known name's turn lasts
+one derivation, an unknown name's a few microseconds, so a turn that
+comes up with less than one derivation's time left gives a known name
+"no result before the deadline" (disconnect reason 12, console `no
+result from scrypt before the login deadline`) where an unknown name
+still gets the failure answer. The same claim therefore holds only for
+the cases where no derivation starts (no turn, no memory, stop, kill, a
+lost connection), not for "no result before the deadline". A client can
+reach that window only by holding a connection for nearly 60 s per
+probe.
+
+#### Password checks run one at a time
+
+One scrypt needs 32 MB and the wolfssl heap that all SSH sessions share
+has 48 MiB to hand out, so two checks cannot run at the same moment.
+(The heap takes 64 MiB of RAM: the page allocator rounds the 12 288 pages
+up to a power of two, and the last 16 MiB of that block are not used. It
+is taken from the page allocator at the first request to the heap, in
+practice the host-key load at `sshd start` or the first `adduser`, and
+kept until the next boot; if the page allocator has no such block the
+request fails, and the next request tries again. Only builds that have SSH take it: `NET_SSHD=ON` on ARM64. An
+x86-64 image and a `NET_SSHD=OFF` image have no wolfssl heap.) Until #1838 the
+second one got no memory and its client was told that the password was
+wrong: issue #1838 reports that in 57 rounds of three logins at once, 57
+of 171 got in (the issue's own text; no file of that run is in the
+repository). Now every
+scrypt derivation (a login's check, `adduser`, `passwd`) takes its turn in
+one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
+
+- **Order.** First come, first served. A caller sleeps until its turn and
+  is served after the callers that were queued when it arrived; a client
+  that tries again queues at the end. The queue has 16 places
+  (`KDF_QUEUE_CAP`): the 4 SSH connections and up to 12 shells in
+  `adduser` or `passwd`. A caller that finds all 16 taken by live
+  callers is refused at once (`PASSWD_E_BUSY`), not queued. A waiter
+  looks for its turn every 10 ms (`KDF_POLL_MS`). That is the sleep it
+  asks for, not a bound on when it runs: the sleep ends at a scheduler
+  tick (10 ms apart), and the task then waits for CPU 0 like any other.
+- **Bound on what a guessing client costs others.** A connection has at
+  most one check in the queue, and sshd has `SSHD_MAX_SESSIONS` = 4
+  connections. So a login's check waits for at most **3 checks** of other
+  SSH connections, whatever passwords those send and however often they
+  try, plus one for each shell that runs `adduser` or `passwd` at that
+  moment. A login for an unknown name has a place in the queue too, but
+  its turn takes no scrypt time. In time the bound is 3 scrypt runs: 19
+  to 27 s under QEMU's emulation on the development host, where one check
+  took 6.3 to 8.9 s (mean 7.0 s) in the run of 2026-12-27 on build
+  `47e29a97d` (host load average 1.9 to 3.7; on a busier host an earlier
+  build read 7.7 to 13.4 s). Measured on the boards (2026-12-27, build `47e29a97d`,
+  40 logins each beside three clients that sent a wrong password again
+  the moment the last one was answered):
+  a login took at most 1.4 s on jetson-nano-2 (0.6 to 0.7 s alone) and at
+  most 2.6 s on pi-5-2 (1.2 to 1.3 s alone), key exchange included. The
+  Jetson ran in the clock governor's auto mode, as a login normally does,
+  not `clocks fixed`; its times are what a client sees, not a benchmark.
+  `test_guessing_checks_do_not_keep_right_password_out` checks the count,
+  and `make test-sshd-logins` a login beside three clients that keep
+  sending a wrong password.
+- **Memory for the check.** The first 32 MB + 4 KB of the wolfssl heap
+  take only requests of 1 MB or more, which in practice is scrypt's
+  buffer; session state, keys and packet buffers come from the other
+  16 MB (`kernel/net/ssh/wolf_heap.c`). Without that split, small blocks
+  allocated between and during checks ended up at both ends of the 32 MB
+  run, and a check then got no memory although nothing else used it: on
+  jetson-nano-1, on build `68a4f8485` (the queue without the split), 7 of
+  80 wrong-password attempts and 1 of 20 right-password logins ended that
+  way beside three guessing clients
+  (`jetson-nano-1-68a4f8485-logins-guess4-before-heap-fix.txt`). With the
+  split, on build `51755bc76`: 0 of 257 and 0 of 40 on jetson-nano-2, 0 of
+  222 and 0 of 40 on pi-5-2 (the `-51755bc76-logins.txt` files of
+  `docs/evidence/sshd-logins-1838/`; neither console has a `wc_scrypt
+  failed` or `password not checked` line). The same on build
+  `47e29a97d`, the code with #1918 merged in: 0 of 187 and 0 of 40 on
+  jetson-nano-2, 0 of 192 and 0 of 40 on pi-5-2 (the
+  `-47e29a97d-logins.txt` files; the pi-5-2 console file has neither
+  line; the jetson-nano-2 console was not captured whole in that run).
+  What the
+  16 MB must hold is the state of 4 sessions; a session that could not
+  allocate fails by itself and does not take a check's memory.
+- **What the bound does not cover.** The four connection slots themselves:
+  a client that holds all four keeps others from connecting at all. One
+  connection holds its slot for up to the 60 s pre-auth deadline, plus
+  one check if its derivation began just before the deadline (a
+  derivation is not interrupted). A client that connects again each time
+  it is dropped can keep the slots taken for as long as it likes: sshd
+  has no limit per source address or on the connection rate (#896, the
+  follow-ups below). And CPU time: a check runs on CPU 0 with the other
+  sessions. The console is not bounded either: every session that ends
+  before login prints one line, so a client that guesses and closes
+  writes one console line per connection (631 such lines on
+  jetson-nano-2 in the run of 2026-12-27, build `51755bc76`); a limit on
+  that belongs with the connection-rate limit (#896).
+- **The login deadline covers the check.** A login has 60 s from the
+  start of its session to the end of authentication
+  (`SSHD_PREAUTH_TIMEOUT_S`), and the password check gets that deadline
+  itself, not a count of what was left when the check began: the wait
+  for the turn ends at it, a turn that comes up after it is not taken
+  (no derivation starts, also when the queue is empty and the turn
+  free), and a result that arrives after it is not used, whether it says
+  right or wrong. A login whose remaining messages arrive after the
+  deadline is dropped as well. `adduser` and `passwd` wait 60 s for
+  their turn, counted from the command.
+- **A check that could not be done is not a wrong password.** With no
+  turn or no result before the deadline (`PASSWD_E_BUSY`), or no memory
+  for scrypt even alone (`PASSWD_E_NOMEM`), sshd sends no "wrong
+  password" answer: it ends the connection with an SSH disconnect
+  message, reason 12 (too many connections) or 7 (service not
+  available), which OpenSSH shows as
+  `Received disconnect from <host> port <port>:12:` in place of
+  `Permission denied`. The console says
+  `[SSHD] conn <n>: password not checked (<why>), ending the connection
+  with disconnect reason <r>; not a wrong password`, and `sshd status`
+  counts these logins as `pw_not_checked`, apart from `kex_fail`. A
+  login that `sshd stop` or a kill ended (`PASSWD_E_CANCELLED` if its
+  check was still queued) is not one of these: it is counted as
+  `cancelled`, and sshd tries to send reason 11 (by application). A
+  login whose connection was lost or closed by the client (the client
+  went away, `net restart` aborted the connection) is counted as a
+  failed handshake (`kex_fail`), and nothing is sent. In both cases a
+  check that was still queued is given up at the queue's next look,
+  without a derivation, also when bytes from the client were still
+  unread. Every disconnect message is best effort: one attempt, with the
+  connection closed (after a kill, reset) right after it. After a kill or
+  at the deadline the TCP connection is still open and the client
+  normally gets it. `sshd stop` has reset the connection of every
+  session before the session task wakes (#1918), so there the send fails
+  and the client sees its connection reset with no message. The console tells the two apart, after the
+  attempt: `disconnect message sent, reason 11` or `disconnect message
+  (reason 11) not sent: the connection is closed already, or takes no
+  data` ("sent" means that lwIP took the bytes, not that the client
+  read them). Known and unknown user names are treated the same in each
+  case where no derivation starts (the exception, a result that comes
+  after the deadline, is under "Hardening" above). wolfSSH's disconnect
+  carries no text, so the reason number is all a client gets. sshd keeps
+  no count of failed guesses (no backoff yet, below); a client's own
+  count of wrong passwords is not touched either, since it never gets
+  the failure answer. The full list of how a session can end before
+  login, with the counter and console line of each:
+  [`ssh.md`](ssh.md#how-a-session-ends-before-login).
+- **Kill and `sshd stop`.** The task whose turn it is cannot be killed
+  until its scrypt has returned (`kill` reports it as holding a lock): a
+  task killed inside scrypt would keep the 32 MB until the next boot.
+  A place in the queue is dropped only when its task can never run again
+  (`kill_defer_task_gone`: the task's slot generation, not a guess from
+  elapsed time), so a waiter that is alive but slow keeps its place, and
+  a full queue of dead places is cleared before a caller is refused. The
+  head of the queue confirms that it is still the head, and still within
+  its deadline, after it has taken the turn. It also asks once more,
+  with the turn taken, whether its session must end (a stop, a kill, a lost client); if
+  so it gives the turn back and derives nothing
+  (`test_cancel_seen_with_the_turn_taken_derives_nothing`).
+  An SSH session's task runs key exchange and authentication inside a
+  kill-deferred section (`kernel/include/kill_defer.h`): the shell's
+  `kill` of it while its check waits becomes a request, the wait ends
+  at the waiter's next look (10 ms sleeps), the copy of the password is
+  wiped, a disconnect message is tried, the connection is reset and the
+  session's wolfSSH object and connection slot are freed by the task
+  itself. The copy of
+  the password that is checked lives in the connection slot, not on the
+  task's stack, and whoever closes the slot wipes it. So a session
+  task that is gone without its own cleanup (a raw `task_kill`, or the
+  forced kill after the section's bound, 30 s once a wolfSSH call has
+  begun) leaves no password behind once the release task of #1918
+  (`kernel/src/session_reap.c`, started from `net_poll()` and at the end
+  of a `kill`) has closed its slot (`reaped=` in `sshd status`;
+  `test_slot_of_dead_session_task_is_given_back` reads the bytes before
+  and after). Not covered: the copies inside wolfSSH (the decrypted
+  packet in the session's input buffer, #1914) and whatever else such a
+  task had on its stack (#1500). `sshd stop`
+  closes the listener, resets the connection of every session and marks
+  each session's slot as ending; a task asleep in the wait for its check's turn,
+  or waiting for its client's next message, sees the request at its next
+  look and is counted as `cancelled`, not as a failed handshake, and it
+  frees its own wolfSSH object and slot. A stop that arrives while
+  `wolfSSH_accept` is at work on a client's message is seen there too:
+  the receive hook hands over no more bytes and the user-auth callback
+  answers nothing, so a request that arrives after the stop is neither
+  refused nor queued. The console line says why the session ended and
+  where the login was, for example `[SSHD] conn <n>: ended before login:
+  sshd stop, with a password waiting to be checked; no check ran`
+  ([`ssh.md`](ssh.md#how-a-session-ends-before-login) has every reason
+  and phase). The slot stays taken until
+  then, so a listener started again at once cannot hand it to a new
+  connection. What a session holds, and who releases each thing when
+  its task dies at any point, is in
+  [`ssh.md`](ssh.md#what-a-session-holds).
+- **A session task killed after login.** The slot of a logged-in session
+  whose task is gone (the shell's `kill` of it while its shell runs, a
+  raw `task_kill`) is released by the release task of #1918
+  (`conn_task_killed()` → `conn_reap_release()` → `conn_release()` in
+  `kernel/net/ssh/sshd.c`): the connection is reset, the Lua state is
+  dropped, and the shell I/O object, the shell session's place in the
+  pool and the slot are given back. So four killed sessions do not use
+  up sshd's four slots until the next boot
+  (`test_dead_logged_in_sessions_give_everything_back`: after it, four
+  new logins get in, with and without an `sshd stop` between). Not given
+  back: anything else the killed task held outside sshd (#1500).
+
+The scrypt parameters are unchanged.
+
+Two weaknesses found in the review of #1838 are on `main` as well and
+are not fixed by it: wolfSSH does not check a password request's length
+field against the packet before it calls the user-auth callback, so the
+callback can copy up to 128 bytes from beyond the payload into the
+password candidate (an out-of-bounds read before login; nothing is sent
+back, #1913); and the decrypted password in the session's wolfSSH input
+buffer and scrypt's 32 MB working buffer go back to the wolfssl heap
+without being wiped (#1914).
 
 Follow-ups:
+
+- ☐🎫 Check `passwordSz` against the packet length in the vendored
+      wolfSSH — #1913
+- ☐🎫 Wipe the wolfSSH input buffer and scrypt's working buffer before
+      they are freed — #1914
 
 - ☐ Per-source-IP failure backoff (1 s after 3 fails, 10 s
       after 10, 60 s after 30 — reset on success or 5 min idle).
 - ☐ Connection-rate cap per source IP.
 - ✅ Drop a connection after N seconds of stalled auth (60 s
       pre-auth deadline, #1067).
+- ✅ One scrypt at a time, so that logins at the same moment all get
+      their memory and a guessing client delays another login by at most
+      3 checks (#1838, "Password checks run one at a time" above).
 - ☐ Pre-auth memory + CPU ceiling.
 - ☐ Run hydra at 100 conn/s for 60 s; confirm a concurrent
       UART shell session stays responsive.
@@ -789,4 +1028,4 @@ clients.
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 26 December 2026*

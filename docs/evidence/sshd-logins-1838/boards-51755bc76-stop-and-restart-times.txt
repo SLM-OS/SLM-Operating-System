@@ -1,0 +1,96 @@
+jetson-nano-2 and pi-5-2, 2026-12-27: `sshd stop`, the `sshd start` after
+it, and `net restart`, on build 51755bc76 (NET_SSHD=ON; the code is that of
+aa5af6525, the two commits differ only in files under docs/evidence/).
+
+Times are UTC, this session's own clock, from the labctl-calls files:
+"sent" is when the call left, "answered" when its result arrived. For a call
+that needs a confirmation token the record leaves the round trip out, so
+"sent" is the first of the two calls and the command reached the board
+shortly before "answered". The console lines are in the -console.txt files.
+
+Load behind every stop and restart (stopload.sh in this session's scratch
+directory, not kept): one logged-in session held open; two connections
+that had sent nothing (-preauth-connection-1/2.txt); then
+scripts/sshd-logins.py with one round of 2 logins, 40 logins alone and 40
+logins beside three clients that sent a wrong password again the moment
+the last one was answered (--guess-pause 0). The stop or restart was sent
+while the guessing clients ran, so that the queue was occupied.
+
+jetson-nano-2 (one cold boot, 55 s off)
+
+  sshd stop    sent 16:08:21.83, answered 16:08:22.01
+               "[SSHD] stopped; 4 sessions asked to end"
+               conn 525: ended during key exchange or before an
+                         authentication request
+               conn 524: ended with a password waiting to be checked; no
+                         check ran
+               conn 523: ended during its password check; the result was
+                         not used
+               (the fourth was the logged-in session)
+               sshd status at 16:08:57: stopped, cancelled=3 reaped=0
+  sshd start   answered 16:10:31.26 (129 s after the stop): listening
+               No start was tried earlier than that in this run; the
+               refusal of a start within about 120 s (#1900) is in the
+               runs of 7ec06d77f.
+               then 18 of 18 logins (-stop1-logins-after-restart.txt)
+
+  net restart  sent 16:12:02.17, answered 16:12:02.46
+               conn 607: connection lost during its password check; the
+                         result was not used
+               conn 608, 609: connection lost during key exchange or
+                         before an authentication request
+               "sshd listening again on port 2222"; DHCP bound again; the
+               logins of the load went on (33 of the 40 timed logins ok;
+               the 7 at the restart were reset)
+               then 18 of 18 logins (-netrestart-logins-after-restart.txt)
+  net restart  sent 16:16:00.51, answered 16:16:00.93
+               conn 924, 925: connection lost during key exchange or
+                         before an authentication request
+               then 18 of 18 logins (-netrestart2-logins-after-restart.txt)
+               No session with a password waiting for its turn was caught
+               by a `net restart` on this board (one check takes 0.3 s
+               here, so the queue is seldom occupied); the stop above
+               caught one, and pi-5-2's `net restart` below did.
+  last sshd status (16:18:28): running accepted=1117 kex_ok=476
+               kex_fail=638 active=0 timeouts=0 cancelled=3 reaped=0
+
+pi-5-2 (two cold boots of the build; boot 1 below)
+
+  sshd stop    sent 16:31:36.07, answered 16:31:36.23
+               "[SSHD] stopped; 4 sessions asked to end"
+               conn 471: ended during key exchange or before an
+                         authentication request
+               conn 470: ended with a password waiting to be checked; no
+                         check ran
+               conn 469: ended during its password check; the result was
+                         not used
+               sshd status at 16:31:41: stopped, accepted=471 kex_ok=276
+               kex_fail=192 cancelled=3 reaped=0
+  sshd start   answered 16:33:47.23 (131 s after the stop): listening
+               then 18 of 18 logins (-stop1-logins-after-restart.txt)
+
+  net restart  answered 16:35:51.57 (the capture ran 4.1 s)
+               conn 546: connection lost during key exchange or before an
+                         authentication request
+               conn 545: connection lost with a password waiting to be
+                         checked; no check ran
+               conn 544: connection lost during its password check; the
+                         result was not used
+               "sshd listening again on port 2222"
+               sshd status at 16:38:24: running accepted=546 kex_ok=337
+               kex_fail=206 active=0 cancelled=3 reaped=0
+               NO logins after this restart: the board's Ethernet received
+               nothing afterwards (DHCP timed out, `net status` RX counter
+               frozen at 17400 packets while TX rose; `ifconfig dhcp` and a
+               second `net restart` at 16:39:40 did not help). That is
+               #1919, not this change: the card's own kernel (build
+               c145bd4d, main of 2026-12-17) did the same on a fresh boot
+               with no client connected (16:43:10), and so did this build
+               on its second boot with no client connected (16:41:33).
+
+  Boot 2 (off 16:40:10.8 by labctl's clock, power_on answered at about
+  16:40:38): "host key: loaded from /mnt/files/etc/ssh/host_ed25519_key",
+  fingerprint SHA256:apbxKG3j5eePFgmpzMwuBouBFuAKJTpIGdb9hLG75as on the
+  console (`sshd fingerprint`) and from the host (ssh-keyscan), the same as
+  boot 1 printed when it generated the key; 18 of 18 logins with the stored
+  passwd file (-boot2-logins-stored-key.txt).

@@ -156,7 +156,11 @@ it) and sshd (`NET_SSHD` builds). `net_shutdown` records which of them were
 running and on which port, calls each row's release function, and aborts the
 active and TIME-WAIT connections; `net_init` then restarts the recorded ones.
 Open sessions do not survive: `net restart` over telnet ends that session
-(the command says so first). A listening pcb that no row owns is left open
+(the command says so first). **On a Pi 5 the Ethernet receives nothing
+after `net restart`** (#1919, seen on pi-5-2 on 2026-12-27, 4 of 4
+restarts on two builds): the link and the listeners come back, DHCP then
+times out, and only a power cycle brings the network back. On
+jetson-nano-2 the same command rebinds DHCP (2 of 2 that day). A listening pcb that no row owns is left open
 with a `listen pcb on port N has no owner row` warning: only the code that
 holds a pcb may free it, and a new listening service adds a row. A service
 stopped while the network is down (after `net_shutdown`, or after a failed
