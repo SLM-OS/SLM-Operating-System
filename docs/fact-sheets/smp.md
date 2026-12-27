@@ -19,7 +19,7 @@ Cross-platform symmetric-multiprocessing bring-up and runtime behavior.
 | Spinlock model | LDAXR/STXR | Runtime `spinlock_hw_enabled`; barrier-only pre-MMU, LDAXR/STXR/STLR after | Runtime `spinlock_hw_enabled`; same as Pi 5 | Atomic exchange (`xchg`) |
 | Work stealing | OFF (opt in with `WORK_STEALING=ON`) | ON | ON | ON |
 | Multi-core integration tests | `kernel/tests/test_integration.c` | Same | Same | Same |
-| Secondary that stops | — | `cpu_supervisor` restarts it through PSCI; `cpu resurrect <N>` | — | — |
+| Secondary that stops | Stays halted | `cpu_supervisor` settles its tasks and restarts it through PSCI, unless it is the third fault within an hour or it died with a scheduler lock; `cpu resurrect <N>` | Stays halted | Stays halted |
 | CPU clock at boot | — | — | All cores set to CPU 0's multiplier (`tegra234_cpufreq_sync_to_boot_cpu`, #1053) | — |
 | SMP-safe UART lock | IRQ-saving spinlock | IRQ-saving spinlock | IRQ-saving spinlock | IRQ-saving spinlock |
 | CPU 0 idle behavior | WFI (timer wakes) | WFI (timer wakes) | WFI (HW tick default, timer wakes) / spin-yield under `JETSON_HW_TICK=OFF` | HLT |
