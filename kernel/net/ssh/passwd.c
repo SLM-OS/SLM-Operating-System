@@ -161,6 +161,43 @@ struct passwd_entry {
 
 static int parse_line(char *line, struct passwd_entry *out, bool one_spelling);
 
+/*
+ * The user-name grammar of a user file (review round 2, C6), in bytes:
+ *
+ *   1 to PASSWD_MAX_USERNAME_LEN (32) bytes; no ':' (it ends the name);
+ *   no byte below 0x20 and no 0x7F (control characters); the first byte
+ *   is not '#' (the line would be a comment).
+ *
+ * Bytes 0x80 to 0xFF are allowed and not interpreted: the file has no
+ * character encoding, a name is compared byte for byte, and its length
+ * is counted in bytes. scripts/slmos-ssh-state.py (name_ok) applies the
+ * same rule to the same bytes, so a file the host tool passes is one
+ * the boot-partition check takes and the reverse. passwd_adduser() and
+ * passwd_set() apply it to a name typed at the shell on every platform
+ * (so it is defined outside the boot-partition block below), and the
+ * store never writes a line it cannot read back. (The
+ * console-only-users change, PR #1886, brings its own name check and
+ * error code; the two are folded into one when the second of the two
+ * PRs merges.) For a line of a file, parse_line() has already checked
+ * the length, ':' cannot be in the name it cut, and a line that starts
+ * with '#' never reaches it; they are tested again here so the rule
+ * reads whole in one place.
+ */
+static bool boot_pw_name_ok(const char *name)
+{
+    size_t n = strlen(name);
+    if (n == 0u || n > PASSWD_MAX_USERNAME_LEN || name[0] == '#') {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        const unsigned char c = (unsigned char)name[i];
+        if (c == ':' || c < 0x20u || c == 0x7Fu) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* ---------------------------------------------------------------- */
 /* Boot-partition store (#1400)                                      */
 /* ---------------------------------------------------------------- */
@@ -223,41 +260,6 @@ static struct boot_pw_scratch {
     char line[MAX_LINE_LEN + 1u];
     struct passwd_entry e;
 } g_boot_pw_scratch;
-
-/*
- * The user-name grammar of a user file (review round 2, C6), in bytes:
- *
- *   1 to PASSWD_MAX_USERNAME_LEN (32) bytes; no ':' (it ends the name);
- *   no byte below 0x20 and no 0x7F (control characters); the first byte
- *   is not '#' (the line would be a comment).
- *
- * Bytes 0x80 to 0xFF are allowed and not interpreted: the file has no
- * character encoding, a name is compared byte for byte, and its length
- * is counted in bytes. scripts/slmos-ssh-state.py (name_ok) applies the
- * same rule to the same bytes, so a file the host tool passes is one
- * this check takes and the reverse. passwd_adduser() and passwd_set()
- * apply it to a name typed at the shell too, so the store never writes a
- * line it cannot read back. (The console-only-users change, PR #1886,
- * brings its own name check and error code; the two are folded into one
- * when the second of the two PRs merges.) parse_line() has already
- * checked the length, ':' cannot be
- * in the name it cut, and a line that starts with '#' never reaches it;
- * they are tested again here so the rule reads whole in one place.
- */
-static bool boot_pw_name_ok(const char *name)
-{
-    size_t n = strlen(name);
-    if (n == 0u || n > PASSWD_MAX_USERNAME_LEN || name[0] == '#') {
-        return false;
-    }
-    for (size_t i = 0; i < n; i++) {
-        const unsigned char c = (unsigned char)name[i];
-        if (c == ':' || c < 0x20u || c == 0x7Fu) {
-            return false;
-        }
-    }
-    return true;
-}
 
 static bool boot_pw_content_check(struct boot_pw_scratch *w,
                                   const char *text, size_t len,
