@@ -217,14 +217,15 @@ sensor monitor time to process.
 `slm.component_hot_swap("sensor_monitor", "sensor_monitor")` replaces the
 running sensor monitor instance with a fresh one. The hot-swap operation:
 
-1. Marks the old component instance as terminating
-2. Starts the new instance
-3. Transfers existing message subscriptions from the old instance to the new one
-4. Returns the new component index on success
+1. Saves the old instance's message subscriptions
+2. Asks the old instance to stop and waits until its task is gone
+3. Starts the new instance
+4. Subscribes the new instance to the saved topics
+5. Returns the new component index on success
 
-The old instance's receive loop exits on its next timeout check. The new
-instance inherits the `/sensors/data` subscription without any messages being
-lost during the transition window.
+The two instances never run at the same time (#1174). A reading published
+between steps 2 and 4 would reach no subscriber; the demo publishes none there,
+because the call returns only after step 4.
 
 ### Verification
 
@@ -346,4 +347,4 @@ inactivity timeout or reboot.
 
 ---
 
-*Last updated: 21 December 2026 (D2 batch 9: Hailo shelved)*
+*Last updated: 25 December 2026*
