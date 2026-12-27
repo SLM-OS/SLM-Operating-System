@@ -708,9 +708,12 @@ is a RAM disk and the key and the users come from the boot partition instead
 below about files under `/mnt/files/etc` applies there. On the Pi 5
 `/mnt/files` is a file on the SD card
 ([`filesystem.md`](filesystem.md#the-store-on-the-sd-card)), so both stay,
-unencrypted (see [What is not protected](#what-is-not-protected)); on a
-board this is checked for files in `/mnt/files`, not for the key and the users
-themselves (#1551). When the boot log says that
+unencrypted (see [What is not protected](#what-is-not-protected)). This is
+checked on a board for the key and a user themselves: on pi-5-1 a second
+cold boot loaded the key the first one had generated (the same
+fingerprint) and accepted the password of a user added on the first
+(`docs/evidence/1400-ssh-persist/`, #1400), besides the check of files
+in `/mnt/files` (#1551). When the boot log says that
 `/mnt/files is a RAM disk`, the Pi 5 also makes a new key and has no users.
 
 - `host_ed25519_key` — 64 bytes: the 32-byte raw seed, then the 32-byte
@@ -822,13 +825,33 @@ left. The user-file check works in one scratch area that is zeroed on
 every way out, and a user list that gets shorter (`deluser`) has its old
 tail zeroed.
 
+The working copies are zeroed too, on every platform and on every way
+out of the function that made them, early returns included: the SHA-256
+context and digest of the envelope check, and the stack copies of the
+user list, of one parsed entry (salt and hash) and of a derived hash that
+`passwd_any_users()`, `passwd_verify()`, `adduser`, `passwd` and `deluser`
+make. Each of those functions has one exit that wipes, and the wipe is
+`secure_zero()`, which the compiler cannot drop. Test kernels count the
+wipes and the non-zero bytes they cleared (`wipe_witness.h`), so a path
+that stops wiping fails `test_users_stack_copies_are_wiped_on_every_path`
+or `test_envelope_wipes_its_hash_context`.
+
+What remains: the canonical copy. The host key (seed and public key) and
+the user list with its hashes stay in kernel memory for the whole boot,
+because sshd needs them for every connection and every login; that copy is
+what the next paragraph's shell session can read. wolfSSH's and wolfCrypt's
+own working memory during a key exchange or an scrypt run is not covered
+by these wipes. On the fallback path the boot entropy seed is a separate
+matter, tracked in #1904.
+
 **What a boot refuses.** A file that is oversized, cut short, of the other
 kind, or whose SHA-256 does not match is refused with its name and the
 reason in the boot log; so is a key whose public half does not belong to
 its seed, and a user file with any unusable line (the scrypt cost must be
 spelled exactly `N=<n>,r=8,p=1`). A file is also refused when the firmware
 failed before the stub could tell whether it is there (the volume list
-could not be read, or a volume would not open): the stub prints the
+could not be read, a volume would not open, or a volume's device path
+could not be read, so the order of the volumes is unknown): the stub prints the
 firmware's error, and the kernel treats both files as refused, not as
 absent. A refused file is neither
 replaced nor partly used: with a refused key sshd does not start (no new

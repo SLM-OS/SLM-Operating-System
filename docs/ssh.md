@@ -186,8 +186,9 @@ They are looked for on the first volume that has a `\slmos\ssh` directory,
 NVMe volumes first, and every volume the firmware lists is visited. A file
 that cannot be read from that volume is not looked for on another one. "No
 file" is concluded only when the firmware said so: when it fails before
-that (its volume list cannot be read, or a volume in front of the one with
-the directory will not open), the stub prints the firmware's error and both
+that (its volume list cannot be read, a volume in front of the one with
+the directory will not open, or the device path that says whether a volume
+is on NVMe cannot be read), the stub prints the firmware's error and both
 files count as refused, not as absent
 (`[slmos] ssh: ! <call> failed, error 0x...; cannot tell whether a host key
 or user file is there: both refused`). Otherwise a firmware fault would
@@ -208,8 +209,16 @@ holds a private key and password hashes: the tool makes it mode 0700 and the
 files 0600, refuses to write into an existing directory that other users
 can read or enter (`chmod 700` it first), and it stays out of git.
 `--ssh-state` runs from the board's SD
-Linux like every other write to the NVMe ESP, checks both files on the host
-first, writes them with the script's flush and fresh-mount checks, and
+Linux like every other write to the NVMe ESP. It first copies both files
+into a private directory on the host and works from that snapshot only:
+what was checked is what is uploaded, even if the directory changes while
+the script waits for the board. Before the ESP is mounted for writing, the
+sha256 of every staged file on the board is compared with the snapshot's;
+a difference stops the run with `STAGING_MISMATCH` (exit 8) and nothing on
+the ESP has changed. Each file is then written under a temporary name
+(`<name>.new`), flushed and read back from a fresh read-only mount, and
+only renamed over the file in use when that read matches; a temporary
+file that does not match is deleted and the files in use stay. The script
 deletes its staged copies from the board's `/dev/shm`
 ([`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson) says
 when a copy can be left there and how the script reports it). The host check
@@ -230,7 +239,10 @@ line, not the cost values or repeated names, and says so on the line; the
 boot and `slmos-ssh-state.py check` check those); anything else is listed with
 its size, its sha256 prefix and the reason (a key file saved under the name
 `passwd`, for example, is reported as a file of the other kind, and none of
-its bytes is printed).
+its bytes is printed). A user file with no user line (comments or blank
+lines only) is a valid file: `--check` lists it with exit 0 and the note
+`no users (comments or blank lines only): the boot takes it, and every
+SSH login is refused`.
 
 **What each boot prints.** The stub's lines start with `[slmos] ssh`, and
 `sshd` reports before it starts, whether or not it starts:
@@ -256,8 +268,16 @@ and size disagree, whose payload length is not allowed (the key is exactly
 that passes is still refused when its content is wrong: a public key that
 is not the one the seed gives, or a user file with any line that is not a
 usable entry (wrong format, a scrypt cost above N=2^15, `r` other than 8 or
-`p` other than 1, a name that is there twice, a NUL byte, more than 32
-users). The cost part of a line has one spelling, `N=<n>,r=<n>,p=<n>`:
+`p` other than 1, a name that is there twice, a name outside the name
+rule below, a NUL byte, more than 32 users). A user name is 1 to 32 bytes
+with no `:`, no control byte (below 0x20, or 0x7F) and no `#` as its first
+byte; bytes from 0x80 up are allowed and not interpreted, and the length
+counts bytes, so a name in UTF-8 may hold fewer than 32 characters. The
+kernel (`boot_pw_name_ok()`), `slmos-ssh-state.py` (`name_ok()`) and the
+console-only-users change (#1886, `username_storable()`) use this one
+rule, and the kernel test and the host tool's test run the same list of
+names. `slmos-ssh-state.py adduser` itself makes only names of letters,
+digits, `.`, `_` and `-`, and prints a byte outside ASCII as `\xNN`. The cost part of a line has one spelling, `N=<n>,r=<n>,p=<n>`:
 those three fields in that order, each one to three decimal digits, with
 nothing else between or around them, so `N=15r=8p=1`, a number that only
 fits after wrapping (`N=4294967311`), a field given twice or an unknown
@@ -595,7 +615,7 @@ host-key fingerprint.
 | `kernel/tests/test_sshd.c` | 25 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
-| `kernel/tests/test_boot_ssh.c` | 31 cases (21 without `NET_SSHD`) | Host key and user file from the boot partition (#1400): envelope bounds, the take-once record, the EFI stub against a fake firmware, and the two stores with a record (used, missing, damaged, bad content, run-time changes in memory only). Built in every non-Pi-5 ARM64 kernel; counted apart from the 91 below ([`testing.md`](testing.md)) |
+| `kernel/tests/test_boot_ssh.c` | 44 cases (29 without `NET_SSHD`) | Host key and user file from the boot partition (#1400): envelope bounds and the wipe of its hash context, the take-once record, the latched "this boot has a record" flag, the EFI stub against a fake firmware (each volume ranked once, a failed device-path lookup undetermined), and the two stores with a record (used, missing, damaged, bad content, the user-name rule, stack copies wiped on every path, run-time changes in memory only). Built in every non-Pi-5 ARM64 kernel; counted apart from the 91 below ([`testing.md`](testing.md)) |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 

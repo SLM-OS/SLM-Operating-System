@@ -2658,7 +2658,7 @@ result (2026-12-27T02:24:34.767Z):
     "data_hex": null
   },
   "will_do": {
-    "bytes_hex": "61 64 64 75 73 65 72 20 72 32 74 65 73 74 31 34 30 30 20 64 34 61 31 61 65 38 38 38 30 39 33 64 65 66 65 37 33 38 32 34 38 61 36 0d 0a",
+    "bytes_hex": "61 64 64 75 73 65 72 20 72 32 74 65 73 74 31 34 30 30 20 <password, 24 bytes in hex, masked> 0d 0a",
     "byte_count": 45
   },
   "confirm_token": "IYpCaDkeOnRv3uYXNVl70A",
