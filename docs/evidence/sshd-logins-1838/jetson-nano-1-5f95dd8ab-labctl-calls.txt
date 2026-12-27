@@ -1,0 +1,251 @@
+labctl MCP calls on jetson-nano-1, in order. "sent" and "answered" are this session's own clock (UTC);
+power_read results carry labctl's server_time. Confirmation round trips are left out.
+
+=== run_health_check({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:26:23.438Z, answered 2026-12-27T04:26:25.227Z
+[
+  {
+    "sbc": "jetson-nano-1",
+    "ping": true,
+    "serial": true,
+    "power": "on",
+    "status": "online"
+  }
+]
+
+=== actuation_status({"sbc_name": "jetson-nano-1", "purpose": "recovery_mode"})
+    sent 2026-12-27T04:26:23.962Z, answered 2026-12-27T04:26:25.275Z
+{
+  "binding": {
+    "sbc": "jetson-nano-1",
+    "purpose": "recovery_mode",
+    "shape_mode": "latch",
+    "shape_active": "closed",
+    "sample_phase": "pre_power",
+    "momentary_pulse_ms": null,
+    "desired_state": "released"
+  },
+  "actuator": {
+    "name": "relay-b",
+    "driver": "lcus1_serial",
+    "device_path": "/dev/lab/relay-b"
+  },
+  "channel": {
+    "index": 1,
+    "default_state": "open",
+    "last_state": "open",
+    "last_changed_at": "2026-12-27T04:23:35.000000Z",
+    "cycle_count": 12
+  }
+}
+
+=== claim_sbc({"sbc_name": "jetson-nano-1", "hold": "session", "reason": "deploy-and-test: PR #1892 (#1838), repeat of the one cold boot on 5f95dd8ab after origin/main (e6f928ae5, scheduler change) was merged in: NET_SSHD=ON session image, SSH login runs, sshd stop/start", "agent_name": "claude-code-sshd-logins-1838", "custody_id": "sshd-logins-1838", "context": {"branch": "fix/1838-concurrent-ssh-logins", "issue": "1838", "pr": "1892"}})
+    sent 2026-12-27T04:26:26.296Z, answered 2026-12-27T04:26:26.538Z
+{"status": "claimed", "sbc_name": "jetson-nano-1", "claim": {"agent_name": "claude-code-sshd-logins-1838", "session_kind": "mcp-stdio", "reason": "deploy-and-test: PR #1892 (#1838), repeat of the one cold boot on 5f95dd8ab after origin/main (e6f928ae5, scheduler change) was merged in: NET_SSHD=ON session image, SSH login runs, sshd stop/start", "acquired_at": "2026-12-27T04:26:26.382894Z", "expires_at": "2026-12-27T04:56:26.382894Z", "last_activity": "2026-12-27T04:26:26.382894Z", "duration_seconds": 1800, "renewal_count": 0, "is_active": true, "hold": "session", "custody_id": "sshd-logins-1838", "time_remaining_seconds": 1799, "context": {"branch": "fix/1838-concurrent-ssh-logins", "issue": "1838", "pr": "1892"}, "sbc_name": "jetson-nano-1"}, "custody": {"activity_since_your_release": true, "baseline": "2026-12-27T03:44:47.524419Z", "history_complete": true, "holders_since": [{"agent_name": "claude-code-fsm-kill-latches", "custody_id": "fix/fsm-kill-latches", "reason": "deploy-and-test: fix/fsm-kill-latches 5c532bb66, one session boot, kill/re\u2026", "acquired_at": "2026-12-27T04:21:26.114221Z", "ended_at": "2026-12-27T04:24:42.571829Z", "ended": "released", "statement": {"summary": "fix/fsm-kill-latches 5c532bb66: one boot (warm reboot from SD Linux) of a session image, sha256 017ddfe6d7fab71d; reached slmos> with no [ERROR] line; killed and restarted thermal log, echo, mod\u2026", "functional_state": "On, at SD Linux, as found. A power cycle boots SD Linux (0002 falls through to 0001).", "functional": "yes"}, "observed": {"power": "on", "sdwire": null, "image_flashed": null, "relays": [["recovery_mode", "open"]]}, "changes": [{"category": "boot", "description": "Session deploy of fix/fsm-kill-latches 5c532bb66 (sha256 017ddfe6d7fab71d)\u2026", "revert_hint": "scripts/jetson-uefi-deploy.sh --session-cl\u2026"}, {"category": "boot", "description": "Reverted change 597: SESSION.efi and Boot0003 \"SLM-OS Session\" removed w\u2026"}]}], "holders_more": "+3 more: get_custody", "actions_since": [], "last_fingerprint": {"SLMOS.efi sha256": "2344cca7bd49a259", "SLMOS.efi.prev": "absent", "SESSION.efi": "absent", "BootOrder": "0002,0001,0008,0007,000A,0009,0000,000B,000C", "BootNext": "unset", "SLM-OS entries": "Boot000D SLM-OS NVMe", "BOOTAA64.efi": "absent", "running": "SD Linux"}}, "session_hold": "Held while this MCP session lasts: the server keeps it alive and ends it when the session ends, with no release statement (if the server stops without ending it, it expires 30 min later). Release it with release_sbc when done."}
+
+=== record_change({"sbc_name": "jetson-nano-1", "category": "boot", "description": "#1838: \\EFI\\SLMOS\\SESSION.efi written (NET_SSHD=ON build of 5f95dd8ab, sha256 b0836d8385d929c6), entry Boot0003 'SLM-OS Session' created outside BootOrder, BootNext=0003; SD Linux powered off by the script", "revert_hint": "scripts/jetson-uefi-deploy.sh --session-clear <ip>"})
+    sent 2026-12-27T04:26:50.421Z, answered 2026-12-27T04:26:50.517Z
+{"status": "recorded", "sbc_name": "jetson-nano-1", "change": {"id": 600, "claim_id": 1239, "category": "boot", "description": "#1838: \\EFI\\SLMOS\\SESSION.efi written (NET_SSHD=ON build of 5f95dd8ab, sha256 b0836d8385d929c6), entry Boot0003 'SLM-OS Session' created outside BootOrder, BootNext=0003; SD Linux powered off by the script", "revert_hint": "scripts/jetson-uefi-deploy.sh --session-clear <ip>", "actor": "mcp-stdio:4097965-1798337977", "recorded_at": "2026-12-27T04:26:50.470619Z"}}
+
+=== power_read({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:26:54.425Z, answered 2026-12-27T04:26:54.667Z
+{
+  "sbc_name": "jetson-nano-1",
+  "watts": 0.0,
+  "volts": 120.654,
+  "amps": 0.0,
+  "outlet_on": true,
+  "measured_at": "2026-12-27T04:26:54.652283Z",
+  "server_time": "2026-12-27T04:26:54.653968Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 2
+  }
+}
+
+=== power_off({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:26:56.263Z, answered 2026-12-27T04:26:58.156Z
+Power OFF: jetson-nano-1
+
+=== power_read({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:26:56.540Z, answered 2026-12-27T04:26:58.600Z
+{
+  "sbc_name": "jetson-nano-1",
+  "watts": 0.0,
+  "volts": 120.807,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T04:26:58.592211Z",
+  "server_time": "2026-12-27T04:26:58.594947Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 2
+  }
+}
+
+=== power_read({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:27:56.530Z, answered 2026-12-27T04:27:56.777Z
+{
+  "sbc_name": "jetson-nano-1",
+  "watts": 0.0,
+  "volts": 121.072,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T04:27:56.772498Z",
+  "server_time": "2026-12-27T04:27:56.772819Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 2
+  }
+}
+
+=== power_on({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:27:58.049Z, answered 2026-12-27T04:27:59.948Z
+Power ON: jetson-nano-1
+
+=== serial_capture({"port_name": "jetson-nano-1", "timeout": 180, "until_pattern": "slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:"})
+    sent 2026-12-27T04:28:01.535Z, answered 2026-12-27T04:28:34.481Z
+<persisted-output>
+Output too large (55KB). The whole capture is jetson-nano-1-5f95dd8ab-boot-capture.txt in this directory (the session kept only this preview in the call record).
+
+Preview (first 2KB):
+{"result":"[Captured 1372 lines in 32.6s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]\n\u0002^��0.209] I> FUSE_OPT_FSI_DISABLE = 0x00000001\n[0000.213] I> FUSE_OPT_EMC_DISABLE = 0x0000000c\n[0000.218] I> FUSE_BOOTROM_PATCH_VERSION = 0x7\n[0000.222] I> FUSE_PSCROM_PATCH_VERSION = 0x7\n[0000.226] I> FUSE_OPT_ADC_CAL_FUSE_REV = 0x2\n[0000.230] I> FUSE_SKU_INFO_0 = 0xd5\n[0000.233] I> FUSE_OPT_SAMPLE_TYPE_0 = 0x3 PS\n[0000.238] I> FUSE_PACKAGE_INFO_0 = 0x2\n[0000.241] I> SKU: Prod\n[0000.243] I> Task: Boost clocks\n[0000.246] I> Initializing NAFLL for BPMP_CPU_NIC.\n[0000.251] I> BPMP NAFLL: fll_lock = 1, dvco_min_reached = 0\n[0000.257] I> BPMP NAFLL lock success.\n[0000.260] I> BPMP_CPU_NIC : src = 42, divisor = 0\n[0000.265] I> Initializing PLLC2 for AXI_CBB.\n[0000.269] I> AXI_CBB : src = 35, divisor = 0\n[0000.273] I> Task: Voltage monitor\n[0000.277] I> VMON: Vmon re-calibration and fine tuning done\n[0000.282] I> Task: UPHY init\n[0000.287] I> HSIO UPHY init done\n[0000.290] W> Skipping GBE UPHY config\n[0000.293] I> Task: Boot device init\n[0000.297] I> Boot_device: QSPI_FLASH instance: 0\n[0000.301] I> Qspi clock source : pllc_out0\n[0000.305] I> QSPI Flash: Macronix 64MB\n[0000.309] I> QSPI-0l initialized successfully\n[0000.313] I> Task: TSC init\n[0000.316] I> Task: Load membct\n[0000.319] I> RAM_CODE 0x4000421\n[0000.322] I> Loading MEMBCT\n[0000.325] I> Slot: 0\n[0000.327] I> Binary[0] block-3840 (partition size: 0x40000)\n[0000.332] I> Binary name: MEM-BCT-0\n[0000.336] I> Size of crypto header is 8192\n[0000.340] I> Size of crypto header is 8192\n[0000.344] I> strt_pg_num(3840) num_of_pgs(16) read_buf(0x40050000)\n[0000.350] I> BCH of MEM-BCT-0 read from storage\n[0000.354] I> BCH address is : 0x40050000\n[0000.358] I> MEM-BCT-0 header integrity check is success\n[0000.363] I> Binary magic in BCH component 0 is MEM0\n[0000.368] I> component binary type is 0\n[0000.372] I> strt_pg_num(3856) num_of_pgs(115) read_buf(0x40040
+...
+</persisted-output>
+
+=== serial_send({"port_name": "jetson-nano-1", "data": "kernel status", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T04:28:45.950Z, answered 2026-12-27T04:28:46.792Z
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227041322, sha 5f95dd8ab)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-1", "data": "adduser tester t1838-Rz8dJf5sNq", "capture_until": "slmos>", "capture_timeout": 30})
+    sent 2026-12-27T04:28:47.339Z, answered 2026-12-27T04:28:48.929Z
+[Captured 4 lines in 0.8s, pattern 'slmos>' matched]
+adduser tester t1838-Rz8dJf5sNq
+adduser tester: ok
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-1", "data": "ifconfig", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T04:28:48.451Z, answered 2026-12-27T04:28:49.766Z
+[Captured 7 lines in 0.0s, pattern 'slmos>' matched]
+ifconfig
+eth0: flags=UP,DHCP(bound),DEFAULT
+     ether <mac>
+     inet 192.168.4.100  netmask 255.255.255.0
+     gateway 192.168.4.1
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-1", "data": "sshd stop", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T04:34:28.697Z, answered 2026-12-27T04:34:29.231Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd stop
+[SSHD] stopped; 3 sessions asked to end
+slmos>
+slmos> [INFO] Task 'sshd-425' (id=438) exiting
+
+=== serial_capture({"port_name": "jetson-nano-1", "timeout": 6})
+    sent 2026-12-27T04:34:29.310Z, answered 2026-12-27T04:34:35.423Z
+[Captured 0 lines in 6.0s, timeout]
+
+=== serial_send({"port_name": "jetson-nano-1", "data": "sshd status", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T04:34:37.427Z, answered 2026-12-27T04:34:38.288Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: stopped port=0 accepted=443 kex_ok=293 kex_fail=148 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=2 reaped=0
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-1", "data": "sshd start", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T04:34:38.699Z, answered 2026-12-27T04:34:39.583Z
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+sshd start
+sshd: listen on port 2222 failed
+Command returned error: -4
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-1", "data": "sshd start", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T04:36:45.911Z, answered 2026-12-27T04:36:53.908Z
+[Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+sshd start
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-1", "data": "sshd status", "capture_until": "slmos>", "capture_timeout": 10})
+    sent 2026-12-27T04:37:12.582Z, answered 2026-12-27T04:37:13.477Z
+[Captured 4 lines in 0.0s, pattern 'slmos>' matched]
+sshd status
+sshd: running port=2222 accepted=461 kex_ok=311 kex_fail=148 active=0 timeouts=0 last_err=-1010 last_cpu=0 cancelled=2 reaped=0
+slmos>
+slmos>
+
+=== serial_send({"port_name": "jetson-nano-1", "data": "shutdown", "capture_until": "Powering off", "capture_timeout": 15})
+    sent 2026-12-27T04:37:13.861Z, answered 2026-12-27T04:37:14.582Z
+[Captured 5 lines in 0.0s, pattern 'Powering off' matched]
+shutdown
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, wait at least 45 s, then power on.
+Never use a quick power cycle after this: the board can stay silent (#1329).
+
+=== power_read({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:37:17.059Z, answered 2026-12-27T04:37:25.125Z
+{
+  "sbc_name": "jetson-nano-1",
+  "watts": 0.0,
+  "volts": 120.92,
+  "amps": 0.0,
+  "outlet_on": true,
+  "measured_at": "2026-12-27T04:37:25.111917Z",
+  "server_time": "2026-12-27T04:37:25.112432Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 2
+  }
+}
+
+=== power_off({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:37:17.676Z, answered 2026-12-27T04:37:28.022Z
+Power OFF: jetson-nano-1
+
+=== power_read({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:37:31.682Z, answered 2026-12-27T04:38:21.660Z
+{
+  "sbc_name": "jetson-nano-1",
+  "watts": 0.0,
+  "volts": 120.941,
+  "amps": 0.0,
+  "outlet_on": false,
+  "measured_at": "2026-12-27T04:38:21.654565Z",
+  "server_time": "2026-12-27T04:38:21.654938Z",
+  "plug": {
+    "type": "kasa",
+    "address": "192.168.4.140",
+    "index": 2
+  }
+}
+
+=== power_on({"sbc_name": "jetson-nano-1"})
+    sent 2026-12-27T04:37:32.006Z, answered 2026-12-27T04:38:24.155Z
+Power ON: jetson-nano-1
+
+=== record_change({"sbc_name": "jetson-nano-1", "category": "boot", "description": "reverted: session image of 5f95dd8ab (SESSION.efi, \"SLM-OS Session\" entry, BootNext) removed with jetson-uefi-deploy.sh --session-clear; --check after equals the before record"})
+    sent 2026-12-27T04:39:24.416Z, answered 2026-12-27T04:39:24.649Z
+{"status": "recorded", "sbc_name": "jetson-nano-1", "change": {"id": 604, "claim_id": 1239, "category": "boot", "description": "reverted: session image of 5f95dd8ab (SESSION.efi, \"SLM-OS Session\" entry, BootNext) removed with jetson-uefi-deploy.sh --session-clear; --check after equals the before record", "revert_hint": null, "actor": "mcp-stdio:4097965-1798337977", "recorded_at": "2026-12-27T04:39:24.566381Z"}}
+
+=== release_sbc({"sbc_name": "jetson-nano-1", "summary": "#1838 second run: one cold boot (61 s off) of a NET_SSHD=ON session image of 5f95dd8ab via --session --no-reboot; SSH login rounds, guessing clients, sshd stop/start from the console; test user was on the RAM disk only. SLM-OS shutdown, 56 s off, power on to SD Linux. Changes: SESSION.efi, \"SLM-OS Session\" entry and BootNext, all reverted with --session-clear; --check after equals before. nvpmodel 25W as found.", "functional_state": "A plain power-on boots SD Linux (0002 falls through to 0001). On now, at SD Linux, as found.", "functional": "yes", "fingerprint": {"SLMOS.efi sha256": "2344cca7bd49a259", "SESSION.efi": "absent", "SLMOS.efi.prev": "absent", "BootOrder": "0002,0001,0008,0007,000A,0009,0000,000B,000C", "BootNext": "unset", "SLM-OS entries": "Boot000D SLM-OS NVMe", "BOOTAA64.efi": "absent", "running": "SD Linux", "nvpmodel": "25W"}})
+    sent 2026-12-27T04:39:28.304Z, answered 2026-12-27T04:39:28.376Z
+{"status": "released", "sbc_name": "jetson-nano-1", "statement": {"summary": "#1838 second run: one cold boot (61 s off) of a NET_SSHD=ON session image of 5f95dd8ab via --session --no-reboot; SSH login rounds, guessing clients, sshd stop/start from the console; test user was on the RAM disk only. SLM-OS shutdown, 56 s off, power on to SD Linux. Changes: SESSION.efi, \"SLM-OS Session\" entry and BootNext, all reverted with --session-clear; --check after equals before. nvpmodel 25W as found.", "functional_state": "A plain power-on boots SD Linux (0002 falls through to 0001). On now, at SD Linux, as found.", "functional": "yes", "fingerprint": {"SLMOS.efi sha256": "2344cca7bd49a259", "SESSION.efi": "absent", "SLMOS.efi.prev": "absent", "BootOrder": "0002,0001,0008,0007,000A,0009,0000,000B,000C", "BootNext": "unset", "SLM-OS entries": "Boot000D SLM-OS NVMe", "BOOTAA64.efi": "absent", "running": "SD Linux", "nvpmodel": "25W"}}, "observed": {"power": {"state": "on", "at": "2026-12-27T04:38:42.000000Z", "source": "monitor"}, "relays": [{"purpose": "recovery_mode", "actuator": "relay-b", "channel": 1, "state": "open"}], "sdwire": null, "image_flashed": null}}
+

@@ -777,10 +777,11 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   moment. A login for an unknown name has a place in the queue too, but
   its turn takes no scrypt time. In time the bound is 3 scrypt runs: 23
   to 44 s under QEMU's emulation on the development host, where one check
-  took 7.8 to 14.5 s (mean 11.7 s) in the recorded run. Measured on the boards (2026-12-26, build `23ddc09d3`,
-  40 logins each beside three clients that kept sending a wrong password):
-  a login took at most 1.4 s on jetson-nano-1 (0.7 s alone) and at most
-  2.3 s on pi-5-2 (1.0 to 1.3 s alone), key exchange included. The
+  took 7.8 to 14.5 s (mean 11.7 s) in the recorded run. Measured on the boards (2026-12-27, build `5f95dd8ab`,
+  40 logins each beside three clients that sent a wrong password again
+  the moment the last one was answered):
+  a login took at most 1.7 s on jetson-nano-1 (0.7 s alone) and at most
+  2.6 s on pi-5-2 (1.0 to 1.3 s alone), key exchange included. The
   Jetson ran in the clock governor's auto mode, as a login normally does,
   not `clocks fixed`; its times are what a client sees, not a benchmark.
   `test_guessing_checks_do_not_keep_right_password_out` checks the count,

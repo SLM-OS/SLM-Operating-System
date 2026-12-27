@@ -1,0 +1,13 @@
+04:34:15.400 Warning: Permanently added '[192.168.4.100]:2222' (ED25519) to the list of known hosts.
+04:34:16.258 
+04:34:16.260 SLM-OS Debug Shell (ssh)
+04:34:16.262 Type 'help' for available commands.
+04:34:16.264 
+04:34:18.368 slmos> kernel status
+04:34:18.371 running kernel: SLM-OS 0.4.0 (build 20261227041322, sha 5f95dd8ab)
+04:34:18.373 boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+04:34:20.398 slmos> uptime
+04:34:20.400 Uptime: 0:06:18
+04:34:29.170 slmos> Connection to 192.168.4.100 closed by remote host.
+04:34:29.172 Connection to 192.168.4.100 closed.
+04:36:00 ssh ended
