@@ -574,6 +574,52 @@ static void test_syscall_touch_block_invalid_handle(void)
     TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
 }
 
+/* Same layout as ModelHandle in runtime/src/mm/model_mem.rs. */
+typedef struct {
+    uint16_t block_index;
+    uint8_t  pool_id;
+    uint8_t  _reserved;
+    uint32_t generation;
+} TouchHandle;
+
+extern TouchHandle rust_model_alloc_weights(size_t size);
+extern int rust_model_free(TouchHandle handle);
+
+static int64_t touch_syscall(TouchHandle h, uint32_t generation)
+{
+    struct trap_frame frame;
+    memset(&frame, 0, sizeof(frame));
+    frame.x8 = SYS_TOUCH_BLOCK;
+    frame.x0 = h.block_index;
+    frame.x1 = h.pool_id;
+    frame.x2 = generation;
+    syscall_dispatch(&frame);
+    return (int64_t)frame.x0;
+}
+
+/*
+ * Test: SYS_TOUCH_BLOCK compares all 32 bits of the generation (#1524). The
+ * slot is reused until its generation no longer fits in 8 bits; then the
+ * handle from 256 reuses ago is stale.
+ */
+static void test_syscall_touch_block_whole_generation(void)
+{
+    const size_t block = 2u * 1024u * 1024u;
+    TouchHandle h = rust_model_alloc_weights(block);
+    for (int i = 0; i < 256; i++) {
+        rust_model_free(h);
+        h = rust_model_alloc_weights(block);
+    }
+    int64_t current = touch_syscall(h, h.generation);
+    int64_t old = touch_syscall(h, h.generation - 256u);
+    int freed = rust_model_free(h);
+
+    TEST_ASSERT_EQUAL_INT(0, freed);
+    TEST_ASSERT_TRUE(h.generation >= 256u);
+    TEST_ASSERT_EQUAL_INT64(0, current);
+    TEST_ASSERT_EQUAL_INT64(-1, old);
+}
+
 /* ============================================================================
  * Task User Mode Tests
  * ============================================================================ */
@@ -1637,6 +1683,7 @@ int test_suite_syscall(void)
 
     /* SYS_TOUCH_BLOCK (#123) */
     RUN_TEST(test_syscall_touch_block_invalid_handle);
+    RUN_TEST(test_syscall_touch_block_whole_generation);
 
     /* Syscall number constants */
     RUN_TEST(test_syscall_numbers_contiguous);

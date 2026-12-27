@@ -104,13 +104,12 @@ static int load_segment(const void *blob, size_t blob_len,
         }
 
         uint64_t va = ph->p_vaddr + off_in_seg;
-        /* TODO(#735): vmm_user_map_page silently replaces an existing
-         * L3 entry, so two PT_LOAD segments whose page-rounded ranges
-         * overlap would leak the first allocation. Safe today because
-         * the only caller (task_create_user_elf) loads the embedded
-         * user_hello.elf, whose linker script enforces disjoint
-         * page-aligned segments. Add an overwrite-rejection path
-         * before accepting filesystem-loaded ELFs. */
+        /* vmm_user_map_page refuses a VA that is already mapped, so two
+         * PT_LOAD segments whose page-rounded ranges overlap fail the load
+         * here: this page is freed below, and the first segment's pages
+         * stay mapped for vmm_destroy_user_l1 to free. The error is
+         * ELF_ERR_NOMEM, not ELF_ERR_INVALID, because the call returns -1
+         * for every failure (#735). */
         if (vmm_user_map_page(l1_pa, va, (uint64_t)(uintptr_t)page, flags) != 0) {
             pmm_free_pages(page, 1);
             return ELF_ERR_NOMEM;
