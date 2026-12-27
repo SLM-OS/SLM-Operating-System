@@ -4337,6 +4337,10 @@ static void test_component_hot_swap_invalid_new_name(void)
 
     int idx2 = component_hot_swap("counter", "bogus_component");
     TEST_ASSERT_EQUAL_INT(-1, idx2);
+
+    /* The name is checked first, so the counter still runs (#1174). */
+    TEST_ASSERT_EQUAL_INT(idx1, component_find("counter"));
+    TEST_ASSERT_EQUAL_INT(0, component_stop("counter"));
 }
 
 /* ============================================================================

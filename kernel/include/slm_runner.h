@@ -109,10 +109,12 @@ typedef struct {
 /* The configuration `component run slm-runner` uses when nothing set one. */
 void slm_runner_default_config(slm_runner_config_t *cfg);
 
-/* Returned by configure, start and stop while another of them runs. */
+/* Returned by configure, start and stop while another of them runs, or after
+ * 3 s if another component's start, stop or hot swap is still under way. */
 #define SLM_RUNNER_ERR_BUSY (-3)
 
-/* Store the configuration the next start uses. -1 while the runner runs. */
+/* Store the configuration the next start uses. -1 while a runner's task
+ * exists, also one that is still starting or stopping. */
 int slm_runner_configure(const slm_runner_config_t *cfg);
 
 /* Start the component and wait until it serves the bus. 0, or -1. */

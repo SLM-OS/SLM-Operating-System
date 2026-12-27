@@ -9,6 +9,7 @@
 #include "unity.h"
 #include "component.h"
 #include "slm_ffi.h"
+#include "task.h"
 #include "uart.h"
 #include "string.h"
 #include <stddef.h>
@@ -483,8 +484,8 @@ static void test_component_hot_swap(void)
     TEST_ASSERT_TRUE(new_idx >= 0);
     /* New index may differ from old — both are valid */
 
-    /* The new task runs the component now; the old one, perhaps still
-     * alive, runs none. */
+    /* The new task runs the component now; the old one is gone (#1174). */
+    TEST_ASSERT_TRUE(task_get(old_task) == NULL);
     TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)new_idx, &info));
     TEST_ASSERT_NOT_EQUAL(0, info.task_id);
     TEST_ASSERT_NOT_EQUAL(old_task, info.task_id);
