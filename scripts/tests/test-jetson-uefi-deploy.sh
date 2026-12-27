@@ -583,6 +583,14 @@ open(sys.argv[1], "wb").write(h + hashlib.sha256(h + p).digest() + p)' "$1" "$2"
     tail -c +49 "$SD/passwd" | sed 's/^tester:/te ster;x:/' > "$T/payload"
     envelope2 "$T/esp/slmos/ssh/passwd" "$T/payload"
     check_marks "a user name with other characters is counted, not shown" "1 user\(s\); a name has other characters.*no names shown"
+    # Review round 3, C6: a cost number has one spelling. A leading zero
+    # is not a user line to the boot, so --check does not show it as one.
+    for z in 's/N=\([0-9]\)/N=0\1/' 's/,r=8/,r=08/' 's/,p=1/,p=01/'; do
+        tail -c +49 "$SD/passwd" | sed "$z" > "$T/payload"
+        if cmp -s "$T/payload" <(tail -c +49 "$SD/passwd"); then fail "--check: the cost fixture $z changed nothing"; fi
+        envelope2 "$T/esp/slmos/ssh/passwd" "$T/payload"
+        check_marks "a cost number with a leading zero ($z) is not a user line" "1 of 1 line\(s\) are not user lines.*no names shown"
+    done
     { tail -c +49 "$SD/passwd"; printf 'x\0y\n'; } > "$T/payload"
     envelope2 "$T/esp/slmos/ssh/passwd" "$T/payload"
     check_marks "a user file with a NUL byte is marked" "holds a NUL byte"
@@ -884,7 +892,9 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     }
     install_sd
     SSH_DROP_AFTER=2 MV_FAIL_MATCH=passwd.new run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
-    if [ "$rc" != 0 ] && esp_is s2 sd - s2 M && no_copies_left && mounts_balanced; then
+    # Exit 9, not 141: the handler's own lines go to the closed pipe, and
+    # with the signal not ignored its first line would end it there.
+    if [ "$rc" = 9 ] && esp_is s2 sd - s2 M && no_copies_left && mounts_balanced; then
         ok "--ssh-state: connection lost, then a failure in S3: staged copies deleted, ESP unmounted, mount point removed, marker in place (exit $rc)"
     else fail "--ssh-state: connection lost during S3 (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh" "$T" "$T/rtmp"; fi
     install_sd
