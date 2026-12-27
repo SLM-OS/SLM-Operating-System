@@ -1,0 +1,30 @@
+# From build/test-output.log, the QEMU console of the full 'make test' of 725ddacc1
+# (2026-12-27 16:29:08Z to 16:42:53Z, rc=0; make's own output is make-test.log).
+# 1. banner and the kernel level-1 lines
+  SLM-OS v0.4.0 build 20261227162947 (725ddacc1)
+vmm: kernel level-1 table: 37 of 256 slots in use before the first user process
+  kbuf window slots 32-63: filled
+  firmware DTB at 0x40c48ac0 (slot 1): mapped
+  PCIe config window (alias) at 0x3fd0000000 (slot 255): mapped
+# 2. every line of the run that names a test of test_suite_uaccess, and the summary
+  [PASS] test_nospec_index_mask
+  [PASS] test_user_range_ok_bounds
+  [PASS] test_copy_user_copies_every_length
+  [PASS] test_copy_user_refuses_ranges_outside_the_window
+  [PASS] test_copy_user_fault_returns_an_error
+  [PASS] test_strncpy_from_user
+  [PASS] test_syscalls_refuse_bad_pointers
+  [PASS] test_sys_recv_keeps_the_message_when_the_copy_faults
+  [PASS] test_direct_user_read_faults_under_pan
+  [PASS] test_el0_bad_pointers_return_errors
+  [PASS] test_el0_copy_fault_keeps_the_thread_pointer
+  [PASS] test_sys_infer_copies_its_output
+  [PASS] test_sys_infer_killed_caller_leaks_nothing
+  [PASS] test_kernel_l1_is_closed_after_the_first_process
+  [PASS] test_cpu_security_on_every_cpu
+  [PASS] test_cpu_setup_clears_store_bypass
+  [PASS] test_no_user_process_when_csv3_is_zero
+  [PASS] test_late_unfit_cpu_stays_offline
+  [PASS] test_no_user_table_after_a_failed_l1_prepare
+  [PASS] test_el0_vectors_clear_the_branch_history
+[PASS] All test suites passed!

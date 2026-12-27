@@ -212,7 +212,8 @@ the commit on every boot.
 | Where | How | Result | Capture |
 |---|---|---|---|
 | QEMU `virt` | full `make test` of `a224899e3`, 2026-12-27 12:57:45 to 13:08:08, exit status 0 | 20 of 20 pass, `All test suites passed!` | [`make-test.log`](final-a224899e3/host/make-test.log), [`qemu-make-test-console-excerpt.txt`](final-a224899e3/host/qemu-make-test-console-excerpt.txt) |
-| QEMU `virt` | full `make test` of `56eec80eb`, 15:04:27 to 15:18:54, exit status 0; and of the head with the docs commits on it ([Host checks](#host-checks-on-the-final-code)) | 20 of 20 pass, `All test suites passed!` | [`make-test.log`](final-56eec80eb/host/make-test.log); from the second run [`make-test-docs-head.log`](final-56eec80eb/host/make-test-docs-head.log) and [`qemu-make-test-console-excerpt.txt`](final-56eec80eb/host/qemu-make-test-console-excerpt.txt) |
+| QEMU `virt` | full `make test` of `56eec80eb`, 15:04:27 to 15:18:54, exit status 0 | 20 of 20 pass, `All test suites passed!` | [`make-test.log`](final-56eec80eb/host/make-test.log) |
+| QEMU `virt` | full `make test` of `725ddacc1` ([after `main` moved again](#after-main-moved-again-725ddacc1)), 16:29:08 to 16:42:53, exit status 0 | 20 of 20 pass, `All test suites passed!` | [`make-test.log`](merged-725ddacc1/host/make-test.log), [`qemu-make-test-console-excerpt.txt`](merged-725ddacc1/host/qemu-make-test-console-excerpt.txt) |
 | jetson-nano-1, round 3 | test kernels A and B, one cold boot each | 16 of 16 and 4 of 4 | [`b01-testA.txt`](final-35c9c2625/jetson-nano-1/boots/b01-testA.txt), [`b02-testB.txt`](final-35c9c2625/jetson-nano-1/boots/b02-testB.txt) |
 | jetson-nano-2, round 4 | the same | 16 of 16 and 4 of 4 | [`b01-testA.txt`](final-a224899e3/jetson-nano-2/boots/b01-testA.txt), [`b02-testB.txt`](final-a224899e3/jetson-nano-2/boots/b02-testB.txt) |
 | jetson-nano-1, round 5 | the same | 16 of 16 and 4 of 4, `All test suites passed!` twice | [`b01-testA.txt`](final-56eec80eb/jetson-nano-1/boots/b01-testA.txt), [`b02-testB.txt`](final-56eec80eb/jetson-nano-1/boots/b02-testB.txt) |
@@ -445,12 +446,38 @@ two commands failed on their first run and passed on the second:
 | `make check-braces` | exit status 0, ended 13:20:58 | [`check-braces.log`](final-a224899e3/host/check-braces.log) |
 | `make test PLATFORM=X86_64` | run 1 exit status 2, ended 13:23:12: `check-evidence-scrub` stopped on this round's own evidence files, which were in the tree and not yet scrubbed; no kernel test had run. Run 2, after the scrub, exit status 0, ended 13:44:08 | [`test-PLATFORM-X86_64.log`](final-a224899e3/host/test-PLATFORM-X86_64.log), [`test-PLATFORM-X86_64-run2.log`](final-a224899e3/host/test-PLATFORM-X86_64-run2.log) |
 
-The commits after `56eec80eb` change files under `docs/` only (this page, the round-5
-captures, the dated notes in the ADR, `docs/benchmarks.md`, `docs/mmu.md`, the ledger
-row). `make test` was run once more on the head that holds them; its output is
-[`make-test-docs-head.log`](final-56eec80eb/host/make-test-docs-head.log), and the
-QEMU console lines of that run are
-[`qemu-make-test-console-excerpt.txt`](final-56eec80eb/host/qemu-make-test-console-excerpt.txt).
+The commit after `56eec80eb`, `ee852981f`, changes files under `docs/` only (this page,
+the round-5 captures, the dated notes in the ADR, `docs/benchmarks.md`, `docs/mmu.md`,
+the ledger row).
+
+### After `main` moved again: `725ddacc1`
+
+At the fetch after that commit (16:24:35) `origin/main` had moved to `7d639d1b8`
+(#1918, "Sessions: release everything after a kill"), 23 minutes after the Pi 5's
+series ended. It was merged in as `725ddacc1`. What #1918 changes: 34 files, among them
+code that is in the default board images (`kernel/src/shell.c`, `shell_fs.c`,
+`shell_session.c`, `tcp_shell_server.c`, `lua_slm.c`, the new `session_reap.c`, four
+lines in `kill_defer.c`, `kernel/net/lwip_slm.c`, `kernel/fs/littlefs_slm.c`), the SSH
+daemon (not in the default images) and tests. It changes no file under `kernel/arch/`,
+`kernel/sched/`, `kernel/mm/` or `kernel/drivers/`, and none this pull request changes
+except `CMakeLists.txt` and the test harness, where the merge was automatic.
+
+What was run on `725ddacc1`:
+
+| Check | Result | Files |
+|---|---|---|
+| `bash -lc 'make test'` | exit status 0, 16:29:08 to 16:42:53; the 20 tests of `test_suite_uaccess` pass, QEMU prints 37 of 256 level-1 slots | [`make-test.log`](merged-725ddacc1/host/make-test.log), [`qemu-make-test-console-excerpt.txt`](merged-725ddacc1/host/qemu-make-test-console-excerpt.txt) |
+| jetson-nano-1, one cold boot of the default image (sha256 `b12b8062…`) | staged 16:27:16, `power_off` 16:27:31, 53 s off, `slmos>` 33.8 s after `power_on`; `Boot-mode : Coldboot`, 5 of 5 secondaries, 43 of 256 level-1 slots, no `[ERROR]` line, `kernel status` `sha 725ddacc1`; `nvpmodel -q` `25W` twice; `--check` after equals `--check` before | [`b01-merged-head.txt`](merged-725ddacc1/jetson-nano-1/boots/b01-merged-head.txt), [`deploy/`](merged-725ddacc1/jetson-nano-1/deploy/b01-merged-head.txt), [`labctl-calls.txt`](merged-725ddacc1/jetson-nano-1/labctl-calls.txt) |
+| pi-5-2, one cold boot of the default image (sha256 `1fcf09d6…`) | not run when this was written: pi-5-2 was held by another task's session from 16:21 on (labctl `list_claims` at 16:25, 16:31, 16:37 and 16:43), and claims are not overridden | none |
+
+The whole board set (tests from a test kernel, `ubench`, the ten-boot series) was not
+repeated on `725ddacc1`: it ran on `56eec80eb`, with `git log HEAD..origin/main` empty
+before and after each series. One cold boot per board is the rule the owner gave for
+#1714 for an incoming change that is in the image but touches no boot, platform, timer,
+interrupt, scheduler or SMP code. **Whether that rule applies here, or the set is owed
+again, is the owner's decision.** Between `56eec80eb` and `725ddacc1` this pull
+request's own code is unchanged. The fix-proofs and the host checks other than
+`make test` were not repeated on `725ddacc1` either.
 
 ### An earlier boot explained: round 2, series boot 1
 
