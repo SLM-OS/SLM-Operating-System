@@ -92,17 +92,22 @@ network), so do not accept a new host key without it. The user name is
 any name made with `adduser` (up to 32 characters); the password, up to
 128 characters, is checked against its scrypt hash. A password with
 spaces is quoted: `adduser root "two words"`. `adduser` and each login
-run one scrypt (a 32 MB working set); its time on the boards has not been
-measured, so a pause of a moment is expected. KEX and the password must
-finish within 60 s of the session starting (just after the TCP
-connect), or sshd drops the connection.
+run one scrypt (a 32 MB working set): the check takes 0.2 to 0.4 s on a
+Jetson Orin Nano and 0.5 to 0.6 s on a Pi 5, and a whole login, key
+exchange included, 0.7 to 1.0 s and 1.0 to 1.3 s (measured 2026-12-26,
+`docs/evidence/sshd-logins-1838/`). KEX and the
+password must finish within 60 s of the session starting (just after the
+TCP connect), or sshd drops the connection; a password check does not
+start after that moment, and a result that comes after it is not used.
 
 Logins that arrive at the same moment all get in: their password checks
 run one after the other (#1838), because two scrypt runs do not fit in the
-48 MB heap together. A login whose check got no turn within its 60 s, or
-no memory, is not told that the password is wrong. OpenSSH prints
-`Received disconnect from <board-ip> port 2222:12:` (or `:7:` for no
-memory), and the login can be tried again; the console line starts with
+48 MiB heap together. A login whose check got no turn within its 60 s, or
+no memory, is not told that the password is wrong, whether its user name
+exists or not. OpenSSH prints
+`Received disconnect from <board-ip> port 2222:12:` (`:7:` for no
+memory, `:11:` when `sshd stop` or a `kill` ended the login while it
+waited), and the login can be tried again; the console line starts with
 `[SSHD] conn <n>: password not checked`. `adduser` and `passwd` take a
 turn in the same queue and print `busy with other password checks;
 nothing changed, try again` after 60 s without one. Details and the bound
@@ -123,7 +128,7 @@ the Pi 5 it is on the SD card (#1551).
 | `passwd <name> <new-password>` | Set a user's password; the old one is not asked for. Open sessions are not ended |
 | `deluser <name>` | Remove a user; refuses to remove the last one. Open sessions of that user are not ended (`sshd stop` ends all) |
 | `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
-| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also closes every open SSH session. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed, and `pw_not_checked=` once a login's password check could not be done (#1838) |
+| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also ends every open SSH session: it closes each one's TCP connection and asks its task to end, and prints `[SSHD] stopped; N session(s) asked to end`; a session's slot is free once its task has finished (within about 10 ms for one that waits for its password check, after the running command for one in a shell), so `active=` can still show it for a moment, and a `start` right after a `stop` never reuses a slot whose task still runs. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed, `pw_not_checked=` once a login's password check could not be done (#1838), and `cancelled=` / `reaped=` once a login was ended before authentication by `stop` or a `kill`, or the slot of a session task that was gone had to be closed for it |
 | `sshd fingerprint` | The host key's SHA-256 fingerprint |
 | `sshd regenerate-host-key` | Make and save a new host key. Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console. If the key cannot be saved the command fails and sshd keeps the old key; if only the last sync of the rename failed, the card may already hold the new key, so the fingerprint can change at the next boot. The command also returns an error when the new key was saved but its `.pub` file was not |
 
@@ -249,7 +254,8 @@ says otherwise (#1520).
 
 ### Turning SSH off, and boot configuration
 
-- At run time: `sshd stop` (closes the listener and every SSH session).
+- At run time: `sshd stop` (closes the listener and every SSH session's
+  connection; each session's task then ends and frees its own state).
 - In the image: `make kernel ... NET_SSHD_AUTOSTART=OFF` keeps sshd built
   but not started at boot; leaving out `NET_SSHD=ON` builds no SSH at all.
 - `/mnt/files/etc/sshd.conf` (`enabled=true|false`, `port=<n>`) overrides
@@ -311,7 +317,7 @@ appeared once during these sessions; it was seen only in this QEMU run.
 | `kernel/lib/wolfcrypt/`, `kernel/lib/wolfssh/` | Vendored wolfSSL 5.7.4 + wolfSSH 1.4.18 (with two SLM-OS-local patches documented in `kernel/lib/wolfssh/VENDOR.md`) |
 | `kernel/lib/wolfcrypt/user_settings.h` | SLM-OS-side wolfssl/wolfssh config — algorithm gating, custom RNG, custom heap |
 | `kernel/net/ssh/wolf_os.{c,h}` | SLM-OS-side glue: `XMALLOC/XFREE/XREALLOC`, RNG seed, WLOG callback, freestanding `strncasecmp/strtok_r` |
-| `kernel/net/ssh/wolf_heap.{c,h}` | Dedicated 48 MB PMM-backed allocator behind XMALLOC — scrypt's 32 MB working buffer wouldn't fit in `lua_stubs.c`'s 1 MB pool. Its first 32 MB + 4 KB take only requests of 1 MB or more, so that session allocations cannot break up the run scrypt needs (#1838) |
+| `kernel/net/ssh/wolf_heap.{c,h}` | Dedicated PMM-backed allocator behind XMALLOC with 48 MiB to hand out — scrypt's 32 MB working buffer wouldn't fit in `lua_stubs.c`'s 1 MB pool. It reserves 64 MiB of RAM on every platform: the page allocator rounds the 12 288 pages up to a power of two, and the last 16 MiB are not used. Its first 32 MB + 4 KB take only requests of 1 MB or more by the size asked for (before rounding), so that session allocations cannot break up the run scrypt needs; a large block shrunk below 1 MB moves to the other region (#1838) |
 | `kernel/net/ssh/host_key.{c,h}` | Ed25519 keypair gen / persist / fingerprint. PHC-style file layout under `/mnt/files/etc/ssh/`. Atomic `.tmp + rename` |
 | `kernel/net/ssh/passwd.{c,h}` + `passwd_shell.c` | `/mnt/files/etc/passwd` (scrypt N=2^15 hashes, PHC line format). `adduser` / `passwd` / `deluser` / `whoami` shell verbs |
 | `kernel/net/ssh/sshd.{c,h}` | Listener + per-connection accept loop + session task that drives `wolfSSH_accept` to the shell-channel bind |
@@ -457,18 +463,18 @@ host-key fingerprint.
 | Test | Suite size | Scope |
 |---|---|---|
 | `kernel/tests/test_rng.c` | 19 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test; boot entropy class (all-zero and short seeds jitter-only, the 32 B threshold, TRNG failure demotion), the refusal lines and the forced jitter-only class (#1648) |
-| `kernel/tests/test_sshd.c` | 27 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355); a password that was not checked (no turn for scrypt, no memory) ends in a disconnect, not in the wrong-password answer, and the wait for the turn ends with the pre-auth deadline (#1838) |
+| `kernel/tests/test_sshd.c` | 26 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355); a password that was not checked (no turn for scrypt, no memory, ended by `sshd stop` or a kill) maps to a disconnect with its own reason, not to the wrong-password answer (#1838; the session-level cases are in `test_passwd.c`) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
-| `kernel/tests/test_passwd.c` | 15 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour; one scrypt at a time (#1838): two checks at once at N=2^15 both succeed, one after the other; no turn within the wait is `PASSWD_E_BUSY` and no memory `PASSWD_E_NOMEM`, for a right and a wrong password; a right password beside three tasks that keep checking a wrong one waits for at most three checks; a waiter that was killed does not block the queue, and the task whose turn it is cannot be killed |
-| `kernel/tests/test_wolf_heap.c` | 13 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression; a 32 MB block still fits after small blocks came and went around an earlier one, and a request under 1 MB is never placed in the large-block region (#1838) |
+| `kernel/tests/test_passwd.c` | 26 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour; one scrypt at a time (#1838): two checks at once at N=2^15 both succeed, one after the other; no turn within the wait is `PASSWD_E_BUSY` and no memory `PASSWD_E_NOMEM`, for a right and a wrong password; a right password beside three tasks that keep checking a wrong one waits for at most three checks; a waiter that was killed does not block the queue, and the task whose turn it is cannot be killed; a limit that has run out takes no turn, also one that runs out between the look and the turn; a queue full of dead tasks' places recovers and a live, slow waiter keeps its place. With the daemon's own session task and user-auth callback (`sshd_test_login_start`): right password, wrong password and unknown user; no memory and a passed deadline end in the same disconnect for a known and an unknown user; a result after the deadline is not used; `sshd stop` with a check queued keeps the session's wolfSSH object and slot until its task has ended; a killed session closes its connection and frees its slot, and the slot of a session task that is gone is given back |
+| `kernel/tests/test_wolf_heap.c` | 14 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression; a 32 MB block still fits after small blocks came and went around an earlier one, a request under 1 MB is never placed in the large-block region, the boundary is the size asked for (1 MB - 1 and 1 MB - 15 are small), and a large block shrunk below 1 MB leaves the region (#1838) |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 
-100 cases. `make test-sshd-logins` (#1838, not part of `make test` or CI;
+111 cases. `make test-sshd-logins` (#1838, not part of `make test` or CI;
 it needs `ssh` and `sshpass` on the host and about an hour) boots a
 `NET_SSHD=ON` kernel in QEMU and logs in over SSH from the host with
 `scripts/sshd-logins.py`: rounds of 2, 3 and 4 logins at the same moment,
-which must all succeed, then logins beside three clients that keep sending
-a wrong password ([`testing.md`](testing.md#simultaneous-ssh-logins)). The
+which must all succeed within 60 s, then logins beside three clients that
+keep sending a wrong password without a pause ([`testing.md`](testing.md#simultaneous-ssh-logins)). The
 same script runs against a board.
 
 The suites are built only with `NET_SSHD=ON`: run them with

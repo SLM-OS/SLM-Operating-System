@@ -1,0 +1,52 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 7abbc4c9c..1ed27e60c 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -469,9 +469,24 @@ static void kdf_remove_locked(uint32_t idx)
+  * kill_defer_task_gone() takes no lock. */
+ static void kdf_reap_locked(void)
+ {
++    /* As before the fix: a time guess. The head is dropped once it has been
++     * the head for 2 s, whether its task is alive or not. */
++    static uint32_t head_ticket;
++    static uint64_t head_since;
++    uint64_t freq = timer_get_frequency();
++    if (g_kdf_q_len > 0u && freq != 0u) {
++        uint64_t now = timer_get_count();
++        if (g_kdf_q[0].ticket != head_ticket) {
++            head_ticket = g_kdf_q[0].ticket;
++            head_since  = now;
++        } else if ((now - head_since) / (freq / 1000u) >= 2000u) {
++            kdf_remove_locked(0);
++            g_kdf_stats.evicted++;
++        }
++    }
+     uint32_t i = 0;
+     while (i < g_kdf_q_len) {
+-        if (kill_defer_task_gone(g_kdf_q[i].owner)) {
++        if (false && kill_defer_task_gone(g_kdf_q[i].owner)) {
+             kdf_remove_locked(i);
+             g_kdf_stats.evicted++;
+         } else {
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index caa34bcdf..8d2c53002 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -777,7 +777,7 @@ static void sshd_session_cancelled(struct sshd_conn *c)
+  */
+ static bool sshd_session_preauth(struct sshd_conn *c)
+ {
+-    if (!kill_defer_enter()) {
++    if (false && !kill_defer_enter()) {   /* as before: no section */
+         /* A kill is pending already: take nothing, give the slot back. */
+         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+         conn_close_locked(c);
+@@ -904,7 +904,7 @@ static bool sshd_session_preauth(struct sshd_conn *c)
+      * path the slot is closed already. On the success path a kill that
+      * arrived after the last look above ends the task here with the slot
+      * still open and not yet `authed`: conns_reap_locked closes it. */
+-    kill_defer_exit();
++    if (false) kill_defer_exit();
+     if (kex_ok) {
+         c->authed = true;
+     }

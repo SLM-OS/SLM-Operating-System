@@ -1113,27 +1113,41 @@ with a random password on the console, starts sshd and runs
 
 - **Rounds.** `SSHD_LOGIN_ROUNDS` (default 51) rounds of 2, 3 and 4 logins
   with the right password started at the same moment; 4 is
-  `SSHD_MAX_SESSIONS`. Every login must reach the shell prompt. The result
-  is printed as successes of attempts, in total and by round size.
+  `SSHD_MAX_SESSIONS`. Every login must reach the shell prompt within
+  60 s, sshd's own limit for a login: the script measures each login and
+  fails the run on a later one (`--limit`). The result is printed as
+  successes of attempts, in total and by round size, with the slowest
+  login.
 - **Guessing.** `SSHD_LOGIN_GUESSERS` (default 3) clients keep sending a
-  wrong password while logins with the right password run one after the
-  other. Each of those must succeed within (guessing clients + 1) × the
-  slowest login measured alone × 1.25 + 3 s, which is the bound of
-  `docs/security.md` ("Password checks run one at a time") with a margin
-  for the host. No guess may get in.
+  wrong password, each one's next guess as soon as its last one ended
+  (`--guess-pause 0`, the script's default), while logins with the right
+  password run one after the other. Each of those must succeed within
+  (guessing clients + 1) × the slowest login measured alone × 1.25 + 3 s,
+  which is the bound of `docs/security.md` ("Password checks run one at
+  a time") with a margin for the host, and within the 60 s. No guess may
+  get in. The guesses must have loaded the queue: every guessing client
+  needs at least one guess answered `Permission denied` (a checked
+  password), and a guess that ends "not checked" fails the run.
 
-A login that ends with an SSH disconnect of reason 12 or 7 is counted as
-"not checked", apart from `Permission denied`; either fails the run, and so
-do the console lines `[PASSWD] wc_scrypt failed`, `password not checked`,
+A login that ends with an SSH disconnect (reason 12, 7 or 11) is counted as
+"not checked", apart from `Permission denied`; for a right-password login
+either fails the run, and so do the console lines `[PASSWD] wc_scrypt failed`, `password not checked`,
 `[ERROR]` and `PANIC`. The console log and the result are left in
 `build/sshd-logins/` (`console.log`, with the password replaced, and
 `logins.txt`). `SSHD_LOGIN_ROUNDS=6` is a short run of about ten minutes.
 
-Under TCG one password check takes about 10 s (0.2 to 0.3 s on the boards),
-so four logins at once use 40 to 48 s of sshd's 60 s login deadline. A
-loaded host can push the fourth past it, which the run reports as a login
-that was not checked: run it on a host that is otherwise idle, or judge the
-4-at-once rounds on a board. Against a board the Python script is run by
+Under TCG on the development host one password check took 7.8 to 14.5 s
+(mean 11.7 s) in the run of 2026-12-26; on the boards a check takes 0.2 to
+0.4 s (Jetson Orin Nano) and 0.5 to 0.6 s (Pi 5). Four logins at once
+therefore use most of sshd's 60 s login deadline under QEMU: in that run
+the slowest login of each of the 17 rounds of four took 33.7 to 55.7 s, so
+the closest round had 4.3 s to spare. That margin is the host's, not the
+kernel's: it shrinks with every other job on the host, and a busier host
+pushes the fourth login past 60 s, which the run reports as a login that
+was not checked and fails. The 4-at-once result under QEMU is therefore
+evidence only when the host was otherwise idle (the evidence README says
+what else ran), and the boards, where four logins at once finish within a
+few seconds, are where that case is judged. Against a board the Python script is run by
 itself, one run at a time:
 
 ```bash

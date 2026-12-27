@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index caa34bcdf..d194fd598 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1056,7 +1056,7 @@ static void conn_bind_ssh(struct sshd_conn *c)
+ {
+     wolfSSH_SetIOReadCtx(c->ssh,  c);
+     wolfSSH_SetIOWriteCtx(c->ssh, c);
+-    wolfSSH_SetUserAuthCtx(c->ssh, c);
++    if (false) wolfSSH_SetUserAuthCtx(c->ssh, c);   /* session not handed over */
+ }
+ 
+ /* Start the slot's session task and record it as the slot's owner, before
