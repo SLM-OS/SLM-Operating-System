@@ -303,15 +303,26 @@ int cmd_tasks(int argc, char *argv[])
     return 0;
 }
 
+static const char *cpu_status_text(uint32_t cpu)
+{
+    switch (cpu_state(cpu)) {
+    case CPU_ONLINE:
+        return "online";
+    case CPU_RETIRED:
+        return "retired";
+    default:
+        return "offline";
+    }
+}
+
 /*
  * cpu - Show CPU status (default) or run a CPU subcommand.
  *
  * Subcommands (#216 Tier 2):
- *   cpu resurrect <N>  — manually resurrect a dormant secondary CPU
- *                        via psci_cpu_on. Equivalent to the
- *                        supervisor's auto-recovery path; useful for
- *                        integration tests that want to drive recovery
- *                        without waiting for the dormancy threshold.
+ *   cpu resurrect <N>  — restart a secondary CPU that is off, at once
+ *                        rather than after the supervisor's threshold.
+ *                        Otherwise the same step, with the same limits
+ *                        (cpu_supervisor.h has the return codes).
  */
 int cmd_cpu(int argc, char *argv[])
 {
@@ -377,7 +388,7 @@ int cmd_cpu(int argc, char *argv[])
 
         shell_printf("  %3lu  %-6s   %-6s   %-8s  %s\r\n",
                     i,
-                    online ? "online" : "offline",
+                    cpu_status_text(i),
                     el_text,
                     isolated ? "yes" : "no",
                     current ? current->name : "-");
@@ -5639,7 +5650,8 @@ int cmd_xhci(int argc, char *argv[])
  * Per-consumer GPU enable toggle (admin & telemetry suite, M2). M3+
  * unlocks each consumer in turn — until then `on` returns the
  * configured rejection reason. `off` always succeeds. `status` (and
- * the bare `gpu use`) prints a tabular summary of all three flags. */
+ * the bare `gpu use`) prints a tabular summary of all three flags and
+ * whether the dispatch breaker (gpu_breaker.h) is open. */
 static int cmd_gpu_use(int argc, char *argv[])
 {
     if (argc < 3 || strcmp(argv[2], "status") == 0) {
@@ -5656,6 +5668,10 @@ static int cmd_gpu_use(int argc, char *argv[])
         shell_printf("  inference    %s   (last change %lu ms)\r\n",
                      st.inference ? "ON " : "off",
                      (unsigned long)st.inference_change_ms);
+        shell_printf("  breaker      %s\r\n",
+                     slm_gpu_dispatch_breaker_is_tripped()
+                         ? "open (pipelines run on the CPU until a probe succeeds)"
+                         : "closed");
         return 0;
     }
 
@@ -6897,7 +6913,8 @@ static int nvgpu_cold_check(void)
                                     sched_out, sizeof(sched_out));
     if (rc != 0) {
 #if defined(CONFIG_AI_SCHEDULER)
-        shell_printf("check sched: dispatch rc=%d (pipeline not built?)\r\n", rc);
+        shell_printf("check sched: dispatch rc=%d (%s)\r\n", rc,
+                     rc == SLM_GPU_ERR_NO_PIPELINE ? "pipeline not built" : "failed");
 #else
         /* No ai_mlp weights in this build, so the cold bring-up skipped
          * the sched pipeline (Jetson defaults to AI_SCHED=ON). */
@@ -6927,7 +6944,8 @@ static int nvgpu_cold_check(void)
     rc = slm_gpu_run_with_input(GA10B_PIPELINE_KIND_EVICTION_QNET, ev_in,
                                 sizeof(ev_in), ev_out, sizeof(ev_out));
     if (rc != 0) {
-        shell_printf("check eviction: dispatch rc=%d (pipeline not built?)\r\n", rc);
+        shell_printf("check eviction: dispatch rc=%d (%s)\r\n", rc,
+                     rc == SLM_GPU_ERR_NO_PIPELINE ? "pipeline not built" : "failed");
         fails++;
     } else {
         const uint32_t want = GA10B_CP_EVICT_EXPECTED_SCORE;

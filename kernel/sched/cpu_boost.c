@@ -29,10 +29,10 @@
  * of the boot; the driver has eight (bcm_mailbox.c).
  *
  * It is pinned to CPU 0. A fault on a Pi 5 secondary powers that CPU off
- * and loses the task on it and, once the CPU is started again, every task
- * queued there (sched_drain_cpu_runqueue), without marking any of them. A
- * governor lost that way would look alive for ever. CPU 0 is never powered
- * off; a fault there stops the system.
+ * and stops the task on it and every task pinned to it for some seconds, or
+ * for good (sched_settle_dead_cpu, sched.h). Only then would a new governor
+ * start, and it too would run where the next fault can stop it. CPU 0 is
+ * never powered off; a fault there stops the system.
  *
  * saved_hz is only ever read from the clock while `raised` is false, so a
  * raised rate is never taken for the one to restore. It is whatever the
@@ -106,13 +106,6 @@
  * killed ones the governor has not found yet. */
 #define BOOST_MAX_HOLDERS   8u
 
-/* A task that is RUNNING but current on no CPU, in looks at least this far
- * apart, ended with its CPU: a kernel fault on a Pi 5 secondary powers the
- * CPU off under the task (exceptions.c) and nothing marks the task. Once the
- * CPU is started again another task is current there. One look could fall
- * inside a context switch. */
-#define BOOST_LOST_MS       (period_ms / 2u)
-
 /* The longest wait between two tries of a failed restore: 30 s. */
 #define BOOST_RETRY_MAX_MS  (60u * period_ms)
 
@@ -131,7 +124,6 @@ struct boost_holder {
     enum cpu_boost_use use;
     struct task *task;
     uint32_t generation;        /* the slot may hold another task later */
-    uint64_t lost_since;        /* first look that found it lost; 0: not */
 };
 
 struct boost_domain {
@@ -235,47 +227,7 @@ static bool is_past(uint64_t from, uint32_t ms)
 
 /* ---- Holders ---- */
 
-/* Whether the task slot no longer runs the task it did at `generation`.
- * A TERMINATED task may still be on its CPU until its next schedule(). */
-static bool task_is_gone(const struct task *t, uint32_t generation)
-{
-    if (__atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) != generation) {
-        return true;
-    }
-    const task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
-    return (st == TASK_TERMINATED || st == TASK_DESTROYED) &&
-           __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0;
-}
-
-static bool task_is_current_somewhere(const struct task *t)
-{
-    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
-        if (task_current_on_cpu(c) == t) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool holder_is_dead(struct boost_holder *h)
-{
-    if (task_is_gone(h->task, h->generation)) {
-        return true;
-    }
-    if (__atomic_load_n(&h->task->state, __ATOMIC_ACQUIRE) == TASK_RUNNING &&
-        !task_is_current_somewhere(h->task)) {
-        const uint64_t now = time_now();
-        if (h->lost_since == 0) {
-            h->lost_since = now;
-            return false;
-        }
-        return now - h->lost_since >= timer_get_frequency() * BOOST_LOST_MS / 1000u;
-    }
-    h->lost_since = 0;
-    return false;
-}
-
-/* Drop holders whose task is gone; returns what the others run, as
+/* Drop holders whose task is over; returns what the others run, as
  * CPU_BOOST_USE() bits. Call with boost_lock held. */
 static uint32_t reap_holders_locked(void)
 {
@@ -285,7 +237,7 @@ static uint32_t reap_holders_locked(void)
         if (h->token == 0) {
             continue;
         }
-        if (holder_is_dead(h)) {
+        if (task_is_over(h->task, h->generation)) {
             h->token = 0;
             boost.reaped++;
             boost.idle_from = time_now();
@@ -472,7 +424,7 @@ static void wake_governor(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     struct task *g = boost.governor;
-    const bool alive = g != NULL && !task_is_gone(g, boost.governor_generation);
+    const bool alive = g != NULL && !task_is_over(g, boost.governor_generation);
     spin_unlock_irqrestore(&boost_lock, flags);
     if (alive) {
         task_sleep_wake(g);
@@ -518,7 +470,6 @@ static uint32_t begin_as(struct task *t, enum cpu_boost_use use)
         h->use = use;
         h->task = t;
         h->generation = t->generation;
-        h->lost_since = 0;
         h->token = token;
         boost.begun++;
         wake = governor_is_needed_locked();
@@ -1099,7 +1050,7 @@ static struct task *governor_if_alive(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     struct task *g = boost.governor;
-    if (g != NULL && task_is_gone(g, boost.governor_generation)) {
+    if (g != NULL && task_is_over(g, boost.governor_generation)) {
         g = NULL;
     }
     spin_unlock_irqrestore(&boost_lock, flags);
@@ -1114,7 +1065,7 @@ void cpu_boost_keepalive(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     const bool gone = boost.governor != NULL &&
-                      task_is_gone(boost.governor, boost.governor_generation);
+                      task_is_over(boost.governor, boost.governor_generation);
     spin_unlock_irqrestore(&boost_lock, flags);
     if (gone) {
         WARN("cpu_boost: the governor task is gone, starting it again");
@@ -1226,7 +1177,7 @@ const struct cpu_boost_config cpu_boost_pi5_config = {
     .domains = &pi5_cpu,
     .count = 1,
     .uses = CPU_BOOST_USE(CPU_BOOST_PROMPT_CPU),
-    .cpu = 0,                   /* the one CPU it cannot be lost with, see above */
+    .cpu = 0,                   /* the one CPU that cannot stop under it, see above */
 };
 #endif /* PLATFORM_RASPI5 */
 

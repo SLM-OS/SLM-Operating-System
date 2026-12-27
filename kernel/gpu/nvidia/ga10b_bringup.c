@@ -1253,6 +1253,18 @@ void ga10b_bringup_qmd_pool_cursor_set(uint32_t next_slot)
     g_qmd_pool_next_slot = next_slot;
 }
 
+uint32_t ga10b_bringup_gpfifo_unread(void)
+{
+    if (g_handoff.magic != GA10B_CHANNEL_HANDOFF_MAGIC) return 0u;
+    volatile uint32_t *gp_get = (volatile uint32_t *)(uintptr_t)
+        (g_handoff.userd_phys + g_handoff.userd_gp_get_offset);
+    if (gsp_platform && gsp_platform->cache_invalidate) {
+        gsp_platform->cache_invalidate((void *)gp_get, sizeof(uint32_t));
+    }
+    return ga10b_gpfifo_unread(g_handoff.initial_gp_put, *gp_get,
+                               g_handoff.gpfifo_entries);
+}
+
 bool ga10b_bringup_handoff_is_local(void)
 {
     return g_handoff_local && g_handoff.magic == GA10B_CHANNEL_HANDOFF_MAGIC;
