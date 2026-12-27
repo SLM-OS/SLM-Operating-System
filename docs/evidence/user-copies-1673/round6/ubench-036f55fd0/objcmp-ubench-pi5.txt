@@ -1,0 +1,35 @@
+# objcmp.sh build/r7-pi5-ubench build/r10-pi5-ubench: the USER_BENCH=ON image of 56eec80eb (round 5, measured) against 036f55fd0 (2026-12-27T19:54:28Z)
+DIFF-CODE ./CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+DIFF-DATA ./CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/ai_accel/hailo/hailo_shell.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/fs/littlefs_slm.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/net/lwip_slm.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/src/kill_defer.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/kill_defer.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/src/shell.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/src/shell_fs.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/shell_fs.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/src/shell_io_tcp.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/shell_io_tcp.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/src/shell_session.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/shell_session.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/src/syscall.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/syscall.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/src/tcp_shell_server.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/tests/test_net.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/tests/test_shell_history.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/tests/test_syscall.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/tests/test_syscall.c.obj
+ONLY-IN-B ./CMakeFiles/slmos.elf.dir/kernel/src/session_reap.c.obj
+ONLY-IN-B ./CMakeFiles/slmos.elf.dir/kernel/tests/test_session_end.c.obj
+421 objects compared: code differs in 13, data in 11
+# funcdiff.py of kernel/src/syscall.c.obj:
+DIFF sys_recv_handler: 88 lines at 0x3c4 / 90 lines at 0x3c4
+DIFF sys_send_handler: 43 lines at 0x500 / 42 lines at 0x508
+DIFF sys_yield_handler: 9 lines at 0x5a0 / 8 lines at 0x5a4
+9 functions the same, 3 differ
+# funcdiff.py of kernel/src/bench_user.c.obj:
+20 functions the same, 0 differ

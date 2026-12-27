@@ -1,0 +1,39 @@
+# symmove.py: text symbols of build/r7-jetson-ubench/slmos.elf (56eec80eb) against build/r10-jetson-ubench/slmos.elf (036f55fd0), USER_BENCH=ON images
+12170 text symbols in A, 12191 in B; only in A: ['kill_deferring', 'test_syscall_infer_invalid_model']; only in B: ['bin_xfer_claim', 'bin_xfer_end', 'console_shell_killed', 'console_shell_release', 'littlefs_file_open_recorded', 'lua_msg_subs_drop', 'lua_slm_drop_task_states', 'reap_task', 'reap_task_killed', 'session_reap_cpu0_irqsave', 'session_reap_done', 'session_reap_poll', 'session_reap_post', 'session_reap_release', 'session_reap_unwatch', 'session_reap_watch', 'session_release', 'session_task_killed', 'shell_bin_xfer_release_task', 'shell_io_tcp_abort', 'shell_session_close_resources', 'shell_session_task_killed', 'watched_task_gone']
+8023 symbols at another address; shifts (bytes: symbols): {160: 4127, -96: 2385, 3328: 674, 3296: 290, 3648: 233, 2688: 156, 96: 51, 3552: 32, 3424: 5, 112: 3, 3096: 3, 3104: 3, 2552: 3, 3524: 3, -104: 3, 104: 2, 124: 2, 228: 2, 2528: 2, 3656: 2, 3664: 2, 3652: 2, 116: 1, 120: 1, 224: 1, 3092: 1, 3088: 1, 3080: 1, 3404: 1, 3564: 1, 2556: 1, 2560: 1, 2544: 1, 2540: 1, 2532: 1, 3440: 1, 3856: 1, -712576: 1, 3336: 1, 3332: 1, 3420: 1, 3632: 1, 3660: 1, 3672: 1, 64: 1, 48: 1, -608: 1, -788: 1, 600: 1, 592: 1, -156: 1, -144: 1, -160: 1, -176: 1, -180: 1, -172: 1, 172: 1, 180: 1, 184: 1, 192: 1}
+the first ten that moved, in address order:
+  0x800729a0 find_command +96
+  0x80072a60 dispatch_cmd +96
+  0x80072b00 parse_line.constprop.0 +96
+  0x80072c10 session_next_byte +96
+  0x80072da0 shell_parse_uint +96
+  0x80072e04 shell_resolve_path +96
+  0x80073110 shell_read_line +96
+  0x80073300 shell_read_command +96
+  0x800736e4 shell_session_read_raw +96
+  0x8007380c shell_session_poll_interrupt +96
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80011800 0x80011800 same
+  el0_sync: 0x800124cc 0x800124cc same
+  el0_irq: 0x80012634 0x80012634 same
+  syscall_dispatch: 0x800bb060 0x800bbd60 MOVED +3328
+  sys_recv_handler: 0x800bac84 0x800bb984 MOVED +3328
+  sys_send_handler: 0x800badc0 0x800bbac8 MOVED +3336
+  sys_yield_handler: 0x800bae60 0x800bbb64 MOVED +3332
+  copy_from_user: 0x800bb160 0x800bbe60 MOVED +3328
+  copy_to_user: 0x800bb1e4 0x800bbee4 MOVED +3328
+  user_copy_fixup: 0x800bb2e4 0x800bbfe4 MOVED +3328
+  bench_user_syscall: 0x8023f36c 0x8023f30c MOVED -96
+  ub_sys_null: 0x8023e080 0x8023e020 MOVED -96
+  ub_sys_call: 0x8023e0a0 0x8023e040 MOVED -96
+  ub_sys_reply_wait: 0x8023f100 0x8023f0a0 MOVED -96
+  ub_sys_receive: 0x8023ef20 0x8023eec0 MOVED -96
+  ub_sys_reply: 0x8023eb6c 0x8023eb0c MOVED -96
+  task_block_begin: 0x80027608 0x80027608 same
+  task_wake_locked: 0x80027648 0x80027648 same
+  scheduler_wake_task_on: 0x8002a440 0x8002a440 same
+  switch_to: 0x800112a8 0x800112a8 same
+  schedule: 0x8002c140 0x8002c140 same
+  yield: 0x8002d030 0x8002d030 same
+  bench_context_switch_on: 0x800786e0 0x80079160 MOVED +2688
+  __text_end: 0x80309aa0 0x80309b40 MOVED +160
