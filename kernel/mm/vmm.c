@@ -702,8 +702,9 @@ bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len)
  * loaded into TTBR0_EL1), and zeroes L1[USER_L1_FIRST..USER_L1_LIMIT-1]
  * (PR-3's task_create_user populates these).
  *
- * vmm_destroy_user_l1 walks the user-region entries to free any
- * per-task L2/L3 sub-tables, then frees the L1 page itself. It must
+ * vmm_destroy_user_l1 walks the user-region entries to free the
+ * PMM_OWNED data pages and the per-task L2/L3 sub-tables, then frees the
+ * L1 page itself. It must
  * not touch the kernel-region L1 entries — those point to L2 tables
  * shared with the boot L1 and other per-task L1s.
  */
