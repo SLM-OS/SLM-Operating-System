@@ -1,0 +1,6 @@
+# scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.100 (2026-12-27T20:13:36Z)
+esp: EFI/SLMOS/SESSION.efi absent (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+efi: deleted Boot0003 'SLM-OS Session'
+done: no BootNext, no reboot; safe to power-cycle
+# rc=0

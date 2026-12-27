@@ -1,0 +1,11 @@
+# serial_send issued 2026-12-27T20:17:52.441Z result recorded 2026-12-27T20:17:53.035Z; arguments {"capture_timeout": 15, "capture_until": "Powering off", "data": "shutdown", "port_name": "pi-5-2"}
+[Captured 9 lines in 0.1s, pattern 'Powering off' matched]
+shutdown
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, then power on.

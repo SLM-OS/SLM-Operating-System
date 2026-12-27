@@ -1,0 +1,132 @@
+# serial_capture issued 2026-12-27T20:19:23.518Z result recorded 2026-12-27T20:19:52.857Z; arguments {"port_name": "pi-5-2", "tail": 130, "timeout": 150, "until_pattern": "All test suites|PANIC|panic|Unhandled Exception|login:"}
+[Captured 130 lines in 14.0s, pattern 'All test suites|PANIC|panic|Unhandled Exception|login:' matched]
+vmm: kernel level-1 table: 40 of 256 slots in use before the first user process
+  kbuf window slots 32-63: filled
+  firmware DTB at 0x2efec700 (slot 0): mapped
+  PCIe root complex at 0x1000120000 (slot 64): mapped
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_el0_log_then_munmap_same_pointer,test_el0_sleep_loop_sleeps_every_time,test_el0_fault_ends_only_the_program,test_el0_recv_leaves_other_components_message,test_el0_recv_after_component_slot_reused,test_el0_recv_terminates_payload,test_syscall_recv_smallest_buffers,test_syscall_recv_bad_args_as_component,test_syscall_recv_stops_at_the_mailbox_end,test_el0_sp_kept_with_two_tasks_on_one_cpu,test_el0_sp_kept_across_cpu_migration,test_el0_tpidr_kept_per_task,test_el0_enter_irq_after_elr_write,test_el0_enter_irq_after_spsr_write repeat=1 source=build index=3988
+Lua .5
+.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+Llm s> k 'el0-logunmap' exiting with code 0
+  [ITER 1/1]  [PASS] test_el0_log_then_munmap_same_pointer (12098 us)
+[SYSCALL] Task 'el0-sleeps' exiting with code 0
+[el0] 5 x sys_sleep(100) took 516 ms
+  [ITER 1/1]  [PASS] test_el0_sleep_loop_sleeps_every_time (521024 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=9) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=10) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=11) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=12) exiting
+  [ITER 1/1]  [PASS] test_el0_fault_ends_only_the_program (64690 us)
+[SYSCALL] Task 'el0-recv-other' exiting with code 0
+[el0] recv as task 15: report '-XXXXXXXX', component 15's message still waiting
+  [ITER 1/1]  [PASS] test_el0_recv_leaves_other_components_message (13710 us)
+[SYSCALL] Task 'el0-recv-old' exiting with code 0
+  [ITER 1/1]  [PASS] test_el0_recv_after_component_slot_reused (8587 us)
+[SYSCALL] Task 'el0-recv-own' exiting with code 0
+[el0] recv of "hi" into 8 x 'X': report '0hi.XXXXX'
+[SYSCALL] Task 'el0-recv-own' exiting with code 0
+[el0] recv of "abcdefghij" into 8 x 'X': report '0abcdefg.'
+  [ITER 1/1]  [PASS] test_el0_recv_terminates_payload (18923 us)
+  [ITER 1/1]  [PASS] test_syscall_recv_smallest_buffers (78 us)
+  [ITER 1/1]  [PASS] test_syscall_recv_bad_args_as_component (77 us)
+  [ITER 1/1]  [PASS] test_syscall_recv_stops_at_the_mailbox_end (80 us)
+[SYSCALL] Task 'el0-sleeper' exiting with code 0
+[SYSCALL] Task 'el0-spinner' exiting with code 0
+[el0] sleeper: 5 rounds; SP wrong after 0 syscalls (want 0x0 got 0x0), in 0 spins (want 0x0 got 0x0); TPIDR_EL0 first 0x0, wrong after 0 rounds (want 0x0 got 0x0)
+[el0] spinner: 8 rounds; SP wrong after 0 syscalls (want 0x0 got 0x0), in 0 spins (want 0x0 got 0x0); TPIDR_EL0 first 0x0, wrong after 0 rounds (want 0x0 got 0x0)
+  [ITER 1/1]  [PASS] test_el0_sp_kept_with_two_tasks_on_one_cpu (88403 us)
+[SYSCALL] Task 'el0-mover' exiting with code 0
+[el0] mover: 5 rounds; SP wrong after 0 syscalls (want 0x0 got 0x0), in 0 spins (want 0x0 got 0x0); TPIDR_EL0 first 0x0, wrong after 0 rounds (want 0x0 got 0x0)
+  [ITER 1/1]  [PASS] test_el0_sp_kept_across_cpu_migration (39041 us)
+[SYSCALL] Task 'el0-sleeper' exiting with code 0
+[SYSCALL] Task 'el0-spinner' exiting with code 0
+[el0] sleeper: 5 rounds; SP wrong after 0 syscalls (want 0x0 got 0x0), in 0 spins (want 0x0 got 0x0); TPIDR_EL0 first 0x0, wrong after 0 rounds (want 0x0 got 0x0)
+[el0] spinner: 8 rounds; SP wrong after 0 syscalls (want 0x0 got 0x0), in 0 spins (want 0x0 got 0x0); TPIDR_EL0 first 0x0, wrong after 0 rounds (want 0x0 got 0x0)
+  [ITER 1/1]  [PASS] test_el0_tpidr_kept_per_task (88253 us)
+[SYSCALL] Task 'el0-starter' exiting with code 0
+[INFO] Task 'el0-starter' (id=25) exiting
+[el0-enter] point 1: interrupt pending 1, EL0 task ran 1, syscall DAIF 0x0
+  [ITER 1/1]  [PASS] test_el0_enter_irq_after_elr_write (26512 us)
+[SYSCALL] Task 'el0-starter' exiting with code 0
+[INFO] Task 'el0-starter' (id=26) exiting
+[el0-enter] point 2: interrupt pending 1, EL0 task ran 1, syscall DAIF 0x0
+  [ITER 1/1]  [PASS] test_el0_enter_irq_after_spsr_write (25991 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_el0_log_then_munmap_same_pointer: runs=1 passed=1 failed=0 ignored=0 us min=12098 avg=12098 max=12098
+[FILTER] [PASS] test_el0_sleep_loop_sleeps_every_time: runs=1 passed=1 failed=0 ignored=0 us min=521024 avg=521024 max=521024
+[FILTER] [PASS] test_el0_fault_ends_only_the_program: runs=1 passed=1 failed=0 ignored=0 us min=64690 avg=64690 max=64690
+[FILTER] [PASS] test_el0_recv_leaves_other_components_message: runs=1 passed=1 failed=0 ignored=0 us min=13710 avg=13710 max=13710
+[FILTER] [PASS] test_el0_recv_after_component_slot_reused: runs=1 passed=1 failed=0 ignored=0 us min=8587 avg=8587 max=8587
+[FILTER] [PASS] test_el0_recv_terminates_payload: runs=1 passed=1 failed=0 ignored=0 us min=18923 avg=18923 max=18923
+[FILTER] [PASS] test_syscall_recv_smallest_buffers: runs=1 passed=1 failed=0 ignored=0 us min=78 avg=78 max=78
+[FILTER] [PASS] test_syscall_recv_bad_args_as_component: runs=1 passed=1 failed=0 ignored=0 us min=77 avg=77 max=77
+[FILTER] [PASS] test_syscall_recv_stops_at_the_mailbox_end: runs=1 passed=1 failed=0 ignored=0 us min=80 avg=80 max=80
+[FILTER] [PASS] test_el0_sp_kept_with_two_tasks_on_one_cpu: runs=1 passed=1 failed=0 ignored=0 us min=88403 avg=88403 max=88403
+[FILTER] [PASS] test_el0_sp_kept_across_cpu_migration: runs=1 passed=1 failed=0 ignored=0 us min=39041 avg=39041 max=39041
+[FILTER] [PASS] test_el0_tpidr_kept_per_task: runs=1 passed=1 failed=0 ignored=0 us min=88253 avg=88253 max=88253
+[FILTER] [PASS] test_el0_enter_irq_after_elr_write: runs=1 passed=1 failed=0 ignored=0 us min=26512 avg=26512 max=26512
+[FILTER] [PASS] test_el0_enter_irq_after_spsr_write: runs=1 passed=1 failed=0 ignored=0 us min=25991 avg=25991 max=25991
+
+[PDW] end of run: checks resume=332 exit=332 first-run=22 first-exit=22 owner=1759 early-ret=854796
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/281 exit=0/281 first-run=0/8 first-exit=0/8 owner=0/803 early-ret=0/820580
+[PDW]   cpu1: resume=0/34 exit=0/34 first-run=0/9 first-exit=0/9 owner=0/348 early-ret=0/18699
+[PDW]   cpu2: resume=0/12 exit=0/12 first-run=0/3 first-exit=0/3 owner=0/312 early-ret=0/6629
+[PDW]   cpu3: resume=0/5 exit=0/5 first-run=0/2 first-exit=0/2 owner=0/296 early-ret=0/8888
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!

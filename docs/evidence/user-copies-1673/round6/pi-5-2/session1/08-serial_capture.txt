@@ -1,0 +1,77 @@
+# serial_capture issued 2026-12-27T20:18:39.346Z result recorded 2026-12-27T20:19:07.860Z; arguments {"port_name": "pi-5-2", "tail": 75, "timeout": 150, "until_pattern": "All test suites|PANIC|panic|Unhandled Exception|login:"}
+[Captured 75 lines in 13.1s, pattern 'All test suites|PANIC|panic|Unhandled Exception|login:' matched]
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_syscall_send_missing_nul,test_syscall_send_zero_len,test_syscall_send_topic_no_nul,test_syscall_recv_no_message,test_syscall_touch_block_invalid_handle,test_syscall_touch_block_whole_generation,test_syscall_numbers_contiguous,test_task_create_user_sets_flag,test_task_create_kernel_leaves_user_l1_zero,test_task_destroy_frees_user_l1,test_task_create_user_populates_stack,test_task_create_user_inits_mmap_cursor,test_sys_mmap_allocates_advances_cursor,test_sys_mmap_validation,test_sys_munmap_validation,test_lower_el_sync_vector_dispatches_to_el0_sync repeat=1 source=build index=3988
+  [ITER 1/1]  [PASS] test_syscall_send_missing_nul (72 us)
+  [ITER 1/1]  [PASS] test_syscall_send_zero_len (57 us)
+  [ITER 1/1]  [PASS] test_syscall_send_topic_no_nul (55 us)
+  [ITER 1/1]  [PASS] test_syscall_recv_no_message (57 us)
+  [ITER 1/1]  [PASS] test_syscall_touch_block_invalid_handle (43 us)
+  [ITER 1/1]  [PASS] test_syscall_touch_block_whole_generation (101 us)
+  [ITER 1/1]  [PASS] test_syscall_numbers_contiguous (42 us)
+  [ITER 1/1]  [PASS] test_task_create_user_sets_flag (52 us)
+  [ITER 1/1]  [PASS] test_task_create_kernel_leaves_user_l1_zero (44 us)
+  [ITER 1/1]  [PASS] test_task_destroy_frees_user_l1 (52 us)
+  [ITER 1/1]  [PASS] test_task_create_user_populates_stack (51 us)
+  [ITER 1/1]  [PASS] test_task_create_user_inits_mmap_cursor (51 us)
+  [ITER 1/1]  [PASS] test_sys_mmap_allocates_advances_cursor (56 us)
+  [ITER 1/1]  [PASS] test_sys_mmap_validation (52 us)
+  [ITER 1/1]  [PASS] test_sys_munmap_validation (51 us)
+  [ITER 1/1]  [PASS] test_lower_el_sync_vector_dispatches_to_el0_sync (42 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_syscall_send_missing_nul: runs=1 passed=1 failed=0 ignored=0 us min=72 avg=72 max=72
+[FILTER] [PASS] test_syscall_send_zero_len: runs=1 passed=1 failed=0 ignored=0 us min=57 avg=57 max=57
+[FILTER] [PASS] test_syscall_send_topic_no_nul: runs=1 passed=1 failed=0 ignored=0 us min=55 avg=55 max=55
+[FILTER] [PASS] test_syscall_recv_no_message: runs=1 passed=1 failed=0 ignored=0 us min=57 avg=57 max=57
+[FILTER] [PASS] test_syscall_touch_block_invalid_handle: runs=1 passed=1 failed=0 ignored=0 us min=43 avg=43 max=43
+[FILTER] [PASS] test_syscall_touch_block_whole_generation: runs=1 passed=1 failed=0 ignored=0 us min=101 avg=101 max=101
+[FILTER] [PASS] test_syscall_numbers_contiguous: runs=1 passed=1 failed=0 ignored=0 us min=42 avg=42 max=42
+[FILTER] [PASS] test_task_create_user_sets_flag: runs=1 passed=1 failed=0 ignored=0 us min=52 avg=52 max=52
+[FILTER] [PASS] test_task_create_kernel_leaves_user_l1_zero: runs=1 passed=1 failed=0 ignored=0 us min=44 avg=44 max=44
+[FILTER] [PASS] test_task_destroy_frees_user_l1: runs=1 passed=1 failed=0 ignored=0 us min=52 avg=52 max=52
+[FILTER] [PASS] test_task_create_user_populates_stack: runs=1 passed=1 failed=0 ignored=0 us min=51 avg=51 max=51
+[FILTER] [PASS] test_task_create_user_inits_mmap_cursor: runs=1 passed=1 failed=0 ignored=0 us min=51 avg=51 max=51
+[FILTER] [PASS] test_sys_mmap_allocates_advances_cursor: runs=1 passed=1 failed=0 ignored=0 us min=56 avg=56 max=56
+[FILTER] [PASS] test_sys_mmap_validation: runs=1 passed=1 failed=0 ignored=0 us min=52 avg=52 max=52
+[FILTER] [PASS] test_sys_munmap_validation: runs=1 passed=1 failed=0 ignored=0 us min=51 avg=51 max=51
+[FILTER] [PASS] test_lower_el_sync_vector_dispatches_to_el0_sync: runs=1 passed=1 failed=0 ignored=0 us min=42 avg=42 max=42
+
+[PDW] end of run: checks resume=0 exit=0 first-run=4 first-exit=4 owner=396 early-ret=353
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/72 early-ret=0/35
+[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/108 early-ret=0/106
+[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/108 early-ret=0/106
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/108 early-ret=0/106
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Task 'main' (id=5) exiting
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
