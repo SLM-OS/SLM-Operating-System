@@ -191,6 +191,14 @@ struct shell_session *shell_session_alloc(void);
  * before freeing. */
 void shell_session_free(struct shell_session *s);
 
+/* Give back the session of a task that was killed and never runs again.
+ * Like shell_session_free(), except that the session's Lua state is not
+ * closed: the kill can have stopped Lua at any instruction, so the state
+ * cannot be run or collected, and its slot and heap blocks stay taken
+ * (#1578). An upload file the session held open is closed. Not for a
+ * session whose task may still run. */
+void shell_session_abandon(struct shell_session *s);
+
 /* Pool slots currently allocated (#1392 leak counter). */
 uint32_t shell_session_pool_in_use(void);
 

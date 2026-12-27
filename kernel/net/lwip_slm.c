@@ -1447,8 +1447,10 @@ static const struct net_listen_service net_listen_services[] = {
     { "bulk",      bulk_svc_running, bulk_svc_port,
       bulk_xfer_stop, NULL },
 #if defined(NET_SSHD)
-    /* Listener only: sessions are aborted below and close themselves
-     * (sshd_stop would wolfSSH_free a session its task still runs). */
+    /* Listener only: the sessions' connections are aborted below, and each
+     * session task then ends its session itself: one in the shell at its
+     * next read or write, one before login at its next look, also while
+     * its password check waits for a turn (sshd.c conn_peer_gone). */
     { "sshd",      sshd_listening, sshd_listen_port,
       sshd_release_listener, sshd_start },
 #endif

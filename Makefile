@@ -2707,6 +2707,15 @@ test-ssh-handshake-time:
 	@out="$$(bash scripts/tests/test-ssh-handshake-time.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-ssh-handshake-time
 
+# #1838: the verdicts of scripts/sshd-logins.py and scripts/test-sshd-logins.sh
+# against stand-in logins and made-up console logs (no server): time limit on
+# the logins alone, guesses checked while the timed logins ran, failed
+# threads, the final `sshd status`.
+.PHONY: test-sshd-logins-selftest
+test-sshd-logins-selftest:
+	@out="$$(bash scripts/tests/test-sshd-logins.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-sshd-logins-selftest
+
 .PHONY: help
 help:
 	@echo "SLM-OS Build System"

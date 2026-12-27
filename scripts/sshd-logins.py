@@ -12,17 +12,24 @@ or a board:
            turn). Every login must reach the shell prompt within --limit
            seconds (default 60, the server's own limit for a login).
   guess    --guessers G --timed K: K logins alone, one after the other, give
-           the time of a login. Then G clients keep sending a wrong password
+           the time of a login; each must succeed within --limit like any
+           other. Then G clients keep sending a wrong password
            (one connection per guess, --guess-pause seconds apart; 0 = the
            next guess starts as soon as the last one ended) while K more
            logins with the right password run, one after the other. Each
            must succeed, within (G + 1) x the slowest login alone x 1.25 +
            3 s and within --limit: a check waits for at most the G checks
            queued before it. No guess may get in. The guesses must have
-           been checked: at least one per guessing client answered
-           "Permission denied", and none ended "not checked". A run whose
-           guesses were not checked did not load the queue, so it shows
-           nothing about the bound and fails.
+           been checked while the timed logins ran: every guessing client
+           needs a guess answered "Permission denied" that overlaps the
+           measured interval (first timed login's start to the last one's
+           end), every timed login needs one beside it, and none may end
+           "not checked". A run whose guesses were checked only before or
+           after the timed logins did not load the queue, so it shows
+           nothing about the bound and fails. A guessing client or a login
+           whose thread failed fails the run too.
+
+  --self-test (alone): checks these verdicts with stand-in logins, no server.
 
 The password comes from the environment variable SSHPASS (never the command
 line). Each login is its own `sshpass -e ssh` with an empty known-hosts file.
@@ -137,7 +144,7 @@ def login(args, password, tmp, tag, timeout):
     return outcome, t, ((told or lines)[-1].strip() if lines else "")
 
 
-def run_rounds(args, tmp):
+def run_rounds(args, tmp, login_fn=login):
     sizes = [int(s) for s in args.sizes.split(",")]
     attempts = ok = late = 0
     slowest = 0.0
@@ -145,13 +152,17 @@ def run_rounds(args, tmp):
     by_size = {}
     for r in range(1, args.rounds + 1):
         n = sizes[(r - 1) % len(sizes)]
-        results = [None] * n
+        # A login whose thread fails counts as a failed login.
+        results = [("other", 0.0, "the login's thread did not finish")] * n
         start = threading.Barrier(n)
 
         def one(i):
-            start.wait()
-            results[i] = login(args, args.password, tmp, "r%d.%d" % (r, i),
-                               args.timeout)
+            try:
+                start.wait()
+                results[i] = login_fn(args, args.password, tmp,
+                                      "r%d.%d" % (r, i), args.timeout)
+            except Exception as e:  # pylint: disable=broad-except
+                results[i] = ("other", 0.0, "the login's thread failed: %r" % (e,))
 
         threads = [threading.Thread(target=one, args=(i,)) for i in range(n)]
         for t in threads:
@@ -191,38 +202,114 @@ def run_rounds(args, tmp):
     return ok == attempts
 
 
-def run_guess(args, tmp):
+def alone_problems(alone, limit):
+    """What is wrong with the logins alone: [(outcome, seconds)], each must
+    be ok and within `limit` like any other right-password login."""
+    msgs = []
+    for i, (o, t) in enumerate(alone, 1):
+        if o != "ok":
+            msgs.append("login alone %d failed (%s)" % (i, o))
+        elif t > limit:
+            msgs.append("login alone %d took %.1f s, over the %.0f s limit"
+                        % (i, t, limit))
+    return msgs
+
+
+def overlaps(a0, a1, b0, b1):
+    return a0 < b1 and b0 < a1
+
+
+def guess_problems(guessers, records, timed, errors):
+    """What is wrong with the guessing part.
+
+    records: (client, start, end, outcome) of every guess; timed: (start,
+    end) of every right-password login beside them; errors: what the
+    guessing clients' threads reported. Times are time.monotonic().
+
+    The bound is about a login that waits behind checks of guesses, so the
+    guesses must have been checked while the timed logins ran: a guess
+    answered "Permission denied" before the first of them or after the last
+    shows nothing. Every guessing client needs one such guess within the
+    measured interval (first timed login's start to the last one's end),
+    and every timed login needs one beside it.
+    """
+    msgs = ["a guessing client's thread failed: %s" % e for e in errors]
+    by = {}
+    for _, _, _, o in records:
+        by[o] = by.get(o, 0) + 1
+    if by.get("ok", 0) != 0:
+        msgs.append("a wrong password got in")
+    if not records:
+        msgs.append("the guessing clients made no attempt")
+    if by.get("not-checked", 0) != 0:
+        msgs.append("%d guess(es) ended \"not checked\": the server gave up "
+                    "on password checks during the run" % by["not-checked"])
+    if not timed:
+        msgs.append("no right-password login ran beside the guessing clients")
+        return msgs
+    m0 = min(s for s, _ in timed)
+    m1 = max(e for _, e in timed)
+    denied = [(g, s, e) for g, s, e, o in records if o == "denied"]
+    for g in range(guessers):
+        if not any(c == g and overlaps(s, e, m0, m1) for c, s, e in denied):
+            msgs.append("guessing client %d had no guess checked (no "
+                        "\"Permission denied\") while the timed logins ran: "
+                        "the queue was not loaded as the bound assumes"
+                        % (g + 1))
+    for i, (s0, e0) in enumerate(timed, 1):
+        if not any(overlaps(s, e, s0, e0) for _, s, e in denied):
+            msgs.append("no guess was checked while timed login %d ran" % i)
+    return msgs
+
+
+def run_guess(args, tmp, login_fn=login, clock=time.monotonic):
     alone = []
     for i in range(args.timed):
-        o, t, last = login(args, args.password, tmp, "a%d" % i, args.timeout)
+        o, t, last = login_fn(args, args.password, tmp, "a%d" % i,
+                              args.timeout)
         print("alone %d: %s %.1fs" % (i + 1, o, t), flush=True)
+        alone.append((o, t))
         if o != "ok":
             print("         %s" % last)
-            print("guess: a login alone failed; nothing measured")
-            return False
-        alone.append(t)
+            break
         time.sleep(args.pause)
+    problems = alone_problems(alone, args.limit)
+    if problems:
+        for m in problems:
+            print("guess: %s" % m)
+        print("guess: the logins alone did not pass; nothing measured")
+        return False
+    alone = [t for _, t in alone]
     bound = min((args.guessers + 1) * max(alone) * 1.25 + 3.0, args.limit)
 
     stop = threading.Event()
     guesses = {}
     denied_by = [0] * args.guessers
+    records = []
+    errors = []
     lock = threading.Lock()
 
     def guesser(g):
         k = 0
-        while not stop.is_set():
-            o, _, last = login(args, "wrong-" + args.password[::-1], tmp,
-                               "g%d.%d" % (g, k), args.timeout)
+        try:
+            while not stop.is_set():
+                s = clock()
+                o, _, last = login_fn(args, "wrong-" + args.password[::-1],
+                                      tmp, "g%d.%d" % (g, k), args.timeout)
+                e = clock()
+                with lock:
+                    records.append((g, s, e, o))
+                    guesses[o] = guesses.get(o, 0) + 1
+                    if o == "denied":
+                        denied_by[g] += 1
+                    if o not in ("denied", "ok"):
+                        print("         guessing client %d: %s: %s"
+                              % (g + 1, o, last), flush=True)
+                k += 1
+                stop.wait(args.guess_pause)
+        except Exception as e:  # pylint: disable=broad-except
             with lock:
-                guesses[o] = guesses.get(o, 0) + 1
-                if o == "denied":
-                    denied_by[g] += 1
-                if o not in ("denied", "ok"):
-                    print("         guessing client %d: %s: %s" % (g + 1, o, last),
-                          flush=True)
-            k += 1
-            stop.wait(args.guess_pause)
+                errors.append("client %d: %r" % (g + 1, e))
 
     threads = [threading.Thread(target=guesser, args=(g,))
                for g in range(args.guessers)]
@@ -233,8 +320,12 @@ def run_guess(args, tmp):
 
     passed = 0
     times = []
+    timed = []
     for i in range(args.timed):
-        o, t, last = login(args, args.password, tmp, "w%d" % i, args.timeout)
+        s = clock()
+        o, t, last = login_fn(args, args.password, tmp, "w%d" % i,
+                              args.timeout)
+        timed.append((s, clock()))
         within = o == "ok" and t <= bound
         print("with %d guessing clients, login %d: %s %.1fs%s" % (
             args.guessers, i + 1, o, t, "" if within else "   <-- FAIL"),
@@ -260,24 +351,119 @@ def run_guess(args, tmp):
     print("wrong-password logins: %d (%s); checked and denied, by client: %s" % (
         total, ", ".join("%s %d" % kv for kv in sorted(guesses.items())),
         " ".join(str(n) for n in denied_by)))
-    if guesses.get("ok", 0) != 0:
-        print("guess: a wrong password got in")
-        good = False
-    if total == 0:
-        print("guess: the guessing clients made no attempt")
-        good = False
-    if min(denied_by) == 0:
-        print("guess: a guessing client had no guess checked (no \"Permission "
-              "denied\"): the queue was not loaded as the bound assumes")
-        good = False
-    if guesses.get("not-checked", 0) != 0:
-        print("guess: %d guess(es) ended \"not checked\": the server gave up "
-              "on password checks during the run" % guesses["not-checked"])
+    m0 = min(s for s, _ in timed)
+    m1 = max(e for _, e in timed)
+    during = [sum(1 for c, s, e, o in records
+                  if c == g and o == "denied" and overlaps(s, e, m0, m1))
+              for g in range(args.guessers)]
+    print("of those, checked and denied while the timed logins ran (%.1f s), "
+          "by client: %s" % (m1 - m0, " ".join(str(n) for n in during)))
+    for m in guess_problems(args.guessers, records, timed, errors):
+        print("guess: %s" % m)
         good = False
     return good
 
 
+def self_test():
+    """The verdicts, without a server. Exit status 0 when all hold."""
+    import types
+    bad = []
+
+    def check(name, cond):
+        print("  %s: %s" % ("ok  " if cond else "FAIL", name))
+        if not cond:
+            bad.append(name)
+
+    # The logins alone are held to the limit.
+    check("a login alone of 59 s passes a 60 s limit",
+          not alone_problems([("ok", 59.0)], 60.0))
+    check("a login alone of 61 s fails a 60 s limit",
+          bool(alone_problems([("ok", 2.0), ("ok", 61.0)], 60.0)))
+    check("a login alone that is denied fails",
+          bool(alone_problems([("denied", 1.0)], 60.0)))
+
+    # Guesses must be checked while the timed logins run. Timed logins at
+    # 100-110 and 111-120; three guessing clients.
+    timed = [(100.0, 110.0), (111.0, 120.0)]
+    during = [(g, 101.0 + g, 109.0, "denied") for g in range(3)] + \
+             [(g, 112.0, 118.0 + g / 10.0, "denied") for g in range(3)]
+    check("guesses checked beside every timed login pass",
+          not guess_problems(3, during, timed, []))
+    before = [(g, 10.0, 90.0, "denied") for g in range(3)]
+    check("guesses checked only before the timed logins fail",
+          bool(guess_problems(3, before, timed, [])))
+    after = [(g, 121.0, 130.0, "denied") for g in range(3)]
+    check("guesses checked only after the timed logins fail",
+          bool(guess_problems(3, after, timed, [])))
+    check("a client with no checked guess during the timed logins fails",
+          bool(guess_problems(3, [r for r in during if r[0] != 1] +
+                              [(1, 10.0, 90.0, "denied")], timed, [])))
+    check("a timed login with no guess checked beside it fails",
+          bool(guess_problems(3, [r for r in during if r[1] < 111.0], timed,
+                              [])))
+    check("guesses that only overlap as \"other\" fail",
+          bool(guess_problems(3, [(g, s, e, "other") for g, s, e, _ in during],
+                              timed, [])))
+    check("a failed guessing thread fails",
+          bool(guess_problems(3, during, timed, ["client 1: boom"])))
+    check("a guess that was not checked fails",
+          bool(guess_problems(3, during + [(0, 105.0, 106.0, "not-checked")],
+                              timed, [])))
+    check("a wrong password that got in fails",
+          bool(guess_problems(3, during + [(0, 105.0, 106.0, "ok")], timed,
+                              [])))
+    check("no guess at all fails", bool(guess_problems(3, [], timed, [])))
+
+    # The same through run_guess and run_rounds, with a stand-in for the
+    # login. `seconds` is what the stand-in reports, not time that passes.
+    def args_for(**kw):
+        a = types.SimpleNamespace(password="pw", timed=2, guessers=2,
+                                  guess_pause=0.0, limit=60.0, timeout=5,
+                                  pause=0.0, rounds=2, sizes="2,3")
+        a.__dict__.update(kw)
+        return a
+
+    def stand_in(right_seconds, wrong):
+        def fn(args, password, tmp, tag, timeout):
+            if password == args.password:
+                time.sleep(0.05)
+                return ("ok", right_seconds, "")
+            if wrong == "raise":
+                raise RuntimeError("stand-in failure")
+            time.sleep(0.01)
+            return (wrong, 0.01, "")
+        return fn
+
+    import contextlib
+    import io
+    quiet = io.StringIO()
+    with contextlib.redirect_stdout(quiet):
+        ok_run = run_guess(args_for(), None, stand_in(1.0, "denied"))
+        slow_alone = run_guess(args_for(), None, stand_in(61.0, "denied"))
+        thread_fails = run_guess(args_for(), None, stand_in(1.0, "raise"))
+        not_checked = run_guess(args_for(), None, stand_in(1.0, "other"))
+        rounds_ok = run_rounds(args_for(), None, stand_in(1.0, "denied"))
+        rounds_slow = run_rounds(args_for(), None, stand_in(61.0, "denied"))
+
+        def raising(args, password, tmp, tag, timeout):
+            raise RuntimeError("stand-in failure")
+        rounds_fail = run_rounds(args_for(), None, raising)
+    check("run_guess: denied guesses beside the logins pass", ok_run)
+    check("run_guess: a login alone reported as 61 s fails", not slow_alone)
+    check("run_guess: a guessing thread that raises fails", not thread_fails)
+    check("run_guess: guesses that are never denied fail", not not_checked)
+    check("run_rounds: logins within the limit pass", rounds_ok)
+    check("run_rounds: logins reported as 61 s fail", not rounds_slow)
+    check("run_rounds: a login thread that raises fails", not rounds_fail)
+
+    print("sshd-logins self-test: %s" % ("FAIL: " + "; ".join(bad) if bad
+                                         else "PASS"))
+    return 1 if bad else 0
+
+
 def main():
+    if sys.argv[1:] == ["--self-test"]:
+        return self_test()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("host")
     ap.add_argument("-p", "--port", type=int, default=2222)

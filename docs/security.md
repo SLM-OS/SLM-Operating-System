@@ -745,9 +745,15 @@ belongs with per-IP backoff, below.
 That decision stands, and since #1838 it no longer makes the two kinds
 of name differ in what they are told when a check cannot be done. A
 login for an unknown name takes its turn in the same queue as a real
-check and, in its turn, asks for scrypt's 32 MB and gives it straight
-back (`unknown_user_in_turn` in `kernel/net/ssh/passwd.c`; no
-derivation, a few microseconds). So with no turn before the login
+check and, in its turn, makes the three heap requests that scrypt makes
+(1 KB, the 32 MB working buffer, 1 KB; all three held together, as
+scrypt holds them) and gives them straight back (`unknown_user_in_turn`
+in `kernel/net/ssh/passwd.c`; no derivation, a few microseconds).
+`test_each_scrypt_request_refused_is_nomem_for_all` refuses each of the
+three requests in turn and checks that a known and an unknown name get
+the same result; it reads the sizes scrypt asks for from a real
+derivation, so a wolfCrypt update that changes them fails the test. So
+with no turn before the login
 deadline, with no memory for scrypt, or after `sshd stop` or a kill, an
 unknown name gets the same disconnect as a known one (reason 12, 7 or
 11, "Password checks run one at a time" below), not the failure answer
@@ -757,10 +763,14 @@ the timing above: by one scrypt's time when the check can be done.
 #### Password checks run one at a time
 
 One scrypt needs 32 MB and the wolfssl heap that all SSH sessions share
-has 48 MiB to hand out (it reserves 64 MiB of RAM on every platform: the
-page allocator rounds the 12 288 pages up to a power of two, and the
-last 16 MiB of that block are not used), so two checks cannot run at the
-same moment. Until #1838 the
+has 48 MiB to hand out, so two checks cannot run at the same moment.
+(The heap takes 64 MiB of RAM: the page allocator rounds the 12 288 pages
+up to a power of two, and the last 16 MiB of that block are not used. It
+is taken from the page allocator at the first request to the heap, in
+practice the host-key load at `sshd start` or the first `adduser`, and
+kept until the next boot; if the page allocator has no such block the
+request fails, and the next request tries again. Only builds that have SSH take it: `NET_SSHD=ON` on ARM64. An
+x86-64 image and a `NET_SSHD=OFF` image have no wolfssl heap.) Until #1838 the
 second one got no memory and its client was told that the password was
 wrong: of 171 logins in 57 rounds of three at once, 57 got in. Now every
 scrypt derivation (a login's check, `adduser`, `passwd`) takes its turn in
@@ -768,7 +778,13 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
 
 - **Order.** First come, first served. A caller sleeps until its turn and
   is served after the callers that were queued when it arrived; a client
-  that tries again queues at the end.
+  that tries again queues at the end. The queue has 16 places
+  (`KDF_QUEUE_CAP`): the 4 SSH connections and up to 12 shells in
+  `adduser` or `passwd`. A caller that finds all 16 taken by live
+  callers is refused at once (`PASSWD_E_BUSY`), not queued. A waiter
+  looks for its turn every 10 ms (`KDF_POLL_MS`). That is the sleep it
+  asks for, not a bound on when it runs: the sleep ends at a scheduler
+  tick (10 ms apart), and the task then waits for CPU 0 like any other.
 - **Bound on what a guessing client costs others.** A connection has at
   most one check in the queue, and sshd has `SSHD_MAX_SESSIONS` = 4
   connections. So a login's check waits for at most **3 checks** of other
@@ -820,9 +836,21 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   message, reason 12 (too many connections) or 7 (service not
   available), which OpenSSH shows as
   `Received disconnect from <host> port <port>:12:` in place of
-  `Permission denied`. A login that `sshd stop` or a kill ended while it
-  waited (`PASSWD_E_CANCELLED`) gets reason 11 (by application) if its
-  TCP connection is still open. Known and unknown user names get the
+  `Permission denied`. For a login that `sshd stop` or a kill ended while
+  it waited (`PASSWD_E_CANCELLED`) sshd tries to send reason 11 (by
+  application). That message is best effort. After a kill the TCP
+  connection is still open and the client normally gets it. `sshd stop`
+  has closed the TCP side of every session before the session task
+  wakes, so there the send fails and the client sees its connection
+  closed with no message. The console tells the two apart, after the
+  attempt: `disconnect message sent, reason 11` or `disconnect message
+  (reason 11) not sent: the connection is closed already, or takes no
+  data` ("sent" means that lwIP took the bytes, not that the client
+  read them). A waiting login whose client has gone away (the client
+  closed, or `net restart` aborted the connection) gives up its place
+  in the queue within one look, without a derivation; it is counted as
+  a failed handshake (`kex_fail`), since nobody asked the session to
+  end. Known and unknown user names get the
   same answer in each of these cases. wolfSSH's disconnect carries no text, so the reason
   number is all a client gets. The console says
   `[SSHD] conn <n>: password not checked (...), client disconnected with
@@ -838,22 +866,39 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   elapsed time), so a waiter that is alive but slow keeps its place, and
   a full queue of dead places is cleared before a caller is refused. The
   head of the queue confirms that it is still the head, and still within
-  its deadline, after it has taken the turn.
+  its deadline, after it has taken the turn. It also asks once more,
+  with the turn taken, whether it was asked to end or lost its client; if
+  so it gives the turn back and derives nothing
+  (`test_cancel_seen_with_the_turn_taken_derives_nothing`).
   An SSH session's task runs key exchange and authentication inside a
   kill-deferred section (`kernel/include/kill_defer.h`): the shell's
   `kill` of it while its check waits becomes a request, the wait ends
-  within one 10 ms look, the copy of the password is wiped, the client
-  gets a disconnect and the session's wolfSSH object and connection slot
-  are freed by the task itself. A session task that is gone without that
-  (a raw `task_kill`, or the forced kill after the section's 5 s bound)
-  has its slot closed by the daemon at the next connection, `sshd
-  status` or `sshd stop` (`reaped=` in `sshd status`). `sshd stop`
+  at the waiter's next look (10 ms sleeps), the copy of the password is
+  wiped, the client is sent a disconnect and the session's wolfSSH
+  object and connection slot are freed by the task itself. A session
+  task that is gone without that (a raw `task_kill`, or the forced kill
+  after the section's 5 s bound) has its slot closed by the daemon at
+  the next connection, `sshd status`, `sshd start` or `sshd stop`
+  (`reaped=` in `sshd status`); the stack of such a task, with its copy
+  of the password, is freed without being wiped (#1500). `sshd stop`
   closes the listener and the TCP side of every session and asks each
-  session task to end; a task asleep in the wait for its check's turn
-  wakes within 10 ms, and it frees its own wolfSSH object and slot. The
-  slot stays taken until then, so a listener started again at once
-  cannot hand it to a new connection. A kill of a session after login
-  (while its shell runs) is as before: #1500.
+  session task to end; a task asleep in the wait for its check's turn,
+  or waiting for its client's next message, sees the request at its next
+  look and is counted as `cancelled`, not as a failed handshake, and it
+  frees its own wolfSSH object and slot. The slot stays taken until
+  then, so a listener started again at once cannot hand it to a new
+  connection.
+- **A session task killed after login.** The slot of a logged-in session
+  whose task is gone (the shell's `kill` of it while its shell runs, a
+  raw `task_kill`) is closed by the daemon at the same four points, and
+  the daemon then frees what the task held for it: the shell I/O object
+  (after ending any Lua session watch on it) and the shell session's
+  place in the pool. So four killed sessions no longer use up sshd's
+  four slots until the next boot
+  (`test_dead_logged_in_sessions_give_everything_back`: after it, four
+  new logins get in, with and without an `sshd stop` between). Not given
+  back: the Lua state of such a session (#1578), and anything else the
+  killed task held outside sshd (#1500).
 
 The scrypt parameters are unchanged.
 

@@ -1128,14 +1128,24 @@ with a random password on the console, starts sshd and runs
   (guessing clients + 1) × the slowest login measured alone × 1.25 + 3 s,
   which is the bound of `docs/security.md` ("Password checks run one at
   a time") with a margin for the host, and within the 60 s. No guess may
-  get in. The guesses must have loaded the queue: every guessing client
-  needs at least one guess answered `Permission denied` (a checked
-  password), and a guess that ends "not checked" fails the run.
+  get in. The logins measured alone are held to the 60 s too. The guesses
+  must have loaded the queue while the timed logins ran: every guessing
+  client needs a guess answered `Permission denied` (a checked password)
+  that overlaps the measured interval, from the start of the first timed
+  login to the end of the last, and every timed login needs one beside
+  it. Guesses checked only before or after do not count. A guess that
+  ends "not checked" fails the run, and so does a guessing client or a
+  login whose thread failed.
 
 A login that ends with an SSH disconnect (reason 12, 7 or 11) is counted as
 "not checked", apart from `Permission denied`; for a right-password login
 either fails the run, and so do the console lines `[PASSWD] wc_scrypt failed`, `password not checked`,
-`[ERROR]` and `PANIC`. The console log and the result are left in
+`[ERROR]` and `PANIC`. After the logins the wrapper types `sshd status`;
+the run fails if that command does not return, prints no
+`sshd: running` line, or counts a `pw_not_checked`. Both scripts check
+their own verdicts with stand-in logins and made-up console logs
+(`scripts/test-sshd-logins.sh --self-test`, run by `make test` as
+`test-sshd-logins-selftest`). The console log and the result are left in
 `build/sshd-logins/` (`console.log`, with the password replaced, and
 `logins.txt`). `SSHD_LOGIN_ROUNDS=6` is a short run of about ten minutes.
 

@@ -38,6 +38,7 @@
 #include "config.h"
 #include "host_key.h"
 #include "kill_defer.h"
+#include "lua_slm.h"
 #include "rng.h"
 #include "sched.h"
 #include "shell.h"
@@ -130,15 +131,22 @@ struct sshd_conn {
      * owner: the task's name for kill_defer_task_gone(); 0 for a slot
      * without a task (on_accept before the task exists, test slots).
      * authed: set by the task once its pre-auth phase is over. A slot whose
-     * owner is gone before that (a kill the task could not handle itself)
-     * is closed by conns_reap_locked(). ctx: the context `ssh` was made
-     * from, kept until the slot closes even if the host key is regenerated
-     * meanwhile.
+     * owner is gone without having closed it (a kill the task could not
+     * handle itself, before or after the login) is closed by
+     * conns_reap_locked(). ctx: the context `ssh` was made from, kept until
+     * the slot closes even if the host key is regenerated meanwhile.
+     *
+     * io, sess: the shell's I/O object and shell session of a logged-in
+     * session, written under g_mod_lock: set by the task once it has both,
+     * taken out again by the task before it frees them. conns_reap_locked()
+     * takes them from a slot whose task is gone (struct sshd_orphan).
      */
     uint64_t         owner;
     bool             stopping;      /* written under g_mod_lock, read atomically */
     bool             authed;
     WOLFSSH_CTX     *ctx;
+    struct shell_io      *io;
+    struct shell_session *sess;
 #if defined(ENABLE_BOOT_TESTS)
     struct sshd_test_login *test;   /* a test's pre-auth session */
 #endif
@@ -167,6 +175,7 @@ static volatile uint32_t   g_active;
 static volatile uint32_t   g_auth_not_checked;
 static volatile uint32_t   g_sessions_cancelled;
 static volatile uint32_t   g_sessions_reaped;
+static volatile uint32_t   g_orphans_released;
 static volatile int        g_last_kex_err;
 static volatile uint32_t   g_last_kex_cpu;
 
@@ -207,7 +216,9 @@ static volatile uint32_t   g_last_kex_cpu;
  * started plus SSHD_PREAUTH_TIMEOUT_S), not a time counted from the call:
  * the password file read is inside it, a check never starts after it, and
  * a result that arrives after it is not used. The wait also ends when
- * `sshd stop` or a kill asks the session to end (conn_cancelled).
+ * `sshd stop` or a kill asks the session to end, or when the client is
+ * gone (conn_cancelled); the queue asks on every look and once more with
+ * the turn taken.
  *
  * A check that was not done (PASSWD_E_BUSY: no turn, or no result, before
  * the deadline; PASSWD_E_NOMEM: scrypt got no memory; PASSWD_E_CANCELLED)
@@ -294,15 +305,37 @@ static bool conn_preauth_over(const struct sshd_conn *c)
 
 /* True once the session has been asked to end: `sshd stop`, or a kill of
  * its task that waits for the pre-auth section to end (kill_defer.h). */
-static bool conn_cancelled(const struct sshd_conn *c)
+static bool conn_asked_to_end(const struct sshd_conn *c)
 {
     return __atomic_load_n(&c->stopping, __ATOMIC_ACQUIRE) ||
            kill_defer_requested();
 }
 
+static bool rx_at_eof_locked(const struct sshd_conn *c);
+
+/* True once the client is gone for good and nothing it sent is left to
+ * read: its FIN or reset arrived, or lwIP ended the connection (on_tcp_err;
+ * `net restart` aborts every connection that way). */
+static bool conn_peer_gone(struct sshd_conn *c)
+{
+    irq_flags_t flags = spin_lock_irqsave(&c->lock);
+    bool gone = rx_at_eof_locked(c);
+    spin_unlock_irqrestore(&c->lock, flags);
+    return gone;
+}
+
+/* True once the login has no use any more: the session was asked to end,
+ * or its client is gone. */
+static bool conn_cancelled(struct sshd_conn *c)
+{
+    return conn_asked_to_end(c) || conn_peer_gone(c);
+}
+
+/* The password queue's question on each look, and with the turn taken:
+ * a session that is over gives up its place without a derivation. */
 [[maybe_unused]] static bool sshd_auth_cancelled(void *ctx)
 {
-    return conn_cancelled((const struct sshd_conn *)ctx);
+    return conn_cancelled((struct sshd_conn *)ctx);
 }
 
 #if defined(NET_SSHD_DEMO_ALLOW_ALL) && NET_SSHD_DEMO_ALLOW_ALL
@@ -363,13 +396,24 @@ static int sshd_userauth_passwd(uint8_t auth_type,
 
     /* Wipe the plaintext password from the stack before returning.
      * secure_zero is the standard helper (kernel/include/string.h)
-     * — defeats dead-store-elim on the stack copy. A stop or a kill
-     * during the wait comes back through here too. */
+     * — defeats dead-store-elim on the stack copy. A stop, a kill request
+     * or a lost client during the wait comes back through here too. (A
+     * task stopped by force while it waits never returns here: its stack,
+     * with this copy, goes back to the page allocator unwiped, #1500.) */
     secure_zero(password, sizeof(password));
+#if defined(ENABLE_BOOT_TESTS)
+    if (c->test != NULL) {
+        c->test->pw_copy_wiped = true;
+        for (size_t i = 0; i < sizeof(password); i++) {
+            if (password[i] != '\0') c->test->pw_copy_wiped = false;
+        }
+    }
+#endif
 
-    /* A result that came after the session was asked to end, or after the
-     * deadline (the derivation itself can take longer than what was left),
-     * is not used: right, wrong or unknown user, the login is over. */
+    /* A result that came after the session was asked to end or lost its
+     * client, or after the deadline (the derivation itself can take longer
+     * than what was left), is not used: right, wrong or unknown user, the
+     * login is over. */
     if (conn_cancelled(c)) {
         rc = PASSWD_E_CANCELLED;
     } else if (conn_preauth_over(c)) {
@@ -626,6 +670,8 @@ static void conn_close_locked(struct sshd_conn *c)
     c->in_use = false;
     c->owner  = 0u;
     c->authed = false;
+    c->io     = NULL;       /* the task's, or an orphan by now */
+    c->sess   = NULL;
 #if defined(ENABLE_BOOT_TESTS)
     c->test   = NULL;
 #endif
@@ -636,23 +682,76 @@ static void conn_close_locked(struct sshd_conn *c)
 }
 
 /*
+ * What a logged-in session whose task is gone left behind, taken from its
+ * slot by conns_reap_locked() and released by sshd_orphans_release(): the
+ * reaper runs under g_mod_lock, also in on_accept, where a shell session
+ * (its open upload file) cannot be released. Under g_mod_lock.
+ */
+struct sshd_orphan {
+    struct shell_io      *io;
+    struct shell_session *sess;
+};
+static struct sshd_orphan g_orphans[SSHD_MAX_SESSIONS];
+static uint32_t           g_orphan_count;
+
+/*
  * Close the slots whose session task is gone without having closed them:
- * a task killed before or during its pre-auth phase in a way it could not
- * handle itself (killed before it first ran, or stopped by force after the
- * kill's wait). Such a task never runs again (kill_defer_task_gone), so
- * nothing uses its wolfSSH object. A task killed after its pre-auth phase
- * (in the shell) is not covered: its shell session still points at the
- * wolfSSH object (#1500). g_mod_lock held.
+ * a task killed in a way it could not handle itself (before it first ran;
+ * stopped by force after the kill's wait in its pre-auth phase; or killed
+ * in the shell, where a kill is not deferred). Such a task never runs again
+ * (kill_defer_task_gone), so nothing uses its wolfSSH object: the object is
+ * freed, the TCP side closed and the slot given back. A logged-in session's
+ * shell I/O object, which points at the wolfSSH object, and its shell
+ * session go to g_orphans first; a slot stays as it is while that table has
+ * no room. g_mod_lock held.
  */
 static void conns_reap_locked(void)
 {
     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
         struct sshd_conn *c = &g_conns[i];
-        if (c->in_use && c->owner != 0u && !c->authed &&
-            kill_defer_task_gone(c->owner)) {
-            conn_close_locked(c);
-            g_sessions_reaped++;
+        if (!c->in_use || c->owner == 0u ||
+            !kill_defer_task_gone(c->owner)) {
+            continue;
         }
+        if (c->io != NULL || c->sess != NULL) {
+            if (g_orphan_count == SSHD_MAX_SESSIONS) continue;
+            g_orphans[g_orphan_count].io   = c->io;
+            g_orphans[g_orphan_count].sess = c->sess;
+            g_orphan_count++;
+        }
+        conn_close_locked(c);
+        g_sessions_reaped++;
+    }
+}
+
+/*
+ * Release what the reaper took from dead logged-in sessions. Task context,
+ * no lock held (shell_session_abandon closes a file). Called where the
+ * daemon runs in a task anyway: `sshd stop`, `sshd start`, `sshd status`,
+ * and each new session's task before its login, so the shell session is
+ * free again by the time a new login needs one.
+ *
+ * A Lua script the dead task ran may have left the I/O object registered
+ * with net_poll's watch for closed sessions, which would read it after the
+ * free: lua_slm_session_io_gone() ends that watch first. The dead task's
+ * Lua state is not closed (shell_session_abandon, #1578).
+ */
+static void sshd_orphans_release(void)
+{
+    for (;;) {
+        struct sshd_orphan o = { NULL, NULL };
+        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+        if (g_orphan_count > 0u) {
+            o = g_orphans[--g_orphan_count];
+            g_orphans_released++;
+        }
+        spin_unlock_irqrestore(&g_mod_lock, flags);
+        if (o.io == NULL && o.sess == NULL) return;
+        if (o.io != NULL) {
+            lua_slm_session_io_gone(o.io);
+            shell_io_ssh_destroy(o.io);
+        }
+        if (o.sess != NULL) shell_session_abandon(o.sess);
     }
 }
 
@@ -748,8 +847,38 @@ static int sshd_accept_step(struct sshd_conn *c)
     return wolfSSH_accept(c->ssh);
 }
 
-/* Count a session that was asked to end and tell its client, if the TCP
- * side is still there (`sshd stop` has closed it; a kill has not). */
+/*
+ * Send the client an SSH disconnect message with `reason`, as a best
+ * effort: one attempt, no waiting. True if the whole message went to the
+ * TCP layer. False if it did not: the TCP side is closed already (`sshd
+ * stop` and `net restart` close it before the session task gets here), or
+ * its send buffer is full. Even a message that went out can be lost on the
+ * way, since the connection is closed right after it. The console line
+ * comes after the attempt and says which of the two it was.
+ */
+static bool sshd_send_disconnect(struct sshd_conn *c, uint32_t reason)
+{
+    bool sent = (SendDisconnect(c->ssh, reason) == WS_SUCCESS);
+#if defined(ENABLE_BOOT_TESTS)
+    if (c->test != NULL) {
+        c->test->disconnect_attempts++;
+        if (sent) c->test->disconnects_sent++;
+    }
+#endif
+    if (sent) {
+        uart_printf("[SSHD] conn %u: disconnect message sent, reason %u\r\n",
+                    (unsigned)c->session_id, (unsigned)reason);
+    } else {
+        uart_printf("[SSHD] conn %u: disconnect message (reason %u) not "
+                    "sent: the connection is closed already, or takes no "
+                    "data\r\n", (unsigned)c->session_id, (unsigned)reason);
+    }
+    return sent;
+}
+
+/* Count a session that was asked to end and try to tell its client (`sshd
+ * stop` has closed the TCP side by now, so the message is not sent; after
+ * a kill it is). */
 static void sshd_session_cancelled(struct sshd_conn *c)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
@@ -757,8 +886,20 @@ static void sshd_session_cancelled(struct sshd_conn *c)
     spin_unlock_irqrestore(&g_mod_lock, flags);
     uart_printf("[SSHD] conn %u: ended before login (sshd stop, or its "
                 "task was killed)\r\n", (unsigned)c->session_id);
-    (void)SendDisconnect(c->ssh,
+    (void)sshd_send_disconnect(c,
                          (uint32_t)WOLFSSH_DISCONNECT_BY_APPLICATION);
+}
+
+/* Count a session whose client went away before the login was over. */
+static void sshd_session_peer_gone(struct sshd_conn *c, int err)
+{
+    irq_flags_t mflags = spin_lock_irqsave(&g_mod_lock);
+    g_kex_failed++;
+    g_last_kex_err = err;
+    g_last_kex_cpu = cpu_id();
+    spin_unlock_irqrestore(&g_mod_lock, mflags);
+    uart_printf("[SSHD] conn %u: peer disconnected during KEX\r\n",
+                (unsigned)c->session_id);
 }
 
 /*
@@ -792,7 +933,7 @@ static bool sshd_session_preauth(struct sshd_conn *c)
     bool kex_ok = false;
     c->preauth_start = timer_get_count();
     for (;;) {
-        if (conn_cancelled(c)) {
+        if (conn_asked_to_end(c)) {
             sshd_session_cancelled(c);
             break;
         }
@@ -801,7 +942,7 @@ static bool sshd_session_preauth(struct sshd_conn *c)
             /* The deadline covers the whole of the phase: a login whose
              * last message came after it is dropped like one that never
              * finished. */
-            if (conn_cancelled(c)) {
+            if (conn_asked_to_end(c)) {
                 sshd_session_cancelled(c);
                 break;
             }
@@ -815,7 +956,7 @@ static bool sshd_session_preauth(struct sshd_conn *c)
                 uart_printf("[SSHD] conn %u: login finished after its %u ms, "
                             "dropping\r\n", (unsigned)c->session_id,
                             (unsigned)sshd_preauth_limit_ms());
-                (void)SendDisconnect(c->ssh,
+                (void)sshd_send_disconnect(c,
                     (uint32_t)WOLFSSH_DISCONNECT_TOO_MANY_CONNECTIONS);
                 break;
             }
@@ -827,7 +968,13 @@ static bool sshd_session_preauth(struct sshd_conn *c)
         }
         int err = wolfSSH_get_error(c->ssh);
         if (c->auth_not_checked == PASSWD_E_CANCELLED) {
-            sshd_session_cancelled(c);
+            /* The login gave up its password check: asked to end, or its
+             * client went away (a reset, a FIN, `net restart`). */
+            if (conn_asked_to_end(c)) {
+                sshd_session_cancelled(c);
+            } else {
+                sshd_session_peer_gone(c, err);
+            }
             break;
         }
         if (c->auth_not_checked != 0) {
@@ -842,7 +989,7 @@ static bool sshd_session_preauth(struct sshd_conn *c)
             g_auth_not_checked++;
             spin_unlock_irqrestore(&g_mod_lock, mflags);
             uart_printf("[SSHD] conn %u: password not checked (%s), "
-                        "client disconnected with reason %u; "
+                        "ending the connection with disconnect reason %u; "
                         "not a wrong password\r\n",
                         (unsigned)c->session_id,
                         (why == PASSWD_E_NOMEM)
@@ -850,23 +997,21 @@ static bool sshd_session_preauth(struct sshd_conn *c)
                             : "no turn for scrypt, or no result, before the "
                               "login deadline",
                         (unsigned)reason);
-            (void)SendDisconnect(c->ssh, reason);
+            (void)sshd_send_disconnect(c, reason);
             break;
         }
         if (err == WS_WANT_READ || err == WS_WANT_WRITE) {
             sleep_ms(10);
+            /* A request to end that came during the sleep is seen first,
+             * at the top of the loop: `sshd stop` also closes the TCP
+             * side, and the test below would count the session as a
+             * client that went away. */
+            if (conn_asked_to_end(c)) {
+                continue;
+            }
             /* If peer hung up while we were waiting, get out. */
-            irq_flags_t flags = spin_lock_irqsave(&c->lock);
-            bool closed = rx_at_eof_locked(c);
-            spin_unlock_irqrestore(&c->lock, flags);
-            if (closed) {
-                irq_flags_t mflags = spin_lock_irqsave(&g_mod_lock);
-                g_kex_failed++;
-                g_last_kex_err = err;
-                g_last_kex_cpu = cpu_id();
-                spin_unlock_irqrestore(&g_mod_lock, mflags);
-                uart_printf("[SSHD] conn %u: peer disconnected during KEX\r\n",
-                            (unsigned)c->session_id);
+            if (conn_peer_gone(c)) {
+                sshd_session_peer_gone(c, err);
                 break;
             }
             if (conn_preauth_over(c)) {
@@ -911,6 +1056,60 @@ static bool sshd_session_preauth(struct sshd_conn *c)
     return kex_ok;
 }
 
+#define CONN_SHELL_NO_SESSION   (-1)
+#define CONN_SHELL_NO_IO        (-2)
+
+/*
+ * Give the logged-in session its shell session and shell I/O object, and
+ * record both in the slot. All in one g_mod_lock section: a kill takes
+ * effect only when the task is switched out, which cannot happen with
+ * interrupts masked, so a killed task has either nothing or both recorded
+ * where conns_reap_locked() finds them. 0, or CONN_SHELL_NO_*.
+ */
+static int conn_shell_attach(struct sshd_conn *c)
+{
+    int rc = 0;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    struct shell_session *sess = shell_session_alloc();
+    struct shell_io *io = (sess != NULL) ? conn_io_create(c) : NULL;
+    if (sess == NULL) {
+        rc = CONN_SHELL_NO_SESSION;
+    } else if (io == NULL) {
+        rc = CONN_SHELL_NO_IO;
+    } else {
+        sess->io = io;
+        c->sess  = sess;
+        c->io    = io;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    if (rc == CONN_SHELL_NO_IO) {
+        shell_session_free(sess);
+    }
+    if (rc == 0) {
+        shell_session_bind(task_current(), sess);
+    }
+    return rc;
+}
+
+/*
+ * The session's own release of what conn_shell_attach() gave it. The two
+ * leave the slot first, so the reaper never takes what the task is about
+ * to free. (A task killed between that and the frees below leaks them:
+ * the same as any other task killed with something of its own, #1500.)
+ */
+static void conn_shell_detach(struct sshd_conn *c)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    struct shell_session *sess = c->sess;
+    struct shell_io      *io   = c->io;
+    c->sess = NULL;
+    c->io   = NULL;
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    shell_session_unbind(task_current());
+    shell_io_ssh_destroy(io);
+    shell_session_free(sess);
+}
+
 static void sshd_session_task(void *arg)
 {
     struct sshd_conn *c = (struct sshd_conn *)arg;
@@ -918,6 +1117,9 @@ static void sshd_session_task(void *arg)
         task_exit();
         return;
     }
+    /* What dead sessions left: free before this login needs a shell
+     * session. */
+    sshd_orphans_release();
 
 #if defined(ENABLE_BOOT_TESTS)
     struct sshd_test_login *test = c->test;
@@ -925,7 +1127,19 @@ static void sshd_session_task(void *arg)
     bool authed = sshd_session_preauth(c);
 #if defined(ENABLE_BOOT_TESTS)
     if (test != NULL) {
-        /* A test's session ends with its pre-auth phase: no shell. */
+        /* A test's session ends with its pre-auth phase: no shell. One
+         * that asks for it first holds a shell session and I/O object as
+         * a logged-in session does, until it is asked to end. */
+        if (authed && test->hold_after_auth) {
+            if (conn_shell_attach(c) == 0) {
+                test->holding = true;
+                while (!conn_asked_to_end(c)) {
+                    task_sleep_ms(10);
+                }
+                conn_shell_detach(c);
+                test->holding = false;
+            }
+        }
         if (authed) {
             irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
             conn_close_locked(c);
@@ -951,29 +1165,19 @@ static void sshd_session_task(void *arg)
      *
      * #199e flips the default-on flip behind the bootstrap gate after
      * #199d. */
-    struct shell_session *sess = shell_session_alloc();
-    if (!sess) {
-        const char *msg = "sshd: session pool exhausted\r\n";
-        (void)wolfSSH_stream_send(c->ssh, (uint8_t *)msg,
-                                  (uint32_t)strlen(msg));
+    int attached = conn_shell_attach(c);
+    if (attached != 0) {
+        if (attached == CONN_SHELL_NO_SESSION) {
+            const char *msg = "sshd: session pool exhausted\r\n";
+            (void)wolfSSH_stream_send(c->ssh, (uint8_t *)msg,
+                                      (uint32_t)strlen(msg));
+        }
         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
         conn_close_locked(c);
         spin_unlock_irqrestore(&g_mod_lock, flags);
         task_exit();
         return;
     }
-
-    struct shell_io *io = conn_io_create(c);
-    if (!io) {
-        shell_session_free(sess);
-        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
-        conn_close_locked(c);
-        spin_unlock_irqrestore(&g_mod_lock, flags);
-        task_exit();
-        return;
-    }
-    sess->io = io;
-    shell_session_bind(task_current(), sess);
 
     /* Banner — straight to the SSH stream. */
     shell_puts("\r\n");
@@ -988,9 +1192,7 @@ static void sshd_session_task(void *arg)
     shell_puts("\r\nbye\r\n");
 
     /* Teardown. */
-    shell_session_unbind(task_current());
-    shell_io_ssh_destroy(io);
-    shell_session_free(sess);
+    conn_shell_detach(c);
 
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     conn_close_locked(c);
@@ -1031,6 +1233,8 @@ static void conn_init_locked(struct sshd_conn *c, struct tcp_pcb *pcb,
     c->stopping    = false;
     c->authed      = false;
     c->ctx         = ctx;
+    c->io          = NULL;
+    c->sess        = NULL;
 #if defined(ENABLE_BOOT_TESTS)
     c->test        = NULL;
 #endif
@@ -1169,6 +1373,12 @@ int sshd_start(uint16_t port)
     if (!rng_require_seeded_boot("sshd start")) {
         return SSHD_E_ENTROPY;
     }
+    /* Sessions whose task is gone: slots and shell sessions back before
+     * the listener hands any out. */
+    irq_flags_t rflags = spin_lock_irqsave(&g_mod_lock);
+    conns_reap_locked();
+    spin_unlock_irqrestore(&g_mod_lock, rflags);
+    sshd_orphans_release();
     if (g_listen_pcb) {
         return (g_listen_port == port) ? SSHD_OK : SSHD_E_ALREADY_UP;
     }
@@ -1302,6 +1512,7 @@ int sshd_stop(void)
     sshd_release_listener();
 
     uint32_t asked = sshd_end_sessions();
+    sshd_orphans_release();     /* of the dead sessions it just closed */
     if (asked > 0u) {
         uart_printf("[SSHD] stopped; %u session%s asked to end\r\n",
                     (unsigned)asked, (asked == 1u) ? "" : "s");
@@ -1376,6 +1587,7 @@ void sshd_get_stats(struct sshd_stats *out)
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     conns_reap_locked();
     spin_unlock_irqrestore(&g_mod_lock, flags);
+    sshd_orphans_release();
     out->sessions_cancelled   = g_sessions_cancelled;
     out->sessions_reaped      = g_sessions_reaped;
     out->running              = (g_listen_pcb != NULL);
@@ -1651,6 +1863,11 @@ static int test_io_send_noted(WOLFSSH *ssh, void *buf, uint32_t sz, void *ctx)
         c->test->disconnect_reason = ((uint32_t)p[6] << 24) |
             ((uint32_t)p[7] << 16) | ((uint32_t)p[8] << 8) | (uint32_t)p[9];
     }
+    /* A connection that is closed already answers as wolf_io_send does
+     * for a slot without a pcb. The message was offered, not taken. */
+    if (c != NULL && c->test != NULL && c->test->send_fails) {
+        return WS_CBIO_ERR_CONN_RST;
+    }
     return (int)sz;
 }
 
@@ -1718,6 +1935,10 @@ bool sshd_test_login_start(struct sshd_test_login *l)
     l->disconnect_reason = 0;
     l->auth_calls = 0;
     l->auth_answer = -1;
+    l->holding = false;
+    l->pw_copy_wiped = false;
+    l->disconnect_attempts = 0;
+    l->disconnects_sent = 0;
 
     /* A context of its own, wired like the daemon's, with the send side
      * replaced; the slot holds it and frees it when it closes. */
@@ -1789,5 +2010,40 @@ void sshd_test_stop_sessions(void *handle, struct sshd_test_stop *out)
         if (!g_conns[i].in_use) out->free_slots++;
     }
     spin_unlock_irqrestore(&g_mod_lock, flags);
+    sshd_orphans_release();     /* as sshd_stop() does */
+}
+
+uint32_t sshd_test_reap(void)
+{
+    /* What on_accept does before it looks for a free slot, then what the
+     * new session's task does first. */
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    conns_reap_locked();
+    uint32_t free_slots = 0;
+    for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+        if (!g_conns[i].in_use) free_slots++;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    sshd_orphans_release();
+    return free_slots;
+}
+
+uint32_t sshd_test_orphans_released(void)
+{
+    return g_orphans_released;
+}
+
+bool sshd_test_slot_has_shell(void *handle)
+{
+    const struct sshd_conn *c = (const struct sshd_conn *)handle;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    bool has = (c != NULL) && c->in_use && c->io != NULL && c->sess != NULL;
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return has;
+}
+
+uint32_t sshd_test_max_sessions(void)
+{
+    return SSHD_MAX_SESSIONS;
 }
 #endif /* ENABLE_BOOT_TESTS */

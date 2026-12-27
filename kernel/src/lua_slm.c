@@ -1181,6 +1181,24 @@ static void lua_session_watch(lua_State *L, const struct task *task,
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
 }
 
+/* The session of `io` is over and its task never runs again (killed): end
+ * the watch of every state that task ran for it, before `io` is freed.
+ * lua_slm_poll_closed_sessions() would otherwise read the freed object and
+ * stop a task slot that may be another task's by then. The state itself
+ * stays as the kill left it (#1578). */
+void lua_slm_session_io_gone(const struct shell_io *io)
+{
+    if (io == NULL) return;
+    irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
+    for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
+        struct lua_state_slot *slot = &lua_state_slots[i];
+        if (slot->session_task != NULL && slot->session_io == io) {
+            lua_session_watch_locked(slot, NULL, NULL);
+        }
+    }
+    spin_unlock_irqrestore(&lua_state_slots_lock, flags);
+}
+
 /* From lua_slm_alloc(), before it frees `ptr` of the state with this heap
  * tag: ends the watch if that is the lua_State itself. lua_getextraspace()
  * is where its block starts. Returns whether it is. */

@@ -52,6 +52,11 @@ void lua_slm_session_end(lua_State *L);
  * have to end too. */
 void lua_slm_session_close(lua_State *L);
 
+/** For a session whose task was killed and never runs again: forget that
+ * `io` is watched, before it is freed. The task's states are not closed. */
+struct shell_io;
+void lua_slm_session_io_gone(const struct shell_io *io);
+
 /** Look for such sessions; net_poll() calls it (CPU 0). */
 void lua_slm_poll_closed_sessions(void);
 

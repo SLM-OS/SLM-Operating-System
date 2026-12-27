@@ -41,6 +41,73 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# verdict <console log> <sshd-logins.py status> <final `sshd status` status>
+# Prints what is wrong on stderr; returns 0 only when nothing is. The final
+# `sshd status` is part of the verdict: a server that no longer answers its
+# console, or is no longer running, after the logins has failed whatever the
+# logins themselves reported.
+verdict() {
+    local log="$1" bad=0 s
+    if [ "$2" -ne 0 ]; then
+        echo "test-sshd-logins: sshd-logins.py failed (exit status $2)" >&2
+        bad=1
+    fi
+    if [ "$3" -ne 0 ]; then
+        echo "test-sshd-logins: the final \`sshd status\` did not return: the console no longer answers" >&2
+        bad=1
+    elif ! grep -a -q "^sshd: running port=" "$log" &&
+         ! grep -a -q "[^a-z]sshd: running port=" "$log"; then
+        echo "test-sshd-logins: no \"sshd: running\" line from the final \`sshd status\`" >&2
+        bad=1
+    fi
+    for s in "[PASSWD] wc_scrypt failed" "password not checked" \
+             "pw_not_checked=" "[ERROR]" "PANIC"; do
+        if grep -a -q -F -- "$s" "$log"; then
+            echo "test-sshd-logins: the console must not show: $s" >&2
+            grep -a -c -F -- "$s" "$log" | sed 's/^/test-sshd-logins:   times: /' >&2
+            bad=1
+        fi
+    done
+    return "$bad"
+}
+
+# --self-test: the verdict against made-up console logs, and
+# sshd-logins.py's own self-test. No QEMU, no ssh.
+if [ "${1:-}" = "--self-test" ]; then
+    t="$(mktemp -d)"
+    trap 'rm -rf "$t"' EXIT
+    st=0
+    expect() {  # expect <pass|fail> <name> <log> <logins rc> <status rc>
+        local got=pass
+        verdict "$3" "$4" "$5" 2>"$t/err" || got=fail
+        if [ "$got" = "$1" ]; then
+            echo "  ok  : $2"
+        else
+            echo "  FAIL: $2 (verdict $got, expected $1)"; cat "$t/err"; st=1
+        fi
+    }
+    printf 'slmos> sshd status\r\nsshd: running port=2222 accepted=9 kex_ok=9 kex_fail=0 active=0\r\nslmos> ' >"$t/good"
+    printf 'slmos> ' >"$t/nostatus"
+    printf 'slmos> sshd status\r\nsshd: stopped port=0 accepted=9 kex_ok=9 kex_fail=0 active=0\r\nslmos> ' >"$t/stopped"
+    { cat "$t/good"; printf '\r\n[PASSWD] wc_scrypt failed (-125)\r\n'; } >"$t/scrypt"
+    { cat "$t/good"; printf '\r\n[SSHD] password not checked\r\n'; } >"$t/notchecked"
+    printf 'slmos> sshd status\r\nsshd: running port=2222 accepted=9 kex_ok=9 kex_fail=0 active=0 pw_not_checked=1\r\nslmos> ' >"$t/counted"
+    { cat "$t/good"; printf '\r\n[ERROR] something\r\n'; } >"$t/error"
+    expect pass "logins passed, status read, clean console" "$t/good" 0 0
+    expect fail "sshd-logins.py failed" "$t/good" 1 0
+    expect fail "the final sshd status did not return" "$t/good" 0 1
+    expect fail "the final sshd status printed no status line" "$t/nostatus" 0 0
+    expect fail "sshd is stopped at the end" "$t/stopped" 0 0
+    expect fail "a scrypt allocation failure on the console" "$t/scrypt" 0 0
+    expect fail "a password not checked on the console" "$t/notchecked" 0 0
+    expect fail "status counts a password not checked" "$t/counted" 0 0
+    expect fail "an [ERROR] line on the console" "$t/error" 0 0
+    python3 "$ROOT/scripts/sshd-logins.py" --self-test || st=1
+    [ "$st" -eq 0 ] && echo "test-sshd-logins self-test: PASS" || echo "test-sshd-logins self-test: FAIL"
+    exit "$st"
+fi
+
 ELF="${1:?usage: $0 <slmos.elf> [rounds] [guessers] [out-dir]}"
 ROUNDS="${2:-51}"
 GUESSERS="${3:-3}"
@@ -118,22 +185,12 @@ set +e
 python3 "$ROOT/scripts/sshd-logins.py" "${args[@]}" 2>&1 | tee "$RESULT"
 rc=${PIPESTATUS[0]}
 set -e
-[ "$rc" -eq 0 ] || fail=1
 
-type_cmd "sshd status" 30 || true
+status_rc=0
+type_cmd "sshd status" 30 || status_rc=1
 sleep 0.3
 
-refuse() {  # refuse <fixed string>
-    if grep -a -q -F -- "$1" "$LOG"; then
-        echo "test-sshd-logins: the console must not show: $1" >&2
-        grep -a -c -F -- "$1" "$LOG" | sed 's/^/test-sshd-logins:   times: /' >&2
-        fail=1
-    fi
-}
-refuse "[PASSWD] wc_scrypt failed"
-refuse "password not checked"
-refuse "[ERROR]"
-refuse "PANIC"
+verdict "$LOG" "$rc" "$status_rc" || fail=1
 
 if [ "$fail" -ne 0 ]; then
     echo "test-sshd-logins: FAIL — console in $LOG, logins in $RESULT" >&2

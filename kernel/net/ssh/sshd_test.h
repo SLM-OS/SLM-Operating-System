@@ -116,6 +116,13 @@ struct sshd_test_login {
     const char *pw;
     uint32_t    after_auth_ms;      /* time the handshake takes after a
                                        success answer */
+    bool        hold_after_auth;    /* after a login: take a shell session
+                                       and shell I/O object, as a logged-in
+                                       session does, and keep them until
+                                       the session is asked to end */
+    volatile bool send_fails;       /* the send side refuses every packet,
+                                       as a connection that is closed
+                                       already does */
     /* Set by sshd_test_login_start(). */
     void        *handle;            /* the slot */
     struct task *task;              /* the session task */
@@ -127,6 +134,13 @@ struct sshd_test_login {
                                                sent; 0: none */
     volatile uint32_t auth_calls;   /* calls of the user-auth callback */
     volatile int      auth_answer;  /* its answer, SSHD_TEST_AUTH_*; -1: none */
+    volatile bool     holding;      /* hold_after_auth: it has both now */
+    volatile bool     pw_copy_wiped;    /* the callback's copy of the
+                                           password was all zero bytes
+                                           when it returned */
+    volatile uint32_t disconnect_attempts;  /* disconnect messages the
+                                               session tried to send */
+    volatile uint32_t disconnects_sent;     /* ... that the send side took */
 };
 bool     sshd_test_login_start(struct sshd_test_login *l);
 /* The slot is still held / still has its wolfSSH object. */
@@ -146,6 +160,16 @@ struct sshd_test_stop {
     bool     ssh_kept;
 };
 void     sshd_test_stop_sessions(void *handle, struct sshd_test_stop *out);
+/* What a new connection does first: on_accept's reap of the slots whose
+ * task is gone, then the new session task's release of what dead logged-in
+ * sessions held. Returns the slots free after the reap. */
+uint32_t sshd_test_reap(void);
+/* Dead logged-in sessions whose shell session and I/O object were released
+ * so far. */
+uint32_t sshd_test_orphans_released(void);
+/* The slot is held and has a shell session and I/O object recorded. */
+bool     sshd_test_slot_has_shell(void *handle);
+uint32_t sshd_test_max_sessions(void);
 #endif
 
 #endif /* SSHD_TEST_H */

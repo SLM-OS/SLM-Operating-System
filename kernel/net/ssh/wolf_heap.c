@@ -40,7 +40,9 @@
 #include "pmm.h"
 #include "spinlock.h"
 #include "string.h"
+#include "task.h"
 #include "uart.h"
+#include "wolf_heap.h"
 
 /* Sized for scrypt at PASSWD_SCRYPT_LOG2_N=15: 32 MB working
  * buffer + ~16 MB for wolfSSH session state. Allocated
@@ -161,10 +163,53 @@ static void *alloc_from(struct wolf_block *head, size_t size)
     return NULL;   /* OOM */
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Tests: the requests of one task, in order, and one of them refused. */
+#define WOLF_HEAP_TEST_SIZES 16u
+static const struct task *g_test_task;
+static uint32_t           g_test_fail_nth;   /* 1-based; 0: none */
+static uint32_t           g_test_seen;
+static size_t             g_test_sizes[WOLF_HEAP_TEST_SIZES];
+
+/* True if this request is the one the test wants refused. g_lock held. */
+static bool test_refuses_locked(size_t size)
+{
+    if (g_test_task == NULL || g_test_task != task_current()) return false;
+    if (g_test_seen < WOLF_HEAP_TEST_SIZES) {
+        g_test_sizes[g_test_seen] = size;
+    }
+    g_test_seen++;
+    return g_test_seen == g_test_fail_nth;
+}
+
+void wolf_heap_test_watch(const struct task *t, uint32_t fail_nth)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_lock);
+    g_test_task     = t;
+    g_test_fail_nth = fail_nth;
+    g_test_seen     = 0u;
+    spin_unlock_irqrestore(&g_lock, flags);
+}
+
+uint32_t wolf_heap_test_seen(size_t *sizes, uint32_t cap)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_lock);
+    uint32_t n = g_test_seen;
+    for (uint32_t i = 0; i < n && i < cap && i < WOLF_HEAP_TEST_SIZES; i++) {
+        sizes[i] = g_test_sizes[i];
+    }
+    spin_unlock_irqrestore(&g_lock, flags);
+    return n;
+}
+#endif
+
 static void *alloc_locked(size_t size)
 {
     if (!g_inited && !wolf_heap_init_locked()) return NULL;
     if (size == 0u) return NULL;
+#if defined(ENABLE_BOOT_TESTS)
+    if (test_refuses_locked(size)) return NULL;
+#endif
     /* By the size asked for, before rounding: a request of 1 to 15 bytes
      * under WOLF_HEAP_LARGE_MIN rounds up to it and is still a small one. */
     const bool large = (size >= WOLF_HEAP_LARGE_MIN);
@@ -249,16 +294,19 @@ void *wolf_heap_realloc(void *p, size_t size)
 
     /* In-place shrink/keep is fine, except for a block in the large region
      * that becomes a small one: left there it would be a small block in
-     * the run scrypt needs. It moves to the other region; if that has no
-     * room, it stays where it is (the caller still has its bytes). */
+     * the run scrypt needs, and every password check would fail for want
+     * of memory until its owner freed it. It moves to the other region.
+     * If that has no room the call fails: NULL, the block untouched and
+     * still its old size, as after any realloc that fails, so the caller
+     * reports no memory and the large region keeps no small block. */
     if (b->size >= size) {
         if (size < WOLF_HEAP_LARGE_MIN && in_large_region(b)) {
             void *moved = alloc_from(g_head, align_up(size));
             if (moved != NULL) {
                 memcpy(moved, p, size);
                 free_locked(p);
-                p = moved;
             }
+            p = moved;
         }
         spin_unlock_irqrestore(&g_lock, flags);
         return p;

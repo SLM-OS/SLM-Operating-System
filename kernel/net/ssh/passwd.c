@@ -9,9 +9,9 @@
  * usage — currently parsed but not enforced (SLM-OS has no
  * permission model).
  *
- * scrypt cost: N=2^PASSWD_SCRYPT_LOG2_N (32 MB), r=8, p=1. Single
- * derivation per auth attempt takes ~100 ms on Pi 5 (acceptable for
- * SSH-handshake frequency, prohibitive for offline guessing).
+ * scrypt cost: N=2^PASSWD_SCRYPT_LOG2_N (32 MB), r=8, p=1. One
+ * derivation per auth attempt; how long one takes on each board is in
+ * docs/security.md "Password checks run one at a time".
  *
  * Concurrency: readers (passwd_verify, passwd_any_users) take no lock:
  * a change replaces the file with one rename, so a reader sees the old
@@ -410,7 +410,10 @@ static int derive_hash(const char *password,
  * the caller's limit (struct passwd_wait): a caller whose limit has run out
  * leaves the queue and gets PASSWD_E_BUSY. The limit is tested before the
  * caller queues, on every look before it tries to take the turn, and once
- * more with the turn taken, so no derivation starts after it. (A probe,
+ * more with the turn taken, so no derivation starts after it. The caller's
+ * own reason to stop (passwd_wait.cancelled: for an SSH login a server
+ * stop, a kill request, a client that is gone) is asked at the same last
+ * two points and ends the wait with PASSWD_E_CANCELLED. (A probe,
  * passwd_verify_wait() with 0 ms, has no limit and makes one look.) The
  * caller whose turn it is holds g_kdf_mutex for the derivation. It is a
  * pi_mutex only so that task_kill() refuses its holder (kernel/CLAUDE.md
@@ -568,22 +571,29 @@ static int kdf_enter(const struct passwd_wait *w)
 #endif
             if (pi_mutex_trylock(&g_kdf_mutex)) {
                 /* The task may have been off its CPU for any time between
-                 * the look above and here: test again, with the turn. */
+                 * the look above and here: test again, with the turn. That
+                 * goes for the caller's own reason to stop too (a server
+                 * stop, a lost connection): asked outside the queue lock,
+                 * as above, since it may take the caller's locks. */
+                bool stop = !probe && w->cancelled != NULL &&
+                            w->cancelled(w->ctx);
                 flags = spin_lock_irqsave(&g_kdf_q_lock);
                 idx = kdf_find_locked(ticket);
-                bool mine = (idx == 0) &&
+                bool mine = !stop && (idx == 0) &&
                             !passwd_wait_over(w, timer_get_count());
                 if (idx >= 0) kdf_remove_locked((uint32_t)idx);
                 if (mine) {
                     g_kdf_stats.runs++;
                     if (waited) g_kdf_stats.waited++;
+                } else if (stop) {
+                    g_kdf_stats.cancelled++;
                 } else {
                     g_kdf_stats.busy++;
                 }
                 spin_unlock_irqrestore(&g_kdf_q_lock, flags);
                 if (mine) return PASSWD_OK;
                 pi_mutex_unlock(&g_kdf_mutex);
-                return PASSWD_E_BUSY;
+                return stop ? PASSWD_E_CANCELLED : PASSWD_E_BUSY;
             }
         }
 
@@ -641,12 +651,23 @@ static int unknown_user_in_turn(const struct passwd_wait *w)
 {
     int rc = kdf_enter(w);
     if (rc != PASSWD_OK) return rc;
-    /* wc_scrypt's working buffer: (1 << cost) blocks of 128 * r bytes. */
-    void *v = wolf_heap_alloc(((size_t)1u << NEW_HASH_LOG2_N) * 128u *
-                              (size_t)PASSWD_SCRYPT_R);
+    /* Every request wc_scrypt makes of the heap for a derivation, same
+     * sizes, same order, all held at once (wolfcrypt/src/pwdbased.c: the
+     * PBKDF2 input and output blocks, the working buffer of (1 << cost)
+     * blocks of 128 * r bytes, one block for the mixing step; its PBKDF2
+     * steps ask for nothing in this build). test_passwd.c compares the
+     * two sequences, so a wolfCrypt update that changes them is seen. */
+    const size_t bsz = 128u * (size_t)PASSWD_SCRYPT_R;
+    void *blocks = wolf_heap_alloc(bsz * (size_t)PASSWD_SCRYPT_P);
+    void *v = (blocks == NULL) ? NULL
+            : wolf_heap_alloc(((size_t)1u << NEW_HASH_LOG2_N) * bsz);
+    void *y = (v == NULL) ? NULL : wolf_heap_alloc(bsz);
+    bool nomem = (y == NULL);
+    wolf_heap_free(blocks);
     wolf_heap_free(v);
+    wolf_heap_free(y);
     kdf_exit();
-    if (v == NULL) {
+    if (nomem) {
         kdf_count_nomem();
         return PASSWD_E_NOMEM;
     }

@@ -286,6 +286,77 @@ static void test_large_region_boundary_is_the_requested_size(void)
     TEST_ASSERT_TRUE(still == big2);
 }
 
+/*
+ * A large block that realloc makes small has to leave the large region,
+ * and the region for small blocks may have no room for it. The call then
+ * fails and leaves the block as it was. It used to "succeed" in place: a
+ * block of a few KB then sat in the run scrypt needs, and every 32 MB
+ * request failed until its owner freed it. Here the caller of the failed
+ * call still holds a large block, as it did before the call; once it frees
+ * the block the 32 MB request fits.
+ */
+static void test_shrink_that_cannot_leave_the_large_region_fails(void)
+{
+    const size_t mb = 1024u * 1024u;
+    static void *held[160];
+    unsigned n = 0;
+
+    uint8_t *big = wolf_heap_alloc(2u * mb);
+    TEST_ASSERT_NOT_NULL(big);
+    for (size_t i = 0; i < 4096u; i++) {
+        big[i] = (uint8_t)(i * 5u + 1u);
+    }
+    /* Take the whole region for small blocks, largest pieces first. */
+    for (size_t size = mb - 16u; size >= 16u; size /= 2u) {
+        void *p;
+        while (n < 160u && (p = wolf_heap_alloc(size)) != NULL) {
+            held[n++] = p;
+        }
+    }
+    void *more = wolf_heap_alloc(4096u);    /* what the shrink will need */
+    bool small_full = (more == NULL);
+    wolf_heap_free(more);
+
+    uint8_t *shrunk = wolf_heap_realloc(big, 4096u);
+    bool kept = true;
+    for (size_t i = 0; i < 4096u; i++) {
+        kept = kept && big[i] == (uint8_t)(i * 5u + 1u);
+    }
+    /* The block is still the caller's 2 MB block: all of it can be used. */
+    if (shrunk == NULL) {
+        big[2u * mb - 1u] = 0x5Au;
+    }
+    /* The caller gives up, as after any realloc that fails. */
+    wolf_heap_free(shrunk != NULL ? shrunk : big);
+    void *kdf = wolf_heap_alloc(32u * mb);
+    bool kdf_fits = (kdf != NULL);
+    wolf_heap_free(kdf);
+
+    /* With room for small blocks again the same shrink moves the block. */
+    for (unsigned i = 0; i < n; i++) {
+        wolf_heap_free(held[i]);
+    }
+    uint8_t *big2 = wolf_heap_alloc(2u * mb);
+    TEST_ASSERT_NOT_NULL(big2);
+    uint8_t *moved = wolf_heap_realloc(big2, 4096u);
+    bool moved_out = (moved != NULL) && !in_large_region_of(big2, moved);
+    wolf_heap_free(moved != NULL ? moved : big2);
+
+    uart_printf("  small-block region full (%u blocks held, 4 KB more "
+                "refused: %d): shrink of a 2 MB block to 4 KB %s, bytes kept "
+                "%d; 32 MB after its owner freed it: %s; the same shrink "
+                "with room again moved the block out: %d\n", n,
+                (int)small_full,
+                shrunk == NULL ? "failed" : "returned a block", (int)kept,
+                kdf_fits ? "fits" : "does not fit", (int)moved_out);
+    TEST_ASSERT_TRUE(small_full);
+    TEST_ASSERT_TRUE_MESSAGE(shrunk == NULL,
+        "a large block was made small inside the large-block region");
+    TEST_ASSERT_TRUE(kept);
+    TEST_ASSERT_TRUE(kdf_fits);
+    TEST_ASSERT_TRUE(moved_out);
+}
+
 static void test_realloc_of_non_wolf_pointer_returns_null(void)
 {
     /* The magic-stamp check in wolf_heap_realloc rejects pointers
@@ -336,6 +407,7 @@ int test_suite_wolf_heap(void)
     RUN_TEST(test_large_block_fits_after_small_blocks_come_and_go);
     RUN_TEST(test_large_request_falls_back_small_one_does_not);
     RUN_TEST(test_large_region_boundary_is_the_requested_size);
+    RUN_TEST(test_shrink_that_cannot_leave_the_large_region_fails);
     RUN_TEST(test_realloc_of_non_wolf_pointer_returns_null);
 
     return UnityEnd();

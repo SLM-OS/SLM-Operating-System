@@ -241,8 +241,9 @@ void kill_defer_exit(void)
          * the request is dropped and task_kill_deferring() returns
          * TASK_KILL_HOLDS_LOCK. */
         __atomic_store_n(&kd_word[i], 0u, __ATOMIC_RELEASE);
-        WARN("kill of task '%s' (id=%u) refused at the end of its prompt: it "
-             "holds a pi_mutex", self->name, self->id);
+        WARN("kill of task '%s' (id=%u) refused at the end of its "
+             "kill-deferred section (an SLM prompt, an SSH login): it holds "
+             "a pi_mutex", self->name, self->id);
         return;
     }
     /* Keep REQ, now requested by this task: a second kill then waits for this
@@ -304,7 +305,8 @@ static bool kd_force(struct task *t, uint32_t generation, uint32_t waited_ms,
         break;
     }
     WARN("kill: task '%s' (id=%u) did not stop within %u ms and cannot be "
-         "killed by force (%d%s); it ends when its prompt does", name, id,
+         "killed by force (%d%s); it ends when its kill-deferred section "
+         "(an SLM prompt, an SSH login) does", name, id,
          waited_ms, r, r == TASK_KILL_HOLDS_LOCK ? ": it holds a pi_mutex" : "");
     *rc = TASK_KILL_PENDING;
     return true;

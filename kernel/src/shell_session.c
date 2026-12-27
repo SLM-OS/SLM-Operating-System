@@ -282,6 +282,20 @@ void shell_session_free(struct shell_session *s)
     spin_unlock_irqrestore(&pool_lock, flags);
 }
 
+void shell_session_abandon(struct shell_session *s)
+{
+    if (!s || s == &console_session) {
+        return;
+    }
+    shell_xput_session_close_for(s);    /* outside pool_lock, as above */
+    s->lua = NULL;                      /* not closed: #1578 */
+    irq_flags_t flags = spin_lock_irqsave(&pool_lock);
+    s->in_use     = false;
+    s->io         = NULL;
+    s->owner_task = NULL;
+    spin_unlock_irqrestore(&pool_lock, flags);
+}
+
 bool shell_interrupt_requested(void)
 {
     struct shell_session *s = shell_session_current();
