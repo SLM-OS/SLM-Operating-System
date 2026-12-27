@@ -350,9 +350,12 @@ boot failed (step 3).
    Whether a given lab card's Pi OS has them is not recorded here;
    check before upgrading packages on it.
 6. **A leftover SLM-OS backup on partition 1.** The lab card holds a
-   `kernel_2712.img.prev` from April 2026 (read 2026-12-08). The deploy
-   skill's leftover-backup check stops on it until the owner decides
-   whether to keep or delete it.
+   `kernel_2712.img.prev` from April 2026 and a
+   `kernel_2712.img.pre-stab` from November 2026 (read 2026-12-27). The
+   owner accepted both as the card's state on 2026-12-27: the deploy
+   skill leaves them as found and backs the current kernel up under
+   another name ([`lab-operations.md`](lab-operations.md), "Raspberry
+   Pi 5 boards").
 
 ---
 

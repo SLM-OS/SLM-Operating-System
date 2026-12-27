@@ -1,0 +1,4 @@
+boot 0 (to SD Linux)  sleep 47 on the development host: started 2026-12-27T21:39:16.407Z ended 2026-12-27T21:40:03.410Z
+boot 1  sleep 47 on the development host: started 2026-12-27T21:41:24.804Z ended 2026-12-27T21:42:11.806Z
+boot 1 (after the session boot, to SD Linux)  sleep 47 on the development host: started 2026-12-27T21:45:29.528Z ended 2026-12-27T21:46:16.530Z
+boot closing (default image)  sleep 47 on the development host: started 2026-12-27T21:47:48.590Z ended 2026-12-27T21:48:35.594Z

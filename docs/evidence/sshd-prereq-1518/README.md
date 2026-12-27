@@ -344,15 +344,21 @@ deploy skill says "stop and ask", without an answer: jetson-nano-2's
 BootOrder had ten entries where the skill's table listed fourteen,
 `SLMOS.efi.prev` was on its ESP, and pi-5-2's card held
 `kernel_2712.img.prev` and `kernel_2712.img.pre-stab`. Those runs should
-have stopped. The owner accepted exactly these states on 2026-12-27; the
-skill and `docs/lab-operations.md` do not record that yet (the correction
-is to be written from the boards' live values, at the round-4 board runs).
+have stopped. The owner accepted exactly these states on 2026-12-27. The
+round-4 board runs read them again (`--check` on jetson-nano-2,
+`sdwire_ls` on pi-5-2: the same values), and the deploy skill
+(`.claude/skills/deploy-and-test/SKILL.md`: the jetson-nano-2 row of the
+Step 0 table, Step 1b item 9, Step 2 item 3), `docs/lab-operations.md`,
+`docs/deploy/jetson-uefi-direct.md` and `docs/pi5-dual-boot-setup.md` now
+record them as accepted states, dated, with the rule for a run: leave them
+as found, record them in the release fingerprint, anything else still
+stops.
 Round 3 also cut power to a running SLM-OS without `shutdown` where the cut
 was not the test, captured the closing default-image boot only in part, and
 left keys of the fingerprint out of a release statement. The round-4 board
-runs, not made yet, are to shut SLM-OS down with `shutdown` before each
-power-off, capture the closing boot in full and give every fingerprint key
-in the release statement.
+runs (below) shut SLM-OS down with `shutdown` before every power-off,
+captured the closing boot in full and gave every fingerprint key in the
+release statement.
 
 ### Round 4 gate runs before the merge (`gates/round-4-premerge/`)
 
@@ -464,6 +470,69 @@ table (the disassembly lists instructions only). The one table concerned,
 the shell's command table, gets `cmd_ktest` only through
 `test_harness_register_shell`. `ktest` was not typed on a board in this
 round.
+
+### Round 4 board runs (`round-4/`)
+
+One cold boot per board of a `NET_SSHD=ON` production image built from
+`a00b457dd` in a clean tree. `a00b457dd` adds only evidence files and this
+README to `ad1b7c7cf`, the head the fix-proofs and gates above ran on, so
+the image code is that head's and the banner and `kernel status` print
+`a00b457dd`. CI was green on `a00b457dd` before the runs, and
+`origin/main` was fetched before each board (still `7d639d1b8`, the commit
+already merged in). No 10-boot series was run in this round (the
+orchestrator's ruling for the merge of `main`; the round-3 series below
+stand for the earlier head).
+
+Each board's directory holds: `<board>-labctl-calls.txt` (every labctl
+call of the run in order, with the time issued and returned and the whole
+result, the boot captures included; confirmation round trips left out),
+`<board>-boots.txt` (one row per boot capture), `<board>-hostkey.txt` (the
+key `sshd` served), `<board>-refusal-telnet.txt`, `-refusal-ssh.txt` with
+`-refusal-ssh-v.txt` (the password login and the three commands), and
+`-refusal-ssh-wrongpw.txt` with `-refusal-ssh-wrongpw-v.txt` (the login
+with a wrong password). The test user's password and the wrong password
+are random per board and masked (`<masked>`, `<masked-wrong>`).
+
+| Check | jetson-nano-2 | pi-5-2 |
+|---|---|---|
+| Image | session image, sha256 `eedd34c98a101925...`, staged with `scripts/jetson-uefi-deploy.sh --session --no-reboot` (`-deploy.txt`) | `kernel_2712.img`, sha256 `3988ebe4fefe9181...`, `sdwire_hash` of the card equal to the build (`-staged-image-sha256.txt`) |
+| Cold boot | SD Linux shut down by the script, `power_off`, 47 s off (`-waits.txt`), `power_on`; `Boot-mode : Coldboot` | card written with the board off, `power_on` |
+| Prompt | `slmos>` after 1408 lines | `slmos>` after 221 lines |
+| `[ERROR]` lines | 0 | 1, the known `pcie1: link training timeout` (#1622) |
+| Image identity | `kernel status`: `sha a00b457dd`, build 20261227212743 | `kernel status`: `sha a00b457dd`, build 20261227212549, `active kernel: kernel_2712.img (9155856 bytes)` |
+| sshd after autostart | `[SSHD] autostart: listening on port 2222` (host key generated; `/mnt/files` is a RAM disk on this board) | `[SSHD] autostart: listening on port 2222` (host key generated on the card's `/mnt/files`) |
+| `adduser t1518` on the serial console | `adduser t1518: ok` | `adduser t1518: ok` |
+| Password login over SSH | `Authenticated to ... using "password"` | `Authenticated to ... using "password"` |
+| Login with a wrong password | `Permission denied (password)` | `Permission denied (password)` |
+| `adduser`, `passwd`, `deluser` over SSH | each `refused: user management runs on the serial console only (#1518)`, error -13 | the same |
+| The same over telnet (port 2323) | each refused, error -13 | the same |
+| End of the test boot | `deluser t1518` on the console (refused: last user, -7; the user was on the RAM disk), `shutdown`, `power_off` | `rm` of `/mnt/files/etc/passwd` and of the generated host key pair on the console, `sshd stop`, `shutdown`, then the card rewritten |
+| Board state put back | `--session-clear`; `--check` after equals `--check` before (`-check-before.txt`, `-check-after.txt`) | own kernel renamed back, `sdwire_hash` `26495c0bdb1f38ff...` as found, `config.txt` hash as found |
+| Closing boot of the board's own image | cold (SD Linux `systemctl poweroff`, `power_off`, 47 s, `power_on`): `slmos>` after 1400 lines, 0 `[ERROR]`, `kernel status` `sha bfb238db`; `shutdown`, `power_off` | `slmos>` after 217 lines, the known `pcie1` `[ERROR]` only, `kernel status` `sha c145bd4d`; `shutdown`, `power_off` |
+| Left | off, as found; BootOrder and `SLMOS.efi.prev` as found | off, as found; `kernel_2712.img.prev` and `.pre-stab` as found |
+
+What the runs do not show: a boot series (one boot per board), the
+host-key read retry (QEMU only, `docs/ssh.md`), and `ktest` on a board.
+`whoami` prints `ssh` in the telnet session too, as in the round-3
+captures; that was not looked into.
+
+Things that did not go to plan, all declared in the release statements
+where they changed the board:
+
+- **jetson-nano-2, one extra boot of its own image at the start.** The F11
+  keys that select SD Linux were issued without labctl's confirmation
+  tokens, so they were not sent and the board booted its default image
+  (capture 1 of `-boots.txt`: prompt, 0 `[ERROR]`). It was shut down with
+  `shutdown`, powered off for 47 s, and the entry to SD Linux repeated
+  with the tokens in hand.
+- **pi-5-2, `slmstore/files.lfs` is not byte-identical to what was found**
+  (sha256 `dbe6e7fe...` before, `bf5e12ab...` after): the test boot wrote
+  and removed a `passwd` file and a host key pair in `/mnt/files`. The
+  directory listing afterwards is as before (`/mnt/files/etc/ssh/`, empty).
+- **The first board's password was nearly reused on the second:** the
+  `adduser` call for pi-5-2 was prepared with jetson-nano-2's value and
+  dropped at labctl's confirmation step, before anything was sent; a new
+  random value was made for pi-5-2.
 
 ## Round 1 fix-proofs (`fix-proofs/`)
 
@@ -643,7 +712,11 @@ branch add files under `docs/evidence/` only.
 Each `.log` is the output of `make` with a last line `rc=<exit code>`; each
 `.test-output.log` is `build/test-output.log` of that run.
 
-### Test code in the production images (`gates/symbols-*.txt`)
+### Test code in the production images (`gates/symbols-*.txt`), replaced
+
+This section describes the images of `26e1d9cc5`, before round 4 and the
+merge of `main`. "Production images" under round 4 replaces it for the
+final head.
 
 The test sources are linked into production images (#1777), so the test
 hooks of this change cannot be shown absent as a whole. The two files are
