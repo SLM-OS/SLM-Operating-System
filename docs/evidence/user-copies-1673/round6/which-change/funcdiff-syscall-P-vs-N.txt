@@ -1,0 +1,12 @@
+SAME sys_munmap_handler: 42 lines at 0x0 / 42 lines at 0x0
+SAME sys_mmap_handler: 106 lines at 0xa0 / 106 lines at 0xa0
+SAME sys_touch_block_handler: 15 lines at 0x22c / 15 lines at 0x22c
+SAME sys_sleep_handler: 8 lines at 0x264 / 8 lines at 0x264
+SAME sys_yield_handler: 9 lines at 0x280 / 9 lines at 0x280
+SAME sys_exit_handler: 21 lines at 0x2a0 / 21 lines at 0x2a0
+SAME sys_log_handler: 37 lines at 0x2e0 / 37 lines at 0x2e0
+SAME sys_recv_handler: 79 lines at 0x36c / 79 lines at 0x36c
+SAME sys_infer_handler: 56 lines at 0x48c / 56 lines at 0x48c
+SAME sys_send_handler: 54 lines at 0x560 / 54 lines at 0x560
+SAME syscall_dispatch: 51 lines at 0x62c / 51 lines at 0x62c
+11 functions the same, 0 differ

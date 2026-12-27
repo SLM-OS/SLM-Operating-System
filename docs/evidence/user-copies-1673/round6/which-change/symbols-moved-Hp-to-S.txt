@@ -1,0 +1,30 @@
+11777 text symbols in A, 11777 in B; only in A: []; only in B: []
+2 symbols at another address; shifts (bytes: symbols): {-8: 1, -4: 1}
+the first ten that moved, in address order:
+  0x111de0 sys_send_handler -8
+  0x111e80 sys_yield_handler -4
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80800 0x80800 same
+  el0_sync: 0x8166c 0x8166c same
+  el0_irq: 0x8183c 0x8183c same
+  syscall_dispatch: 0x112080 0x112080 same
+  sys_recv_handler: 0x111ca4 0x111ca4 same
+  sys_send_handler: 0x111de8 0x111de0 MOVED -8
+  sys_yield_handler: 0x111e84 0x111e80 MOVED -4
+  copy_from_user: 0x112180 0x112180 same
+  copy_to_user: 0x112204 0x112204 same
+  user_copy_fixup: 0x112304 0x112304 same
+  bench_user_syscall: 0x2860ec 0x2860ec same
+  ub_sys_null: 0x284e00 0x284e00 same
+  ub_sys_call: 0x284e20 0x284e20 same
+  ub_sys_reply_wait: 0x285e80 0x285e80 same
+  ub_sys_receive: 0x285ca0 0x285ca0 same
+  ub_sys_reply: 0x2858ec 0x2858ec same
+  task_block_begin: 0x89d68 0x89d68 same
+  task_wake_locked: 0x89da8 0x89da8 same
+  scheduler_wake_task_on: 0x8cba0 0x8cba0 same
+  switch_to: 0x80328 0x80328 same
+  schedule: 0x8e8a0 0x8e8a0 same
+  yield: 0x8f770 0x8f770 same
+  bench_context_switch_on: 0xd45c0 0xd45c0 same
+  __text_end: 0x350920 0x350920 same

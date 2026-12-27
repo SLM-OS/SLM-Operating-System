@@ -1,0 +1,19 @@
+SAME block_on_queue: 75 lines at 0x0 / 75 lines at 0x0
+SAME msg_queue_create: 182 lines at 0x100 / 182 lines at 0x100
+SAME msg_queue_destroy: 111 lines at 0x380 / 111 lines at 0x380
+SAME msg_send_priority: 217 lines at 0x500 / 217 lines at 0x500
+SAME msg_send: 5 lines at 0x830 / 5 lines at 0x830
+SAME msg_recv: 239 lines at 0x840 / 239 lines at 0x840
+SAME msg_queue_count: 36 lines at 0xbc0 / 36 lines at 0xbc0
+SAME msg_queue_kill_detach: 61 lines at 0xc40 / 61 lines at 0xc40
+SAME msg_queue_lookup: 55 lines at 0xd24 / 55 lines at 0xd24
+SAME msg_queue_stats: 37 lines at 0xde0 / 37 lines at 0xde0
+SAME ipc_get_stats: 69 lines at 0xe68 / 69 lines at 0xe68
+SAME shared_buffer_create: 169 lines at 0xf60 / 169 lines at 0xf60
+SAME shared_buffer_map: 136 lines at 0x11a4 / 136 lines at 0x11a4
+SAME shared_buffer_unmap: 75 lines at 0x138c / 75 lines at 0x138c
+SAME shared_buffer_destroy: 159 lines at 0x14a0 / 159 lines at 0x14a0
+SAME shared_buffer_lookup: 50 lines at 0x16c0 / 50 lines at 0x16c0
+SAME shared_buffer_phys_addr: 5 lines at 0x176c / 5 lines at 0x176c
+SAME ipc_init: 29 lines at 0x1780 / 29 lines at 0x1780
+18 functions the same, 0 differ

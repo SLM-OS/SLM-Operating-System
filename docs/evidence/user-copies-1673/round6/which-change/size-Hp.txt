@@ -1,0 +1,21 @@
+<scratch>/wt/build/Hp-pi5-ubench/slmos.elf  :
+section              size       addr
+.text             2951456     524288
+.rodata           5176482    3477504
+.text.user           4096    8654848
+.data              156664    8658944
+.got                   48    8815608
+.got.plt               24    8815656
+.bss             37366784    8847360
+.stack              16384   46214144
+.debug_abbrev       66885          0
+.debug_info        306383          0
+.debug_aranges      29552          0
+.debug_ranges       98496          0
+.debug_str         229428          0
+.debug_line        329402          0
+.debug_frame         1920          0
+.debug_loc          34135          0
+Total            46768139
+
+

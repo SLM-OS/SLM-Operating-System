@@ -1,0 +1,3 @@
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/syscall.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/tests/test_syscall.c.obj
+423 objects compared, 2 differ

@@ -1,0 +1,106 @@
+Which change moved the one-CPU round-trip rows between R and H: method
+=====================================================================
+
+pi-5-2, 2026-12-27, sessions 4 and 5 of the day. Measurement only: no kernel
+change, no limit, tolerance or test changed. RESULTS.txt has every boot;
+PATHS.txt has the source and object analysis. No conclusion about ADR 0019's
+stop rule is drawn here.
+
+Images (all `make kernel PLATFORM=RASPI5 USER_BENCH=ON KERNEL_BUILD_DIR=...`
+through a login shell; sha256 in images.sha256)
+
+  R   56eec80eb   round 5's build, this worktree (build/r7-pi5-ubench)
+  H   036f55fd0   the round-2 head's build, this worktree (build/r10-pi5-ubench)
+  M   725ddacc1   the branch with #1918 merged in, before the round-2 fixes
+  S   036f55fd0 with only the S1 clamp of sys_recv_handler reverted
+      (S-revert.diff; banner 036f55fd0-dirty)
+  H'  036f55fd0   built again in the scratch worktree (called Hp in file names)
+  P   391ff154e   origin/main's parent: main before #1918
+  N   7d639d1b8   origin/main: main with #1918
+
+  M, S, H', P and N were built in one scratch git worktree outside the
+  repository (`git worktree add --detach`, then `git checkout --detach` per
+  commit), each from a clean tree (`git status --short` empty) except S, whose
+  one hunk was made with the Edit tool and taken back the same way before P.
+  Each has its own KERNEL_BUILD_DIR (build/{M,Hp,S,P,N}-pi5-ubench). No build
+  ran while a `make test` was queued or running in that worktree or in this
+  one.
+
+  The scratch-worktree images differ from this worktree's in two ways that are
+  not source changes (PATHS.txt section 4): the worktree path in __FILE__
+  strings, and .rodata 518368 bytes smaller, which puts .text.user, .data,
+  .bss and the stacks 127 pages lower. H' is the control for both: M and S
+  compare with H', and H' with H.
+
+Procedure (the same as session 3)
+
+  Per boot: `shutdown` on the running image, 5 s, `sdwire_update` (which
+  switches the board off) swapping the next image in as kernel_2712.img,
+  `sdwire_hash` of kernel_2712.img (compared with the image's sha256), 40 s,
+  `power_on`, capture to `slmos>`, 33 s sleep, `power_read`, `ubench` once,
+  `power_read`. Every boot is a cold power-on. RESULTS.txt gives for every
+  boot: the hash on the card, the time off, the times of power-on, prompt and
+  `ubench`, the delay from prompt to `ubench`, wall power before and after, the
+  [stop rule] lines and the clock lines `ubench` printed.
+
+  Session 4 (21:00 to 21:25 UTC), order R M H S H' M S M H R S H':
+    R 2 boots, M 3, H 2, S 3, H' 2.
+  Session 5 (21:29 to 21:45 UTC), order R P N H N P N P:
+    R 1 and H 1 as the session's reference, P 3, N 3. The task asked for 2
+    boots each of P and N; a third of each was added because two boots are few
+    against the boot-to-boot ranges seen.
+
+  Deviations: in session 4, boot 10 (R-2) stayed up about 110 s after its
+  `ubench` before `shutdown` (the session's tool list had to be loaded again);
+  its own `ubench` ran 37.5 s after the prompt like the others, and the next
+  boot's time off was 53 s. The first boot of each session follows a longer
+  time off (about 12 min before session 4, about 5.5 min before session 5).
+
+  Board: official 27 W supply, active cooler, fan at full speed (SLM-OS has no
+  Pi 5 fan control, #1859). Idle clock 1500 MHz on every boot (`runs at` 1499
+  or 1500 MHz). The console printed 12 and 8 [ERROR] lines, one per boot, all
+  the known `pcie1: link training timeout after 100 ms` (#1622).
+
+  The card's own kernel (sha256 26495c0bdb1f38ff...) was kept as
+  kernel_2712.img.adr0019 during each session, renamed back at its end and
+  hash-checked; config.txt unchanged (b72050f2f4b039b8...). The board was
+  left off, as found.
+
+`ubench` on main (P, N)
+
+  main has `ubench` (USER_BENCH=ON, #1673's measurement prototype) with 23
+  rows: the branch's 16 plus `+ branch history cleared` and three
+  `reply_wait, plain` rows. Its handlers use the prototype's own copy loops
+  and history loop, not the kernel's copy_from_user()/copy_to_user() and the
+  vectors' loop, so its figures are not comparable with R, M or H row for row.
+  P and N have the same bench source, so they compare with each other:
+  funcdiff-bench_user-P-vs-N.txt (22 functions the same) and
+  funcdiff-syscall-P-vs-N.txt (11 the same). objcmp-P-vs-N.txt lists the 11
+  objects that differ and the 2 new ones: the same list as group (a) in
+  PATHS.txt. symbols-moved-P-to-N.txt: syscall.c's functions +3328 as on the
+  branch; bench_user.c's functions at the same addresses in P and N (on the
+  branch they moved +4096 from R to M); __text_end +256 (+4352 on the branch).
+
+Files
+
+  PATHS.txt                 paths per `ubench` row; objects that differ, by cause
+  RESULTS.txt               every boot of both sessions, per-image means and ranges
+  images.sha256             the seven images
+  S-revert.diff             the one hunk S differs from H by
+  objcmp-*.txt              objcmp.sh between two build trees (objects whose
+                            disassembly with relocations differs). R-vs-M and
+                            H-vs-Hp compare across the two worktrees, so most
+                            of their entries are the path difference; for R
+                            against M read funcdiff-*-R-vs-M.txt and
+                            symbols-moved-R-to-M.txt instead
+  make-tables.py            makes the tables of RESULTS.txt from a session's
+                            capture files and call log
+  funcdiff-*.txt            funcdiff.py: per function of one object, same or not
+  symbols-moved-*.txt       symmove.py: text symbols at another address
+  nm-*.txt                  text symbols (types t and T) of each image's ELF
+  size-H.txt, size-Hp.txt   section sizes of H and H'
+  build-M.log, build-Hp.log, build-S.log, build-P.log, build-N.log
+  ../pi-5-2/session4-R-M-H-S/   console.txt (whole session), one file per
+                            capture, labctl-calls.txt (every labctl call with
+                            the time issued and the time its result came)
+  ../pi-5-2/session5-main/      the same for session 5

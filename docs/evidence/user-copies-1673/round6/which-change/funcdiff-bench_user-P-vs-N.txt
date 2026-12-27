@@ -1,0 +1,23 @@
+SAME ub_sys_null: 10 lines at 0x0 / 10 lines at 0x0
+SAME ub_sys_call: 255 lines at 0x20 / 255 lines at 0x20
+SAME ub_wait_gone: 78 lines at 0x400 / 78 lines at 0x400
+SAME ub_post_stop.part.0: 19 lines at 0x520 / 19 lines at 0x520
+SAME ub_acquire: 41 lines at 0x564 / 41 lines at 0x564
+SAME ub_run_tasks: 280 lines at 0x5f0 / 280 lines at 0x5f0
+SAME ub_sys_mark: 87 lines at 0x9c0 / 87 lines at 0x9c0
+SAME ub_sys_done: 101 lines at 0xb08 / 101 lines at 0xb08
+SAME ub_sys_planned: 147 lines at 0xc84 / 147 lines at 0xc84
+SAME ub_sys_reply: 157 lines at 0xec0 / 157 lines at 0xec0
+SAME ub_sys_reply_wait_plain: 158 lines at 0x1120 / 158 lines at 0x1120
+SAME ub_sys_receive: 165 lines at 0x1380 / 165 lines at 0x1380
+SAME ub_sys_call_plain: 159 lines at 0x1600 / 159 lines at 0x1600
+SAME ub_sys_reply_wait: 247 lines at 0x1860 / 247 lines at 0x1860
+SAME bench_user_syscall: 53 lines at 0x1c24 / 53 lines at 0x1c24
+SAME bench_user_syscall_run: 282 lines at 0x1ce0 / 282 lines at 0x1ce0
+SAME ubench_syscall: 281 lines at 0x20c8 / 281 lines at 0x20c8
+SAME bench_user_ipc_run: 322 lines at 0x2424 / 322 lines at 0x2424
+SAME ubench_ipc: 357 lines at 0x28a0 / 357 lines at 0x28a0
+SAME cmd_ubench: 245 lines at 0x2cec / 245 lines at 0x2cec
+SAME bench_user_register_shell: 8 lines at 0x3000 / 8 lines at 0x3000
+SAME ub_rc_str: 73 lines at 0x0 / 73 lines at 0x0
+22 functions the same, 0 differ

@@ -1,0 +1,4 @@
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/syscall.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+423 objects compared, 3 differ
