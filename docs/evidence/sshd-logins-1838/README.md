@@ -106,7 +106,7 @@ change's additions put on top of it.
 | `kernel/CLAUDE.md` | main + one sentence | #1918's paragraph on the release task; the sentence on the pre-login section is added |
 | `docs/ssh.md` | main + #1838 | #1918's command table row and state table; the phase and reason table, "What a session holds" and the #1900 text rewritten for the merged code |
 | `kernel/tests/test_session_end.c` (#1918's tests) | main, unchanged | No test of #1918 was removed or changed |
-| `kernel/tests/test_passwd.c` (this branch's tests) | this branch, adapted | Three tests were written against this branch's reaper and orphan list and now drive #1918's release task: `test_slot_of_dead_session_task_is_given_back`, `test_dead_logged_in_sessions_give_everything_back`, `test_release_survives_a_kill_at_each_boundary` (its second boundary now kills #1918's release task) |
+| `kernel/tests/test_passwd.c` (this branch's tests) | this branch, adapted | Three tests were written against this branch's reaper and orphan list and now drive #1918's release task: `test_slot_of_dead_session_task_is_given_back`, `test_dead_logged_in_sessions_give_everything_back`, `test_release_survives_a_kill_at_each_boundary` (its first boundary now kills #1918's release task) |
 
 Behaviour that changed for this branch through the merge: `sshd stop` and
 a kill reset a connection instead of closing it; the `[SSHD] stopped`

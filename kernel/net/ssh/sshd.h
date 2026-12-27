@@ -35,9 +35,9 @@ enum sshd_status_code {
 
 /*
  * Why a session that has not logged in yet must end now, in the order in
- * which the reasons are looked for (`sshd stop` and a kill also reset
- * the connection, so they are asked about first). The table of what each reason does in each
- * phase is in docs/ssh.md ("How a session ends before login").
+ * which the reasons are looked for (`sshd stop` also resets the
+ * connection, so it is asked about first). The table of what each reason
+ * does in each phase is in docs/ssh.md ("How a session ends before login").
  */
 enum sshd_end {
     SSHD_END_NONE = 0,

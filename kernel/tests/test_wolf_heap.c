@@ -357,6 +357,62 @@ static void test_shrink_that_cannot_leave_the_large_region_fails(void)
     TEST_ASSERT_TRUE(moved_out);
 }
 
+/*
+ * wolf_heap_free_owner() (#1918) finds an owner's blocks in both regions
+ * (#1838): a session killed inside a wolfSSH call during its password check
+ * can own a large block, and one left behind keeps the large region from
+ * the next scrypt for the rest of the boot. A block of another owner, and
+ * one without an owner, stay.
+ */
+static void test_free_owner_frees_large_region_blocks_too(void)
+{
+    const uint16_t owner = (uint16_t)WOLF_HEAP_OWNERS;
+    const size_t used0 = wolf_heap_used_for_test();
+
+    uint8_t *mine_not = wolf_heap_alloc(2u * 1024u * 1024u);    /* no owner */
+    wolf_heap_own_begin(owner);
+    uint8_t *large = wolf_heap_alloc(2u * 1024u * 1024u);
+    uint8_t *small = wolf_heap_alloc(256u);
+    wolf_heap_own_end(owner);
+    const bool got = mine_not != NULL && large != NULL && small != NULL;
+    const bool large_is_large = got && in_large_region_of(mine_not, large);
+    const size_t used_held = wolf_heap_used_for_test();
+
+    wolf_heap_free_owner(owner);
+    const size_t used_after = wolf_heap_used_for_test();
+    /* The large region has room again: 29 MB fit beside the 2 MB block
+     * without an owner only if the owner's 2 MB are gone (the region is
+     * 32 MB + 4 KB, and the rest of the heap is too small for 29 MB). */
+    void *kdf = wolf_heap_alloc(29u * 1024u * 1024u);
+    const bool kdf_fits = (kdf != NULL);
+    wolf_heap_free(kdf);
+    wolf_heap_free(mine_not);
+    if (used_after != used_held - (2u * 1024u * 1024u + 256u)) {
+        /* Not freed by owner: give the blocks back for the next tests. */
+        if (used_after == used_held) {
+            wolf_heap_free(large);
+            wolf_heap_free(small);
+        } else if (used_after == used_held - 256u) {
+            wolf_heap_free(large);
+        }
+    }
+    const size_t used_end = wolf_heap_used_for_test();
+
+    uart_printf("  free_owner: in use %u -> %u with a 2 MB and a 256 B block "
+                "of the owner and a 2 MB block of none -> %u after "
+                "free_owner; large block in the large region %d\n",
+                (unsigned)used0, (unsigned)used_held, (unsigned)used_after,
+                (int)large_is_large);
+    TEST_ASSERT_TRUE(got);
+    TEST_ASSERT_TRUE_MESSAGE(large_is_large,
+        "the owner's 2 MB block was not placed in the large region");
+    TEST_ASSERT_TRUE_MESSAGE(
+        used_after == used_held - (2u * 1024u * 1024u + 256u),
+        "free_owner did not free exactly the owner's blocks in both regions");
+    TEST_ASSERT_TRUE(kdf_fits);
+    TEST_ASSERT_TRUE(used_end == used0);
+}
+
 static void test_realloc_of_non_wolf_pointer_returns_null(void)
 {
     /* The magic-stamp check in wolf_heap_realloc rejects pointers
@@ -408,6 +464,7 @@ int test_suite_wolf_heap(void)
     RUN_TEST(test_large_request_falls_back_small_one_does_not);
     RUN_TEST(test_large_region_boundary_is_the_requested_size);
     RUN_TEST(test_shrink_that_cannot_leave_the_large_region_fails);
+    RUN_TEST(test_free_owner_frees_large_region_blocks_too);
     RUN_TEST(test_realloc_of_non_wolf_pointer_returns_null);
 
     return UnityEnd();

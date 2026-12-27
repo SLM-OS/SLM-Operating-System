@@ -390,8 +390,9 @@ static bool conn_transport_gone(struct sshd_conn *c)
  * slot in use, a kill request is not withdrawn, and the deadline does not
  * move. So two looks never disagree about whether the session must end,
  * and the earlier reason in the order below wins when two hold. (`sshd
- * stop` and a kill both abort the connection, so the transport is lost as
- * well then; the order is what names the stop or the kill as the reason.)
+ * stop` aborts the connection, so the transport is lost as well then; the
+ * order is what names the stop as the reason. After a kill request the
+ * task resets the connection itself, once the reason is decided.)
  */
 static enum sshd_end conn_end_reason(struct sshd_conn *c)
 {

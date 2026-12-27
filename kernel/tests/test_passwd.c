@@ -1224,6 +1224,104 @@ static void test_kill_of_queued_session_keeps_nothing(void)
     TEST_ASSERT_EQUAL_INT(PASSWD_OK, holder.rc);
 }
 
+/* A kill from another task, held between its claim and its task_kill()
+ * (kill_defer_hold_claim_for_test). */
+static struct {
+    struct sshd_test_login *target;
+    volatile int  rc;
+    volatile bool done;
+} claim_killer;
+
+static void claim_killer_entry(void *arg)
+{
+    (void)arg;
+    claim_killer.rc = task_kill_deferring(claim_killer.target->task,
+                                          claim_killer.target->generation);
+    claim_killer.done = true;
+}
+
+/*
+ * A kill that has claimed the session task before the task ran: the task's
+ * first kill_defer_enter() is refused, and the session ends there
+ * (sshd_session_preauth, "before the session began"). It is counted as
+ * cancelled, calls nothing in wolfSSH (no disconnect message), and the task
+ * gives its slot back itself: nothing is left to the release task.
+ *
+ * The session task runs on CPU 0, as this test does, so with IRQs masked
+ * here it cannot start before the killer, on another CPU, holds its claim.
+ */
+static void test_kill_claimed_before_the_session_begins(void)
+{
+    static struct sshd_test_login l;
+    if (cpu_count < 2u || cpu_id() != 0u) {
+        TEST_IGNORE_MESSAGE("needs this test on CPU 0 and a second CPU");
+    }
+    l = (struct sshd_test_login){ .user = "xena", .pw = "wrong-pw" };
+    sessions_reset();
+    sshd_test_release_all_slots();
+    sshd_test_set_preauth_ms(30000u);
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+
+    claim_killer.target = &l;
+    claim_killer.rc = -99;
+    claim_killer.done = false;
+    kill_defer_hold_claim_for_test(true);
+    irq_flags_t flags = irq_save();
+    bool started = sshd_test_login_start(&l);
+    struct task *kt = started
+        ? task_create("claim_killer", claim_killer_entry, NULL) : NULL;
+    bool claimed = false;
+    if (kt != NULL) {
+        task_set_affinity(kt, 1u);
+        scheduler_add_task(kt);
+        const uint64_t freq = timer_get_frequency();
+        const uint64_t t0 = timer_get_count();
+        while (!(claimed = kill_defer_pending_for_test(l.task, l.generation)) &&
+               (timer_get_count() - t0) < 2u * freq) {
+            /* spin: the killer runs on CPU 1 */
+        }
+    }
+    irq_restore(flags);
+
+    bool over = started &&
+        wait_sleeping("session over", login_over, &l, TEST_WAIT_S(60)) >= 0;
+    sshd_get_stats(&after);
+    kill_defer_hold_claim_for_test(false);
+    bool killer_done = kt != NULL &&
+        test_wait_flag("claim killer done", &claim_killer.done,
+                       TEST_WAIT_S(10)) >= 0;
+    sessions_reset();
+    sshd_test_release_all_slots();
+
+    uart_printf("  kill claimed before the session task ran: claimed %d, "
+                "session over %d, authed %d, cancelled +%u, kex_fail +%u, "
+                "reaped +%u, disconnect messages tried %u, callback calls "
+                "%u; the held kill then returned %d\n", (int)claimed,
+                (int)over, (int)l.authed,
+                (unsigned)(after.sessions_cancelled - before.sessions_cancelled),
+                (unsigned)(after.kex_failed - before.kex_failed),
+                (unsigned)(after.sessions_reaped - before.sessions_reaped),
+                (unsigned)l.disconnect_attempts, (unsigned)l.auth_calls,
+                claim_killer.rc);
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_NOT_NULL(kt);
+    TEST_ASSERT_TRUE_MESSAGE(claimed,
+        "the killer did not claim the session task within 2 s");
+    TEST_ASSERT_TRUE_MESSAGE(over,
+        "a session whose task was claimed by a kill before it ran did not "
+        "end and free its slot");
+    TEST_ASSERT_FALSE(l.authed);
+    TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_cancelled - before.sessions_cancelled);
+    TEST_ASSERT_EQUAL_UINT32(0u, after.kex_failed - before.kex_failed);
+    /* The task did it itself, and took nothing first. */
+    TEST_ASSERT_EQUAL_UINT32(0u, after.sessions_reaped - before.sessions_reaped);
+    TEST_ASSERT_EQUAL_UINT32(0u, l.disconnect_attempts);
+    TEST_ASSERT_EQUAL_UINT32(0u, l.auth_calls);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+    TEST_ASSERT_TRUE(killer_done);
+}
+
 /* Holds the release task (session_reap.h) just before it gives a killed
  * session's slot back, while `release_hold` is set. */
 static volatile bool release_hold;
@@ -1621,6 +1719,55 @@ static void test_stop_while_waiting_for_the_client_is_a_stop(void)
      * attempt, not "before its password check" (round 3, C7). */
     TEST_ASSERT_EQUAL_INT(SSHD_END_STOP, l.end_reason);
     TEST_ASSERT_EQUAL_INT(SSHD_PHASE_ANSWERED, l.end_phase);
+    TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
+}
+
+/*
+ * A second `sshd stop`, which finds no listener, still ends a session that
+ * outlived the first (round 3, C9): sshd_stop() itself, called with no
+ * listener up, on a session that waits for its client's next message.
+ */
+static void test_stop_without_a_listener_ends_a_session(void)
+{
+    static struct sshd_test_login l = { .user = "vera", .pw = "wrong-pw" };
+    prepare_fs_or_skip();
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, add_cheap_user("vera"));
+
+    sessions_reset();
+    sshd_test_release_all_slots();
+    const bool listening = sshd_listening();
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    sshd_test_set_preauth_ms(30000u);
+    l.send_fails = false;
+    bool answered = !listening && sshd_test_login_start(&l) &&
+        wait_sleeping("wrong-password answer", login_answered, &l,
+                        TEST_WAIT_S(60)) >= 0;
+    task_sleep_ms(50);
+    if (answered) {
+        l.send_fails = true;    /* the stop resets the connection */
+        (void)sshd_stop();
+    }
+    /* Well inside the session's own deadline of 30 s. */
+    bool over = answered &&
+        wait_sleeping("stopped session", login_over, &l, TEST_WAIT_S(10)) >= 0;
+    sshd_get_stats(&after);
+    sessions_reset();
+    sshd_test_release_all_slots();
+
+    uart_printf("  sshd_stop() with no listener while a session waits for its "
+                "client: session over %d, cancelled +%u, kex_fail +%u, end "
+                "reason %d (stop is %d)\n", (int)over,
+                (unsigned)(after.sessions_cancelled - before.sessions_cancelled),
+                (unsigned)(after.kex_failed - before.kex_failed),
+                (int)l.end_reason, (int)SSHD_END_STOP);
+    TEST_ASSERT_FALSE_MESSAGE(listening,
+        "this test calls sshd_stop() and expects no listener in a test kernel");
+    TEST_ASSERT_TRUE(answered);
+    TEST_ASSERT_TRUE_MESSAGE(over,
+        "a stop with no listener up did not end the session");
+    TEST_ASSERT_EQUAL_INT(SSHD_END_STOP, l.end_reason);
+    TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_cancelled - before.sessions_cancelled);
     TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
 }
 
@@ -2489,11 +2636,13 @@ int test_suite_passwd(void)
     RUN_PASSWORD_TEST(test_stop_during_queued_check);
     RUN_PASSWORD_TEST(test_kill_of_queued_session_keeps_nothing);
     RUN_PASSWORD_TEST(test_slot_of_dead_session_task_is_given_back);
+    RUN_TEST(test_kill_claimed_before_the_session_begins);
     /* Review round 2. */
     RUN_TEST(test_cancel_seen_with_the_turn_taken_derives_nothing);
     RUN_TEST(test_each_scrypt_request_refused_is_nomem_for_all);
     RUN_PASSWORD_TEST(test_lost_client_gives_up_its_place_in_the_queue);
     RUN_PASSWORD_TEST(test_stop_while_waiting_for_the_client_is_a_stop);
+    RUN_PASSWORD_TEST(test_stop_without_a_listener_ends_a_session);
     RUN_TEST(test_dead_logged_in_sessions_give_everything_back);
     /* Review round 3: every phase and reason of the table in docs/ssh.md
      * ("How a session ends before login"), and the ownership rule. The

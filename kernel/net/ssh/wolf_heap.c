@@ -45,7 +45,6 @@
 #include "string.h"
 #include "task.h"
 #include "uart.h"
-#include "wolf_heap.h"
 
 /* Sized for scrypt at PASSWD_SCRYPT_LOG2_N=15: 32 MB working
  * buffer + ~16 MB for wolfSSH session state. Allocated

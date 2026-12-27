@@ -943,15 +943,15 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   [`ssh.md`](ssh.md#what-a-session-holds).
 - **A session task killed after login.** The slot of a logged-in session
   whose task is gone (the shell's `kill` of it while its shell runs, a
-  raw `task_kill`) is closed by the daemon at the same four points, and
-  the daemon then frees what the task held for it: the shell I/O object
-  (after ending any Lua session watch on it) and the shell session's
-  place in the pool. So four killed sessions no longer use up sshd's
-  four slots until the next boot
+  raw `task_kill`) is released by the release task of #1918
+  (`conn_task_killed()` → `conn_reap_release()` → `conn_release()` in
+  `kernel/net/ssh/sshd.c`): the connection is reset, the Lua state is
+  dropped, and the shell I/O object, the shell session's place in the
+  pool and the slot are given back. So four killed sessions do not use
+  up sshd's four slots until the next boot
   (`test_dead_logged_in_sessions_give_everything_back`: after it, four
   new logins get in, with and without an `sshd stop` between). Not given
-  back: the Lua state of such a session (#1578), and anything else the
-  killed task held outside sshd (#1500).
+  back: anything else the killed task held outside sshd (#1500).
 
 The scrypt parameters are unchanged.
 
