@@ -138,6 +138,8 @@ struct sshd_test_login {
     volatile bool     pw_copy_wiped;    /* the callback's copy of the
                                            password was all zero bytes
                                            when it returned */
+    volatile bool     left_queue;       /* the check was given up while it
+                                           waited for its turn */
     volatile uint32_t disconnect_attempts;  /* disconnect messages the
                                                session tried to send */
     volatile uint32_t disconnects_sent;     /* ... that the send side took */

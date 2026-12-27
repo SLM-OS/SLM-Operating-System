@@ -885,7 +885,11 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   session task to end; a task asleep in the wait for its check's turn,
   or waiting for its client's next message, sees the request at its next
   look and is counted as `cancelled`, not as a failed handshake, and it
-  frees its own wolfSSH object and slot. The slot stays taken until
+  frees its own wolfSSH object and slot. Its console line says where the
+  login was: `[SSHD] conn <n>: ended before login (sshd stop, or its task
+  was killed), while its password check waited for its turn; no check
+  ran`, or `during its password check; the result was not used`, or
+  `before its password check`. The slot stays taken until
   then, so a listener started again at once cannot hand it to a new
   connection.
 - **A session task killed after login.** The slot of a logged-in session

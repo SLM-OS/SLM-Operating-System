@@ -1130,6 +1130,9 @@ static void test_stop_during_queued_check(void)
     TEST_ASSERT_EQUAL_UINT32(1u, l.disconnect_attempts);
     TEST_ASSERT_EQUAL_UINT32(0u, l.disconnects_sent);
     TEST_ASSERT_TRUE(l.pw_copy_wiped);
+    /* It was the wait for the turn that ended, which the console line of
+     * the session says too. */
+    TEST_ASSERT_TRUE(l.left_queue);
     TEST_ASSERT_EQUAL_UINT32(0u, after.auth_not_checked - before.auth_not_checked);
     TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
     TEST_ASSERT_EQUAL_INT(PASSWD_OK, holder.rc);
@@ -1193,6 +1196,7 @@ static void test_kill_of_queued_session_keeps_nothing(void)
         "the callback returned with the password still in its copy");
     TEST_ASSERT_EQUAL_UINT32(1u, l.disconnect_attempts);
     TEST_ASSERT_EQUAL_UINT32(1u, l.disconnects_sent);
+    TEST_ASSERT_TRUE(l.left_queue);
     TEST_ASSERT_EQUAL_UINT32(0u, ks.queued);
     TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_cancelled - before.sessions_cancelled);
     /* The task did it all itself: nothing was left for the reaper. */

@@ -116,9 +116,13 @@ struct sshd_conn {
      * task started, the origin of the pre-auth deadline. auth_not_checked:
      * the PASSWD_E_* of a check that was not done (no turn, no memory,
      * cancelled); the session task then disconnects the client instead of
-     * answering "wrong password". Both are used by the session task only. */
+     * answering "wrong password". left_queue: the check was given up while
+     * it waited for its turn (the queue returned PASSWD_E_CANCELLED), as
+     * opposed to a result that was not used. All three are used by the
+     * session task only. */
     uint64_t         preauth_start;
     int              auth_not_checked;
+    bool             left_queue;
 
     /*
      * Ownership (#1838, #1427). A slot with a session task belongs to that
@@ -414,6 +418,10 @@ static int sshd_userauth_passwd(uint8_t auth_type,
      * client, or after the deadline (the derivation itself can take longer
      * than what was left), is not used: right, wrong or unknown user, the
      * login is over. */
+    c->left_queue = (rc == PASSWD_E_CANCELLED);
+#if defined(ENABLE_BOOT_TESTS)
+    if (c->test != NULL) c->test->left_queue = c->left_queue;
+#endif
     if (conn_cancelled(c)) {
         rc = PASSWD_E_CANCELLED;
     } else if (conn_preauth_over(c)) {
@@ -884,8 +892,15 @@ static void sshd_session_cancelled(struct sshd_conn *c)
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     g_sessions_cancelled++;
     spin_unlock_irqrestore(&g_mod_lock, flags);
+    /* Where the login was, so that a console log shows what a stop ended. */
+    const char *where = "before its password check";
+    if (c->auth_not_checked == PASSWD_E_CANCELLED) {
+        where = c->left_queue
+              ? "while its password check waited for its turn; no check ran"
+              : "during its password check; the result was not used";
+    }
     uart_printf("[SSHD] conn %u: ended before login (sshd stop, or its "
-                "task was killed)\r\n", (unsigned)c->session_id);
+                "task was killed), %s\r\n", (unsigned)c->session_id, where);
     (void)sshd_send_disconnect(c,
                          (uint32_t)WOLFSSH_DISCONNECT_BY_APPLICATION);
 }
@@ -1229,6 +1244,7 @@ static void conn_init_locked(struct sshd_conn *c, struct tcp_pcb *pcb,
     c->session_id  = 0;
     c->preauth_start    = 0;
     c->auth_not_checked = 0;
+    c->left_queue       = false;
     c->owner       = 0u;
     c->stopping    = false;
     c->authed      = false;
@@ -1937,6 +1953,7 @@ bool sshd_test_login_start(struct sshd_test_login *l)
     l->auth_answer = -1;
     l->holding = false;
     l->pw_copy_wiped = false;
+    l->left_queue = false;
     l->disconnect_attempts = 0;
     l->disconnects_sent = 0;
 
