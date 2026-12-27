@@ -66,7 +66,10 @@ rmdir "$mnt" && ln -s "$src" "$mnt"'
 stub umount '
 mnt="$1"; [ -L "$mnt" ] || exit 32
 echo "umount" >> "$T_LOG"; rm "$mnt"; mkdir "$mnt"'
-stub sync 'echo "sync${1:+ dev}" >> "$T_LOG"'
+# SYNC_FAIL_AT=<n>: the n-th sync of the run fails.
+stub sync 'echo "sync${1:+ dev}" >> "$T_LOG"
+n=$(cat "$T_DIR/sync_count" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$T_DIR/sync_count"
+[ "${SYNC_FAIL_AT:-0}" != "$n" ] || { echo "sync-failed" >> "$T_LOG"; exit 1; }'
 stub lsblk 'echo nvme0n1'
 stub nvme 'echo "nvme $1 $2" >> "$T_LOG"'
 stub blockdev 'echo "blockdev $1" >> "$T_LOG"'
@@ -133,7 +136,13 @@ cat > "$T/sshshim" <<'SHIM'
 echo "ssh-call" >> "$T_LOG"
 if [ "$*" = true ] && [ -n "${SSH_PROBE_HOOK:-}" ]; then bash -c "$SSH_PROBE_HOOK"; fi
 case "$*" in
-    "bash -s "*) [ -z "${SSH_FAIL_MAIN:-}" ] || { echo "ssh-main-failed" >> "$T_LOG"; exit 255; } ;;
+    "bash -s "*) [ -z "${SSH_FAIL_MAIN:-}" ] || { echo "ssh-main-failed" >> "$T_LOG"; exit 255; }
+        # SSH_DROP_AFTER=<n>: the client goes away after the remote
+        # script's n-th line of output; later writes get SIGPIPE.
+        if [ -n "${SSH_DROP_AFTER:-}" ]; then
+            bash -c "$*" 2>&1 | head -n "$SSH_DROP_AFTER"
+            exit "${PIPESTATUS[0]}"
+        fi ;;
     "rm -rf "*)  [ -z "${SSH_FAIL_RM:-}" ] || { echo "ssh-rm-failed" >> "$T_LOG"; exit 255; } ;;
 esac
 exec bash -c "$*"
@@ -738,7 +747,7 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     install_sd() {
         reset
         run --ssh-state 192.0.2.1 "$SD" && board_has "$SD" || { fail "--ssh-state: could not install the working files"; show; }
-        : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count" "$T/rm_count"
+        : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count" "$T/rm_count" "$T/sync_count"
     }
     # A replacement goes on as <name>.new, is read back, the marker is
     # written, then the renames, then the marker goes: four read-write
@@ -781,7 +790,7 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
         done
         [ -z "$(ls "$T/esp/slmos/ssh" 2>/dev/null | grep -v -x -e host_ed25519_key -e passwd -e host_ed25519_key.new -e passwd.new -e installing)" ]
     }
-    again() { : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count" "$T/rm_count"; }
+    again() { : > "$LOG"; rm -f "$T/fsck_count" "$T/scp_count" "$T/rm_count" "$T/sync_count"; }
     # Each cut point: the state it leaves, what --check says, and that a
     # second run finishes the install.
     cut_case() {  # <point> <K> <P> <K.new> <P.new> <M> <--check regex>
@@ -843,12 +852,51 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     }
     asbefore='stopped before any file in use was changed; .* removed and seen gone'
     step_case "S1: writing passwd.new fails" 1 sd sd - - - "$asbefore" CP_FAIL_MATCH=passwd.new
-    step_case "S1: fsck fails after the temporaries" 1 sd sd - - - "$asbefore" FSCK_FAIL_AT=2
+    step_case "S1: the sync of the temporaries fails" 1 sd sd - - - "$asbefore" SYNC_FAIL_AT=1
     step_case "S1 fails and its temporary cannot be removed" 1 sd sd s2 - - 'SSH_STATE_LEFTOVER: .*never reads a .new file' \
         CP_FAIL_MATCH=passwd.new RM_FAIL_MATCH=host_ed25519_key.new RM_FAIL_FROM=2
-    step_case "S2: writing the marker fails (fsck)" 1 sd sd - - - "$asbefore" FSCK_FAIL_AT=3
+    step_case "S2: the sync of the marker fails" 1 sd sd - - - "$asbefore" SYNC_FAIL_AT=4
     step_case "S2 fails and the marker cannot be removed" 9 sd sd - - M 'PARTIAL_INSTALL: .*installing is present' \
-        FSCK_FAIL_AT=3 RM_FAIL_MATCH=ssh/installing
+        SYNC_FAIL_AT=4 RM_FAIL_MATCH=ssh/installing
+    # An fsck error ends every write (#1187; review round 4, W2): nothing
+    # is removed from a FAT that fsck does not pass, so the temporaries
+    # (and in S2 the marker) stay and are reported. No read-write mount
+    # follows the failed fsck.
+    no_write_after_fsck() {
+        local last; last=$(grep -n '^fsck' "$LOG" | tail -n1 | cut -d: -f1)
+        [ -n "$last" ] && ! tail -n +"$last" "$LOG" | grep -q -e '^mount ro=0' -e '^rm-failed' -e '^sync'
+    }
+    step_case "S1: fsck fails after the temporaries (nothing removed)" 1 sd sd s2 s2 - \
+        'SSH_STATE_LEFTOVER: the install stopped on an fsck error .*Nothing was removed' FSCK_FAIL_AT=2
+    no_write_after_fsck && ok "--ssh-state, S1 fsck error: no write to the ESP after the failed fsck" \
+        || { fail "--ssh-state, S1 fsck error: a write followed the failed fsck"; show; }
+    step_case "S2: fsck fails after the marker (nothing removed)" 9 sd sd s2 s2 M \
+        'PARTIAL_INSTALL: .*stopped in step marker.*installing is present' FSCK_FAIL_AT=3
+    no_write_after_fsck && ok "--ssh-state, S2 fsck error: no write to the ESP after the failed fsck" \
+        || { fail "--ssh-state, S2 fsck error: a write followed the failed fsck"; show; }
+    # The connection is lost while the remote script runs (review round 4,
+    # W1): its exit handler still does all of its work. The client goes
+    # away after two lines of output; the second rename then fails, and
+    # every line the handler prints goes to a closed pipe.
+    mounts_balanced() {
+        [ "$(grep -c '^mount ' "$LOG")" = "$(grep -c '^umount' "$LOG")" ] \
+            && [ -z "$(find "$T" -mindepth 1 -maxdepth 1 -name 'tmp.*' 2>/dev/null)" ]
+    }
+    install_sd
+    SSH_DROP_AFTER=2 MV_FAIL_MATCH=passwd.new run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" != 0 ] && esp_is s2 sd - s2 M && no_copies_left && mounts_balanced; then
+        ok "--ssh-state: connection lost, then a failure in S3: staged copies deleted, ESP unmounted, mount point removed, marker in place (exit $rc)"
+    else fail "--ssh-state: connection lost during S3 (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh" "$T" "$T/rtmp"; fi
+    install_sd
+    SSH_DROP_AFTER=1 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if [ "$rc" != 0 ] && esp_is sd sd - - - && no_copies_left && mounts_balanced; then
+        ok "--ssh-state: connection lost in S2: the marker and the temporaries are removed, staged copies deleted, ESP unmounted (exit $rc)"
+    else fail "--ssh-state: connection lost in S2 (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh" "$T" "$T/rtmp"; fi
+    install_sd
+    SSH_DROP_AFTER=2 run --ssh-state 192.0.2.1 "$T/state2"; rc=$?
+    if board_has "$T/state2" && no_copies_left && mounts_balanced; then
+        ok "--ssh-state: connection lost after the install was checked: the install is complete, nothing staged left (exit $rc)"
+    else fail "--ssh-state: connection lost after the last check (rc=$rc)"; show; ls -la "$T/esp/slmos/ssh" "$T" "$T/rtmp"; fi
     step_case "S3: the first rename fails" 9 sd sd s2 s2 M 'PARTIAL_INSTALL: .*stopped in step change.*installing is present' \
         MV_FAIL_MATCH=host_ed25519_key.new
     step_case "S3: the second rename fails (one new, one old file)" 9 s2 sd - s2 M 'PARTIAL_INSTALL: .*stopped in step change.*installing is present' \
@@ -989,6 +1037,18 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     refuse "--rm in slmos/ssh" "$ssh_only" --rm 192.0.2.1 slmos/ssh/passwd
     refuse "--rm of the install marker" "$ssh_only" --rm 192.0.2.1 ./slmos/ssh/installing
     refuse "--rm of slmos/ssh itself" "$ssh_only" --rm 192.0.2.1 slmos/ssh/
+    # Other spellings FAT resolves to the same place (review round 4, W3).
+    refuse "--rm with a '.' component" "$ssh_only" --rm 192.0.2.1 slmos/./ssh/installing
+    refuse "--put with leading './' twice" "$ssh_only" --put 192.0.2.1 "$SD/passwd" ././slmos/ssh/passwd
+    refuse "--put with a trailing dot on a component" "$ssh_only" --put 192.0.2.1 "$SD/passwd" slmos/ssh./passwd
+    refuse "--rm with a trailing space on a component" "$ssh_only" --rm 192.0.2.1 "slmos /ssh/passwd"
+    refuse "--rm with dots and case" "$ssh_only" --rm 192.0.2.1 "Slmos./SSH. /installing."
+    # A neighbour is not caught by it.
+    reset
+    if run --put 192.0.2.1 "$T/text.bin" slmos/sshd/notes.bin && cmp -s "$T/text.bin" "$T/esp/slmos/sshd/notes.bin"; then
+        ok "--put into slmos/sshd (another directory) is allowed"
+    else fail "--put into slmos/sshd refused"; show; fi
+    rm -f "$T/rtmp/slmos-esp-put.bin"
 
     mkdir "$T/emptystate"
     refuse "--ssh-state with an empty directory" "neither host_ed25519_key nor passwd" --ssh-state 192.0.2.1 "$T/emptystate"

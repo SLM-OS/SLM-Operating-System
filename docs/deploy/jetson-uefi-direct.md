@@ -390,16 +390,18 @@ the script):
 | S4 | Delete `M` (`--ssh-state-clear`: and the directory); flush, `fsck`, check on a fresh mount |
 
 "Fails" below is an error the script sees, after which its exit handler
-runs; "cut" is a power cut or a lost board, where nothing more runs.
+runs (a lost SSH connection is one: the handler does its work before it
+prints, and ignores the hang-up); "cut" is a power cut or a lost board,
+where nothing more runs.
 
 | Stops in | On the ESP afterwards | Script says | The next boot |
 |---|---|---|---|
 | S0 | Unchanged | `SSH_STATE_BAD_ESP`, exit 10 | As before |
 | S1, fails | Old `K`, `P`; the run's `.new` files removed | exit 1, "stopped before any file in use was changed" | As before |
-| S1, fails and the removal fails too | Old `K`, `P`, a `.new` file | `SSH_STATE_LEFTOVER`, exit 1 | As before (`.new` is not read) |
+| S1, fails and the removal fails too, or fails on an `fsck` error (nothing is removed from a FAT that `fsck` does not pass, #1187) | Old `K`, `P`, a `.new` file | `SSH_STATE_LEFTOVER`, exit 1 | As before (`.new` is not read) |
 | S1, cut | Old `K`, `P`, perhaps `.new` files | nothing | As before |
 | S2, fails | Old `K`, `P`; `M` and the `.new` files removed | exit 1, "stopped before any file in use was changed" | As before |
-| S2, fails and `M` cannot be removed | Old `K`, `P`, `M`, perhaps `.new` | `PARTIAL_INSTALL`, exit 9 | Both refused, sshd not started |
+| S2, fails and `M` cannot be removed, or fails on an `fsck` error (nothing is removed) | Old `K`, `P`, `M`, perhaps `.new` | `PARTIAL_INSTALL`, exit 9 | Both refused, sshd not started |
 | S2, cut | Old `K`, `P`, the `.new` files, perhaps `M` | nothing | With `M`: both refused. Without: as before |
 | S3, fails or cut | Any mix of old and new `K`, `P` (for example the new key and the old user file after a failed second rename), perhaps a `.new`, and `M`. Nothing is tidied | `PARTIAL_INSTALL`, exit 9, with the five names and their hashes | Both refused, sshd not started |
 | S4, fails or cut | New `K`, `P`, perhaps `M` | `PARTIAL_INSTALL`, exit 9 | With `M`: both refused. Without: the new pair |

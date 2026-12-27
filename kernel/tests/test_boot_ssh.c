@@ -667,7 +667,7 @@ struct fake_volume {
 struct fake_handle {
     efi_file_protocol_t p;      /* first: the protocol pointer is this */
     struct fake_volume *vol;
-    int what;                   /* 0 root, 1 the directory, 2 key, 3 passwd */
+    int what;       /* 0 root, 1 the directory, 2 key, 3 passwd, 4 marker */
     uint64_t pos;
     bool open;
 };

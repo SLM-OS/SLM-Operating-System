@@ -59,8 +59,9 @@
 # deleted; then the marker is removed. What that promises:
 #   - a run that fails before the marker is written leaves the files in
 #     use as they were, and removes the temporary files it wrote on every
-#     exit (if that removal fails too: SSH_STATE_LEFTOVER, and the boot
-#     never reads a .new file);
+#     exit, a lost connection included (if that removal fails too, or the
+#     run stopped on an fsck error, after which nothing more is written:
+#     SSH_STATE_LEFTOVER, and the boot never reads a .new file);
 #   - a run that fails or is cut off later leaves the marker, and a boot
 #     that finds the marker reads neither file, refuses both and does
 #     not start sshd, so one old and one new file are never used
@@ -325,9 +326,18 @@ check_esp_path() {
 # --ssh-state-clear, which bracket the change with the install marker the
 # boot looks for (#1400 review round 3, C4).
 check_not_ssh_state() {
-    local p="${1,,}"
-    while [[ "$p" == *//* ]]; do p="${p//\/\//\/}"; done
-    p="${p#./}"; p="${p%/}"
+    # The path as FAT resolves it: components compared without case, empty
+    # and "." components dropped, trailing dots and spaces of a component
+    # ignored ("slmos/./ssh", "SLMOS/ssh./x" and "slmos//ssh " are all
+    # slmos/ssh; review round 4, W3).
+    local p="" c
+    local -a parts
+    IFS=/ read -r -a parts <<< "${1,,}"
+    for c in "${parts[@]+"${parts[@]}"}"; do
+        while [[ "$c" == *[.\ ] ]]; do c="${c%?}"; done
+        [ -n "$c" ] || continue
+        p="${p:+$p/}$c"
+    done
     case "$p" in
         slmos/ssh|slmos/ssh/*|slmos)
             die "'$1' is in sshd's state directory on the ESP: use --ssh-state <dir> or --ssh-state-clear (the host key and user file are installed as a pair; nothing on the board was changed)" ;;
@@ -631,8 +641,10 @@ while [ ! -e "$esp_dev" ]; do
 done
 [ "$waited" -eq 0 ] || echo "esp: $esp_dev appeared after ${waited}s"
 
+fsck_failed=0   # 1: the exit is a failed fsck; nothing more is written
 fsck_or_die() {
     fsck.vfat -n "$esp_dev" >/dev/null 2>&1 || {
+        fsck_failed=1
         echo "fsck.vfat -n reports errors on $esp_dev $1" >&2
         fsck.vfat -n "$esp_dev" >&2 || true
         exit 1
@@ -861,13 +873,18 @@ done
 #      the file the host checked.
 #        fails:  the handler removes this run's .new files. On the ESP:
 #                what was there before. Boot: as before. Exit 1.
-#        killed, or the removal fails: as before, plus perhaps a .new
+#        killed, or the removal fails, or the failure is an fsck error
+#                (then nothing is removed: no write to a FAT that fsck
+#                does not pass, #1187): as before, plus perhaps a .new
 #                file. Boot: as before (.new is never read). --check
 #                reports the leftover; the next install removes it.
+#                SSH_STATE_LEFTOVER, exit 1.
 #   S2 create M, flush, fsck, see it on a fresh mount.
 #        fails:  the handler removes M (first) and the .new files. On the
 #                ESP: what was there before. Boot: as before. Exit 1; if
-#                M cannot be removed, PARTIAL_INSTALL, exit 9.
+#                M cannot be removed, or the failure is an fsck error
+#                (nothing is removed, M stays), PARTIAL_INSTALL, exit 9:
+#                both refused at boot.
 #        killed: as before, plus .new files, plus perhaps M. Boot: with M
 #                both files are refused and sshd is not started; without
 #                M, as before.
@@ -933,47 +950,67 @@ ssh_state_tidy() {
 }
 
 # Every exit of an install comes through here (HUP, PIPE and TERM become
-# an exit above).
+# an exit above). The work comes first and the words last, and the
+# signals are ignored from here on: when the connection is gone, the
+# first line printed would otherwise end the handler (SIGPIPE) with the
+# staged copies still in RAM and the ESP perhaps still mounted (#1400
+# review round 4, W1).
 ssh_state_exit() {
-    local rc=$? listed=0 mark=unknown step="$ssh_phase"
+    local rc=$? mark=unknown step="$ssh_phase" tidied=no listing=""
     set +e
     trap - EXIT
+    trap '' PIPE HUP TERM
     umount "$mnt" 2>/dev/null
+    unstage
+    # A failed fsck ends every write (#1187): nothing is removed from a
+    # FAT that is not clean, so the temporaries and the marker stay as
+    # they are and are reported (review round 4, W2).
     case "$ssh_phase" in
         temp|marker)
-            if ssh_state_tidy; then
-                echo "ssh-state: the install stopped before any file in use was changed; the temporary files this run wrote (and its install marker, if it had made one) were removed and seen gone on a fresh mount. The next boot does what it would have done before this run" >&2
-                ssh_phase=tidied
-            fi ;;
+            if [ "$fsck_failed" = 1 ]; then tidied=fsck
+            elif ssh_state_tidy; then tidied=yes
+            else tidied=failed; umount "$mnt" 2>/dev/null; fi ;;
     esac
     if [ "$ssh_phase" != none ] && [ "$ssh_phase" != done ]; then
         if mount -o ro "$esp_dev" "$mnt" 2>/dev/null; then
-            listed=1
-            echo "ssh-state: on the ESP now (fresh read-only mount):" >&2
-            ssh_state_list >&2
-            if [ -e "$mnt/$ssh_mark" ]; then mark=present; else mark=absent; fi
-            umount "$mnt" 2>/dev/null
-        else
-            echo "ssh-state: the ESP could not be mounted to list what is on it; run --check" >&2
+            listing=$(ssh_state_list)
+            if [ -e "$mnt/$ssh_mark" ] || [ -L "$mnt/$ssh_mark" ]; then mark=present; else mark=absent; fi
         fi
+        umount "$mnt" 2>/dev/null
     fi
-    case "$ssh_phase:$mark" in
-        temp:absent|marker:absent)
-            echo "SSH_STATE_LEFTOVER: the install stopped before any file in use was changed, but a temporary file could not be removed (listed above). The boot never reads a .new file: the next boot does what it would have done before this run. The next --ssh-state or --ssh-state-clear removes it" >&2 ;;
-        tidied:absent) ;;
-        tidied:*|temp:*|marker:*|change:*|commit:present|commit:unknown)
-            # tidied with the marker there: an earlier install's marker,
-            # which this run did not make and so did not remove.
-            echo "PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step ${step}). The install marker $ssh_mark is ${mark} on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear" >&2
-            rc=9 ;;
-        commit:absent)
-            echo "PARTIAL_INSTALL: the install marker is gone and the files listed above are what the next boot reads, but the last check after removing the marker failed (step commit). Run --check; if it shows the pair asked for, the install is complete" >&2
-            rc=9 ;;
-        cut:*)
-            [ "$listed" = 0 ] || echo "ssh-state: (test cut: nothing was tidied; marker $mark)" >&2 ;;
-    esac
     rmdir "$mnt" 2>/dev/null
-    unstage
+    # Only words from here on.
+    case "$ssh_phase" in none|done) exit "$rc" ;; esac
+    {
+        if [ -n "$listing" ]; then
+            echo "ssh-state: on the ESP now (fresh read-only mount):"
+            printf '%s\n' "$listing"
+        else
+            echo "ssh-state: the ESP could not be mounted to list what is on it; run --check"
+        fi
+        case "$ssh_phase:$tidied:$mark" in
+            cut:*)
+                echo "ssh-state: (test cut: nothing was tidied; marker $mark)" ;;
+            temp:yes:absent|marker:yes:absent)
+                echo "ssh-state: the install stopped before any file in use was changed; the temporary files this run wrote (and its install marker, if it had made one) were removed and seen gone on a fresh mount. The next boot does what it would have done before this run" ;;
+            temp:fsck:absent|marker:fsck:absent)
+                echo "SSH_STATE_LEFTOVER: the install stopped on an fsck error before any file in use was changed. Nothing was removed from a FAT that fsck does not pass: the temporary files this run wrote are still there (listed above). The boot never reads a .new file. Do not repair the ESP; report the fsck output (#1187)" ;;
+            temp:failed:absent|marker:failed:absent)
+                echo "SSH_STATE_LEFTOVER: the install stopped before any file in use was changed, but a temporary file could not be removed, or the check after removing it failed (listed above). The boot never reads a .new file: the next boot does what it would have done before this run. The next --ssh-state or --ssh-state-clear removes it" ;;
+            *:unknown)
+                echo "PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step ${step}), and what is on the ESP now is not known. If the install marker $ssh_mark is there, the next boot reads neither file, refuses both and does not start sshd. Run --check"
+                rc=9 ;;
+            commit:*:absent)
+                echo "PARTIAL_INSTALL: the install marker is gone and the files listed above are what the next boot reads, but the last check after removing the marker failed (step commit). Run --check; if it shows the pair asked for, the install is complete"
+                rc=9 ;;
+            *)
+                # Also a run that tidied its own files and found an
+                # earlier install's marker, which it did not make and so
+                # did not remove.
+                echo "PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step ${step}). The install marker $ssh_mark is ${mark} on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear"
+                rc=9 ;;
+        esac
+    } >&2 2>/dev/null
     exit "$rc"
 }
 
@@ -1141,11 +1178,14 @@ ssh_state_install() {
     for p in "${rms[@]+"${rms[@]}"}" "$ssh_d/host_ed25519_key.new" "$ssh_d/passwd.new"; do
         [ ! -e "$mnt/$p" ] || bad="$bad $p (still there)"
     done
+    umount "$mnt"
     if [ -n "$bad" ]; then
-        umount "$mnt"
         echo "the ESP does not hold what step S4 left:$bad (fresh mount)" >&2
         exit 1
     fi
+    # The install is complete and checked: a failure to print the lines
+    # below (a lost connection) is not a failed install.
+    ssh_phase=done
     for ((i = 0; i < ${#news[@]}; i++)); do
         p=${news[i]}
         echo "esp: $p sha256=${news_sum[i]:0:16} (fresh mount, caches dropped)"
@@ -1158,8 +1198,6 @@ ssh_state_install() {
         else echo "esp: $p absent (fresh mount, caches dropped; removed, was ${old[$p]:0:16})"; fi
     done
     echo "esp: no temporary file and no install marker in $ssh_d (fresh mount, caches dropped)"
-    umount "$mnt"
-    ssh_phase=done
 }
 
 if [ "$mode" = ssh-state ] || [ "$mode" = ssh-state-clear ]; then
