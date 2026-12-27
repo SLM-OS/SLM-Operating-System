@@ -664,10 +664,19 @@ static bool se_ssh_is_free(void *c)
     return sshd_test_slot_state(c) == SSHD_TEST_FREE;
 }
 
+static bool se_ssh_idle(void *ctx)
+{
+    (void)ctx;
+    se_step();
+    return se_ssh_active() == 0;
+}
+
 static void se_ssh_reset(void)
 {
     (void)sshd_stop();
     sshd_test_release_all_slots();
+    /* A session of the test before may still be ending. */
+    (void)test_wait_until("no ssh session", se_ssh_idle, NULL, TEST_WAIT_S(5));
     sshd_invalidate_hostkey();      /* no context left from another test */
 }
 
