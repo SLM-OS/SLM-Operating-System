@@ -178,6 +178,8 @@ f=$(mk cost passwd); envelope "$f" "${GOLDEN_LINE/N=4/N=16}"'\n'
 refused "a cost above the kernel's bound (N=2^16)" "line 1 is not a usable entry" "$f"
 f=$(mk costr passwd); envelope "$f" "${GOLDEN_LINE/r=8/r=16}"'\n'
 refused "an r the kernel does not hash with (r=16)" "line 1 is not a usable entry" "$f"
+f=$(mk costp passwd); envelope "$f" "${GOLDEN_LINE/p=1/p=2}"'\n'
+refused "a p the kernel does not hash with (p=2)" "line 1 is not a usable entry" "$f"
 f=$(mk costplus passwd); envelope "$f" "${GOLDEN_LINE/N=4/N=+4}"'\n'
 refused "a cost that is not plain digits (N=+4)" "line 1 is not a usable entry" "$f"
 # The cost part has one spelling, N=<n>,r=<n>,p=<n>, the same one
@@ -215,5 +217,41 @@ f=$(mk nul passwd); envelope "$f" "$GOLDEN_LINE"'\n\x00'
 refused "a user file with a NUL byte" "NUL" "$f"
 f=$(mk zero passwd); envelope "$f" ''
 refused "a user file with no payload" "payload length" "$f"
+
+# The user-name grammar, in bytes (review round 2, C6): 1 to 32 bytes, no
+# ':', no control character, not starting with '#'; bytes 0x80 to 0xFF
+# allowed. The same names, accepted and refused, are in
+# test_users_name_grammar_matches_the_host_tool in
+# kernel/tests/test_boot_ssh.c (boot_pw_name_ok() in passwd.c).
+# \\x escapes are bytes (the envelope helper decodes them).
+name_case() {  # <dir name> <label> <name> <ok|bad> [<name as the tool prints it>]
+    f=$(mk "$1" passwd); envelope "$f" "$3${GOLDEN_LINE#tester}"'\n'
+    if [ "$4" = ok ]; then
+        if tool check "$f" > "$T/out" 2>&1 && grep -qF "1 user(s): ${5:-$3}" "$T/out"; then ok "check accepts a user named $2"
+        else fail "a user named $2 was refused"; cat "$T/out"; fi
+    else refused "a user named $2" "line 1 is not a usable entry" "$f"; fi
+}
+E16='\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9'
+name_case n-one    "one letter"                       'a' ok
+name_case n-plain  "letters, digits, . _ -"           'user.name_1-x' ok
+name_case n-utf8   "UTF-8 (7 bytes)"                  'J\xc3\xbcrgen' ok 'J\xc3\xbcrgen'
+name_case n-latin1 "Latin-1 bytes that are not UTF-8" 'caf\xe9' ok 'caf\xe9'
+name_case n-space  "a space"                          'with space' ok
+name_case n-hash   "a '#' after the first byte"       'x#y' ok
+name_case n-32     "32 bytes"                         'abcdefghijklmnopqrstuvwxyz012345' ok
+name_case n-32u    "16 two-byte characters (32 bytes)" "$E16" ok "$E16"
+name_case n-empty  "no bytes"                         '' bad
+name_case n-tab    "a tab"                            'tab\there' bad
+name_case n-bell   "a control character (0x07)"       'bell\x07' bad
+name_case n-cr     "a carriage return"                'cr\r' bad
+name_case n-del    "DEL (0x7F)"                       'del\x7f' bad
+name_case n-esc    "an escape sequence"               '\x1b[31mred' bad
+name_case n-33     "33 bytes"                         'abcdefghijklmnopqrstuvwxyz0123456' bad
+name_case n-33u    "16 two-byte characters and one more byte (33 bytes)" "${E16}x" bad
+# A name the tool would not make can still be removed with it.
+mkdir -m 700 "$T/del"; envelope "$T/del/passwd" 'J\xc3\xbcrgen'"${GOLDEN_LINE#tester}"'\n'"$GOLDEN_LINE"'\n'
+if tool deluser "$T/del" "$(printf 'J\xc3\xbcrgen')" > "$T/out" 2>&1 && tool check "$T/del/passwd" | grep -q "1 user(s): tester"; then
+    ok "deluser removes a user whose name has bytes outside ASCII"
+else fail "deluser of a non-ASCII name"; cat "$T/out"; fi
 
 [ "$fails" -eq 0 ] && echo "test-slmos-ssh-state: PASS" || { echo "test-slmos-ssh-state: $fails FAILED"; exit 1; }

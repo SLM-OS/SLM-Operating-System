@@ -22,6 +22,10 @@
  *     (LocateHandleBuffer, HandleProtocol, OpenVolume) records both files
  *     as BOOT_SSH_UNDETERMINED with its status, and the kernel refuses
  *     them: sshd stays down instead of running with a generated key.
+ *   - Each volume is ranked once (NVMe or not), from one device-path
+ *     lookup. A lookup that fails is not "not NVMe": the order of the
+ *     volumes is then unknown, and both files are BOOT_SSH_UNDETERMINED
+ *     (#1400 review C1; the model reader's two lookups are #1905).
  *   - The first volume with the directory decides. A second copy on
  *     another volume is never a fallback for a file the first one could
  *     not deliver, nor for a volume that would not open: that would

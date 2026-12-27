@@ -7,6 +7,7 @@
 
 #include "string.h"
 #include <stddef.h>
+#include <stdint.h>
 
 /* Copy string from src to dest */
 char *strcpy(char *dest, const char *src)
@@ -150,6 +151,37 @@ void secure_zero(void *p, size_t n)
         *q++ = 0u;
     }
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+/* wipe_witness.h: what wipe_scratch() reported, for the tests. */
+static uint32_t g_wipe_witness_calls;
+static uint32_t g_wipe_witness_dirty;
+
+void wipe_witness_note(const void *p, size_t n)
+{
+    const volatile unsigned char *q = (const volatile unsigned char *)p;
+    uint32_t dirty = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (q[i] != 0u) {
+            dirty++;
+        }
+    }
+    (void)__atomic_fetch_add(&g_wipe_witness_calls, 1u, __ATOMIC_RELAXED);
+    if (dirty != 0u) {
+        (void)__atomic_fetch_add(&g_wipe_witness_dirty, dirty, __ATOMIC_RELAXED);
+    }
+}
+
+uint32_t wipe_witness_calls(void)
+{
+    return __atomic_load_n(&g_wipe_witness_calls, __ATOMIC_RELAXED);
+}
+
+uint32_t wipe_witness_dirty(void)
+{
+    return __atomic_load_n(&g_wipe_witness_dirty, __ATOMIC_RELAXED);
+}
+#endif
 
 /* Compare memory */
 int memcmp(const void *s1, const void *s2, size_t n)

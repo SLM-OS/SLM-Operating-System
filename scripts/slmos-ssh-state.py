@@ -178,8 +178,28 @@ def fingerprint(pub):
     return "SHA256:" + b64(hashlib.sha256(blob).digest())
 
 
+def name_ok(name):
+    """The user-name grammar of a user file, in bytes: 1 to 32 bytes, no
+    ':' (it ends the name), no byte below 0x20 and no 0x7F (control
+    characters), and the first byte is not '#' (the line would be a
+    comment). Bytes 0x80 to 0xFF are allowed and not interpreted: the file
+    has no character encoding, and a name's length is counted in bytes.
+    `name` is a str with one character per byte (Latin-1).
+    boot_pw_name_ok() in kernel/net/ssh/passwd.c is the same rule, and
+    the two tests hold the same names (review round 2, C6)."""
+    return (0 < len(name) <= MAX_USERNAME and not name.startswith("#")
+            and all(c != ":" and ord(c) >= 0x20 and ord(c) != 0x7F for c in name))
+
+
+def name_text(name):
+    """A name for printing: its bytes, those outside ASCII as \\xNN."""
+    return name.encode("latin-1").decode("ascii", "backslashreplace")
+
+
 def parse_passwd(text):
-    """[(name, line)] for every entry; Refused as the kernel refuses."""
+    """[(name, line)] for every entry; Refused as the kernel refuses.
+    Names and lines are str with one character per byte (Latin-1): the
+    kernel reads bytes, so no line is refused for its encoding."""
     if b"\0" in text:
         raise Refused("the user file holds a NUL byte")
     entries = []
@@ -187,12 +207,12 @@ def parse_passwd(text):
         if not raw or raw.startswith(b"#"):
             continue
         try:
-            line = raw.decode("ascii")
+            line = raw.decode("latin-1")
             if len(line) > MAX_LINE:
                 raise ValueError("too long")
             name, rest = line.split(":", 1)
-            if not 0 < len(name) <= MAX_USERNAME:
-                raise ValueError("name length")
+            if not name_ok(name):
+                raise ValueError("name")
             if not rest.startswith("$scrypt$"):
                 raise ValueError("not scrypt")
             params, salt, tail = rest[len("$scrypt$"):].split("$", 2)
@@ -222,7 +242,7 @@ def check_file(path, kind):
         if ed25519_public(payload[:32]) != payload[32:]:
             raise Refused("its public half does not belong to its private half")
         return "host key, fingerprint " + fingerprint(payload[32:]), payload
-    names = [n for n, _ in parse_passwd(payload)]
+    names = [name_text(n) for n, _ in parse_passwd(payload)]
     return "user file, %d user(s): %s" % (len(names), ", ".join(names) or "-"), payload
 
 
@@ -355,15 +375,18 @@ def store_users(path, entries):
             os.unlink(path)
         print("no users left: %s removed" % path)
         return
-    text = "".join(line + "\n" for _, line in entries).encode("ascii")
+    text = "".join(line + "\n" for _, line in entries).encode("latin-1")
     if len(text) > PASSWD_PAYLOAD_MAX:
         raise Refused("the user file would be %d bytes; the kernel reads at most %d"
                       % (len(text), PASSWD_PAYLOAD_MAX))
     write_private(path, wrap(KIND_PASSWD, text))
-    print("%d user(s) in %s: %s" % (len(entries), path, ", ".join(n for n, _ in entries)))
+    print("%d user(s) in %s: %s" % (len(entries), path,
+                                    ", ".join(name_text(n) for n, _ in entries)))
 
 
 def valid_name(name):
+    """A name this tool makes: a subset of what a user file may hold
+    (name_ok), plain enough to type on any console."""
     if not 0 < len(name) <= MAX_USERNAME or any(
             not (c.isascii() and (c.isalnum() or c in "._-")) for c in name):
         raise Refused("a user name is 1 to %d characters from A-Z a-z 0-9 . _ -"
@@ -392,9 +415,12 @@ def cmd_passwd(args):
 
 def cmd_deluser(args):
     path, entries = load_users(state_dir(args.dir, create=False))
-    if not any(n == args.name for n, _ in entries):
-        raise Refused("no user %s" % args.name)
-    store_users(path, [(n, l) for n, l in entries if n != args.name])
+    # Any name the file holds can be removed, also one this tool would not
+    # make: compare the argument's bytes with the file's.
+    name = os.fsencode(args.name).decode("latin-1")
+    if not any(n == name for n, _ in entries):
+        raise Refused("no user %s" % name_text(name))
+    store_users(path, [(n, l) for n, l in entries if n != name])
     return 0
 
 

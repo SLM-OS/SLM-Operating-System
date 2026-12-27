@@ -33,6 +33,7 @@
 #include "string.h"
 #include "uart.h"
 #include "vfs.h"
+#include "wipe_witness.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -223,6 +224,38 @@ static struct boot_pw_scratch {
     struct passwd_entry e;
 } g_boot_pw_scratch;
 
+/*
+ * The user-name grammar of a user file (review round 2, C6), in bytes:
+ *
+ *   1 to PASSWD_MAX_USERNAME_LEN (32) bytes; no ':' (it ends the name);
+ *   no byte below 0x20 and no 0x7F (control characters); the first byte
+ *   is not '#' (the line would be a comment).
+ *
+ * Bytes 0x80 to 0xFF are allowed and not interpreted: the file has no
+ * character encoding, a name is compared byte for byte, and its length
+ * is counted in bytes. scripts/slmos-ssh-state.py (name_ok) applies the
+ * same rule to the same bytes, so a file the host tool passes is one
+ * this check takes and the reverse. It is also the rule the #1518 change
+ * (username_storable(), for adduser and passwd) gives a name typed at
+ * the shell. parse_line() has already checked the length, ':' cannot be
+ * in the name it cut, and a line that starts with '#' never reaches it;
+ * they are tested again here so the rule reads whole in one place.
+ */
+static bool boot_pw_name_ok(const char *name)
+{
+    size_t n = strlen(name);
+    if (n == 0u || n > PASSWD_MAX_USERNAME_LEN || name[0] == '#') {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        const unsigned char c = (unsigned char)name[i];
+        if (c == ':' || c < 0x20u || c == 0x7Fu) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool boot_pw_content_check(struct boot_pw_scratch *w,
                                   const char *text, size_t len,
                                   unsigned *users, unsigned *bad_line)
@@ -251,6 +284,7 @@ static bool boot_pw_content_check(struct boot_pw_scratch *w,
 
         struct passwd_entry *e = &w->e;
         if (parse_line(line, e) != PASSWD_OK ||
+            !boot_pw_name_ok(e->username) ||
             e->log2_n <= 0 || e->log2_n > PASSWD_SCRYPT_LOG2_N ||
             e->r != PASSWD_SCRYPT_R || e->p != PASSWD_SCRYPT_P ||
             n >= BOOT_PW_CHECK_USERS) {
@@ -613,14 +647,22 @@ static int parse_line(char *line, struct passwd_entry *out)
     return PASSWD_OK;
 }
 
-static size_t format_line(const struct passwd_entry *e, char *out, size_t cap)
+/* format_line()'s text forms of one entry's salt and hash. */
+struct line_b64 {
+    char salt[32];
+    char hash[48];
+};
+
+static size_t format_line_from(const struct passwd_entry *e,
+                               const struct line_b64 *b64,
+                               char *out, size_t cap)
 {
     /* "username:$scrypt$N=N,r=R,p=P$<salt>$<hash>:0:/\n"
      * The 0 and / placeholders are uid and home; we don't use them. */
-    char salt_b64[32];
-    char hash_b64[48];
-    size_t sl = b64_encode(e->salt, PASSWD_SALT_LEN, salt_b64, sizeof(salt_b64));
-    size_t hl = b64_encode(e->hash, PASSWD_HASH_LEN, hash_b64, sizeof(hash_b64));
+    const char *salt_b64 = b64->salt;
+    const char *hash_b64 = b64->hash;
+    size_t sl = strlen(salt_b64);
+    size_t hl = strlen(hash_b64);
 
     /* Manual format — uart_snprintf would work but the field set is
      * fixed and small. */
@@ -683,6 +725,21 @@ static size_t format_line(const struct passwd_entry *e, char *out, size_t cap)
     return pos;
 }
 
+/* One entry as a line of the file. Returns its length, 0 when it does
+ * not fit. The base64 text of the salt and the hash is wiped from this
+ * frame on every way out (review round 2, C4). */
+static size_t format_line(const struct passwd_entry *e, char *out, size_t cap)
+{
+    struct line_b64 b64;
+    size_t sl = b64_encode(e->salt, PASSWD_SALT_LEN, b64.salt, sizeof(b64.salt) - 1u);
+    size_t hl = b64_encode(e->hash, PASSWD_HASH_LEN, b64.hash, sizeof(b64.hash) - 1u);
+    b64.salt[sl] = '\0';
+    b64.hash[hl] = '\0';
+    size_t w = format_line_from(e, &b64, out, cap);
+    wipe_scratch(&b64, sizeof(b64));
+    return w;
+}
+
 /* ---------------------------------------------------------------- */
 /* scrypt wrapper                                                    */
 /* ---------------------------------------------------------------- */
@@ -743,6 +800,10 @@ static int for_each_entry(char *buf, size_t len,
 {
     size_t i = 0;
     int    count = 0;
+    /* One parsed entry (salt and hash) for the whole walk, wiped at the
+     * single way out below: a frame left as it was keeps the last user's
+     * hash for whatever this task calls next (review round 2, C4). */
+    struct passwd_entry e;
     while (i < len) {
         size_t start = i;
         while (i < len && buf[i] != '\n' && buf[i] != '\0') {
@@ -756,7 +817,6 @@ static int for_each_entry(char *buf, size_t len,
         if (end == start) continue;   /* empty line */
         if (line[0] == '#') continue; /* comment */
 
-        struct passwd_entry e;
         if (parse_line(line, &e) != PASSWD_OK) {
             /* Surface corruption (truncated write, manual edit gone
              * wrong) so the operator sees the cause instead of just
@@ -765,9 +825,10 @@ static int for_each_entry(char *buf, size_t len,
                         line);
             continue;
         }
-        if (cb && cb(&e, line, ctx) != 0) return count + 1;
         count++;
+        if (cb && cb(&e, line, ctx) != 0) break;    /* the callback stopped it */
     }
+    wipe_scratch(&e, sizeof(e));
     return count;
 }
 
@@ -801,11 +862,46 @@ bool passwd_any_users(void)
     char buf[PASSWD_FILE_MAX_BYTES];
     bool cut_short;     /* the users that fit count */
     int n = read_file_all(mnt, buf, sizeof(buf), &cut_short);
-    if (n <= 0) return false;
-
     /* Any non-comment, non-blank line counts. */
-    int users = for_each_entry(buf, (size_t)n, NULL, NULL);
+    int users = (n > 0) ? for_each_entry(buf, (size_t)n, NULL, NULL) : 0;
+    /* The copy of the file (every user's salt and hash) does not stay in
+     * this frame, whatever the read gave (review round 2, C4). */
+    wipe_scratch(buf, sizeof(buf));
     return users > 0;
+}
+
+/*
+ * What one passwd_verify() works in: the copy of the file, the entry
+ * found and the hash derived from the password offered. One struct in
+ * the caller's frame, so one wipe_scratch() there clears all of it on
+ * every way out of verify_in() (review round 2, C4). The canonical copy
+ * of the file stays where it is: g_boot_pw on a UEFI-direct boot,
+ * /mnt/files otherwise.
+ */
+struct verify_scratch {
+    char buf[PASSWD_FILE_MAX_BYTES];
+    struct passwd_entry entry;
+    uint8_t derived[PASSWD_HASH_LEN];
+};
+
+static int verify_in(struct verify_scratch *w, struct lfs_mount *mnt,
+                     const char *username, const char *password)
+{
+    bool cut_short;     /* the users that fit can log in */
+    int n = read_file_all(mnt, w->buf, sizeof(w->buf), &cut_short);
+    if (n < 0) return n;
+    if (n == 0) return PASSWD_E_NOT_FOUND;
+
+    struct find_ctx fc = { .username = username, .out = &w->entry, .found = 0 };
+    for_each_entry(w->buf, (size_t)n, find_cb, &fc);
+    if (!fc.found) return PASSWD_E_NOT_FOUND;
+
+    int rc = derive_hash(password, w->entry.salt, w->entry.log2_n,
+                         w->entry.r, w->entry.p, w->derived);
+    if (rc != PASSWD_OK) return rc;
+    int match = constant_time_compare(w->derived, w->entry.hash,
+                                      PASSWD_HASH_LEN);
+    return (match == 0) ? PASSWD_OK : PASSWD_E_WRONG;
 }
 
 int passwd_verify(const char *username, const char *password)
@@ -816,26 +912,10 @@ int passwd_verify(const char *username, const char *password)
     if (!store_open(&mnt)) return PASSWD_E_IO;
 
     /* Stack-local — was `static` and raced across session tasks. */
-    char buf[PASSWD_FILE_MAX_BYTES];
-    bool cut_short;     /* the users that fit can log in */
-    int n = read_file_all(mnt, buf, sizeof(buf), &cut_short);
-    if (n < 0) return n;
-    if (n == 0) return PASSWD_E_NOT_FOUND;
-
-    struct passwd_entry entry;
-    struct find_ctx fc = { .username = username, .out = &entry, .found = 0 };
-    for_each_entry(buf, (size_t)n, find_cb, &fc);
-    if (!fc.found) return PASSWD_E_NOT_FOUND;
-
-    uint8_t derived[PASSWD_HASH_LEN];
-    int rc = derive_hash(password, entry.salt,
-                         entry.log2_n, entry.r, entry.p, derived);
-    if (rc != PASSWD_OK) return rc;
-    int match = constant_time_compare(derived, entry.hash, PASSWD_HASH_LEN);
-    /* Wipe the derived hash from the stack — secure_zero defeats the
-     * dead-store elimination the optimiser otherwise applies. */
-    secure_zero(derived, sizeof(derived));
-    return (match == 0) ? PASSWD_OK : PASSWD_E_WRONG;
+    struct verify_scratch w;
+    int rc = verify_in(&w, mnt, username, password);
+    wipe_scratch(&w, sizeof(w));
+    return rc;
 }
 
 /* Rebuild the file with one entry replaced / added / removed. The
@@ -896,17 +976,23 @@ static int rebuild_cb(const struct passwd_entry *e, char *raw_line, void *ctx)
     return 0;
 }
 
-static int rebuild_locked(struct lfs_mount *mnt, const char *target,
-                          const struct passwd_entry *new_entry,
-                          enum modify_mode mode)
-{
-    /* Stack-local — see passwd_verify comment for the rationale. The
-     * 4.6 KB combined budget (two PASSWD_FILE_MAX_BYTES buffers) is
-     * comfortable on a 256 KB task stack. */
+/* The old file and the new one, for one change. One struct in
+ * rebuild_locked()'s frame, wiped there on every way out of rebuild_in()
+ * (review round 2, C4). */
+struct rebuild_scratch {
     char in_buf[PASSWD_FILE_MAX_BYTES];
     char out_buf[PASSWD_FILE_MAX_BYTES];
+};
+
+static int rebuild_in(struct rebuild_scratch *scr, struct lfs_mount *mnt,
+                      const char *target,
+                      const struct passwd_entry *new_entry,
+                      enum modify_mode mode)
+{
+    char *in_buf = scr->in_buf;
+    char *out_buf = scr->out_buf;
     bool cut_short;
-    int n = read_file_all(mnt, in_buf, sizeof(in_buf), &cut_short);
+    int n = read_file_all(mnt, in_buf, sizeof(scr->in_buf), &cut_short);
     /* Only a missing file is an empty list. Anything else that went wrong
      * with the read must not become a file that holds only `target`: every
      * other user would lose their login (#1609). */
@@ -923,7 +1009,7 @@ static int rebuild_locked(struct lfs_mount *mnt, const char *target,
     if (cut_short) {
         uart_printf("[passwd] %s%s is larger than %u bytes: nothing changed\r\n",
                     PASSWD_PATH_PREFIX, PASSWD_LFS,
-                    (unsigned)(sizeof(in_buf) - 1u));
+                    (unsigned)(sizeof(scr->in_buf) - 1u));
         return PASSWD_E_TOO_BIG;
     }
 
@@ -934,7 +1020,7 @@ static int rebuild_locked(struct lfs_mount *mnt, const char *target,
         .out_buf   = out_buf,
         /* One byte short of the buffer: what is written here must fit in
          * read_file_all's cap - 1 when it is read back. */
-        .out_cap   = sizeof(out_buf) - 1u,
+        .out_cap   = sizeof(scr->out_buf) - 1u,
         .out_pos   = 0,
         .replaced  = 0,
         .kept      = 0,
@@ -962,6 +1048,19 @@ static int rebuild_locked(struct lfs_mount *mnt, const char *target,
 
     if (write_file_atomic(mnt, out_buf, rc.out_pos) != 0) return PASSWD_E_IO;
     return PASSWD_OK;
+}
+
+static int rebuild_locked(struct lfs_mount *mnt, const char *target,
+                          const struct passwd_entry *new_entry,
+                          enum modify_mode mode)
+{
+    /* Stack-local — see passwd_verify comment for the rationale. The
+     * 4.6 KB combined budget (two PASSWD_FILE_MAX_BYTES buffers) is
+     * comfortable on a 256 KB task stack. */
+    struct rebuild_scratch w;
+    int rc = rebuild_in(&w, mnt, target, new_entry, mode);
+    wipe_scratch(&w, sizeof(w));
+    return rc;
 }
 
 /* g_passwd_lock (defined above): one read-modify-write at a time. */
@@ -999,9 +1098,11 @@ int passwd_adduser(const char *username, const char *password)
     e.r      = PASSWD_SCRYPT_R;
     e.p      = PASSWD_SCRYPT_P;
     int rc = derive_hash(password, e.salt, e.log2_n, e.r, e.p, e.hash);
-    if (rc != PASSWD_OK) return rc;
-
-    return rebuild_and_persist(username, &e, MODE_ADD);
+    if (rc == PASSWD_OK) {
+        rc = rebuild_and_persist(username, &e, MODE_ADD);
+    }
+    wipe_scratch(&e, sizeof(e));    /* the new salt and hash (C4) */
+    return rc;
 }
 
 int passwd_set(const char *username, const char *new_password)
@@ -1022,9 +1123,11 @@ int passwd_set(const char *username, const char *new_password)
     e.r      = PASSWD_SCRYPT_R;
     e.p      = PASSWD_SCRYPT_P;
     int rc = derive_hash(new_password, e.salt, e.log2_n, e.r, e.p, e.hash);
-    if (rc != PASSWD_OK) return rc;
-
-    return rebuild_and_persist(username, &e, MODE_SET);
+    if (rc == PASSWD_OK) {
+        rc = rebuild_and_persist(username, &e, MODE_SET);
+    }
+    wipe_scratch(&e, sizeof(e));    /* the new salt and hash (C4) */
+    return rc;
 }
 
 int passwd_deluser(const char *username)

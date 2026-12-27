@@ -178,8 +178,18 @@ extern struct boot_ssh_record slmos_boot_ssh;
 /*
  * True when the EFI stub ran, so the host key and the user file come from
  * the boot partition and live in kernel memory (not on /mnt/files).
+ * Reads a word that boot_ssh_latch_source() set, not the record, so it
+ * may be called from any task without a lock.
  */
 bool boot_ssh_active(void);
+
+/*
+ * Record whether the stub ran (from slmos_boot_ssh's key status), for
+ * boot_ssh_active(). kernel_main calls it once, before the other CPUs
+ * start and before any task exists; until then boot_ssh_active() is
+ * false. The test kernel calls it again after it replaces the record.
+ */
+void boot_ssh_latch_source(void);
 
 /*
  * Hand over the payload of the file of `kind`, once. Copies it to `out`

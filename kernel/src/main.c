@@ -365,6 +365,11 @@ void kernel_main(void *dtb)
          * slmos_boot_ssh. The stub (caches-on copy) or boot.S (fallback)
          * zeroed its file bytes; read them back here, before vmm_init and
          * pmm_init, while that memory is as the boot code left it. */
+        /* One CPU, no tasks yet: fix what boot_ssh_active() answers for
+         * the whole boot, so no later reader touches the record's status
+         * words (review round 2, C3). */
+        boot_ssh_latch_source();
+
         size_t left = 0;
         uint64_t at = slmos_boot_ssh_loaded_at;
         if (boot_ssh_loaded_copy_check(at, &slmos_boot_ssh, &left)) {

@@ -37,6 +37,7 @@
 #include "efi.h"
 #include "sha256.h"
 #include "unity.h"
+#include "wipe_witness.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -286,6 +287,7 @@ void test_boot_ssh_detach_live_record(void)
     boot_ssh_wipe(&slmos_boot_ssh);
     slmos_boot_ssh.key.status    = BOOT_SSH_NOT_UEFI;
     slmos_boot_ssh.passwd.status = BOOT_SSH_NOT_UEFI;
+    boot_ssh_latch_source();
 }
 
 static void rec_empty(struct boot_ssh_record *r)
@@ -317,6 +319,79 @@ static bool all_zero(const uint8_t *p, size_t n)
         }
     }
     return true;
+}
+
+/* Review round 2, C4: the SHA-256 context that checked a file held the
+ * last block hashed (the end of the private key, or of the last user's
+ * hash). The check wipes it and the digest before either return; the
+ * witness (wipe_witness.h) read both areas back as zero. The witness
+ * exists in test kernels only; this file is also built into production
+ * images, where the suite is never run. */
+static void test_envelope_wipes_its_hash_context(void)
+{
+#if !defined(ENABLE_BOOT_TESTS)
+    TEST_IGNORE_MESSAGE("no wipe witness outside a test kernel");
+#else
+    size_t n = make_key_file(g_file);
+    uint32_t calls = wipe_witness_calls();
+    uint32_t dirty = wipe_witness_dirty();
+
+    TEST_ASSERT_EQUAL_INT(BOOT_SSH_V_OK, check(g_file, n, BOOT_SSH_KIND_HOST_KEY));
+    TEST_ASSERT_EQUAL_UINT32(calls + 2u, wipe_witness_calls());
+
+    /* A damaged file leaves by the other return, after the same wipes. */
+    g_file[BOOT_SSH_HDR_LEN + 5u] ^= 0x10;
+    TEST_ASSERT_EQUAL_INT(BOOT_SSH_V_CHECKSUM,
+                          check(g_file, n, BOOT_SSH_KIND_HOST_KEY));
+    TEST_ASSERT_EQUAL_UINT32(calls + 4u, wipe_witness_calls());
+
+    /* The same for a user file. */
+    n = make_passwd_file(g_file, GOLDEN_LINE);
+    TEST_ASSERT_EQUAL_INT(BOOT_SSH_V_OK, check(g_file, n, BOOT_SSH_KIND_PASSWD));
+    TEST_ASSERT_EQUAL_UINT32(calls + 6u, wipe_witness_calls());
+
+    /* A file refused before it is hashed has no context to wipe. */
+    g_file[0] ^= 0x01;
+    TEST_ASSERT_EQUAL_INT(BOOT_SSH_V_MAGIC, check(g_file, n, BOOT_SSH_KIND_PASSWD));
+    TEST_ASSERT_EQUAL_UINT32(calls + 6u, wipe_witness_calls());
+
+    /* Every area reported was zero when the witness read it. */
+    TEST_ASSERT_EQUAL_UINT32(dirty, wipe_witness_dirty());
+#endif
+}
+
+/* Review round 2, C3: boot_ssh_active() answers from a word latched once
+ * (kernel_main, before any task exists), not from the record's status,
+ * which boot_ssh_take() writes later under its caller's lock. */
+static void test_active_is_latched_not_read_from_the_record(void)
+{
+    struct boot_ssh_record saved;
+    memcpy(&saved, &slmos_boot_ssh, sizeof(saved));
+
+    rec_empty(&slmos_boot_ssh);                     /* a boot with the stub */
+    boot_ssh_latch_source();
+    TEST_ASSERT_TRUE(boot_ssh_active());
+    /* Every value a file's status takes later leaves the answer alone,
+     * and so would a torn or damaged word. */
+    static const uint32_t later[] = {
+        BOOT_SSH_READ, BOOT_SSH_TAKEN, BOOT_SSH_REFUSED, BOOT_SSH_NOT_UEFI,
+        0u, 0xFFFFFFFFu,
+    };
+    for (size_t i = 0; i < sizeof(later) / sizeof(later[0]); i++) {
+        slmos_boot_ssh.key.status = later[i];
+        slmos_boot_ssh.passwd.status = later[i];
+        TEST_ASSERT_TRUE(boot_ssh_active());
+    }
+
+    slmos_boot_ssh.key.status = BOOT_SSH_NOT_UEFI;  /* a boot without it */
+    slmos_boot_ssh.passwd.status = BOOT_SSH_NOT_UEFI;
+    boot_ssh_latch_source();
+    TEST_ASSERT_FALSE(boot_ssh_active());
+    slmos_boot_ssh.key.status = BOOT_SSH_READ;
+    TEST_ASSERT_FALSE(boot_ssh_active());
+
+    memcpy(&slmos_boot_ssh, &saved, sizeof(slmos_boot_ssh));
+    boot_ssh_latch_source();
 }
 
 static void test_take_hands_over_once_and_wipes(void)
@@ -1374,6 +1449,7 @@ static void boot_with(const struct boot_ssh_record *r)
     lfs_forget("/etc/ssh/host_ed25519_key.pub");
     lfs_forget("/etc/passwd");
     memcpy(&slmos_boot_ssh, r, sizeof(slmos_boot_ssh));
+    boot_ssh_latch_source();
     host_key_test_boot_store_reset();
     passwd_test_boot_store_reset();
 }
@@ -1795,12 +1871,125 @@ static void test_users_cost_grammar_is_strict(void)
     TEST_ASSERT_TRUE(passwd_any_users());
 }
 
+/* Review round 2, C6: one user-name grammar, in bytes, here and in
+ * scripts/slmos-ssh-state.py (the same names are in
+ * scripts/tests/test-slmos-ssh-state.sh): 1 to 32 bytes, no ':', no
+ * control character, not starting with '#'; bytes 0x80 to 0xFF allowed. */
+static void test_users_name_grammar_matches_the_host_tool(void)
+{
+    static char line[512];
+    static const char *const good[] = {
+        "a",
+        "user.name_1-x",
+        "J\xC3\xBCrgen",                            /* UTF-8, 7 bytes */
+        "caf\xE9",                                  /* Latin-1, not UTF-8 */
+        "with space",
+        "x#y",                                      /* '#' after the start */
+        "abcdefghijklmnopqrstuvwxyz012345",         /* 32 bytes */
+        "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9"
+        "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9",
+                                                    /* 16 characters, 32 bytes */
+    };
+    static const char *const bad[] = {
+        "",                                         /* empty */
+        "tab\there",
+        "bell\x07",
+        "cr\r",
+        "del\x7F",
+        "\x1B[31mred",                              /* an escape sequence */
+        "abcdefghijklmnopqrstuvwxyz0123456",        /* 33 bytes */
+        "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9"
+        "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9x",
+                                                    /* 16 characters, 33 bytes */
+    };
+    for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+        size_t n = strlen(good[i]);
+        memcpy(line, good[i], n);
+        memcpy(line + n, ":$scrypt$N=4,r=8,p=1" COST_TAIL,
+               sizeof(":$scrypt$N=4,r=8,p=1" COST_TAIL));
+        users_file(line);
+        boot_with(&g_rec);
+        TEST_ASSERT_TRUE(passwd_any_users());
+        /* The name is compared byte for byte, and its user can log in. */
+        TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify(good[i], GOLDEN_PASSWORD));
+    }
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        size_t n = strlen(bad[i]);
+        memcpy(line, bad[i], n);
+        memcpy(line + n, ":$scrypt$N=4,r=8,p=1" COST_TAIL,
+               sizeof(":$scrypt$N=4,r=8,p=1" COST_TAIL));
+        users_file(line);
+        expect_users_refused();
+        TEST_ASSERT_EQUAL_UINT32(BOOT_SSH_V_CONTENT, slmos_boot_ssh.passwd.verdict);
+    }
+}
+
+/* Review round 2, C4: the copies of the user file that a login check, an
+ * enumeration and a change make in their own stack frames (the file
+ * text, parsed entries, the derived hash, the new file, the base64 text
+ * of a salt and hash) are wiped on every way out. A frame cannot be read
+ * after its function returned, so each wipe reports to the witness
+ * (wipe_witness.h): the number of wipes on each path is the number of
+ * areas that path used, and no byte reported was non-zero. */
+static void test_users_stack_copies_are_wiped_on_every_path(void)
+{
+    uint32_t dirty = wipe_witness_dirty();
+    uint32_t c;
+
+#define WIPES_FOR(expr, expect_rc, wipes)                                   \
+    do {                                                                    \
+        c = wipe_witness_calls();                                           \
+        TEST_ASSERT_EQUAL_INT((expect_rc), (expr));                         \
+        TEST_ASSERT_TRUE_MESSAGE(wipe_witness_calls() == c + (wipes),       \
+                                 "wipe count after " #expr);                \
+    } while (0)
+
+    users_file(GOLDEN_LINE);
+    boot_with(&g_rec);
+    passwd_boot_report();           /* the one-time take is not counted */
+
+    /* Enumeration: the file text, and the walk's parsed entry. */
+    WIPES_FOR(passwd_any_users() ? 1 : 0, 1, 2u);
+    /* A login check: its scratch (text, entry, derived hash) and the
+     * walk's entry, whether the password is right, wrong, or the user
+     * is not there (the early return before the hash). */
+    WIPES_FOR(passwd_verify(GOLDEN_USER, GOLDEN_PASSWORD), PASSWD_OK, 2u);
+    WIPES_FOR(passwd_verify(GOLDEN_USER, "wrong"), PASSWD_E_WRONG, 2u);
+    WIPES_FOR(passwd_verify("nobody", GOLDEN_PASSWORD), PASSWD_E_NOT_FOUND, 2u);
+    /* A change: the new entry, the old and new file, the walk's entry,
+     * and the base64 text of each line written (2 lines here). */
+    WIPES_FOR(passwd_adduser("second", "pw-two"), PASSWD_OK, 5u);
+    /* A name that is there already: refused after 2 lines were kept. */
+    WIPES_FOR(passwd_adduser("second", "pw-two"), PASSWD_E_EXISTS, 5u);
+    /* passwd: one line kept, one replaced. */
+    WIPES_FOR(passwd_set("second", "pw-new"), PASSWD_OK, 5u);
+    /* deluser has no new entry: old and new file, the walk, 1 line kept. */
+    WIPES_FOR(passwd_deluser("second"), PASSWD_OK, 3u);
+    /* Not there: the same areas were used before the refusal. */
+    WIPES_FOR(passwd_deluser("second"), PASSWD_E_NOT_FOUND, 3u);
+    /* The last user: nothing is written, and the old file was read. */
+    WIPES_FOR(passwd_deluser(GOLDEN_USER), PASSWD_E_LAST_USER, 2u);
+
+    /* A refused file: each call leaves at its first return. */
+    users_file(GOLDEN_LINE "not a passwd line\n");
+    boot_with(&g_rec);
+    passwd_boot_report();
+    WIPES_FOR(passwd_any_users() ? 1 : 0, 0, 1u);
+    WIPES_FOR(passwd_verify(GOLDEN_USER, GOLDEN_PASSWORD), PASSWD_E_REFUSED, 1u);
+    WIPES_FOR(passwd_adduser("x", "pw"), PASSWD_E_REFUSED, 2u);
+    WIPES_FOR(passwd_deluser(GOLDEN_USER), PASSWD_E_REFUSED, 1u);
+#undef WIPES_FOR
+
+    TEST_ASSERT_EQUAL_UINT32(dirty, wipe_witness_dirty());
+}
+
 static void test_files_store_is_untouched_without_the_stub(void)
 {
     uint8_t a[HOST_KEY_RAW_BUF_LEN], b[HOST_KEY_RAW_BUF_LEN];
 
     /* The record of a boot without the stub: Pi 5, direct QEMU. */
     memcpy(&slmos_boot_ssh, &g_live, sizeof(slmos_boot_ssh));
+    boot_ssh_latch_source();
     host_key_test_boot_store_reset();
     passwd_test_boot_store_reset();
     TEST_ASSERT_FALSE(boot_ssh_active());
@@ -1838,7 +2027,9 @@ int test_suite_boot_ssh(void)
     RUN_TEST(test_envelope_refuses_every_bit_flip);
     RUN_TEST(test_envelope_refuses_the_other_kind);
     RUN_TEST(test_envelope_bounds_the_payload);
+    RUN_TEST(test_envelope_wipes_its_hash_context);
 
+    RUN_TEST(test_active_is_latched_not_read_from_the_record);
     RUN_TEST(test_take_hands_over_once_and_wipes);
     RUN_TEST(test_take_refuses_what_the_stub_could_not_read);
     RUN_TEST(test_take_refuses_bad_files_and_bad_lengths);
@@ -1875,12 +2066,15 @@ int test_suite_boot_ssh(void)
     RUN_TEST(test_users_check_and_shrink_leave_no_copy);
     RUN_TEST(test_users_bad_content_is_refused);
     RUN_TEST(test_users_cost_grammar_is_strict);
+    RUN_TEST(test_users_name_grammar_matches_the_host_tool);
+    RUN_TEST(test_users_stack_copies_are_wiped_on_every_path);
     /* Back to the boot's own record, then the /mnt/files path as it was. */
     RUN_TEST(test_files_store_is_untouched_without_the_stub);
     passwd_test_log2_n = g_saved_log2_n;
 #endif
 
     memcpy(&slmos_boot_ssh, &g_live, sizeof(slmos_boot_ssh));
+    boot_ssh_latch_source();
 #if defined(NET_SSHD) && defined(ENABLE_BOOT_TESTS)
     host_key_test_boot_store_reset();
     passwd_test_boot_store_reset();

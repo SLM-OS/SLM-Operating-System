@@ -9,6 +9,7 @@
 #include "boot_ssh.h"
 
 #include "sha256.h"
+#include "wipe_witness.h"
 
 /* .data: the non-zero status initialisers keep the whole object out of
  * .bss, so the stub's write survives the relocation copy and the BSS
@@ -46,9 +47,26 @@ bool boot_ssh_loaded_copy_check(uint64_t loaded_at,
     return true;
 }
 
+/*
+ * Whether the stub ran, latched once by kernel_main while one CPU runs
+ * and no task exists (boot_ssh_latch_source()). boot_ssh_active() reads
+ * this word and never the record: a file's status is written by
+ * boot_ssh_take() under its caller's lock (READ to TAKEN or REFUSED),
+ * and a reader on another task that holds no such lock must not race
+ * that store (review round 2, C3). Atomic, so the test kernel's
+ * re-latch after it swaps the record is ordered too.
+ */
+static uint32_t g_boot_ssh_from_stub;
+
+void boot_ssh_latch_source(void)
+{
+    uint32_t v = (slmos_boot_ssh.key.status != BOOT_SSH_NOT_UEFI) ? 1u : 0u;
+    __atomic_store_n(&g_boot_ssh_from_stub, v, __ATOMIC_RELEASE);
+}
+
 bool boot_ssh_active(void)
 {
-    return slmos_boot_ssh.key.status != BOOT_SSH_NOT_UEFI;
+    return __atomic_load_n(&g_boot_ssh_from_stub, __ATOMIC_ACQUIRE) != 0u;
 }
 
 const char *boot_ssh_verdict_str(uint32_t verdict)
@@ -133,6 +151,11 @@ enum boot_ssh_verdict boot_ssh_envelope_check(const uint8_t *file, size_t len,
     for (size_t i = 0; i < SHA256_DIGEST_LEN; i++) {
         diff |= (uint8_t)(digest[i] ^ file[16 + i]);
     }
+    /* The context's block buffer holds the last 1 to 64 bytes hashed:
+     * the end of the private key or of the last user's hash. Wiped
+     * before either return (review round 2, C4). */
+    wipe_scratch(&ctx, sizeof(ctx));
+    wipe_scratch(digest, sizeof(digest));
     if (diff != 0) {
         return BOOT_SSH_V_CHECKSUM;
     }
