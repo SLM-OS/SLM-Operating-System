@@ -182,8 +182,160 @@ branch add files under `docs/evidence/` only.
 Each `.log` is the output of `make` with a last line `rc=<exit code>`; each
 `.test-output.log` is `build/test-output.log` of that run.
 
-## Board runs after the merge of #1894 (`round-2/merged-e8b1736e7/`), 2026-12-27
+### Test code in the production images (`gates/symbols-*.txt`)
 
+The test sources are linked into production images (#1777), so the test
+hooks of this change cannot be shown absent as a whole. The two files are
+taken from the production ELFs the boards ran (`26e1d9cc5`, `NET_SSHD=ON`;
+the sha256 of each `slmos.bin` is in the file's header and equals the image
+of the board section below). Each has three parts, with the command line of
+each part in the file:
+
+1. `nm | grep -E` for the hooks a production path would consult and the
+   test-only entry points (`sshd_autostart_test_start`,
+   `sshd_autostart_test_set*`, `sshd_test_take_client_slot`,
+   `sshd_test_slot_in_use`, `host_key_test_*`, `g_retry_sleep`,
+   `g_attempt_hook` and the others of the pattern in the file): no match,
+   grep exit 1. `sshd_autostart_test_start` is compiled only under
+   `ENABLE_BOOT_TESTS`; it is not in these images.
+2. `nm | grep -E` for the test-named symbols that are in the image. The
+   `sshd_test_*` hooks are listed there with the rest. A name marked `[new]`
+   does not occur in the `kernel/` sources of `origin/main`: this change
+   adds `g_run_busy`, `test_harness_ktest`, `test_harness_run_busy`
+   and `test_harness_run_keeping_session`.
+3. For each symbol of part 2, the functions whose instructions name it
+   (`objdump -d`). `test_harness_register_shell` (the only code that
+   registers `ktest`), `test_harness_run_all` and `test_harness_init` are
+   referenced from nothing: their call sites are compiled only under
+   `ENABLE_BOOT_TESTS`. `cmd_ktest` is referenced only from
+   `test_harness_ktest`, and that and every other symbol of part 2 only from
+   functions of `kernel/tests/`.
+
+What this shows: nothing this change adds to a production image can be
+called or written at run time through a direct call or a direct address
+load, since the only entry to the test functions is the `ktest` command,
+which a production image never registers. What it does not show: a pointer
+kept in a data table (the disassembly lists instructions only). The one
+table concerned, the shell's command table, gets `cmd_ktest` only through
+`test_harness_register_shell`. `ktest` was not typed on a board in this
+round.
+
+## Round 3 board runs on the final head (`round-3/`), 2026-12-27
+
+These are the runs the PR rests on. Both boards ran clean `NET_SSHD=ON`
+production builds of `26e1d9cc5` (banner and `kernel status` read
+`26e1d9cc5`, no `-dirty`), the head with the round-3 fixes, `origin/main`
+merged in and the proof files committed. `git log HEAD..origin/main` was
+empty when each series started (11:20 and 11:56 UTC) and when the last one
+ended. Every boot is a cold power-on boot. A boot passes when it reaches
+`slmos>`, prints no `[ERROR]` line outside the deploy skill's known-errors
+list, and prints `[SSHD] autostart: listening on port 2222`. The files are
+those of the `8528c10ed` section below, with these differences:
+
+- **The `###` lines of `<board>-labctl-calls.txt`.** `returned` is the
+  development host's clock when the result arrived. `issued` is the host's
+  clock when the call was written into the agent's message, not when it
+  started: the calls of one message run one after the other, so a call can
+  start long after its `issued` time (a `power_on` written in the same
+  message as a `power_off` shows an `issued` time before that `power_off`
+  returned). Off times are therefore taken from the return of `power_off`
+  to the return of `power_on`.
+- `<board>-refusal-ssh.txt` starts with the client's command line and ends
+  with the login lines of its `-v` output; `<board>-refusal-ssh-v.txt` is
+  the whole `-v` output. The line `Authenticated to <address>
+  ([<address>]:2222) using "password".` shows that the session in which the
+  commands were refused was a logged-in SSH session of the test user.
+- `jetson-nano-2-waits.txt`: the start and end of each wait, by the host's
+  clock.
+- `pi-5-2-staged-image-sha256.txt`: `sha256sum` on the host of the image
+  built and of the copy staged for labctl.
+
+**The retry was not provoked on a board.** No boot of either series needed a
+second attempt, and no safe way to make a read of an existing key file fail
+on a board was found (it would take a fault in the card or in the
+filesystem). The retry is shown by the QEMU tests only (`fix-proofs/`).
+
+### jetson-nano-2 (`round-3/jetson-nano-2/`)
+
+Image sha256 `979d46e8c407f4e0...` (build 20261227111208), booted as a
+session image: before each boot `scripts/jetson-uefi-deploy.sh --session
+--no-reboot` from SD Linux (`jetson-nano-2-deploy.txt`), then `power_off`,
+the wait, `power_on`.
+
+- **Custody.** The claim reported `activity_since_your_release: true`.
+  `get_custody` (in the calls file) shows four holders since the last
+  release, none with a declared change left in place. The `--check` before
+  the series (`jetson-nano-2-check-before.txt`) equals the fingerprint of
+  that release: `SLMOS.efi` `96acf75bb19ad09e`, `SLMOS.efi.prev`
+  `b56eb010c6ec4785`, BootOrder `0009,0001,...`, no session image,
+  `nvpmodel` 25W.
+- **Series: 10 of 10 boots passed.** Each capture is 1407 lines, starts with
+  `Boot-mode : Coldboot`, has no `[ERROR]` line, prints `[SSHD] autostart:
+  listening on port 2222` and `[TELNETD] autostart: listening on port 2323`,
+  and `kernel status` reads `sha 26e1d9cc5` on all ten. On boot 4 the
+  console's echo of the typed command reads `kurnel status` (one echoed
+  byte damaged on the line); the command ran and printed the status.
+- **Off time, and how the wait was made.** After `power_off` returned, a
+  `sleep 47` ran on the development host in a message of its own
+  (`jetson-nano-2-waits.txt`), and `power_on` was sent in the message after
+  it. From the return of `power_off` to the return of `power_on` the outlet
+  was off 57.7, 51.3, 53.9, 50.8, 51.5, 51.0, 50.8, 51.1, 51.3 and 50.7 s.
+  A `power_read` follows each `power_off` (0 W, outlet off) and another
+  precedes each `power_on`; their `server_time` values, labctl's clock, are
+  48 to 57 s apart.
+- **Host key.** A new key on every boot (`/mnt/files` is a RAM disk until
+  #1400), so these boots do not show a stored key being read.
+- **Refusals, on boot 1.** `adduser t1518` on the serial console: `ok`. Over
+  telnet and over SSH (`Authenticated ... using "password"`) all three
+  commands were refused with -13. The test user was gone at the next power
+  cycle.
+- **Board state.** `--session-clear` removed the session image and its boot
+  entry; the `--check` in `jetson-nano-2-check-after.txt` equals the one
+  before. The default image was then booted once from cold to `slmos>` and
+  the board switched off, as found. labctl changes 695 (stage) and 699
+  (revert).
+
+### pi-5-2 (`round-3/pi-5-2/`)
+
+Image sha256 `7737e0f78f6f82f6...` (9154168 bytes, build 20261227110958);
+`pi-5-2-staged-image-sha256.txt` shows the same digest for the build and
+the staged copy, and the `sdwire_hash` after the `sdwire_update` equals it.
+
+- **Custody.** The claim reported `activity_since_your_release: true`.
+  `get_custody` shows five holders since the last release (tasks #1838 and
+  #1903), each with its changes reverted. Before the first write every file
+  of the last fingerprint was hashed again and equalled it:
+  `kernel_2712.img` `26495c0b...`, `config.txt` `b72050f2...`,
+  `slmstore/files.lfs` `49de00e2...`; `sdwire_ls` showed no leftover file.
+- **Series: 10 of 10 boots passed.** Each capture is 221 lines, has the one
+  known `[ERROR]` line (`pcie1: link training timeout`, #1622), and prints
+  `[SSHD] autostart: listening on port 2222` and `[TELNETD] autostart:
+  listening on port 2323`. `kernel status` on boots 1 and 10: `sha
+  26e1d9cc5`, `staged image: none`, `active kernel: kernel_2712.img
+  (9154168 bytes)`. Between boots the power was cut without a shutdown and
+  restored after labctl's 5 s cycle delay (6.4 to 7.4 s off).
+- **Host key.** Boot 1 printed `host key: generated + persisted`; boots 2 to
+  10 printed `host key: loaded from /mnt/files/etc/ssh/host_ed25519_key`,
+  and `ssh-keyscan` returned the same key after all ten
+  (`pi-5-2-hostkey-by-boot.txt`). Nine cold boots read the stored key at the
+  first attempt.
+- **Refusals, on boot 10.** `adduser t1518` on the serial console: `ok`.
+  Over telnet and over SSH (`Authenticated ... using "password"`) all three
+  commands were refused with -13.
+- **Board state.** At the prompt the password file and the host key pair
+  were removed and the board shut down; `sdwire_update` put the board's own
+  kernel back and deleted the test kernel. `sdwire_hash` afterwards:
+  `kernel_2712.img` `26495c0b...` and `config.txt` `b72050f2...` as found;
+  `slmstore/files.lfs` changed, as LittleFS wrote to it (`3068f739...` at
+  release; the empty directory `/mnt/files/etc/ssh` stays). The board's own
+  kernel was then booted once from cold: capture 11 of `pi-5-2-boots.txt`,
+  banner `c145bd4d`, `slmos>` reached, `kernel status` `sha c145bd4d`. The
+  board was shut down and switched off, as found. labctl changes 700
+  (stage) and 703 (revert).
+
+## Board runs after the merge of #1894 (`round-2/merged-e8b1736e7/`), 2026-12-27, replaced
+
+Replaced by the round-3 series above: `e8b1736e7` is not the final head.
 After the `f56e3e1c9` series below had passed, `origin/main` moved a third
 time (#1894, which changes the page allocator, the virtual memory code, the
 system calls and the ELF loader, all in the image). It merged into the
@@ -191,7 +343,6 @@ branch without conflicts as `e8b1736e7`. Both series were run again on clean
 `NET_SSHD=ON` production builds of that commit (banner and `kernel status`
 read `e8b1736e7`). The pass rule and the file layout are those of the
 `8528c10ed` section. The symbol check and the `ktest` run were not repeated.
-These are the runs the PR rests on.
 
 ### pi-5-2 (`round-2/merged-e8b1736e7/pi-5-2/`)
 
@@ -228,9 +379,10 @@ Image sha256 `dda6c3d737ecf879...`, booted as a session image
   listening on port 2222` and `[TELNETD] autostart: listening on port 2323`,
   and `kernel status` reads `sha e8b1736e7`.
 - **Off time.** Each `power_off` was followed by a wait of at least 45 s on
-  the host and then `power_on`; by the times of the labctl calls the outlet
-  was off 48 to 50 s on every boot. A `power_read` follows each `power_off`
-  (0 W, outlet off); none precedes the `power_on`.
+  the host and then `power_on`; from the return of `power_off` to the return
+  of `power_on` the outlet was off 48.0 to 50.7 s (50.7 s on boot 1, which
+  an earlier version of this page gave as within 48 to 50 s). A `power_read`
+  follows each `power_off` (0 W, outlet off); none precedes the `power_on`.
 - **Host key.** A new key on every boot (RAM disk until #1400).
 - **Refusals, on boot 1.** `adduser t1518` on the serial console: `ok`. Over
   telnet and over SSH all three commands were refused with -13. The test
@@ -287,8 +439,9 @@ Image sha256 `8e5cbdaf5871dd0c...`, booted as a session image
   autostart: listening on port 2222` and `[TELNETD] autostart: listening on
   port 2323`, and `kernel status` reads `sha f56e3e1c9`.
 - **Off time.** Each `power_off` was followed by a 47 s wait on the host
-  and then `power_on`; by the times of the labctl calls the outlet was off
-  48 to 50 s on every boot. A `power_read` follows each `power_off` (0 W,
+  and then `power_on`; from the return of `power_off` to the return of
+  `power_on` the outlet was off 48.6 to 49.9 s. A `power_read` follows each
+  `power_off` (0 W,
   outlet off). For boots 2 to 10 no second `power_read` precedes the
   `power_on` (on boot 2 it was sent in the same batch and ran at once, so
   it does not bracket the wait).
@@ -351,7 +504,8 @@ Image sha256 `36394a84a6f7535e...`, booted as a session image as in the
   and `kernel status` reads `sha 74e6b073e`.
 - **Off time.** Between the return of each `power_off` and the sending of
   the next `power_on` 48.5 to 50.1 s passed by the host clock (the `###`
-  lines). A `power_read` follows each `power_off` and another precedes each
+  lines; see the round-3 section for what `issued` means), and 50.6 to
+  52.3 s to the return of that `power_on`. A `power_read` follows each `power_off` and another precedes each
   `power_on`; their `server_time` values are 48 to 50 s apart.
 - **Host key.** A new key on every boot, as before (RAM disk until #1400).
 - **Refusals, on boot 1.** `adduser t1518` on the serial console: `ok`. Over
@@ -380,8 +534,10 @@ Files, per board:
 - `<board>-labctl-calls.txt`: every labctl MCP call that named the board and
   was performed, in order, with its raw result (boot captures in full). Each
   call starts with a line `### issued <time> returned <time> <tool> <args>`.
-  Those two times are the development host's clock when the call was sent
-  and when its result arrived; they are not labctl's clock. labctl's own
+  Those two times are the development host's clock when the call was written
+  into the agent's message (a call can start later than that: the round-3
+  section explains) and when its result arrived; they are not labctl's
+  clock. labctl's own
   clock appears only as `server_time` in the `power_read` results, one of
   which follows each `power_off`. The confirmation round trip of a
   destructive call (the first call that only returns a token) is left out.
@@ -456,7 +612,8 @@ boot `scripts/jetson-uefi-deploy.sh --session --no-reboot` from SD Linux
   apart. On boot 1 the second `power_read` was sent together with the wait
   and ran before it, so that boot's off time is given only by the host-clock
   `###` lines of its `power_off` and `power_on` (48.5 s between their
-  returns).
+  returns). Over the ten boots that return-to-return time was 48.5 to
+  50.9 s.
 - **Host key.** `/mnt/files` is a RAM disk on the Jetson until #1400, so
   every boot printed `host key: generated + persisted` and `ssh-keyscan`
   returned a different key each time. These boots show that autostart
@@ -471,9 +628,13 @@ boot `scripts/jetson-uefi-deploy.sh --session --no-reboot` from SD Linux
 - **Board state.** `jetson-nano-2-check-before.txt` shows what was found: a
   session image, the entry `Boot000A` and `BootNext=000A` left by another
   task's interrupted session (#1400), which also left test files under
-  `\slmos\ssh\` on the ESP. The session deploys of this series replaced that
-  session image and used its entry; `--session-clear` then removed both
-  (`jetson-nano-2-check-after.txt`). `SLMOS.efi`, `SLMOS.efi.prev` and
+  `\slmos\ssh\` on the ESP. **This series changed another task's board
+  state without asking:** its session deploys overwrote that task's
+  `SESSION.efi`, its first boot consumed that task's BootNext, and
+  `--session-clear` then deleted that task's `Boot000A` together with the
+  image (`jetson-nano-2-check-after.txt`). The other task's session could
+  not be resumed after that. The right step was to message the orchestrator
+  before the first deploy; later series did not meet another task's state. `SLMOS.efi`, `SLMOS.efi.prev` and
   BootOrder are the same before and after. `\slmos\ssh\` was not touched and
   is still there; the image of this series does not read it.
 

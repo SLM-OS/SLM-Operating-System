@@ -1,0 +1,74 @@
+capture 1  returned 2026-12-27T11:22:26.969Z  [Captured 1407 lines in 42.6s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 2  returned 2026-12-27T11:27:16.932Z  [Captured 1407 lines in 41.6s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 3  returned 2026-12-27T11:30:31.017Z  [Captured 1407 lines in 41.4s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 4  returned 2026-12-27T11:33:41.134Z  [Captured 1407 lines in 41.8s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 5  returned 2026-12-27T11:36:50.874Z  [Captured 1407 lines in 41.8s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 6  returned 2026-12-27T11:39:58.209Z  [Captured 1407 lines in 41.8s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 7  returned 2026-12-27T11:43:04.967Z  [Captured 1407 lines in 41.9s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 8  returned 2026-12-27T11:46:11.668Z  [Captured 1407 lines in 41.9s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 9  returned 2026-12-27T11:49:18.448Z  [Captured 1407 lines in 41.9s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 10  returned 2026-12-27T11:52:28.086Z  [Captured 1407 lines in 41.9s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261227111208 (26e1d9cc5)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 11  returned 2026-12-27T11:55:48.912Z  [Captured 6 lines in 41.6s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+

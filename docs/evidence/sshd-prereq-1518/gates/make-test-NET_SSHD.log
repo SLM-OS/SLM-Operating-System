@@ -3269,7 +3269,7 @@ check-wolfcrypt-harden: self-test skipped, inputs unchanged since its last pass
 Running kernel tests...
 qemu-slot: all 2 QEMU test slots on this host are in use (TEST_CONCURRENCY=2); waiting for a free one, 0 s so far. In use by:
   slot 1: pid 3090711 in ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-1c1b8543-20fc8e8fbafd8eff
-  slot 2: pid 3354377 in /tmp/claude-1000/-home-john--t3-worktrees-CS-496-Capstone-SLM-Operating-System-t3-1c1b8543-20fc8e8fbafd8eff/525c41ee-45e2-4d06-a73c-bd38d70a9756/scratchpad/mut
+  slot 2: pid 3354377 in /tmp/claude-1000/<another-session>/525c41ee-45e2-4d06-a73c-bd38d70a9756/scratchpad/mut
   (if that process is gone, its QEMU still runs: fuser -v /tmp/slmos-qemu-slots-1000/*.lock)
 qemu-slot: got slot 2 after 30 s
 

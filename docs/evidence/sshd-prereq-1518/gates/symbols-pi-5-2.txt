@@ -1,0 +1,92 @@
+### 2026-12-27T11:16:32Z production NET_SSHD=ON image of commit 26e1d9cc51875c2894a266845e64ee83c9416dbf, build/kernel-pi-5-2/slmos.elf
+### sha256 of slmos.bin: 7737e0f78f6f82f6d8b28f8539d52cb686a94c5e2ccfbb1370a0232a335bba4c
+### banner:   SLM-OS v0.4.0 build 20261227110958 (26e1d9cc5)
+###
+### 1. Symbols that must be absent (hooks a production path would consult, and the test-only entry points):
+### aarch64-none-elf-nm build/kernel-pi-5-2/slmos.elf | grep -E '(sshd_autostart_test_start|sshd_autostart_test_set|sshd_test_take_client_slot|sshd_test_slot_in_use|host_key_test_|g_retry_sleep|g_attempt_hook|g_read_hook|g_test_read|sshd_autostart_set_test|console_standin)'
+### grep exit 1 (1 = no such symbol)
+###
+### 2. Test-named symbols that are in the image (#1777: the test sources are linked into production images):
+### aarch64-none-elf-nm build/kernel-pi-5-2/slmos.elf | grep -E ' (sshd_test_|sshd_autostart_test_|shell_io_ssh_test_|test_harness_|harness_run_|cmd_ktest|g_run_busy)'    ('new' = the name is not in origin/main's kernel/ sources, so this PR added it)
+000000000012a0cc t cmd_ktest  [main]
+00000000011d16dc b g_run_busy  [new]
+0000000000129e08 t harness_run_filtered  [main]
+000000000012846c t harness_run_suites  [main]
+0000000000294650 T shell_io_ssh_test_set_locked_write_limit_ms  [main]
+0000000000294c64 T sshd_autostart_test_parse_bool  [main]
+0000000000294ce4 T sshd_autostart_test_parse_config  [main]
+0000000000294c44 T sshd_autostart_test_parse_decimal_u16  [main]
+0000000000294c60 T sshd_autostart_test_token_equals  [main]
+0000000000293420 T sshd_test_at_eof  [main]
+0000000000293328 T sshd_test_attach_pcb  [main]
+00000000002934c0 T sshd_test_close  [main]
+0000000000292e70 T sshd_test_io_create  [main]
+0000000000292ea0 T sshd_test_io_destroy  [main]
+000000000029338c T sshd_test_io_recv  [main]
+0000000000292ea4 T sshd_test_peer_gone  [main]
+0000000000293560 T sshd_test_preauth_expired  [main]
+0000000000293584 T sshd_test_preauth_timeout_s  [main]
+0000000000293180 T sshd_test_release_all_slots  [main]
+0000000000292de0 T sshd_test_release_slot  [main]
+0000000000293320 T sshd_test_ring_capacity  [main]
+0000000000293280 T sshd_test_ring_free  [main]
+0000000000293260 T sshd_test_ring_pop  [main]
+0000000000293240 T sshd_test_ring_push  [main]
+0000000000293120 T sshd_test_session_adjust  [main]
+0000000000292f44 T sshd_test_session_close  [main]
+00000000002930f0 T sshd_test_session_keying  [main]
+0000000000292f84 T sshd_test_session_open  [main]
+0000000000293100 T sshd_test_session_reads  [main]
+000000000029316c T sshd_test_session_window  [main]
+0000000000292d04 T sshd_test_take_slot  [main]
+000000000012a340 t test_harness_finish  [main]
+000000000012a480 T test_harness_init  [main]
+000000000012a600 T test_harness_ktest  [new]
+000000000012a604 T test_harness_register_shell  [main]
+000000000012a540 T test_harness_run_all  [main]
+000000000012a520 T test_harness_run_busy  [new]
+000000000012a4d0 T test_harness_run_keeping_session  [new]
+###
+### 3. Who references the entry points (aarch64-none-elf-objdump -d, every instruction whose operand names the symbol, by containing function):
+test_harness_register_shell          referenced from: (nothing)
+test_harness_run_all                 referenced from: (nothing)
+test_harness_init                    referenced from: (nothing)
+cmd_ktest                            referenced from: test_harness_ktest
+test_harness_ktest                   referenced from: test_ktest_refuses_second_run
+test_harness_run_busy                referenced from: test_ktest_refuses_second_run
+test_harness_run_keeping_session     referenced from: test_ktest_keeps_console_binding, test_ktest_keeps_network_session_binding, test_ktest_keeps_unbound_task_unbound
+shell_io_ssh_test_set_locked_write_limit_ms referenced from: sw_finish_locked, sw_start_locked, test_session_outlives_wait_for_other_holder, test_session_without_lock_outlives_limit
+sshd_autostart_test_parse_bool       referenced from: test_parse_bool_false_set, test_parse_bool_true_set
+sshd_autostart_test_parse_config     referenced from: run_parse_config.constprop.0
+sshd_autostart_test_parse_decimal_u16 referenced from: test_decimal_accepts_basic, test_decimal_rejects_non_digit, test_decimal_rejects_overflow, test_decimal_stops_at_whitespace_or_eol
+sshd_autostart_test_token_equals     referenced from: test_token_equals_rejects_prefix, test_token_equals_strict_match
+sshd_test_at_eof                     referenced from: t1687_peer_ends_while_pending.part.0
+sshd_test_attach_pcb                 referenced from: t1687_accept
+sshd_test_close                      referenced from: t1687_close
+sshd_test_io_create                  referenced from: test_session_io_closed_when_peer_gone, test_sshd_keepalive_ends_dead_session, test_sshd_keepalive_gives_up_without_answer, test_sshd_keepalive_keeps_idle_session
+sshd_test_io_destroy                 referenced from: test_session_io_closed_when_peer_gone, test_sshd_keepalive_ends_dead_session, test_sshd_keepalive_gives_up_without_answer, test_sshd_keepalive_keeps_idle_session
+sshd_test_io_recv                    referenced from: t1687_read
+sshd_test_peer_gone                  referenced from: test_session_io_closed_when_peer_gone, test_session_write_ends_when_peer_gone
+sshd_test_preauth_expired            referenced from: test_preauth_deadline
+sshd_test_preauth_timeout_s          referenced from: test_preauth_deadline
+sshd_test_release_all_slots          referenced from: sw_start, t1415_start_all, t1687_open, test_ring_partial_push_returns_pushed_count, test_ring_push_pop_roundtrip, test_ring_push_to_full_caps_at_capacity, test_ring_wraps_around, test_session_io_closed_when_peer_gone, test_slot_pool_respects_max_sessions
+sshd_test_release_slot               referenced from: sw_finish, test_ring_partial_push_returns_pushed_count, test_ring_push_pop_roundtrip, test_ring_push_to_full_caps_at_capacity, test_ring_wraps_around, test_session_io_closed_when_peer_gone, test_slot_pool_respects_max_sessions
+sshd_test_ring_capacity              referenced from: test_ring_partial_push_returns_pushed_count, test_ring_push_to_full_caps_at_capacity, test_ring_wraps_around, test_sshd_rx_chain_larger_than_ring
+sshd_test_ring_free                  referenced from: t1687_lost_segment_burst, test_ring_partial_push_returns_pushed_count, test_ring_push_to_full_caps_at_capacity
+sshd_test_ring_pop                   referenced from: t1687_empty_ring, test_ring_push_pop_roundtrip, test_ring_push_to_full_caps_at_capacity, test_ring_wraps_around
+sshd_test_ring_push                  referenced from: test_ring_partial_push_returns_pushed_count, test_ring_push_pop_roundtrip, test_ring_push_to_full_caps_at_capacity, test_ring_wraps_around, test_session_io_closed_when_peer_gone
+sshd_test_session_adjust             referenced from: test_session_write_limit_counts_from_progress, test_session_write_waits_for_live_client
+sshd_test_session_close              referenced from: sw_finish, sw_start
+sshd_test_session_keying             referenced from: sw_start, test_session_write_waits_for_live_client
+sshd_test_session_open               referenced from: sw_start, test_sshd_fingerprint_writes_to_session, test_sshd_status_writes_to_session
+sshd_test_session_reads              referenced from: (nothing)
+sshd_test_session_window             referenced from: test_session_write_limit_counts_from_progress, test_session_write_waits_for_live_client
+sshd_test_take_slot                  referenced from: sw_start, t1687_open, test_ring_partial_push_returns_pushed_count, test_ring_push_pop_roundtrip, test_ring_push_to_full_caps_at_capacity, test_ring_wraps_around, test_session_io_closed_when_peer_gone, test_slot_pool_respects_max_sessions
+###
+### Reading: test_harness_register_shell (the only code that registers ktest), test_harness_run_all and
+### test_harness_init have no reference in the image: their call sites in kernel/src/shell.c and
+### kernel/src/main.c are compiled only under ENABLE_BOOT_TESTS. Every other symbol of list 2 is referenced
+### only from functions of kernel/tests/ (test_*, and their static helpers sw_*, t1415_*, t1687_*, um_*, rt_*),
+### which are reached only from the suite tables that test_harness_run_all walks.
+### The disassembly shows direct calls and address loads; it does not show a pointer stored in a data table.
+### Tables: the shell command table gets cmd_ktest only through test_harness_register_shell (shell_register call).
