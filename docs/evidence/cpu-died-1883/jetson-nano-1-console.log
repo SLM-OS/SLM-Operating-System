@@ -1,0 +1,660 @@
+===== 2026-12-27T03:19:47.214Z serial_capture 
+<persisted-output>
+Output too large (57.3KB). Full output saved to: ~/.claude/projects/-home-<user>--t3-worktrees-CS-496-Capstone-SLM-Operating-System-t3-4344b546-92f78fecb8ca9ebe/2f51def0-5880-4b1c-a5d0-f735b2b5ed7e/tool-results/toolu_01M9tN3zZ7bNEhyiph7fpYno.txt
+
+Preview (first 2KB):
+{"result":"[Captured 1418 lines in 42.7s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]\n��[  150.295796] tegra-ivc-bus bc00000.rtcpu:ivc-bus:echo@0: ivc channel driver missing\n[  150.295809] tegra-ivc-bus bc00000.rtcpu:ivc-bus:dbg@1: ivc channel driver missing\n[  150.295816] tegra-ivc-bus bc00000.rtcpu:ivc-bus:dbg@2: ivc channel driver missing\n[  150.295823] tegra-ivc-bus bc00000.rtcpu:ivc-bus:diag@5: ivc channel driver missing\n[  150.333563] nvgpu: 17000000.gpu             pmu_wait_message_cond:664  [ERR]  PMU wait timeout expired.\n[  150.333571] nvgpu: 17000000.gpu             pmu_wait_message_cond:664  [ERR]  PMU wait timeout expired.\n[  150.334227] nvgpu: 17000000.gpu      ga10b_intr_log_pending_intrs:306  [ERR]  Pending TOP[0]: 0x00000004, LEAF[4]: 0x11000000\n[  150.335959] arm-smmu 12000000.iommu: disabling translation\n[  150.336130] arm-smmu 10000000.iommu: disabling translation\n[  150.336202] arm-smmu 8000000.iommu: disabling translation\n[  150.336472] reboot: Restarting system\n����Shutdown state requested 1\nRebooting system ...\n\u0000��\n[0000.062] I> MB1 (version: 1.4.0.4-t234-54845784-e89ea9bc)\n[0000.067] I> t234-A01-1-Silicon (0x12347) Prod\n[0000.071] I> Boot-mode : Coldboot\n[0000.074] I> Entry timestamp: 0x00000000\n[0000.078] I> last_boot_error: 0x0\n[0000.081] I> BR-BCT: preprod_dev_sign: 0\n[0000.085] I> rst_source: 0xb, rst_level: 0x1\n[0000.089] I> Task: SE error check\n[0000.092] I> Task: Bootchain select WAR set\n[0000.096] I> Task: Enable SLCG\n[0000.099] I> Task: CRC check\n[0000.102] I> Task: Initialize MB2 params\n[0000.106] I> MB2-params @ 0x40060000\n[0000.110] I> Task: Crypto init\n[0000.113] I> Task: Perform MB1 KAT tests\n[0000.117] I> Task: NVRNG health check\n[0000.120] I> NVRNG: Health check success\n[0000.124] I> Task: MSS Bandwidth limiter settings for iGPU clients\n[0000.130] I> Task: Enabling and initialization of Bandwidth limiter\n[0000.136] I> No request to configure MBWT settings
+...
+</persisted-output>
+
+===== 2026-12-27T03:20:45.357Z serial_send clocks fixed
+[Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at[INFO] Task 'cpu_mhz' (id=14) exiting
+ 1728 1727 1728 1727 1727 1728 MHz, measured over 2 ms each
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+slmos>
+
+===== 2026-12-27T03:20:46.560Z serial_send kernel status
+[Captured 3 lines in 0.0s, pattern 'sha [0-9a-f]+\)' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226115645, sha e71ca45bc)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+
+===== 2026-12-27T03:20:47.662Z serial_send cpu
+[Captured 50 lines in 0.2s, pattern 'slmos>' matched]
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x640
+    0      1601     69668   67193        47264
+    1      1621      3288      59        45331
+    2      1621      3285      60        45328
+    3      1621      3294      69        45331
+    4      1622      3287      46        45333
+    5      1621      3375     140        45375
+  timer_handler_count: 8775
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  cpu ran at[INFO] Task 'cpu_mhz' (id=20) exiting
+ 1728 1728 1728 1728 1727 1728 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0     66713        12        31    333377         0
+    1      3281        10         8     14989         0
+    2      3275         3        13     15000         0
+    3      3285        13         7     15089         0
+    4      3284         7        21     16277         0
+    5      3329        16        18     16511         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos>
+slmos>
+
+===== 2026-12-27T03:20:48.766Z serial_send bench smp
+[Captured 17 lines in 0.1s, pattern 'slmos>' matched]
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  Dispatched 'smp4' to CPU 4
+  Dispatched 'smp5' to CPU 5
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 2)
+  CPU 3: COMPLETED (ran on CPU 3)
+  CPU 4: COMPLETED (ran on CPU 4)
+  CPU 5: COMPLETED (ran on CPU 5)
+
+slmos>
+slmos>
+
+===== 2026-12-27T03:20:56.349Z serial_send bench context 1 1000
+[Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 384 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:20:57.354Z serial_send bench ipc same
+[Captured 11 lines in 0.0s, pattern 'slmos>' matched]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 672 ns   p95: 736 ns   p99: 2176 ns   Max: 2176 ns
+    Mean: 701 ns (n=100)
+    Result: ok
+slmos>
+slmos>
+
+===== 2026-12-27T03:21:04.051Z serial_send hex 62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d
+[Captured 31 lines in 5.0s, timeout]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 448 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 256 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 256 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos>
+
+===== 2026-12-27T03:21:04.963Z serial_send hex 62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d636c6f636b730d
+[Captured 42 lines in 5.0s, timeout]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 1024 ns   Max: 1024 ns
+    Mean: 684 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 1056 ns   Max: 1056 ns
+    Mean: 684 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 672 ns   p95: 736 ns   p99: 960 ns   Max: 960 ns
+    Mean: 681 ns (n=100)
+    Result: ok
+slmos> clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at[INFO] Task 'cpu_mhz' (id=47) exiting
+ 1728 1728 1728 1728 1727 1728 MHz, measured over 2 ms each
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 84 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+
+===== 2026-12-27T03:21:22.116Z power_cycle 
+Power cycled: jetson-nano-1 (delay: 15.0s)
+
+===== 2026-12-27T03:21:24.476Z serial_capture 
+[Captured 12 lines in 42.4s, pattern 'slmos>|PANIC|panic|Unhandled Exception' matched]
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP auto-start on eth0 deferred until link-ready (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[INFO] usb_core: hotplug retry suppressed after prior enumeration failure
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
+
+===== 2026-12-27T03:23:19.659Z serial_send hex 636c6f636b732066697865640d6b65726e656c207374617475730d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d
+[Captured 15 lines in 6.0s, timeout]
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at[INFO] Task 'cpu_mhz' (id=14) exiting
+ 1728 1728 1728 1728 1727 1728 MHz, measured over 2 ms each
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 67 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kerne
+
+===== 2026-12-27T03:23:20.912Z serial_send hex 62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d636c6f636b730d
+[Captured 54 lines in 6.0s, timeout]
+bench ipc same
+Unknown command: kernebench
+Type 'help' for available commands.
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 704 ns   p95: 704 ns   p99: 2112 ns   Max: 2112 ns
+    Mean: 704 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 672 ns   p50: 704 ns   p95: 736 ns   p99: 992 ns   Max: 992 ns
+    Mean: 701 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 704 ns   p95: 736 ns   p99: 1056 ns   Max: 1056 ns
+    Mean: 696 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 704 ns   p95: 736 ns   p99: 1056 ns   Max: 1056 ns
+    Mean: 695 ns (n=100)
+    Result: ok
+slmos> clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at[INFO] Task 'cpu_mhz' (id=28) exiting
+ 1728 1727 1728 1727 1728 1728 MHz, measured over 2 ms each
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+
+===== 2026-12-27T03:23:39.710Z serial_send hex 6b65726e656c207374617475730d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d
+[Captured 54 lines in 4.0s, timeout]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226120550, sha ac0ead9d3)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos>
+
+===== 2026-12-27T03:23:40.233Z power_cycle 
+Power cycled: jetson-nano-1 (delay: 15.0s)
+
+===== 2026-12-27T03:23:42.798Z serial_capture 
+[Captured 3 lines in 42.5s, pattern 'slmos>|PANIC|panic|Unhandled Exception' matched]
+Type 'help' for available commands.
+
+slmos>
+
+===== 2026-12-27T03:25:43.985Z serial_send clocks fixed
+[Captured 14 lines in 0.1s, pattern 'emc hold' matched]
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at[INFO] Task 'cpu_mhz' (id=14) exiting
+ 1727 1727 1728 1728 1727 1728 MHz, measured over 2 ms each
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+
+===== 2026-12-27T03:25:45.520Z serial_send hex 6b65726e656c207374617475730d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d
+[Captured 54 lines in 4.0s, timeout]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226115645, sha e71ca45bc)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 256 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 256 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos>
+
+===== 2026-12-27T03:25:46.907Z serial_send hex 62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d636c6f636b730d
+[Captured 60 lines in 5.0s, timeout]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 1856 ns   Max: 1856 ns
+    Mean: 697 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 992 ns   Max: 992 ns
+    Mean: 683 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 960 ns   Max: 960 ns
+    Mean: 684 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 992 ns   Max: 992 ns
+    Mean: 682 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 960 ns   Max: 960 ns
+    Mean: 681 ns (n=100)
+    Result: ok
+slmos> clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at[INFO] Task 'cpu_mhz' (id=40) exiting
+ 1727 1727 1728 1727 1727 1728 MHz, measured over 2 ms each
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+
+===== 2026-12-27T03:25:47.487Z power_cycle 
+Power cycled: jetson-nano-1 (delay: 15.0s)
+
+===== 2026-12-27T03:25:50.163Z serial_capture 
+[Captured 3 lines in 42.7s, pattern 'slmos>|PANIC|panic|Unhandled Exception' matched]
+Type 'help' for available commands.
+
+slmos>
+
+===== 2026-12-27T03:27:56.439Z serial_send clocks fixed
+[Captured 14 lines in 0.1s, pattern 'emc hold' matched]
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   2 0 2 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at[INFO] Task 'cpu_mhz' (id=14) exiting
+ 1727 1728 1728 1727 1727 1728 MHz, measured over 2 ms each
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+
+===== 2026-12-27T03:27:57.978Z serial_send hex 6b65726e656c207374617475730d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d62656e636820636f6e74657874203120313030300d
+[Captured 54 lines in 4.0s, timeout]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226120550, sha ac0ead9d3)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 352 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 159 ns (n=1000)
+    Round trip (two switches): 318 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos>
+
+===== 2026-12-27T03:27:59.266Z serial_send hex 62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d62656e6368206970632073616d650d636c6f636b730d
+[Captured 60 lines in 5.0s, timeout]
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 672 ns   p50: 704 ns   p95: 704 ns   p99: 1728 ns   Max: 1728 ns
+    Mean: 702 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 704 ns   p95: 736 ns   p99: 1184 ns   Max: 1184 ns
+    Mean: 704 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 672 ns   p50: 704 ns   p95: 736 ns   p99: 1088 ns   Max: 1088 ns
+    Mean: 699 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 704 ns   p95: 736 ns   p99: 992 ns   Max: 992 ns
+    Mean: 697 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 640 ns   p50: 704 ns   p95: 736 ns   p99: 1024 ns   Max: 1024 ns
+    Mean: 696 ns (n=100)
+    Result: ok
+slmos> clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at[INFO] Task 'cpu_mhz' (id=40) exiting
+ 1727 1727 1728 1727 1728 1727 MHz, measured over 2 ms each
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+
+===== 2026-12-27T03:27:59.840Z power_cycle 
+Power cycled: jetson-nano-1 (delay: 15.0s)
+
