@@ -17,7 +17,9 @@ and `3b0269c2d` changed the kernel for it, so every board run was repeated on
 and series in the sections below are the second round's;** its files are under
 [`head-3b0269c2d/`](head-3b0269c2d/). The first round's files stay in `jetson-nano-1/`
 and `pi-5-2/` beside this page and are described in
-[the last section](#first-round-9d6c6c9fb).
+[the last section](#first-round-9d6c6c9fb). After the second round `main` moved; what
+was done about it is in [its own section](#after-main-moved-4be0e7309), with files
+under [`merged-4be0e7309/`](merged-4be0e7309/).
 
 Second-round files: each `*-boot-*.txt` file is the console of one SLM-OS boot, cut out
 of a capture that ran in the background for the whole session (`serial_capture_start`).
@@ -233,8 +235,38 @@ list (#1622). The pi-5-2 card held an older `kernel_2712.img.prev` from before t
 session; it was left as found, and this session's backup of the card's kernel used the
 name `kernel_2712.img.a19`, removed at the end.
 
-`3b0269c2d` is the head the boards ran. The commits after it on the branch change
-files under `docs/` only (this page, the captures and the benchmark pages).
+`3b0269c2d` is the head the series, the `ubench` boots and the test kernels ran.
+
+## After `main` moved: `4be0e7309`
+
+After the series, `main` moved to `e6f928ae5` (#1863, QEMU guests sleep at an idle
+prompt) and was merged into the branch as `4be0e7309`. Between `3b0269c2d` and
+`4be0e7309` the branch itself changed files under `docs/` only. What #1863 changes in
+the board images was measured by comparing every object file of the two production
+builds of each board ([`objects-compare.txt`](merged-4be0e7309/objects-compare.txt)):
+
+- 2 of 436 objects differ on the Jetson and 2 of 413 on the Pi 5, the same two:
+  `kernel/tests/test_scheduler.c` (the test `test_idle_task_daif` is gone; tests are
+  linked into the image and run only on request) and `kernel/sched/task.c`, where the
+  13 differing instructions each load a source line number for a log call (comment
+  edits moved the lines by 3).
+- Every other object has the same instructions and relocations, and every other
+  function the same size. Code linked after `test_scheduler.c` sits 128 bytes lower.
+  The Rust runtime library is not among the objects compared; #1863 changes no file
+  under `runtime/`.
+
+So no boot, platform, timer, interrupt, scheduler or SMP instruction changed. Under
+the rule the owner gave for #1714 (a change in the image, but not in that code: one
+cold boot) one cold boot of the merged head was run on each board, 2026-12-27:
+
+| Board | Result | Capture |
+|---|---|---|
+| jetson-nano-1 | session image of `4be0e7309` (sha256 `9a0d72c1681804fee05040db2f3387b8e959cde52d9266b7d356602f054c5367`), 56 s off, `Boot-mode : Coldboot`, `slmos>` after 34 s, 5 of 5 secondary CPUs, no `[ERROR]` line, `kernel status` `4be0e7309` | [`merged-head-cold-boot.txt`](merged-4be0e7309/jetson-nano-1/merged-head-cold-boot.txt), `check-before.txt` and `check-after.txt` (equal) |
+| pi-5-2 | image of `4be0e7309` (sha256 `2e16954ae0e230730f34d4b462e71dc0632c2263bc2187415169874dbac3a865`, hashed on the card), `boot_test` 1 of 1 in 15.4 s, 3 of 3 secondary CPUs, only the known `pcie1` `[ERROR]` line, `kernel status` `4be0e7309`; card's kernel restored (`26495c0b...9090`) and booted once | [`merged-head-cold-boot-boot_test-run.txt`](merged-4be0e7309/pi-5-2/merged-head-cold-boot-boot_test-run.txt) |
+
+The ten-boot series, `ubench` and `bench context` were not repeated on `4be0e7309`.
+Whether the rule given for #1714 applies to this pull request is the owner's decision.
+The commits after `4be0e7309` on the branch change files under `docs/` only.
 
 ## First round: `9d6c6c9fb`
 
