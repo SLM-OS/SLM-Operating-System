@@ -1364,9 +1364,18 @@ is missing:
   and one `STTRB` in `__user_copy_out` and no ordinary store, an `LDTRB` and
   no ordinary load in `__user_strncpy_in`;
 - for the two Rust entry points that take an index from a process, a masked
-  index in the entry point or in a function of the indexing module at most 4
+  index in the entry point or in a function of the indexing module at most 6
   calls away: `rust_infer` in `loader::registry`, `rust_model_touch` in
   `mm::model_mem`.
+
+An unoptimised kernel (`BUILD_TYPE=Debug`, which CI builds for QEMU and Pi 5)
+has the same steps in another shape, and the check follows it: the mask is
+stored to a stack slot after the `csdb` and loaded again for the `and`, so the
+mask is followed through that slot; and the helpers are not inlined, so a call
+of a function with `nospec` in its name that holds a complete sequence (and
+no `csdb` outside one) counts as a masked index of the caller. The Rust mask
+is 3 and 2 calls from its entry point in an optimised kernel, 5 and 3 in an
+unoptimised one.
 
 A `USER_BENCH=ON` image gets the same check for the bench dispatcher and
 handlers. Its self-test (`scripts/tests/test-check-ubench-code.sh`,

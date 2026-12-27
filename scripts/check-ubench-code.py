@@ -14,7 +14,11 @@ A masked index is the whole sequence, not a CSDB alone: `cmp`, then
 `sbc <mask>, xzr, xzr` (which the disassembler also prints as
 `ngc <mask>, xzr`), then `csdb`, then an `and` that takes the mask, before
 anything writes the mask register again. A CSDB that is not part of such a
-sequence fails the check.
+sequence fails the check. An unoptimised build (BUILD_TYPE=Debug) keeps the
+mask on the stack between the `csdb` and the `and` and does not inline the
+helpers, so the mask is followed through a store to a stack slot and the
+load from it, and a call of a function with `nospec` in its name that holds
+a complete sequence counts as a masked index of the caller.
 
 In every image (all that --kernel-only checks):
 
@@ -33,7 +37,7 @@ In every image (all that --kernel-only checks):
   - the two Rust entry points that take an index from a process reach a
     masked index in the module that does the indexing: rust_infer() in
     loader::registry, rust_model_touch() in mm::model_mem (the entry point
-    itself, or a function of that module at most 4 calls away, whichever
+    itself, or a function of that module at most 6 calls away, whichever
     way the compiler inlined it).
 
 In an image with USER_BENCH=ON also:
@@ -106,7 +110,9 @@ KERNEL_MASKERS = ('sys_send_handler', 'sys_recv_handler', 'sys_log_handler')
 # Rust entry point: the module (as it appears in a mangled symbol) where its
 # index must be masked.
 RUST_ENTRIES = {'rust_infer': 'loader8registry', 'rust_model_touch': 'model_mem'}
-RUST_DEPTH = 4
+# Calls from the entry point to the function that masks: 3 and 2 in an
+# optimised build, 5 and 3 in an unoptimised one (BUILD_TYPE=Debug).
+RUST_DEPTH = 6
 VECTORS = ('el0_sync', 'el0_irq', 'el0_fiq', 'el0_serror')
 
 HEAD = re.compile(r'^[0-9a-f]+ <(.+)>:$')
@@ -115,6 +121,8 @@ CALLEE = re.compile(r'<([^>+]+)>$')
 REG = re.compile(r'^[xw](\d+)$')
 # Instructions whose first operand is read, not written.
 READS_FIRST = re.compile(r'(cmp|cmn|tst|ccmp|ccmn|cbz|cbnz|tbz|tbnz|st\w+|prfm)$')
+# A whole-register stack slot, as the operand after the register of str / ldr.
+SLOT = re.compile(r'^(\[(?:sp|x29)(?:, #(?:\d+|0x[0-9a-f]+))?\])$')
 
 
 def disassemble_all(objdump, elf):
@@ -159,12 +167,27 @@ def masks(insns):
                 mask = reg(ops[0])
         used = False
         if mask is not None:
+            # Where the mask is: registers, and stack slots it was stored to
+            # (an unoptimised build keeps it on the stack between the csdb
+            # and the and).
+            regs, slots = {mask}, set()
             for _, m2, o2 in insns[i + 1:]:
+                parts = [o.strip() for o in o2.split(',', 1)]
                 ops = [reg(o) for o in o2.split(',')]
-                if m2 == 'and' and mask in ops[1:]:
+                slot = SLOT.match(parts[1]) if len(parts) == 2 else None
+                if m2 == 'and' and regs & set(ops[1:]):
                     used = True
                     break
-                if ops and ops[0] == mask and not READS_FIRST.match(m2):
+                if m2 == 'str' and slot:
+                    if ops[0] in regs:
+                        slots.add(slot.group(1))
+                    else:
+                        slots.discard(slot.group(1))
+                elif m2 == 'ldr' and slot and slot.group(1) in slots:
+                    regs.add(ops[0])
+                elif ops and ops[0] in regs and not READS_FIRST.match(m2):
+                    regs.discard(ops[0])
+                if not regs and not slots:
                     break
         if used:
             complete += 1
@@ -184,16 +207,31 @@ def callees(insns):
     return names
 
 
+def masked_indexes(functions, insns):
+    """Mask sequences of a function: its own complete ones, and its calls of
+    a mask helper the compiler did not inline (an unoptimised build): a
+    function with `nospec` in its name that holds a complete sequence and no
+    stray CSDB."""
+    complete = masks(insns)[0]
+    for _, m, o in insns:
+        c = CALLEE.search(o) if m in ('bl', 'b') else None
+        if c and 'nospec' in c.group(1):
+            ours, stray = masks(functions.get(c.group(1), []))
+            if ours > 0 and stray == 0:
+                complete += 1
+    return complete
+
+
 def reaches_mask(functions, root, module, depth):
-    """A complete mask sequence in root, or in a function of module that
-    root reaches within depth calls."""
+    """A masked index in root, or in a function of module that root reaches
+    within depth calls."""
     seen = {root}
     level = [root]
     for d in range(depth + 1):
         following = []
         for name in level:
             insns = functions.get(name, [])
-            if (d == 0 or module in name) and masks(insns)[0] > 0:
+            if (d == 0 or module in name) and masked_indexes(functions, insns) > 0:
                 return True
             for c in callees(insns):
                 if c not in seen:
@@ -256,7 +294,8 @@ def main():
         if not insns:
             errors.append(f'{name}: not found')
             continue
-        complete, stray = masks(insns)
+        stray = masks(insns)[1]
+        complete = masked_indexes(text, insns)
         if stray:
             errors.append(f'{name}: {stray_text}')
         elif complete == 0:
@@ -266,7 +305,8 @@ def main():
         if not insns:
             errors.append(f'{name}: not found')
             continue
-        complete, stray = masks(insns)
+        stray = masks(insns)[1]
+        complete = masked_indexes(text, insns)
         if stray:
             errors.append(f'{name}: {stray_text}')
         found = (calls_of(insns, 'copy_from_user'), calls_of(insns, 'copy_to_user'),

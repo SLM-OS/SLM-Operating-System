@@ -167,13 +167,68 @@ if run rust-elsewhere || ! grep -q "^check-ubench-code: rust_infer: $rust" "$tmp
 fi
 good rust-too-far
 prev=rust_infer
-for n in 1 2 3 4 5; do
+for n in 1 2 3 4 5 6 7; do
     insns "$tmp/rust-too-far/$prev" "bl 7000 <hop$n>"
     prev="hop$n"
 done
 insns "$tmp/rust-too-far/$prev" "bl 6100 <_ZN11slm_runtime6loader8registry10ModelLease7acquire17hE>"
 if run rust-too-far || ! grep -q "^check-ubench-code: rust_infer: $rust" "$tmp/out"; then
-    echo "FAIL: a mask six calls away counted for rust_infer"; cat "$tmp/out"; exit 1
+    echo "FAIL: a mask eight calls away counted for rust_infer"; cat "$tmp/out"; exit 1
+fi
+
+# An unoptimised build (BUILD_TYPE=Debug, which CI builds). The mask goes
+# through the stack between the csdb and the and, and the helpers are not
+# inlined: the copy wrappers call user_va_nospec, the Rust mask is 5 calls
+# from rust_infer.
+spill=("cmp x0, x1" "ngc x0, xzr" "csdb " "str x0, [sp, #16]" "ldr x1, [sp, #16]" \
+       "ldr x0, [sp, #48]" "and x1, x1, x0")
+unopt() {  # unopt <directory>: the good image, as an unoptimised build has it
+    good "$1"
+    local d="$tmp/$1" f prev=rust_infer n
+    for f in syscall_dispatch sys_send_handler sys_recv_handler sys_log_handler; do
+        insns "$d/$f" "${spill[@]}"
+    done
+    insns "$d/user_va_nospec" "${spill[@]}" "ret "
+    insns "$d/copy_from_user" "bl 8000 <user_va_nospec>" "bl 4000 <__user_copy_in>"
+    insns "$d/copy_to_user" "bl 8000 <user_va_nospec>" "bl 4100 <__user_copy_out>"
+    insns "$d/strncpy_from_user" "bl 8000 <user_va_nospec>" "bl 4200 <__user_strncpy_in>"
+    rm "$d/OUTLINED_FUNCTION_7"
+    for n in 1 2 3 4; do
+        insns "$d/$prev" "bl 7000 <hop$n>"
+        prev="hop$n"
+    done
+    insns "$d/$prev" "bl 6100 <_ZN11slm_runtime6loader8registry10ModelLease7acquire17hE>"
+    insns "$d/_ZN11slm_runtime6loader8registry10ModelLease7acquire17hE" "${spill[@]}"
+}
+unopt unopt-ok
+if ! run unopt-ok; then
+    echo "FAIL: the unoptimised good image was rejected"; cat "$tmp/out"; exit 1
+fi
+unopt_bad() {  # unopt_bad <name> <file to edit> <sed expression> <function: message>
+    unopt "$1"
+    sed -i "$3" "$tmp/$1/$2"
+    if run "$1"; then
+        echo "FAIL: $1 was not flagged"; exit 1
+    fi
+    if ! grep -q "^check-ubench-code: $4" "$tmp/out"; then
+        echo "FAIL: $1 was flagged for another reason"; cat "$tmp/out"; exit 1
+    fi
+}
+# The value loaded for the and is not the mask: the slot was written again,
+# another slot was loaded, the mask never reached the stack.
+unopt_bad spill-slot-rewritten syscall_dispatch 's/ldr\tx1, \[sp, #16\]/str\tx5, [sp, #16]\n    2000:\t00000000 \tldr\tx1, [sp, #16]/' "syscall_dispatch: $stray"
+unopt_bad spill-other-slot sys_send_handler 's/ldr\tx1, \[sp, #16\]/ldr\tx1, [sp, #24]/' "sys_send_handler: $stray"
+unopt_bad spill-not-stored sys_log_handler 's/str\tx0, \[sp, #16\]/str\tx7, [sp, #16]/' "sys_log_handler: $stray"
+# The helper: without its mask, with a CSDB alone, or a function that masks
+# but is not a mask helper by name.
+unopt_bad helper-no-mask user_va_nospec 's/csdb/nop/' 'copy_from_user: 0 masked index'
+unopt_bad helper-stray user_va_nospec '/and/d' 'copy_to_user: 0 masked index'
+unopt "helper-other-name"
+mv "$tmp/helper-other-name/user_va_nospec" "$tmp/helper-other-name/user_va_check"
+sed -i 's/<user_va_nospec>/<user_va_check>/' "$tmp/helper-other-name"/copy_from_user \
+    "$tmp/helper-other-name"/copy_to_user "$tmp/helper-other-name"/strncpy_from_user
+if run helper-other-name || ! grep -q '^check-ubench-code: strncpy_from_user: 0 masked index' "$tmp/out"; then
+    echo "FAIL: a call of a function that is not a mask helper counted as a masked index"; cat "$tmp/out"; exit 1
 fi
 
 # --kernel-only: an image without ubench passes; the kernel's own steps are
