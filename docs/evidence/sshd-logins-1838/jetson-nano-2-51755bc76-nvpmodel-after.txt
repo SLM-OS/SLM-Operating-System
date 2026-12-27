@@ -1,0 +1,8 @@
+$ date -u
+2026-12-27T16:20:31Z
+$ ssh root@<ip> findmnt -n -o SOURCE /
+/dev/mmcblk0p1
+$ ssh root@<ip> nvpmodel -q
+NV Power Mode: 25W
+1
+exit status: 0

@@ -1,0 +1,3 @@
+$ ssh root@<ip> systemctl poweroff   (2026-12-27T16:20:37Z)
+exit status: 0
+ping stopped at 2026-12-27T16:20:46Z

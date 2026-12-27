@@ -723,9 +723,10 @@ matches what OpenSSH 6.8+ prompts for on first connection.
 ### Hardening
 
 DoS resistance is a partial gap. Every wrong-password attempt runs
-one scrypt (N=2^15, r=8, p=1, a 32 MB working buffer; one check takes
-0.2 to 0.4 s on a Jetson Orin Nano and 0.5 to 0.6 s on a Pi 5, read from
-the step between the logins of a simultaneous round in
+one scrypt (N=2^15, r=8, p=1, a 32 MB working buffer; one check took
+0.3 s on jetson-nano-2 and 0.5 to 0.6 s on pi-5-2 on build `51755bc76`,
+2026-12-27, read from the step between the logins of a simultaneous
+round, 102 values per board, in the `-51755bc76-logins.txt` files of
 `docs/evidence/sshd-logins-1838/`), and there's no per-IP rate limit or
 connection-rate cap (#896). Slot occupancy is bounded: a
 connection that hasn't finished KEX and auth within 60 s
@@ -782,7 +783,9 @@ kept until the next boot; if the page allocator has no such block the
 request fails, and the next request tries again. Only builds that have SSH take it: `NET_SSHD=ON` on ARM64. An
 x86-64 image and a `NET_SSHD=OFF` image have no wolfssl heap.) Until #1838 the
 second one got no memory and its client was told that the password was
-wrong: of 171 logins in 57 rounds of three at once, 57 got in. Now every
+wrong: issue #1838 reports that in 57 rounds of three logins at once, 57
+of 171 got in (the issue's own text; no file of that run is in the
+repository). Now every
 scrypt derivation (a login's check, `adduser`, `passwd`) takes its turn in
 one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
 
@@ -804,11 +807,11 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   its turn takes no scrypt time. In time the bound is 3 scrypt runs: 23
   to 40 s under QEMU's emulation on the development host, where one check
   took 7.7 to 13.4 s (mean 10.9 s) in the run of 2026-12-27 on build
-  `7ec06d77f`. Measured on the boards (2026-12-27, the same build,
+  `7ec06d77f`. Measured on the boards (2026-12-27, build `51755bc76`,
   40 logins each beside three clients that sent a wrong password again
   the moment the last one was answered):
-  a login took at most 1.4 s on jetson-nano-2 (0.7 s alone) and at
-  most 2.5 s on pi-5-2 (1.0 to 1.3 s alone), key exchange included. The
+  a login took at most 1.3 s on jetson-nano-2 (0.7 s alone) and at
+  most 2.5 s on pi-5-2 (1.2 to 1.3 s alone), key exchange included. The
   Jetson ran in the clock governor's auto mode, as a login normally does,
   not `clocks fixed`; its times are what a client sees, not a benchmark.
   `test_guessing_checks_do_not_keep_right_password_out` checks the count,
@@ -820,10 +823,14 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   16 MB (`kernel/net/ssh/wolf_heap.c`). Without that split, small blocks
   allocated between and during checks ended up at both ends of the 32 MB
   run, and a check then got no memory although nothing else used it: on
-  jetson-nano-1, with checks already one at a time, 7 of 80 wrong-password
-  attempts and 1 of 20 right-password logins ended that way beside three
-  guessing clients. With the split: 0 of 239 and 0 of 40 there, 0 of 188
-  and 0 of 40 on pi-5-2 (`docs/evidence/sshd-logins-1838/`). What the
+  jetson-nano-1, on build `68a4f8485` (the queue without the split), 7 of
+  80 wrong-password attempts and 1 of 20 right-password logins ended that
+  way beside three guessing clients
+  (`jetson-nano-1-68a4f8485-logins-guess4-before-heap-fix.txt`). With the
+  split, on build `51755bc76`: 0 of 257 and 0 of 40 on jetson-nano-2, 0 of
+  222 and 0 of 40 on pi-5-2 (the `-51755bc76-logins.txt` files of
+  `docs/evidence/sshd-logins-1838/`; neither console has a `wc_scrypt
+  failed` or `password not checked` line). What the
   16 MB must hold is the state of 4 sessions; a session that could not
   allocate fails by itself and does not take a check's memory.
 - **What the bound does not cover.** The four connection slots themselves:
@@ -834,7 +841,11 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   it is dropped can keep the slots taken for as long as it likes: sshd
   has no limit per source address or on the connection rate (#896, the
   follow-ups below). And CPU time: a check runs on CPU 0 with the other
-  sessions.
+  sessions. The console is not bounded either: every session that ends
+  before login prints one line, so a client that guesses and closes
+  writes one console line per connection (631 such lines on
+  jetson-nano-2 in the run of 2026-12-27, build `51755bc76`); a limit on
+  that belongs with the connection-rate limit (#896).
 - **The login deadline covers the check.** A login has 60 s from the
   start of its session to the end of authentication
   (`SSHD_PREAUTH_TIMEOUT_S`), and the password check gets that deadline
