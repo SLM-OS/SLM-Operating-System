@@ -577,7 +577,9 @@ p = open(sys.argv[2], "rb").read()
 h = b"SLMSSH1\0" + struct.pack("<II", 2, len(p))
 open(sys.argv[1], "wb").write(h + hashlib.sha256(h + p).digest() + p)' "$1" "$2"
     }
-    { tail -c 64 "$SD/host_ed25519_key" | tr '\0\n' 'xy'; printf ':x\n'; } > "$T/payload"
+    # The leading "k" keeps the line from starting with "#": the key bytes
+    # are new in every run, and one run in 256 would make it a comment.
+    { printf 'k'; tail -c 64 "$SD/host_ed25519_key" | tr '\0\n\r' 'xyz'; printf ':x\n'; } > "$T/payload"
     envelope2 "$T/esp/slmos/ssh/passwd" "$T/payload"
     check_marks "a user file whose line is not a user line shows no names" "1 of 1 line\(s\) are not user lines.*no names shown"
     tail -c +49 "$SD/passwd" | sed 's/^tester:/te ster;x:/' > "$T/payload"
