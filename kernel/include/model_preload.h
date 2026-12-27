@@ -61,8 +61,8 @@ int model_preload_wait(const char *name, uint32_t timeout_ms);
 
 /* The index of the model `name`, loaded by the calling task if it is neither
  * loaded nor loading. If it is loading, wait for that load instead of making a
- * second copy. Only a model index, or MODEL_PRELOAD_WAIT_TIMEOUT, _FAILED or
- * _BUSY. Task context. */
+ * second copy, and load it after all if that load fails or is killed. Only a
+ * model index, or MODEL_PRELOAD_WAIT_TIMEOUT, _FAILED or _BUSY. Task context. */
 int model_load_now(const char *name, uint32_t timeout_ms);
 
 struct model_preload_info {

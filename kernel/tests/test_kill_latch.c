@@ -1110,6 +1110,52 @@ static void component_starter(void *arg)
     (void)component_run("digit_classifier");
 }
 
+/* A component that waits for a preload which is then killed loads the model
+ * itself: it must not start without it. */
+static void test_component_loads_after_a_killed_preload(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    uint64_t ticket = 0;
+    unload_mnist();
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_START);
+    TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_STARTED, model_preload_start("mnist", &ticket));
+    wait_held(1u);
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("comp_starter", component_starter, &gen));
+    task_sleep_ms(100);         /* it waits for the preload now */
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_preload(ticket));
+    task_sleep_ms(300);
+    TEST_ASSERT_TRUE_MESSAGE(rust_model_find("mnist") >= 0,
+                             "a component did not load the model of a killed preload (#1869)");
+    TEST_ASSERT_NOT_NULL(find_task("digit_classifie"));
+}
+
+/* While a component waits for its model it has no registry entry: another
+ * one could be unregistered in its place when the wait times out. */
+static void test_component_wait_holds_no_slot(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    uint64_t ticket = 0;
+    unload_mnist();
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_START);
+    TEST_ASSERT_EQUAL_INT(MODEL_PRELOAD_STARTED, model_preload_start("mnist", &ticket));
+    wait_held(1u);
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("comp_starter", component_starter, &gen));
+    task_sleep_ms(100);
+    const bool waits = find_task("comp_starter") != NULL;
+    const int entry = component_find("digit_classifier");
+    model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
+    task_sleep_ms(300);
+    TEST_ASSERT_TRUE(waits);
+    TEST_ASSERT_EQUAL_INT(-1, entry);
+    TEST_ASSERT_NOT_NULL(find_task("digit_classifie"));
+}
+
 /* The other way round: a preload that is asked for while a component loads
  * its model joins that load. */
 static void test_preload_joins_a_component_load(void)
@@ -1222,20 +1268,31 @@ static void test_echo_stopped_during_send(void)
     TEST_ASSERT_EQUAL_INT(0, component_stop("echo"));
 }
 
-static bool eh_in;              /* the first sender is in the hook */
+static enum component_echo_point eh_at;     /* where the hook holds a task */
+static bool eh_in;              /* the first one there is held */
 static bool eh_go;              /* it may go on */
 static bool ea_sent, eb_sent;
 static int ea_rc, eb_rc;        /* before ea_sent, eb_sent */
 
 extern int component_send_echo(const char *message);
 
-static void eh_hook(void)
+static void eh_hook(enum component_echo_point at)
 {
-    if (!__atomic_exchange_n(&eh_in, true, __ATOMIC_ACQ_REL)) {
+    if (at == eh_at && !__atomic_exchange_n(&eh_in, true, __ATOMIC_ACQ_REL)) {
         while (!__atomic_load_n(&eh_go, __ATOMIC_ACQUIRE)) {
             task_sleep_ms(1);
         }
     }
+}
+
+static void eh_hold(enum component_echo_point at)
+{
+    eh_at = at;
+    __atomic_store_n(&ea_sent, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&eb_sent, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&eh_in, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&eh_go, false, __ATOMIC_RELEASE);
+    component_echo_hook_for_test(eh_hook);
 }
 
 /* Not through the shell, which runs one `component send` at a time. */
@@ -1272,12 +1329,8 @@ static void test_echo_restart_during_send(void)
         TEST_IGNORE_MESSAGE("needs two CPUs");
     }
     uint32_t gen;
-    __atomic_store_n(&ea_sent, false, __ATOMIC_RELEASE);
-    __atomic_store_n(&eb_sent, false, __ATOMIC_RELEASE);
-    __atomic_store_n(&eh_in, false, __ATOMIC_RELEASE);
-    __atomic_store_n(&eh_go, false, __ATOMIC_RELEASE);
     TEST_ASSERT_TRUE(component_run("echo") >= 0);
-    component_echo_send_hook_for_test(eh_hook);
+    eh_hold(COMPONENT_ECHO_LOOKS);
     TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_sender", ea_sender, &gen));
     TEST_ASSERT_TRUE(sleep_until(&eh_in, 3000u));
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_named("echo"));
@@ -1301,6 +1354,61 @@ static void test_echo_restart_during_send(void)
     EXPECT_EQUAL(before + 2u, component_echo_count_for_test(),
                  "one message overwrote another (#1871)");
 }
+
+/* A sender that has not looked yet when the echo task has printed its message,
+ * was stopped, and another one serves another sender: it must still learn
+ * that its message arrived. */
+static void test_echo_answer_outlives_a_restart(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    TEST_ASSERT_TRUE(component_run("echo") >= 0);
+    const uint32_t before = component_echo_count_for_test();
+    eh_hold(COMPONENT_ECHO_SENT);
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_sender", ea_sender, &gen));
+    TEST_ASSERT_TRUE(sleep_until(&eh_in, 3000u));
+    for (uint32_t ms = 0; ms < 3000u && component_echo_count_for_test() == before; ms += 10u) {
+        task_sleep_ms(10);
+    }
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, component_echo_count_for_test());
+    TEST_ASSERT_EQUAL_INT(0, component_stop("echo"));
+    TEST_ASSERT_TRUE(component_run("echo") >= 0);
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_send_b", eb_sender, &gen));
+    task_sleep_ms(100);         /* time for the second message to be printed */
+    __atomic_store_n(&eh_go, true, __ATOMIC_RELEASE);
+    TEST_ASSERT_TRUE(sleep_until(&ea_sent, 6000u) && sleep_until(&eb_sent, 6000u));
+    EXPECT_EQUAL(0, ea_rc, "a later message took a sender's answer away (#1871)");
+    TEST_ASSERT_EQUAL_INT(0, eb_rc);
+    TEST_ASSERT_EQUAL_UINT32(before + 2u, component_echo_count_for_test());
+}
+
+/* A kill of the echo task while it handles a message waits until the message
+ * is printed, and the sender is told so then and not before. */
+static void test_echo_killed_while_it_prints(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    TEST_ASSERT_TRUE(component_run("echo") >= 0);
+    const uint32_t before = component_echo_count_for_test();
+    eh_hold(COMPONENT_ECHO_PRINTS);
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_sender", ea_sender, &gen));
+    TEST_ASSERT_TRUE(sleep_until(&eh_in, 3000u));
+    kill_defer_set_wait_ms_for_test(50u);
+    const int killed = kill_named("echo");
+    const bool too_soon = __atomic_load_n(&ea_sent, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&eh_go, true, __ATOMIC_RELEASE);
+    TEST_ASSERT_TRUE(sleep_until(&ea_sent, 6000u));
+    EXPECT_EQUAL(TASK_KILL_PENDING, killed, "a kill cut a message off (#1871)");
+    TEST_ASSERT_FALSE_MESSAGE(too_soon, "a message counted as delivered before it was printed");
+    TEST_ASSERT_EQUAL_INT(0, ea_rc);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, component_echo_count_for_test());
+    task_sleep_ms(20);
+    TEST_ASSERT_NULL(find_task("echo"));
+}
 #endif
 
 /* ---- Suite ---- */
@@ -1314,7 +1422,7 @@ static void clean_up_after_test(void)
         "preload_wait",
     };
 #if !defined(PLATFORM_X86_64)
-    component_echo_send_hook_for_test(NULL);
+    component_echo_hook_for_test(NULL);
     __atomic_store_n(&eh_go, true, __ATOMIC_RELEASE);
 #endif
     model_preload_hold_for_test(MODEL_PRELOAD_HOLD_NONE);
@@ -1384,11 +1492,15 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_preload_kill_frees_the_buffer);
 #if !defined(PLATFORM_X86_64)
     RUN_LATCH_TEST(test_component_does_not_load_twice);
+    RUN_LATCH_TEST(test_component_loads_after_a_killed_preload);
+    RUN_LATCH_TEST(test_component_wait_holds_no_slot);
     RUN_LATCH_TEST(test_preload_joins_a_component_load);
     RUN_LATCH_TEST(test_echo_after_kill);
     RUN_LATCH_TEST(test_echo_killed_during_send);
     RUN_LATCH_TEST(test_echo_stopped_during_send);
     RUN_LATCH_TEST(test_echo_restart_during_send);
+    RUN_LATCH_TEST(test_echo_answer_outlives_a_restart);
+    RUN_LATCH_TEST(test_echo_killed_while_it_prints);
 #endif
     return (int)UnityEnd();
 }

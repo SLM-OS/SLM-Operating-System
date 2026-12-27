@@ -432,16 +432,11 @@ int model_preload_wait(const char *name, uint32_t timeout_ms)
     }
 }
 
-int model_load_now(const char *name, uint32_t timeout_ms)
+/* Load `key` in this task, or join the load of it in progress (`joined`). */
+static int preload_load_or_join(const char *key, uint64_t deadline, bool *joined)
 {
-    const uint64_t deadline = preload_deadline(timeout_ms);
-    char key[VFS_MAX_PATH];
-    const bool is_path = preload_key(name, key) == 0;
-    int idx = preload_loaded(name, is_path ? key : NULL);
-    if (idx >= 0) {
-        return idx;
-    }
-    if (!is_path || !kill_defer_enter_unforced()) {
+    *joined = false;
+    if (!kill_defer_enter_unforced()) {
         return MODEL_PRELOAD_WAIT_FAILED;
     }
     kill_defer_set_bound_ms(PRELOAD_KILL_BOUND_MS);
@@ -456,11 +451,34 @@ int model_load_now(const char *name, uint32_t timeout_ms)
     if (rc == MODEL_PRELOAD_ERR_BUSY) {
         return MODEL_PRELOAD_WAIT_BUSY;
     }
-    idx = preload_wait_until(ticket, deadline);
-    if (idx == MODEL_PRELOAD_WAIT_REUSED) {     /* its result was dropped already */
-        idx = preload_loaded(name, key);
-        return idx >= 0 ? idx : MODEL_PRELOAD_WAIT_FAILED;
+    *joined = rc == MODEL_PRELOAD_JOINED;
+    return preload_wait_until(ticket, deadline);
+}
+
+int model_load_now(const char *name, uint32_t timeout_ms)
+{
+    const uint64_t deadline = preload_deadline(timeout_ms);
+    char key[VFS_MAX_PATH];
+    const bool is_path = preload_key(name, key) == 0;
+    int idx = preload_loaded(name, is_path ? key : NULL);
+    if (idx >= 0) {
+        return idx;
     }
+    if (!is_path) {
+        return MODEL_PRELOAD_WAIT_FAILED;
+    }
+    bool joined;
+    do {
+        idx = preload_load_or_join(key, deadline, &joined);
+        if (idx == MODEL_PRELOAD_WAIT_REUSED) {     /* its result was dropped already */
+            idx = preload_loaded(name, key);
+            if (idx < 0) {
+                idx = MODEL_PRELOAD_WAIT_FAILED;
+            }
+        }
+        /* Another's load that failed says nothing about one of its own: its
+         * task may have been killed. */
+    } while (joined && idx == MODEL_PRELOAD_WAIT_FAILED);
     return idx;
 }
 
