@@ -226,6 +226,40 @@ static void test_slm_runner_publishes_done_after_empty_prompt(void)
     TEST_ASSERT_EQUAL_INT(0, rust_slm_unload((uint32_t)model_idx));
 }
 
+/* The model goes away between the runner's session check and the prompt:
+ * /slm/done says why it didn't run. */
+static void test_slm_runner_names_a_stale_model(void)
+{
+    rust_slm_test_reset();
+    msg_router_init();
+    const int fake_comp = 1;
+    msg_router_unsubscribe_all(fake_comp);
+    TEST_ASSERT_EQUAL_INT(0, msg_router_subscribe("/slm/done", fake_comp));
+
+    int model_idx = -1;
+    runner_load_fixture(&model_idx);
+    int sess = slm_runner_setup_session_with_ctx(4u);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, sess);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_unload((uint32_t)model_idx));
+
+    slm_runner_test_set_publish_timeout(100u);
+    uint32_t tokens = 1u;
+    int rc = slm_runner_handle_prompt((uint32_t)sess, "hi", 2, &tokens);
+    slm_runner_test_set_publish_timeout(0);
+    TEST_ASSERT_EQUAL_INT(SLM_ERR_STALE_MODEL, rc);
+    TEST_ASSERT_EQUAL_UINT32(0u, tokens);
+
+    char topic_buf[16];
+    const char *data = msg_router_receive(fake_comp, topic_buf);
+    TEST_ASSERT_NOT_NULL(data);
+    static const char want[] = "rc=-18 err=stale-model stop=none ";
+    TEST_ASSERT_EQUAL_INT(0, memcmp(data, want, sizeof(want) - 1));
+    msg_router_ack(fake_comp);
+
+    msg_router_unsubscribe_all(fake_comp);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close((uint32_t)sess));
+}
+
 /* ============================================================================
  * Direct FFI tests
  *
@@ -1633,6 +1667,7 @@ int test_suite_slm_runner(void)
     RUN_TEST(test_slm_runner_setup_fails_without_model);
     RUN_TEST(test_slm_runner_setup_succeeds_after_load);
     RUN_TEST(test_slm_runner_publishes_done_after_empty_prompt);
+    RUN_TEST(test_slm_runner_names_a_stale_model);
 
     /* Direct FFI signature tests (round-1 review follow-up). */
     RUN_TEST(test_rust_slm_prompt_empty_returns_zero);
