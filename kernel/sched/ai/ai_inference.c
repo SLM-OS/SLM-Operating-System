@@ -294,10 +294,12 @@ void ai_mlp_forward_logits(const float state[AI_STATE_DIM],
                                               out);
         if (rc == 0) return;
         /* Fall through to CPU on GPU failure (no SCHED_MLP pipeline,
-         * or transient dispatch error). The scheduler always gets a
-         * valid logits vector — silent fallback is the right call
-         * here because the alternative is "scheduler stops working
-         * if you fat-finger the toggle". */
+         * or transient dispatch error). A missing pipeline doesn't
+         * count as a GPU failure, and the call remembers it for 50 ms
+         * instead of asking on every decision (#1870). The scheduler
+         * always gets a valid logits vector — silent fallback is the
+         * right call here because the alternative is "scheduler stops
+         * working if you fat-finger the toggle". */
     }
 
     forward_logits(state,

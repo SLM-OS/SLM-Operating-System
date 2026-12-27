@@ -54,9 +54,7 @@
 #include "hailo_vdma.h"
 #include "hef_header.h"
 #include "hef_parser.h"
-#include "boot_media.h"
-#include "fat32.h"
-#include "../lib/fatfs/ff.h"
+#include "boot_fat.h"
 #include "pmm.h"
 #include "shell.h"
 #include "uart.h"
@@ -689,55 +687,45 @@ static int cmd_hailo_ctxsmoke(int argc, char *argv[])
  * `dst_cap`. Returns the byte count on success, or a negative error
  * code. The path must be FatFs-shaped (e.g. `0:/tiny.jsonl`), the
  * caller is responsible for ensuring boot_media_allow_creates() has
- * already been called at kernel start.
- *
- * Mirrors blob_autoload's mount-and-read pattern so the FAT volume
- * is unmounted cleanly even if `f_open` fails. */
-static int replay_read_fat_file(const char *path, char *dst, size_t dst_cap,
-                                size_t *out_size)
+ * already been called at kernel start. */
+static int replay_read_fat_mounted(const char *path, char *dst, size_t dst_cap,
+                                   size_t *out_size)
 {
-    FATFS  fs;
     FIL    fp;
     FRESULT res;
 
-    struct blkdev *dev = boot_media_acquire();
-    if (!dev) return -1;
-    fatfs_disk_attach(dev);
-
-    res = f_mount(&fs, "0:", 1);
-    if (res != FR_OK) {
-        fatfs_disk_detach();
-        boot_media_release(dev);
-        return -2;
-    }
-
     res = f_open(&fp, path, FA_READ);
     if (res != FR_OK) {
-        (void)f_mount(NULL, "0:", 0);
-        fatfs_disk_detach();
-        boot_media_release(dev);
         return -3;
     }
 
     FSIZE_t sz = f_size(&fp);
     if ((uint64_t)sz > (uint64_t)dst_cap) {
         (void)f_close(&fp);
-        (void)f_mount(NULL, "0:", 0);
-        fatfs_disk_detach();
-        boot_media_release(dev);
         return -4;
     }
 
     UINT got = 0;
     res = f_read(&fp, dst, (UINT)sz, &got);
     (void)f_close(&fp);
-    (void)f_mount(NULL, "0:", 0);
-    fatfs_disk_detach();
-    boot_media_release(dev);
 
     if (res != FR_OK || (FSIZE_t)got != sz) return -5;
     if (out_size) *out_size = (size_t)got;
     return 0;
+}
+
+static int replay_read_fat_file(const char *path, char *dst, size_t dst_cap,
+                                size_t *out_size)
+{
+    struct boot_fat_volume vol;
+    enum boot_fat_status st = boot_fat_session_begin(BOOT_FAT_NORMAL, &vol);
+
+    if (st != BOOT_FAT_OK) {
+        return st == BOOT_FAT_NO_MEDIA ? -1 : -2;
+    }
+    int rc = replay_read_fat_mounted(path, dst, dst_cap, out_size);
+    (void)boot_fat_session_end();
+    return rc;
 }
 
 /* `hailo replay-step <corpus-path> <seq-N>` — replay every op with

@@ -25,6 +25,7 @@
 #include "vfs.h"
 #include "../gpu/gpu.h"
 #include "gpu_consumer.h"
+#include "gpu_breaker.h"
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -580,7 +581,7 @@ static _Atomic uint64_t g_eviction_gpu_oversize;
  * wall time of slm_gpu_try_run_with_input for successful dispatches,
  * i.e. try-lock + set_input + launch + poll + output read, which is
  * also the span run with IRQs masked. The first success after boot
- * includes ensure_bringup (pipeline install + warmup dispatch), so it
+ * includes the pipeline install and the throwaway launches, so it
  * is kept apart in `first_ns` and excluded from count/total/min/max.
  * Written only by the dispatch winner of the try-lock, read by
  * `eviction stats`; relaxed is enough for an after-the-fact readout. */
@@ -749,6 +750,199 @@ static void dispatch_lock_release(irq_flags_t irq)
     }
 }
 
+/* ---- Dispatch circuit breaker (#552, #1870): see gpu_breaker.h ----
+ *
+ * `ga10b_submit_and_poll` busy-waits up to 2 s with the dispatch lock
+ * held and IRQs masked. On a GPU that takes submits but no longer runs
+ * them, 10 inferences would mask IRQs for 20 s, which starves net_pump on
+ * CPU 0 and makes the shell look wedged. The breaker bounds that.
+ *
+ * One breaker for every pipeline kind, because they share the lock and
+ * the GPU channel: if MNIST fails because the channel has degraded, the
+ * sched MLP will too. If a future bring-up puts them on separate
+ * channels, split the breaker as well, or a healthy path is taken off the
+ * GPU with a broken one.
+ *
+ * Only a dispatch that launches work feeds it. slm_gpu_set_input[_fill]
+ * copy bytes into a DRAM buffer: their success is no proof that the GPU
+ * works (it used to zero the failure count before every MNIST run), and
+ * their errors are the caller's or the pipeline's, not the GPU's.
+ *
+ * The state changes only under g_gpu_dispatch_lock; nothing here prints
+ * under it. Defined on every platform for the tests; only Jetson
+ * dispatches. */
+static struct gpu_breaker g_breaker;
+
+/* A step's outcome, copied under the lock and printed after it. */
+struct breaker_report {
+    enum gpu_breaker_change change;
+    uint32_t failures;
+    uint32_t backoff_s;
+};
+
+/* Lock-free hint: false means a dispatch would be refused. */
+static bool breaker_admits(void)
+{
+    return gpu_breaker_admits(&g_breaker, slm_get_time_ns());
+}
+
+/* Caller holds the lock. False: refused, take the CPU path. True: the
+ * dispatch may start and breaker_leave_locked must follow. The hint is
+ * asked again here because the breaker may have opened while the caller
+ * waited for the lock. */
+static bool breaker_enter_locked(void)
+{
+    uint64_t now = slm_get_time_ns();
+    if (!gpu_breaker_admits(&g_breaker, now)) return false;
+    (void)gpu_breaker_step(&g_breaker, GPU_BREAKER_EV_ADMIT, now);
+    return true;
+}
+
+/* Caller holds the lock. */
+static struct breaker_report breaker_step_locked(enum gpu_breaker_event ev)
+{
+    struct breaker_report r = { .failures = g_breaker.failures };
+    r.change = gpu_breaker_step(&g_breaker, ev, slm_get_time_ns());
+    if (r.change == GPU_BREAKER_TRIPPED || r.change == GPU_BREAKER_REOPENED) {
+        r.failures = g_breaker.failures;
+        r.backoff_s = (uint32_t)(g_breaker.backoff_ns / 1000000000ull);
+    }
+    return r;
+}
+
+static struct breaker_report breaker_leave_locked(int rc)
+{
+    return breaker_step_locked(gpu_breaker_event_for_rc(rc));
+}
+
+/* Call after the lock is released. One line per change of state, so at
+ * most one per back-off while the GPU stays broken. */
+static void breaker_print(const struct breaker_report *r)
+{
+    switch (r->change) {
+    case GPU_BREAKER_TRIPPED:
+        uart_printf("[WARN] gpu-dispatch: %u consecutive failures - circuit breaker "
+                    "open, pipelines run on the CPU; one probe dispatch in %u s, or "
+                    "`gpu use inference on` to retry now\n",
+                    (unsigned)r->failures, (unsigned)r->backoff_s);
+        break;
+    case GPU_BREAKER_REOPENED:
+        uart_printf("[WARN] gpu-dispatch: probe failed - circuit breaker stays open, "
+                    "next probe in %u s\n", (unsigned)r->backoff_s);
+        break;
+    case GPU_BREAKER_RECLOSED:
+        uart_printf("[INFO] gpu-dispatch: circuit breaker closed, pipelines use the "
+                    "GPU again (after %u consecutive failures)\n", (unsigned)r->failures);
+        break;
+    case GPU_BREAKER_SAME:
+        break;
+    }
+}
+
+/* Waits for the dispatch lock, so don't call it with that lock held. */
+void slm_gpu_dispatch_breaker_reset(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    struct breaker_report r = breaker_step_locked(GPU_BREAKER_EV_RESET);
+    dispatch_lock_release(irq);
+    breaker_print(&r);
+}
+
+bool slm_gpu_dispatch_breaker_is_tripped(void)
+{
+    return __atomic_load_n(&g_breaker.mode, __ATOMIC_RELAXED) != GPU_BREAKER_CLOSED;
+}
+
+/* Test seams (slm_ffi_test.h). */
+void slm_gpu_dispatch_breaker_test_record(int rc)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    struct breaker_report r = breaker_leave_locked(rc);
+    dispatch_lock_release(irq);
+    breaker_print(&r);
+}
+
+bool slm_gpu_dispatch_breaker_test_dispatch(int rc)
+{
+    if (!breaker_admits()) return false;
+    struct breaker_report r = { 0 };
+    irq_flags_t irq = dispatch_lock_take();
+    bool in = breaker_enter_locked();
+    if (in) r = breaker_leave_locked(rc);
+    dispatch_lock_release(irq);
+    breaker_print(&r);
+    return in;
+}
+
+void slm_gpu_dispatch_breaker_test_open_locked(void)
+{
+    for (int i = 0; i < GPU_DISPATCH_BREAKER_THRESHOLD; i++) {
+        (void)breaker_leave_locked(-1);
+    }
+}
+
+void slm_gpu_dispatch_breaker_test_end_backoff(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    __atomic_store_n(&g_breaker.retry_at_ns, 0u, __ATOMIC_RELAXED);
+    dispatch_lock_release(irq);
+}
+
+int slm_gpu_dispatch_breaker_test_count(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    uint32_t n = g_breaker.failures;
+    dispatch_lock_release(irq);
+    return (int)n;
+}
+
+/* Does a try-lock dispatch (sched, eviction) that returned rc start its
+ * consumer's 50 ms window? A served one does. So does a missing pipeline:
+ * asking again on the next decision would only contend for the dispatch
+ * lock, and asking 20 times a second still finds a pipeline that a later
+ * `nvgpu cold` built. Contention and failures leave the window open; the
+ * breaker bounds repeated failures. */
+static bool dispatch_starts_window(int rc)
+{
+    return rc == 0 || rc == SLM_GPU_ERR_NO_PIPELINE;
+}
+
+bool slm_gpu_dispatch_test_starts_window(int rc)
+{
+    return dispatch_starts_window(rc);
+}
+
+/* MNIST has no rate limit, so a missing pipeline gets a window of its own:
+ * for 50 ms after one was found missing, MNIST calls return
+ * SLM_GPU_ERR_NO_PIPELINE without taking the dispatch lock, instead of
+ * asking on every inference. */
+#define GPU_MNIST_MISSING_WINDOW_NS 50000000ull
+static _Atomic uint64_t g_mnist_missing_ns;     /* 0: never missing */
+
+static bool mnist_missing_lately(void)
+{
+    uint64_t t = atomic_load_explicit(&g_mnist_missing_ns, memory_order_relaxed);
+    return t != 0u && slm_get_time_ns() - t < GPU_MNIST_MISSING_WINDOW_NS;
+}
+
+static int mnist_note_rc(int rc)
+{
+    if (rc == SLM_GPU_ERR_NO_PIPELINE) {
+        atomic_store_explicit(&g_mnist_missing_ns, slm_get_time_ns(), memory_order_relaxed);
+    }
+    return rc;
+}
+
+/* Clears the record first, so the answer depends on rc alone. */
+bool slm_gpu_mnist_test_skips_after(int rc)
+{
+    atomic_store_explicit(&g_mnist_missing_ns, 0u, memory_order_relaxed);
+    (void)mnist_note_rc(rc);
+    bool skips = mnist_missing_lately();
+    atomic_store_explicit(&g_mnist_missing_ns, 0u, memory_order_relaxed);
+    return skips;
+}
+
 /* Test seam (slm_ffi_test.h): run fn(arg) with g_gpu_dispatch_lock held
  * and IRQs masked, as a dispatch does, so the LOCKDEP check can be tested
  * on every platform (kernel/tests/test_lockdep_gpu_uart.c). keep releases
@@ -898,6 +1092,43 @@ static bool dispatch_lock_acquire(irq_flags_t *irq)
     }
 }
 
+/* dispatch_lock_acquire without any waiting. 0: held. -1: the lock is
+ * taken, or a GPU program is in flight. SLM_GPU_ERR_CHANNEL_DOWN: down. */
+static int dispatch_lock_try(irq_flags_t *irq)
+{
+    irq_flags_t f = irq_save();
+    if (!spin_trylock(&g_gpu_dispatch_lock)) {
+        irq_restore(f);
+        return -1;
+    }
+    lockdep_gpu_uart_acquired();
+    enum gpu_chan_gate g = chan_gate_locked();
+    if (g != GPU_CHAN_GO) {
+        dispatch_lock_release(f);
+        return g == GPU_CHAN_DOWN ? SLM_GPU_ERR_CHANNEL_DOWN : -1;
+    }
+    *irq = f;
+    return 0;
+}
+
+/* Take the lock for a pipeline call that breaker_admits let through.
+ * 0: held. SLM_GPU_ERR_CHANNEL_DOWN or -1: not held, use the CPU.
+ *
+ * With the breaker not closed a probe may be running, which can poll a
+ * hung GPU for 2 s, so nobody waits for the lock then. The breaker can
+ * open while a caller waits, or between its breaker_admits and its first
+ * try, so each round asks again; the wait itself runs with the caller's
+ * IRQ state (#1870). */
+static int pipeline_lock_acquire(irq_flags_t *irq)
+{
+    for (;;) {
+        int rc = dispatch_lock_try(irq);
+        if (rc != -1) return rc;    /* held, or down: not a failure (#1171) */
+        if (slm_gpu_dispatch_breaker_is_tripped()) return -1;
+        __asm__ volatile("yield");
+    }
+}
+
 /* Per-kind bringup state. One slot per `enum ga10b_pipeline_kind`
  * value, indexed directly by the kind. The slots share `g_handoff`
  * (a kernel singleton in ga10b_bringup.c, filled by
@@ -907,28 +1138,28 @@ static bool dispatch_lock_acquire(irq_flags_t *irq)
  * state-machine fields in struct ga10b_bringup (state,
  * last_error_phase, etc.) stay private per slot.
  *
- * Bug-A warmup is also per-slot: each kind gets one throwaway
- * inference on its first install so the cold-start grid quirk
- * doesn't corrupt the user's first call. See Bug A comment in
- * `ensure_bringup` below for the full rationale. */
+ * The throwaway launches are per slot too: see
+ * g_throwaways_pending. */
 static struct ga10b_bringup g_bringups[GA10B_PIPELINE_KIND_COUNT];
 
-/* Per-kind "first user dispatch after a kind's first install needs a
- * throwaway" flag. Set in `ensure_bringup` right after the in-bringup
- * warmup; cleared in the user-call path (slm_gpu_run /
- * slm_gpu_run_with_input) on the next dispatch.
+/* Launches whose output nobody reads, still to run before this kind's
+ * next user launch. ensure_bringup arms GPU_FIRST_INSTALL_THROWAWAYS on a
+ * kind's first install and launch_warmed_locked runs them.
  *
- * The effect is that the first user call of each kind runs
- * launch_kernel twice and returns the second result, so a bad first
- * dispatch (Bug A, #596: the first compute dispatch returning all
- * zeros, ~17% pre-fix iter-1 rate) is followed by a clean dispatch
- * whose output is what the user sees. Bug A was found on channels
- * inherited from Linux (where #644's L2 evict also went); it was
- * never shown to be specific to them, and the cold channel has never
- * run without this net, so it stays on the cold path (#1252, D1). The
- * cost is two extra dispatches once per kind per boot. */
-static bool g_first_install_double_dispatch_pending
-    [GA10B_PIPELINE_KIND_COUNT] = { false };
+ * Bug A (#596): the very first compute dispatch on a channel was seen to
+ * return all-zero logits (~17% pre-fix iter-1 rate); the ones after it
+ * were correct. With throwaways first, the user's call sees warm state.
+ * Bug A was found on channels inherited from Linux (where #644's L2 evict
+ * also went); it was never shown to be specific to them, and the cold
+ * channel has never run without this net, so it stays on the cold path
+ * (#1252, D1). The cost is two extra dispatches once per kind per boot.
+ *
+ * They run inside the user's dispatch, so the breaker admitted them, and
+ * the first one that fails ends that dispatch as a failure (#1870). A
+ * hung GPU therefore costs one 2 s poll per dispatch, not three. Caller
+ * holds g_gpu_dispatch_lock. */
+#define GPU_FIRST_INSTALL_THROWAWAYS 2u
+static uint32_t g_throwaways_pending[GA10B_PIPELINE_KIND_COUNT];
 
 /* Sched-MLP dispatch rate limiter (#651).
  *
@@ -943,7 +1174,8 @@ static bool g_first_install_double_dispatch_pending
  * The limiter is system-wide rather than per-CPU: at most one GPU
  * sched dispatch may *complete* in any RATE_LIMIT_NS window. The
  * timestamp `g_sched_dispatch_last_ns` is updated *after* a successful
- * dispatch (see comment near the store), so the next allowed dispatch
+ * dispatch, or one that found no pipeline (see dispatch_starts_window),
+ * so the next allowed dispatch
  * starts at least RATE_LIMIT_NS after the previous one finishes —
  * about 55 ms start-to-start for a 5 ms dispatch with a 50 ms window.
  * Rejected dispatches return -1, and `ai_mlp_forward_logits` already
@@ -970,256 +1202,60 @@ static _Atomic uint64_t g_sched_dispatch_last_ns = 0;
  * that calls select_victim in a tight loop) ever surfaces. */
 static _Atomic uint64_t g_eviction_dispatch_last_ns = 0;
 
-/* Consecutive-dispatch-failure circuit breaker.
- *
- * `ga10b_submit_and_poll` busy-waits up to 2 s with the dispatch
- * lock held IRQ-off. Once the GPU enters a degraded state (GR-
- * engine drift, GPFIFO ring-wrap aftermath: PBDMA accepts the
- * submit but the shader never runs to completion), every
- * subsequent dispatch eats the full 2 s before returning -1 and
- * falling back to CPU. With a tight inference loop, this stacks
- * up: 10 inferences/pass × 2 s = 20 s of IRQ-off per pass, which
- * starves net_pump on CPU 0 and makes the entire telnet+serial
- * shell appear wedged.
- *
- * The breaker tracks consecutive failures of either MNIST or
- * sched-MLP dispatch. After K back-to-back failures, both entry
- * points short-circuit to -1 *before* taking the lock, so the
- * engine's Rust fastpath falls back to CPU NEON immediately and
- * the IRQ-off poll is skipped entirely.
- *
- * Reset paths:
- *   1. Any successful dispatch zeroes the counter — useful if the
- *      GPU recovers on its own or after a channel recovery (#1171).
- *   2. `gpu use inference on` calls `slm_gpu_dispatch_breaker_reset`
- *      so the operator can manually retry after a reboot.
- *
- * Shared-counter assumption: the same atomic counter spans both
- * MNIST and sched-MLP because they share `g_gpu_dispatch_lock` and
- * the same GPU channel; if MNIST starts failing because the
- * channel has degraded, sched-MLP will too. The static_assert
- * below pins this invariant — if a future bringup splits these
- * paths onto separate channels, the breaker must split into
- * two counters at the same time or the healthy path will be
- * silently quenched. (#552 review S5.)
- *
- * Tracking issue for the architectural fix that supersedes this
- * mitigation is in MEMORY (and the issue tracker); the WARN
- * below intentionally describes only the observable behaviour
- * so the message doesn't bit-rot when the issue closes. */
-
-/* Threshold is overridable from the command line via
- *   make kernel GPU_DISPATCH_BREAKER_THRESHOLD=N
- * (or `cmake -DGPU_DISPATCH_BREAKER_THRESHOLD=N`). Default 3 —
- * high enough that one transient timeout doesn't disable the
- * fastpath, low enough that a real wedge is contained within
- * ~6 s of IRQ-off time. */
-#ifndef GPU_DISPATCH_BREAKER_THRESHOLD
-#define GPU_DISPATCH_BREAKER_THRESHOLD 3
-#endif
-
-/* `memory_order_relaxed` everywhere the counter is touched: the
- * counter is a *hint*, not a synchroniser. A transient stale read
- * either causes one extra IRQ-off attempt (we miss a recent
- * trip) or one premature short-circuit (we see a trip that's
- * about to be reset) — both are already-tolerated outcomes since
- * the dispatch path falls back to CPU on either. Don't "fix" this
- * to seq_cst without understanding the trade-off. */
-static atomic_int g_gpu_consecutive_failures = 0;
-
-static inline bool gpu_dispatch_breaker_is_tripped_inner(void)
-{
-    return atomic_load_explicit(&g_gpu_consecutive_failures,
-                                memory_order_relaxed)
-        >= GPU_DISPATCH_BREAKER_THRESHOLD;
-}
-
-/* Update the failure counter after a dispatch attempt. Emits a
- * one-shot WARN exactly when the threshold is crossed (not on
- * every subsequent failure), so the serial log isn't flooded once
- * the breaker is tripped.
- *
- * Called from `slm_gpu_run_*` AFTER `spin_unlock_irqrestore` on
- * `g_gpu_dispatch_lock` — uart_printf takes its own UART lock,
- * and printing while holding the dispatch lock would create a
- * lock-order inversion with any path that already holds UART. */
-static void gpu_dispatch_record_result(int rc)
-{
-    if (rc >= 0) {
-        atomic_store_explicit(&g_gpu_consecutive_failures, 0,
-                              memory_order_relaxed);
-        return;
-    }
-    int prev = atomic_fetch_add_explicit(&g_gpu_consecutive_failures, 1,
-                                          memory_order_relaxed);
-    if (prev + 1 == GPU_DISPATCH_BREAKER_THRESHOLD) {
-        uart_printf("[WARN] gpu-dispatch: %d consecutive failures — "
-                    "circuit breaker tripped, fastpath disabled until "
-                    "next successful dispatch or `gpu use inference on`\n",
-                    GPU_DISPATCH_BREAKER_THRESHOLD);
-    }
-}
-
-void slm_gpu_dispatch_breaker_reset(void)
-{
-    int prev = atomic_exchange_explicit(&g_gpu_consecutive_failures, 0,
-                                         memory_order_relaxed);
-    if (prev >= GPU_DISPATCH_BREAKER_THRESHOLD) {
-        uart_printf("[INFO] gpu-dispatch: circuit breaker reset "
-                    "(was tripped at %d consecutive failures)\n", prev);
-    }
-}
-
-/* Public mirror of the static `_inner` predicate. Exposed for an
- * upcoming `gpu use status` shell extension that will surface the
- * breaker state alongside the consumer toggles; today no caller
- * exists outside the test seam below. The wrapper exists so the
- * external symbol matches the `slm_gpu_*` naming used by the rest
- * of the FFI surface, while the hot path inside this TU keeps the
- * unprefixed name. */
-bool slm_gpu_dispatch_breaker_is_tripped(void)
-{
-    return gpu_dispatch_breaker_is_tripped_inner();
-}
-
-/* Set-input wrapper around gpu_dispatch_record_result that filters
- * out caller-side validation errors. `slm_gpu_set_mnist_input` /
- * `_fill` return -1 (no input buffer / GPU dispatch failure — counts
- * toward the breaker), -2 (cap too large) or -3 (bad arg) — both
- * caller-side bugs. Recording -2/-3 would let a misbehaving caller
- * (e.g. Rust passing NULL three times in a row) trip the breaker
- * spuriously and take the GPU offline for a reason unrelated to GPU
- * health. The breaker's contract is "consecutive GPU dispatch
- * failures", so keep -2/-3 out of the counter entirely — neither
- * increment nor reset. (PR #555 round-3 review.) */
-static void gpu_dispatch_record_set_input_result(int rc)
-{
-    if (rc == 0 || rc == -1) {
-        gpu_dispatch_record_result(rc);
-    }
-}
-
-/* Test-only seam: drive the breaker state machine without going
- * through a real GPU dispatch. The unit tests in
- * `kernel/tests/test_gpu_dispatch_breaker.c` exercise the
- * threshold trip, single-success reset, manual reset clears, and
- * the one-shot WARN invariants. Wraps `gpu_dispatch_record_result`
- * which is otherwise only reachable from inside this TU. */
-void slm_gpu_dispatch_breaker_test_record(int rc)
-{
-    gpu_dispatch_record_result(rc);
-}
-
-/* Test-only seam: read the raw counter so tests can assert exact
- * values. Atomically loaded for safety even though tests run
- * single-threaded. */
-int slm_gpu_dispatch_breaker_test_count(void)
-{
-    return atomic_load_explicit(&g_gpu_consecutive_failures,
-                                memory_order_relaxed);
-}
-
-/* Cache + warmup state for one pipeline_kind. Idempotent: returns
- * 0 immediately if `g_bringups[kind]` is already in a usable state
- * AND `g_handoff` currently holds that kind; otherwise installs the
- * kind's pipeline (the local handoff already installed, or the one
- * the cold bring-up stored, ensure_bringup_cold) and, on a kind's
- * first install, runs a one-shot warmup dispatch.
- *
- * Caller MUST hold `g_gpu_dispatch_lock`. The body invokes
- * `ga10b_bringup_launch_kernel` (the warmup), which assumes
- * exclusive access to the channel + handoff state.
- *
- * Bug A workaround (see #596): the very first compute dispatch on a
- * channel was seen to return all-zero logits — the GPU's cold-start
- * grid silently doesn't write its output buffer. Subsequent
- * dispatches in the same channel produce correct deterministic
- * output. Running one throwaway inference here absorbs the cold
- * start so user-visible calls see warm state. Seen on channels
- * inherited from Linux; kept on the cold channel (#1252, D1). Cost:
- * one extra pipeline dispatch per kind per boot.
- *
- * Lock-hold-time note: callers run inside `g_gpu_dispatch_lock`
- * with IRQs disabled. This warmup combines with the first-install
- * throwaway dispatch (Option A for #596 — see
- * `g_first_install_double_dispatch_pending`) to triple the
- * worst-case lock-hold on first dispatch: warmup + throwaway +
- * user's real dispatch all run under the same lock acquisition
- * before the user gets their result. Typical cost is ~150-600 ms
- * (3 × one MNIST inference at ~50-200 ms each); pathological
- * (hung GPU on every op) is bounded by `ga10b_submit_and_poll`'s
- * 2 s per-op × 8-op MNIST pipeline × 3 dispatches ≈ 48 s of IRQ-
- * off in the worst case. A future async-warmup-from-kernel_main
- * move would relieve all three. */
-/* Per-kind wall time of the warmup dispatch of the last ensure_bringup
- * that ran one (#1037). Recorded under the dispatch lock; printed
- * outside it (UART output inside the IRQs-masked span would itself
- * lengthen that span). */
-static uint64_t g_bringup_warmup_ns[GA10B_PIPELINE_KIND_COUNT];
-/* Set by ensure_bringup when it ran a (quiet) bring-up; the caller
- * prints a one-line summary after dropping the lock. Atomic because
- * the reader runs outside the lock: the release store (under the
- * lock, after the step times) pairs with the reader's acquire
- * exchange, so exactly one caller prints each run and sees its
- * times. A later bring-up can still overwrite the times while that
- * caller prints, which only blurs a diagnostic line. */
-static _Atomic bool g_bringup_ran[GA10B_PIPELINE_KIND_COUNT];
+/* Per-kind wall time of the last first-install warmup, i.e. the first of
+ * the throwaway launches (#1037). Recorded under the dispatch lock;
+ * printed outside it (UART output inside the IRQs-masked span would itself
+ * lengthen that span), so readers hold no lock. */
+static _Atomic uint64_t g_bringup_warmup_ns[GA10B_PIPELINE_KIND_COUNT];
+/* The same time while nobody has printed it yet, else 0. The caller of a
+ * dispatch that ran a (quiet) warmup takes it with an exchange after
+ * dropping the lock, so each one is printed once, and a warmup that runs
+ * meanwhile can't change what is being printed. */
+static _Atomic uint64_t g_bringup_unreported_ns[GA10B_PIPELINE_KIND_COUNT];
 
 /* Print the summary of a bring-up the last locked dispatch ran, if
- * any. Call after releasing g_gpu_dispatch_lock and restoring IRQs;
- * `kind` must already have been range-checked by ensure_bringup. */
+ * any. Call after releasing g_gpu_dispatch_lock and restoring IRQs,
+ * with a valid `kind`. */
 static void report_quiet_bringup(uint32_t kind)
 {
-    if (kind >= GA10B_PIPELINE_KIND_COUNT) return;
-    if (!atomic_exchange_explicit(&g_bringup_ran[kind], false,
-                                  memory_order_acquire)) {
-        return;
-    }
+    uint64_t ns = atomic_exchange_explicit(&g_bringup_unreported_ns[kind], 0u,
+                                           memory_order_relaxed);
+    if (ns == 0u) return;
     uart_printf("[gpu-kind=%lu] channel bring-up: warmup %lu us "
                 "(progress lines suppressed under the dispatch lock, "
                 "#1037)\n",
                 (unsigned long)kind,
-                (unsigned long)(g_bringup_warmup_ns[kind] / 1000u));
+                (unsigned long)(ns / 1000u));
 }
 
-/* Kinds that have had their warmup on the cold channel (#1092):
- * later switches back to them skip it. Written and read under
- * g_gpu_dispatch_lock. */
+/* Kinds whose throwaway launches have been armed on the cold channel
+ * (#1092): later switches back to them arm none, or alternating sched /
+ * eviction / MNIST would run three pipelines per user call with IRQs
+ * masked. Written and read under g_gpu_dispatch_lock. */
 static bool g_cold_warmed[GA10B_PIPELINE_KIND_COUNT];
 
-/* ensure_bringup for a kind whose pipeline is not the installed one.
- * Switch to the pipeline the cold bring-up stored for this kind
- * (#1092); the caller holds g_gpu_dispatch_lock, so this installs
- * directly rather than through slm_gpu_install_handoff. Returns -1
- * (none stored: stay on the CPU), 1 (installed, already warmed: done)
- * or 0 (installed for the first time: run the warmup). The warmup and
- * the throwaway dispatch the caller arms are the Bug A safety nets
- * (#596, D1); the cold channel is already running, so a kind gets
- * them on its first install only, or alternating sched / eviction /
- * MNIST would run three pipelines per user call with IRQs masked. */
-static int ensure_bringup_cold(struct ga10b_bringup *b, uint32_t kind)
+/* A garbage kind from a buggy caller (off-by-one in an enum,
+ * uninitialized variable, etc.). Said out loud, because the return code
+ * is the same as for a missing pipeline. The entry points check before
+ * they take the dispatch lock: this prints. */
+static bool pipeline_kind_ok(uint32_t kind)
 {
-    if (ga10b_cold_pipeline_install(b, kind) != 0) return -1;
-    b->state = GA10B_BRINGUP_CHANNEL_OPEN;
-    b->last_error_phase = -1;
-    if (g_cold_warmed[kind]) return 1;
-    g_cold_warmed[kind] = true;
-    return 0;
+    if (kind < GA10B_PIPELINE_KIND_COUNT) return true;
+    uart_printf("[gpu] dispatch: invalid kind=%lu (max=%u) - caller bug\n",
+                (unsigned long)kind, (unsigned)GA10B_PIPELINE_KIND_COUNT - 1u);
+    return false;
 }
 
+/* Make `kind`'s pipeline the installed one: nothing to do if it is,
+ * else the local handoff already installed, or the one the cold bring-up
+ * stored (#1092). Launches nothing. The caller holds g_gpu_dispatch_lock
+ * and has checked `kind`; a stored pipeline is therefore installed
+ * directly rather than through slm_gpu_install_handoff.
+ *
+ * 0: installed. SLM_GPU_ERR_NO_PIPELINE: there is none, or the stored one
+ * can't be installed; nothing reached the GPU (#1870). */
 static int ensure_bringup(uint32_t kind)
 {
-    if (kind >= GA10B_PIPELINE_KIND_COUNT) {
-        /* Garbage kind from a buggy caller (off-by-one in an enum,
-         * uninitialized variable, etc.). Surface it — silent -1
-         * looks identical to a tripped breaker or missing handoff,
-         * and the bug would be hard to spot in production logs. */
-        uart_printf("[gpu] ensure_bringup: invalid kind=%lu "
-                    "(max=%u) — caller bug\n",
-                    (unsigned long)kind,
-                    (unsigned)GA10B_PIPELINE_KIND_COUNT - 1u);
-        return -1;
-    }
     struct ga10b_bringup *b = &g_bringups[kind];
 
     bool channel_open = (b->state == GA10B_BRINGUP_CHANNEL_OPEN ||
@@ -1232,55 +1268,94 @@ static int ensure_bringup(uint32_t kind)
         ga10b_bringup_handoff_is_local()) {
         /* A pipeline handoff for this kind on a channel SLM-OS built
          * itself (`nvgpu cold`, #1088) is installed: use it. */
-        b->state = GA10B_BRINGUP_CHANNEL_OPEN;
-        b->last_error_phase = -1;
-        g_cold_warmed[kind] = true;   /* warmed below */
-    } else {
-        int crc = ensure_bringup_cold(b, kind);
-        if (crc != 0) return crc < 0 ? -1 : 0;
+        g_cold_warmed[kind] = false;   /* arm below, whatever ran before */
+    } else if (ga10b_cold_pipeline_install(b, kind) != 0) {
+        return SLM_GPU_ERR_NO_PIPELINE;
     }
-
-    uint64_t t2 = slm_get_time_ns();
-    int warmup_rc = ga10b_bringup_launch_kernel(b);
-    g_bringup_warmup_ns[kind] = slm_get_time_ns() - t2;
-    atomic_store_explicit(&g_bringup_ran[kind], true, memory_order_release);
-    if (warmup_rc < 0) {
-        /* Non-fatal: the warmup failing doesn't itself prevent the
-         * user's call. If a real dispatch problem persists, the
-         * caller's launch_kernel will surface it. */
-        uart_printf("[gpu-kind=%lu] warmup dispatch returned %d "
-                    "(continuing — first user call may see Bug A)\n",
-                    (unsigned long)kind, warmup_rc);
+    b->state = GA10B_BRINGUP_CHANNEL_OPEN;
+    b->last_error_phase = -1;
+    if (!g_cold_warmed[kind]) {
+        g_cold_warmed[kind] = true;
+        g_throwaways_pending[kind] = GPU_FIRST_INSTALL_THROWAWAYS;
     }
-
-    /* Arm the first-install double-dispatch for the next user call.
-     * See g_first_install_double_dispatch_pending for why this is a
-     * second safety net layered on top of the warmup. */
-    g_first_install_double_dispatch_pending[kind] = true;
     return 0;
 }
 
-/* Consume the first-install double-dispatch flag if armed: run one
- * throwaway launch_kernel and clear the flag. Both user-call sites
- * (slm_gpu_run, slm_gpu_run_with_input) need the identical sequence,
- * so factoring it out keeps them in lockstep.
- *
- * Non-fatal: a discarded-dispatch failure logs but does not
- * propagate — the user dispatch that follows will surface any
- * persistent problem with its own rc. Caller must hold
- * g_gpu_dispatch_lock and have already verified `kind` is in range
- * (ensure_bringup does that). */
-static void consume_first_install_double_dispatch(uint32_t kind,
-                                                   struct ga10b_bringup *b)
+#ifdef ENABLE_BOOT_TESTS
+/* Test seams (slm_ffi_test.h). Written under g_gpu_dispatch_lock. */
+static uint32_t g_test_launches;        /* launches asked for */
+static uint32_t g_test_fail_launches;   /* the next ones fail, unsubmitted */
+static bool g_test_ring_stuck;          /* PBDMA left entries unread */
+
+void slm_gpu_launch_test_arm(uint32_t kind, uint32_t throwaways, uint32_t fail_next,
+                             bool ring_stuck)
 {
-    if (!g_first_install_double_dispatch_pending[kind]) return;
-    g_first_install_double_dispatch_pending[kind] = false;
-    int discard_rc = ga10b_bringup_launch_kernel(b);
-    if (discard_rc < 0) {
-        uart_printf("[gpu-kind=%lu] first-install throwaway dispatch "
-                    "returned %d (continuing to user dispatch)\n",
-                    (unsigned long)kind, discard_rc);
+    irq_flags_t irq = dispatch_lock_take();
+    g_throwaways_pending[kind] = throwaways;
+    g_test_launches = 0u;
+    g_test_fail_launches = fail_next;
+    g_test_ring_stuck = ring_stuck;
+    dispatch_lock_release(irq);
+}
+
+uint32_t slm_gpu_launch_test_count(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    uint32_t n = g_test_launches;
+    dispatch_lock_release(irq);
+    return n;
+}
+#endif
+
+static int launch_once_locked(struct ga10b_bringup *b)
+{
+#ifdef ENABLE_BOOT_TESTS
+    g_test_launches++;
+    if (g_test_fail_launches > 0u) {
+        g_test_fail_launches--;
+        return -1;
     }
+#endif
+    return ga10b_bringup_launch_kernel(b);
+}
+
+/* May this dispatch submit? A probe may not while PBDMA has not read all
+ * that was queued before: the channel is still stopped, so the probe has
+ * its answer without a 2 s poll, and automatic probes can never pile up
+ * until they overwrite unread GPFIFO entries (#1870). With the breaker
+ * closed at most GPU_DISPATCH_BREAKER_THRESHOLD dispatches can go unread,
+ * far less than the ring holds. */
+static bool probe_may_submit_locked(void)
+{
+    if (g_breaker.mode != GPU_BREAKER_HALF_OPEN) return true;
+#ifdef ENABLE_BOOT_TESTS
+    if (g_test_ring_stuck) return false;
+#endif
+    return ga10b_bringup_gpfifo_unread() == 0u;
+}
+
+/* Launch the installed pipeline for a user, after any throwaway launches
+ * still owed. Every GPU launch of the pipeline dispatches goes through
+ * here, inside a dispatch the breaker admitted, and the first failure
+ * ends it: a throwaway that failed stays owed. The input must be staged
+ * already; the launches all read it. Caller holds g_gpu_dispatch_lock and
+ * has run ensure_bringup. */
+static int launch_warmed_locked(uint32_t kind)
+{
+    struct ga10b_bringup *b = &g_bringups[kind];
+    if (!probe_may_submit_locked()) return -1;
+    while (g_throwaways_pending[kind] > 0u) {
+        uint64_t t0 = slm_get_time_ns();
+        int rc = launch_once_locked(b);
+        if (g_throwaways_pending[kind] == GPU_FIRST_INSTALL_THROWAWAYS) {
+            uint64_t dt = slm_get_time_ns() - t0;
+            atomic_store_explicit(&g_bringup_warmup_ns[kind], dt, memory_order_relaxed);
+            atomic_store_explicit(&g_bringup_unreported_ns[kind], dt, memory_order_relaxed);
+        }
+        if (rc < 0) return rc;
+        g_throwaways_pending[kind]--;
+    }
+    return launch_once_locked(b);
 }
 
 /* ---- Generic kind-parameterized GPU dispatch FFI ----
@@ -1475,30 +1550,35 @@ int slm_gpu_call_locked(int (*fn)(void *), void *arg)
     return rc;
 }
 
+/* slm_gpu_run's dispatch. Caller holds the lock. */
+static int slm_gpu_launch_locked(uint32_t kind, void *output, size_t output_cap)
+{
+    int rc = ensure_bringup(kind);
+    if (rc < 0) return rc;
+    rc = launch_warmed_locked(kind);
+    if (rc < 0) return rc;
+    int n = ga10b_bringup_read_pipeline_output(&g_bringups[kind], output, output_cap);
+    return n < 0 ? -1 : 0;
+}
+
 int slm_gpu_run(uint32_t kind, void *output, size_t output_cap)
 {
     if (!output) return -1;
-    if (gpu_dispatch_breaker_is_tripped_inner()) return -1;
+    if (!pipeline_kind_ok(kind)) return SLM_GPU_ERR_NO_PIPELINE;
+    if (!breaker_admits()) return -1;
 
     irq_flags_t irq;
-    /* Down: CPU fallback, not a dispatch failure (#1171). */
-    if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
-    int rc = ensure_bringup(kind);
-    if (rc < 0) goto out;
-    struct ga10b_bringup *b = &g_bringups[kind];
-
-    /* Option A for #596 — one throwaway launch on the first user
-     * call after a kind's first install. */
-    consume_first_install_double_dispatch(kind, b);
-
-    rc = ga10b_bringup_launch_kernel(b);
-    if (rc < 0) goto out;
-    int n = ga10b_bringup_read_pipeline_output(b, output, output_cap);
-    rc = n < 0 ? -1 : 0;
-out:
+    int lock_rc = pipeline_lock_acquire(&irq);
+    if (lock_rc != 0) return lock_rc;
+    int rc = -1;
+    struct breaker_report brk = { 0 };
+    if (breaker_enter_locked()) {
+        rc = slm_gpu_launch_locked(kind, output, output_cap);
+        brk = breaker_leave_locked(rc);
+    }
     dispatch_lock_release(irq);
     report_quiet_bringup(kind);
-    gpu_dispatch_record_result(rc);
+    breaker_print(&brk);
     return rc;
 }
 
@@ -1506,40 +1586,43 @@ int slm_gpu_set_input(uint32_t kind, const void *bytes, size_t cap)
 {
     /* NULL `bytes` falls through to ga10b_bringup_set_input, which
      * returns -3 — preserves the error mapping (-1 no input buffer,
-     * -2 cap too large, -3 bad arg) callers depend on. */
-    if (gpu_dispatch_breaker_is_tripped_inner()) return -1;
+     * -2 cap too large, -3 bad arg) callers depend on.
+     *
+     * This launches nothing on the GPU, so no result goes to the breaker
+     * (see g_breaker) and the hint is enough: it saves the lock and the
+     * copy when the slm_gpu_run that follows would be refused. When a
+     * probe is due the call goes through and leaves the probe to that
+     * slm_gpu_run. */
+    if (!pipeline_kind_ok(kind)) return SLM_GPU_ERR_NO_PIPELINE;
+    if (!breaker_admits()) return -1;
     irq_flags_t irq;
-    /* Down: CPU fallback, not a dispatch failure (#1171). */
-    if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
+    int lock_rc = pipeline_lock_acquire(&irq);
+    if (lock_rc != 0) return lock_rc;
     int rc = ensure_bringup(kind);
-    if (rc < 0) goto out;
-    int n = ga10b_bringup_set_input(&g_bringups[kind], bytes, cap);
-    rc = n < 0 ? n : 0;
-out:
+    if (rc == 0) {
+        int n = ga10b_bringup_set_input(&g_bringups[kind], bytes, cap);
+        rc = n < 0 ? n : 0;
+    }
     dispatch_lock_release(irq);
-    report_quiet_bringup(kind);
-    /* Filtered: only -1 / 0 reach the breaker counter. -2 (cap too
-     * large) and -3 (bad arg) are caller-side validation errors. */
-    gpu_dispatch_record_set_input_result(rc);
     return rc;
 }
 
 int slm_gpu_set_input_fill(uint32_t kind, uint32_t value_bits,
                            uint32_t n_floats)
 {
-    if (gpu_dispatch_breaker_is_tripped_inner()) return -1;
+    /* The checks as in slm_gpu_set_input. */
+    if (!pipeline_kind_ok(kind)) return SLM_GPU_ERR_NO_PIPELINE;
+    if (!breaker_admits()) return -1;
     irq_flags_t irq;
-    /* Down: CPU fallback, not a dispatch failure (#1171). */
-    if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
+    int lock_rc = pipeline_lock_acquire(&irq);
+    if (lock_rc != 0) return lock_rc;
     int rc = ensure_bringup(kind);
-    if (rc < 0) goto out;
-    int n = ga10b_bringup_set_input_fill(&g_bringups[kind], value_bits,
-                                          n_floats);
-    rc = n < 0 ? n : 0;
-out:
+    if (rc == 0) {
+        int n = ga10b_bringup_set_input_fill(&g_bringups[kind], value_bits,
+                                              n_floats);
+        rc = n < 0 ? n : 0;
+    }
     dispatch_lock_release(irq);
-    report_quiet_bringup(kind);
-    gpu_dispatch_record_set_input_result(rc);
     return rc;
 }
 
@@ -1561,15 +1644,11 @@ static int slm_gpu_dispatch_locked(uint32_t kind,
      * producer). Nothing touched the GPU, so it gets its own code,
      * which the breaker ignores. */
     if (n == -2) return SLM_GPU_ERR_INPUT_TOO_LARGE;
-    if (n < 0) return n;
+    /* The other error here is a pipeline with no usable input buffer
+     * (`input` is not NULL): not the GPU's fault either. */
+    if (n < 0) return SLM_GPU_ERR_NO_PIPELINE;
 
-    /* Option A for #596. Throwaway dispatch is placed *after*
-     * set_input so the discarded launch already sees the user's
-     * fresh input — both dispatches read the same input buffer, the
-     * user just sees the second result. */
-    consume_first_install_double_dispatch(kind, b);
-
-    rc = ga10b_bringup_launch_kernel(b);
+    rc = launch_warmed_locked(kind);
     if (rc < 0) return rc;
 
     n = ga10b_bringup_read_pipeline_output(b, output, output_cap);
@@ -1587,16 +1666,22 @@ int slm_gpu_run_with_input(uint32_t kind,
                            void *output, size_t output_cap)
 {
     if (!input || !output) return -1;
-    if (gpu_dispatch_breaker_is_tripped_inner()) return -1;
+    if (!pipeline_kind_ok(kind)) return SLM_GPU_ERR_NO_PIPELINE;
+    if (!breaker_admits()) return -1;
 
     irq_flags_t irq;
-    /* Down: CPU fallback, not a dispatch failure (#1171). */
-    if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
-    int rc = slm_gpu_dispatch_locked(kind, input, input_cap,
+    int lock_rc = pipeline_lock_acquire(&irq);
+    if (lock_rc != 0) return lock_rc;
+    int rc = -1;
+    struct breaker_report brk = { 0 };
+    if (breaker_enter_locked()) {
+        rc = slm_gpu_dispatch_locked(kind, input, input_cap,
                                       output, output_cap);
+        brk = breaker_leave_locked(rc);
+    }
     dispatch_lock_release(irq);
     report_quiet_bringup(kind);
-    if (rc != SLM_GPU_ERR_INPUT_TOO_LARGE) gpu_dispatch_record_result(rc);
+    breaker_print(&brk);
     return rc;
 }
 
@@ -1615,13 +1700,19 @@ int slm_gpu_run_with_input(uint32_t kind,
  *   - lock contention (try-lock failed),
  *   - any other error path that the blocking variant returns -1 for.
  * The caller cannot distinguish the two; both should silently fall
- * back to CPU. */
+ * back to CPU. SLM_GPU_ERR_NO_PIPELINE and SLM_GPU_ERR_INPUT_TOO_LARGE
+ * are passed through.
+ *
+ * This path may run the breaker's probe: with only the scheduler using
+ * the GPU, nothing else would ever close it. On a GPU that is still hung
+ * that costs one more failed dispatch (a 2 s poll) per back-off, which
+ * grows to 10 minutes. */
 static int slm_gpu_try_run_with_input(uint32_t kind,
                                        const void *input, size_t input_cap,
                                        void *output, size_t output_cap)
 {
     if (!input || !output) return -1;
-    if (gpu_dispatch_breaker_is_tripped_inner()) return -1;
+    if (!breaker_admits()) return -1;
 
     irq_flags_t irq = irq_save();
     if (!spin_trylock(&g_gpu_dispatch_lock)) {
@@ -1646,15 +1737,22 @@ static int slm_gpu_try_run_with_input(uint32_t kind,
         return -1;
     }
 
-    int rc = slm_gpu_dispatch_locked(kind, input, input_cap,
+    int rc = -1;
+    struct breaker_report brk = { 0 };
+    if (breaker_enter_locked()) {
+        rc = slm_gpu_dispatch_locked(kind, input, input_cap,
                                       output, output_cap);
+        brk = breaker_leave_locked(rc);
+    }
     lockdep_gpu_uart_releasing_keep();
     spin_unlock(&g_gpu_dispatch_lock);
     irq_restore(irq);
     /* No report_quiet_bringup here: the try-lock callers print it
      * themselves, after their own timing, so a UART line isn't
-     * billed to the dispatch it describes. */
-    if (rc != SLM_GPU_ERR_INPUT_TOO_LARGE) gpu_dispatch_record_result(rc);
+     * billed to the dispatch it describes. A breaker line is printed
+     * here: it follows a failure, which isn't timed, or a probe that
+     * closed the breaker, whose one sample it lengthens. */
+    breaker_print(&brk);
     return rc;
 }
 
@@ -1693,18 +1791,21 @@ static void dispatch_time_sample(_Atomic uint64_t *count,
 
 int slm_gpu_run_mnist(void *logits_bytes_out)
 {
-    return slm_gpu_run(GA10B_PIPELINE_KIND_MNIST, logits_bytes_out, 40u);
+    if (mnist_missing_lately()) return SLM_GPU_ERR_NO_PIPELINE;
+    return mnist_note_rc(slm_gpu_run(GA10B_PIPELINE_KIND_MNIST, logits_bytes_out, 40u));
 }
 
 int slm_gpu_set_mnist_input(const void *bytes, size_t cap)
 {
-    return slm_gpu_set_input(GA10B_PIPELINE_KIND_MNIST, bytes, cap);
+    if (mnist_missing_lately()) return SLM_GPU_ERR_NO_PIPELINE;
+    return mnist_note_rc(slm_gpu_set_input(GA10B_PIPELINE_KIND_MNIST, bytes, cap));
 }
 
 int slm_gpu_set_mnist_input_fill(uint32_t value_bits, uint32_t n_floats)
 {
-    return slm_gpu_set_input_fill(GA10B_PIPELINE_KIND_MNIST,
-                                   value_bits, n_floats);
+    if (mnist_missing_lately()) return SLM_GPU_ERR_NO_PIPELINE;
+    return mnist_note_rc(slm_gpu_set_input_fill(GA10B_PIPELINE_KIND_MNIST,
+                                                value_bits, n_floats));
 }
 
 int slm_gpu_run_sched_inference(const void *state_bytes,
@@ -1753,7 +1854,10 @@ int slm_gpu_run_sched_inference(const void *state_bytes,
                                  &g_sched_gpu_time_min_ns,
                                  &g_sched_gpu_time_max_ns, dt);
         }
-        /* Update timestamp only on a successful dispatch. Failed
+    }
+    if (dispatch_starts_window(rc)) {
+        /* Update timestamp on a successful dispatch, or when there is
+         * no pipeline to dispatch (see dispatch_starts_window). Failed
          * dispatches (-1 from try-lock contention or downstream rc)
          * leave the window open so the next caller can attempt a
          * fresh dispatch instead of waiting out the rate limit on
@@ -1777,7 +1881,7 @@ int slm_gpu_run_eviction_batch(const float *features, size_t n_rows,
 {
     /* Identical admission-control shape as the sched path
      * (rate limit → try-lock → dispatch → conditional timestamp
-     * update on success), differing only in the per-policy atomic
+     * update), differing only in the per-policy atomic
      * timestamp and the rate-limit constant. See
      * slm_gpu_run_sched_inference above for the full rationale.
      *
@@ -1817,10 +1921,12 @@ int slm_gpu_run_eviction_batch(const float *features, size_t n_rows,
                                   memory_order_relaxed);
         return rc;
     }
-    if (rc == 0) {
+    if (dispatch_starts_window(rc)) {
         atomic_store_explicit(&g_eviction_dispatch_last_ns,
                               slm_get_time_ns(),
                               memory_order_relaxed);
+    }
+    if (rc == 0) {
         /* One-shot log on the first GPU-served decision so a serial
          * capture shows the fastpath actually engaged (otherwise a
          * silent CPU fallback is indistinguishable from success).
@@ -1835,7 +1941,8 @@ int slm_gpu_run_eviction_batch(const float *features, size_t n_rows,
             atomic_store_explicit(&g_eviction_gpu_time_first_ns, dt,
                                   memory_order_relaxed);
             uint64_t warm_ns =
-                g_bringup_warmup_ns[GA10B_PIPELINE_KIND_EVICTION_QNET];
+                atomic_load_explicit(&g_bringup_warmup_ns[GA10B_PIPELINE_KIND_EVICTION_QNET],
+                                     memory_order_relaxed);
             uart_printf("[INFO] eviction GPU fastpath dispatching "
                         "(kind=EVICTION_QNET, %lu rows, first dispatch "
                         "%lu us incl. bring-up: warmup %lu us)\n",
@@ -1917,7 +2024,6 @@ int slm_gpu_run_eviction_batch(const float *features, size_t n_rows,
                               memory_order_relaxed);
     return -1;
 }
-void slm_gpu_dispatch_breaker_reset(void) { }
 /* No cold channel off Jetson: nothing to recover (#1171). */
 int slm_gpu_channel_recover(uint32_t why, uint64_t t_timeout_ns)
 {
@@ -1932,9 +2038,6 @@ int slm_gpu_recovery_get(uint32_t i, struct slm_gpu_recovery_rec *out)
 }
 uint32_t slm_gpu_channel_mode(void) { return 0; }
 uint32_t slm_gpu_channel_epoch(void) { return 0; }
-bool slm_gpu_dispatch_breaker_is_tripped(void) { return false; }
-void slm_gpu_dispatch_breaker_test_record(int rc) { (void)rc; }
-int  slm_gpu_dispatch_breaker_test_count(void) { return 0; }
 #endif
 
 /*

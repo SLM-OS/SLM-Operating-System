@@ -356,8 +356,9 @@ extern "C" {
     /// Write user-supplied input bytes into the GPU's MNIST input
     /// buffer. Pairs with `slm_gpu_run_mnist`. `cap` must be ≤ the
     /// handoff's `input_buf_size`. Returns 0 on success, negative
-    /// rc on failure (-1 = no input buffer, -2 = cap too large, -3 =
-    /// NULL bytes pointer). On non-Jetson platforms returns -1.
+    /// rc on failure (-1 = no input buffer or breaker open, -2 = cap too
+    /// large, -3 = NULL bytes pointer, -21 = channel down, -22 = no MNIST
+    /// pipeline). On non-Jetson platforms returns -1.
     pub fn slm_gpu_set_mnist_input(bytes: *const u8, cap: usize) -> i32;
 
     /// FP-free argmax over fp32 bit patterns. `logits_bytes` points

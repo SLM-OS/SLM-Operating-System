@@ -1824,6 +1824,39 @@ static void test_set_input_fill_rejects_oversize(void)
     g_handoff.input_buf_size = 0u;
 }
 
+/* #1870: a breaker probe asks this before it submits to a channel that
+ * may have stopped. */
+static void test_gpfifo_unread(void)
+{
+    printf("== test_gpfifo_unread ==\n");
+    struct ga10b_channel_handoff saved = g_handoff;
+    uint32_t userd[64] = {0};
+    fill_valid_handoff(&g_handoff);
+    g_handoff.gpfifo_entries = 512u;
+    g_handoff.userd_phys = (uint64_t)(uintptr_t)userd;
+    g_handoff.userd_gp_get_offset = 34u * 4u;
+
+    g_handoff.initial_gp_put = 30u;
+    userd[34] = 30u;
+    REQUIRE_EQ(ga10b_bringup_gpfifo_unread(), 0u);
+    /* PBDMA stopped before three dispatches of 10 entries. */
+    userd[34] = 0u;
+    REQUIRE_EQ(ga10b_bringup_gpfifo_unread(), 30u);
+    /* The live USERD word counts, not the copy the last submit stored. */
+    g_handoff.initial_gp_get = 30u;
+    REQUIRE_EQ(ga10b_bringup_gpfifo_unread(), 30u);
+    /* GP_PUT has wrapped. */
+    g_handoff.initial_gp_put = 8u;
+    userd[34] = 510u;
+    REQUIRE_EQ(ga10b_bringup_gpfifo_unread(), 10u);
+
+    /* No handoff installed: USERD must not be read. */
+    g_handoff.magic = 0u;
+    g_handoff.userd_phys = 0u;
+    REQUIRE_EQ(ga10b_bringup_gpfifo_unread(), 0u);
+    g_handoff = saved;
+}
+
 static void test_pipeline_op_layout(void)
 {
     printf("== test_pipeline_op_layout ==\n");
@@ -3316,6 +3349,7 @@ int main(void)
     test_set_input_rejects_oversize_cap();
     test_set_input_fill_writes_pattern();
     test_set_input_fill_rejects_oversize();
+    test_gpfifo_unread();
     test_pipeline_op_layout();
     test_handoff_validate_v3_accepted();
 

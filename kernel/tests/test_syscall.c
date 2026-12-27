@@ -1145,19 +1145,25 @@ static bool el0_take_message(int idx)
 }
 
 /* Register a component in the registry's last slot; returns its index, or -1
- * if that slot is taken. A hot swap leaves the old task running (#1174), so
- * an earlier test's component tasks can still be polling the router on a low
- * index, where they would take these tests' messages. */
+ * if that slot is taken. A test that unregisters a component does not wait
+ * for its task, so an earlier test's component tasks can still be polling the
+ * router on a low index, where they would take these tests' messages. */
 static int el0_register_last(const char *name)
 {
     uint32_t fillers = 0;
     int idx;
+    char filler[] = "el0-filler-A";     /* a name can be registered once */
     do {
-        idx = component_register(name, "1.0", COMPONENT_TYPE_SERVICE, TASK_PRIORITY_NORMAL);
+        idx = component_register(filler, "1.0", COMPONENT_TYPE_SERVICE, TASK_PRIORITY_NORMAL);
+        filler[sizeof(filler) - 2]++;
         if (idx >= 0 && idx != COMPONENT_MAX_COUNT - 1) {
             fillers |= 1u << idx;
         }
     } while (idx >= 0 && idx != COMPONENT_MAX_COUNT - 1);
+    if (idx >= 0) {
+        (void)component_unregister((uint32_t)idx);
+        idx = component_register(name, "1.0", COMPONENT_TYPE_SERVICE, TASK_PRIORITY_NORMAL);
+    }
     for (uint32_t i = 0; i < COMPONENT_MAX_COUNT; i++) {
         if (fillers & (1u << i)) {
             (void)component_unregister(i);
