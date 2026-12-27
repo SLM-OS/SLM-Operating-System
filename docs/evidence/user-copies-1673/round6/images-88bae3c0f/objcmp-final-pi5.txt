@@ -1,0 +1,25 @@
+# objcmp.sh build/r8-pi5-head build/r10-pi5-head: default Release image of 725ddacc1 against 88bae3c0f (2026-12-27T19:47:08Z)
+DIFF-DATA ./CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/ai_accel/hailo/hailo_shell.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/src/syscall.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/syscall.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/tests/test_syscall.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/tests/test_syscall.c.obj
+421 objects compared: code differs in 2, data in 7
+# funcdiff.py of syscall.c.obj:
+SAME sys_munmap_handler: 42 lines at 0x0 / 42 lines at 0x0
+SAME sys_buf_alloc: 50 lines at 0xa0 / 50 lines at 0xa0
+SAME sys_mmap_handler: 106 lines at 0x160 / 106 lines at 0x160
+SAME sys_touch_block_handler: 15 lines at 0x2ec / 15 lines at 0x2ec
+SAME sys_log_handler: 35 lines at 0x324 / 35 lines at 0x324
+SAME sys_sleep_handler: 8 lines at 0x3a8 / 8 lines at 0x3a8
+DIFF sys_recv_handler: 88 lines at 0x3c4 / 90 lines at 0x3c4
+DIFF sys_send_handler: 43 lines at 0x500 / 42 lines at 0x508
+DIFF sys_yield_handler: 9 lines at 0x5a0 / 8 lines at 0x5a4
+SAME sys_exit_handler: 21 lines at 0x5c0 / 21 lines at 0x5c0
+SAME sys_infer_handler: 111 lines at 0x600 / 111 lines at 0x600
+SAME syscall_dispatch: 46 lines at 0x7a0 / 46 lines at 0x7a0
+9 functions the same, 3 differ

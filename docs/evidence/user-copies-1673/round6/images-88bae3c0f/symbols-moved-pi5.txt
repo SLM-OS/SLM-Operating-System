@@ -1,0 +1,31 @@
+# symmove.py: text symbols of build/r8-pi5-head/slmos.elf (725ddacc1) against build/r10-pi5-head/slmos.elf (88bae3c0f), default Release images
+11755 text symbols in A, 11754 in B; only in A: ['test_syscall_infer_invalid_model']; only in B: []
+6416 symbols at another address; shifts (bytes: symbols): {-96: 6413, 8: 1, 4: 1, -104: 1}
+the first ten that moved, in address order:
+  0x111dc8 sys_send_handler +8
+  0x111e64 sys_yield_handler +4
+  0x2086a0 touch_syscall.isra.0 -104
+  0x208700 test_syscall_touch_block_whole_generation -96
+  0x208850 test_syscall_numbers_contiguous -96
+  0x208860 test_trap_frame_offsets -96
+  0x208864 test_trap_frame_fp_layout_constants -96
+  0x208868 test_sys_munmap_validation -96
+  0x208a00 test_sys_mmap_allocates_advances_cursor -96
+  0x208c0c test_syscall_recv_null_topic_out -96
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80800 0x80800 same
+  el0_sync: 0x8166c 0x8166c same
+  syscall_dispatch: 0x112060 0x112060 same
+  sys_recv_handler: 0x111c84 0x111c84 same
+  sys_send_handler: 0x111dc0 0x111dc8 MOVED +8
+  sys_yield_handler: 0x111e60 0x111e64 MOVED +4
+  copy_from_user: 0x112140 0x112140 same
+  copy_to_user: 0x1121c4 0x1121c4 same
+  user_copy_fixup: 0x1122c4 0x1122c4 same
+  task_block_begin: 0x89d68 0x89d68 same
+  scheduler_wake_task_on: 0x8cba0 0x8cba0 same
+  switch_to: 0x80328 0x80328 same
+  schedule: 0x8e8a0 0x8e8a0 same
+  bench_context_switch_on: 0xd45a0 0xd45a0 same
+  bench_ipc_latency_on: 0xd50c0 0xd50c0 same
+  __text_end: 0x34e218 0x34e1b8 MOVED -96

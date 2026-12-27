@@ -1,0 +1,101 @@
+# diff of the disassembly of sys_recv_handler, sys_send_handler and sys_yield_handler (syscall.c.obj, Jetson default image), 725ddacc1 (<) against 88bae3c0f (>); address column removed
+12c12
+< b.eq	4e4 <sys_recv_handler+0x120>  // b.none
+---
+> b.eq	4f0 <sys_recv_handler+0x12c>  // b.none
+21c21
+< tbnz	w1, #0, 4e4 <sys_recv_handler+0x120>
+---
+> tbnz	w1, #0, 4f0 <sys_recv_handler+0x12c>
+25c25
+< tbz	w0, #0, 4e4 <sys_recv_handler+0x120>
+---
+> tbz	w0, #0, 4f0 <sys_recv_handler+0x12c>
+27c27
+< cbz	x0, 4e4 <sys_recv_handler+0x120>
+---
+> cbz	x0, 4f0 <sys_recv_handler+0x12c>
+31c31
+< tbnz	w0, #31, 4e4 <sys_recv_handler+0x120>
+---
+> tbnz	w0, #31, 4f0 <sys_recv_handler+0x12c>
+35,36c35,38
+< cbz	x0, 4e4 <sys_recv_handler+0x120>
+< sub	w0, w23, #0x1
+---
+> cbz	x0, 4f0 <sys_recv_handler+0x12c>
+> mov	w0, #0x1ff                 	// #511
+> sub	w3, w23, #0x1
+> cmp	w3, w0
+38c40,41
+< mov	x3, #0x200                 	// #512
+---
+> csel	w3, w3, w0, ls	// ls = plast
+> mov	x0, #0x200                 	// #512
+40,41c43,44
+< b.ne	470 <sys_recv_handler+0xac>  // b.any
+< b	488 <sys_recv_handler+0xc4>
+---
+> b.ne	47c <sys_recv_handler+0xb8>  // b.any
+> b	494 <sys_recv_handler+0xd0>
+43,45c46,48
+< cmp	w0, w19
+< b.ls	488 <sys_recv_handler+0xc4>  // b.plast
+< cmp	x19, x3
+---
+> cmp	w3, w19
+> b.ls	494 <sys_recv_handler+0xd0>  // b.plast
+> cmp	x19, x0
+48c51
+< and	x2, x19, x2
+---
+> and	x2, x2, x19
+50c53
+< cbnz	w2, 464 <sys_recv_handler+0xa0>
+---
+> cbnz	w2, 470 <sys_recv_handler+0xac>
+55c58
+< cbnz	w0, 4e4 <sys_recv_handler+0x120>
+---
+> cbnz	w0, 4f0 <sys_recv_handler+0x12c>
+60c63
+< cbnz	w0, 4e4 <sys_recv_handler+0x120>
+---
+> cbnz	w0, 4f0 <sys_recv_handler+0x12c>
+65c68
+< cbnz	w0, 4e4 <sys_recv_handler+0x120>
+---
+> cbnz	w0, 4f0 <sys_recv_handler+0x12c>
+80d82
+< nop
+82c84
+< 0000000000000500 <sys_send_handler>:
+---
+> 0000000000000508 <sys_send_handler>:
+93c95
+< tbnz	x0, #63, 594 <sys_send_handler+0x94>
+---
+> tbnz	x0, #63, 59c <sys_send_handler+0x94>
+96c98
+< b.hi	594 <sys_send_handler+0x94>  // b.pmore
+---
+> b.hi	59c <sys_send_handler+0x94>  // b.pmore
+102c104
+< cbnz	w0, 594 <sys_send_handler+0x94>
+---
+> cbnz	w0, 59c <sys_send_handler+0x94>
+111c113
+< cbnz	w0, 594 <sys_send_handler+0x94>
+---
+> cbnz	w0, 59c <sys_send_handler+0x94>
+121,122c123
+< b	584 <sys_send_handler+0x84>
+< nop
+---
+> b	58c <sys_send_handler+0x84>
+124c125
+< 00000000000005a0 <sys_yield_handler>:
+---
+> 00000000000005a4 <sys_yield_handler>:
+131d131
+< nop
