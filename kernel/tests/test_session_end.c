@@ -317,6 +317,38 @@ static bool se_open(uint16_t port, const char *want)
 
 /* ---------- Telnet ---------- */
 
+/* Room in the server's send buffer for its connection to the client. */
+static uint32_t se_server_room(void)
+{
+    uint32_t room = TCP_SND_BUF;
+    sys_prot_t lev = lwip_core_lock();
+    for (struct tcp_pcb *p = tcp_active_pcbs; p != NULL; p = p->next) {
+        if (cl.pcb != NULL && p->local_port == SE_PORT &&
+            p->remote_port == cl.pcb->local_port) {
+            room = tcp_sndbuf(p);
+        }
+    }
+    lwip_core_unlock(lev);
+    return room;
+}
+
+struct se_stall {
+    uint32_t room;
+    uint32_t same;      /* polls in a row that saw this room */
+};
+
+/* The server cannot send on: the client's window is full, and then its own
+ * send buffer. What the session writes now stays in the session's ring. */
+static bool se_stalled(void *ctx)
+{
+    struct se_stall *s = ctx;
+    se_step();
+    const uint32_t room = se_server_room();
+    s->same = room == s->room ? s->same + 1u : 0u;
+    s->room = room;
+    return room < TCP_SND_BUF / 16u && s->same >= 50u;
+}
+
 static void se_telnet_end(void)
 {
     se_close();
@@ -351,6 +383,11 @@ static void se_telnet_kills(const char *name, const char *const lines[][2],
         for (size_t k = 0; ok && k < n; k++) {
             cl.hold = hold_last && k + 1 == n;
             ok = se_say(lines[k][0], lines[k][1]);
+        }
+        if (ok && hold_last) {
+            struct se_stall st = { 0u, 0u };
+            ok = test_wait_until("full send buffer", se_stalled, &st,
+                                 TEST_WAIT_S(10)) >= 0;
         }
         ready += ok ? 1u : 0u;
         killed += se_kill("shell-tcp") ? 1u : 0u;
