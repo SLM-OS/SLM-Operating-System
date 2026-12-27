@@ -1,0 +1,42 @@
+# serial_send issued 2026-12-27T20:37:22.758Z result recorded 2026-12-27T20:37:23.593Z; arguments {"capture_timeout": 180, "capture_until": "CPU 2 speculative store bypass", "data": "ubench", "port_name": "pi-5-2"}
+[Captured 40 lines in 0.7s, pattern 'CPU 2 speculative store bypass' matched]
+ubench
+Lines marked [stop rule] decide ADR 0019's stage 1: every mean must be within its limit.
+They count at the Pi 5's idle clock, 1500 MHz: see `runs at` below.
+System call from EL0 and back, 1000 calls per batch, 200 batches, ns per call:
+  CPU 1 runs at 1499 MHz; counter period 18 ns
+  null                      mean 381.6  min 380.2  p50 381.6  p99 384.6  max 385.0  stamping +0.5  (200000 calls)
+    (history loop on entry from EL0: 24 rounds, dsb nsh, isb; in every line)
+  CPU 1 speculative store bypass: off (SSBS=0) in the kernel, off (SSBS=0) at EL0
+  + handle, 16 bytes in     mean 424.9  min 424.3  p50 424.8  p99 426.4  max 426.5  stamping +0.5  (200000 calls)
+    [stop rule] limit 600 ns: within
+  + handle, 256 bytes in    mean 438.6  min 436.5  p50 436.7  p99 454.5  max 455.8  stamping +0.5  (200000 calls)
+    [stop rule] limit 600 ns: within
+  SYS_YIELD, none ready     mean 591.3  min 581.7  p50 591.6  p99 594.2  max 594.3  stamping +0.5  (200000 calls)
+Round trip between two EL0 tasks, client CPU 1, server CPU 1, 1000 round trips, ns:
+  CPU 1 runs at 1500 MHz; counter period 18 ns
+  receive + reply: the server's calls as planned, three system calls a trip.
+  reply_wait: both in one, two a trip. To compare.
+    8 bytes, receive + reply   mean 2438.5  min 2388  p50 2425  p99 2648  max 3555  (n=1000, switched in 1034/1035)
+    [stop rule] limit 4000 ns: within
+    8 bytes, reply_wait        mean 1998.5  min 1962  p50 2000  p99 2074  max 2092  (n=1000, switched in 1034/1035)
+   64 bytes, receive + reply   mean 2717.3  min 2666  p50 2703  p99 2851  max 4000  (n=1000, switched in 1034/1035)
+    [stop rule] limit 4000 ns: within
+   64 bytes, reply_wait        mean 2266.7  min 2240  p50 2259  p99 2314  max 2314  (n=1000, switched in 1034/1035)
+  256 bytes, receive + reply   mean 3649.1  min 3592  p50 3648  p99 3851  max 5425  (n=1000, switched in 1034/1035)
+    [stop rule] limit 4000 ns: within
+  256 bytes, reply_wait        mean 3172.4  min 3129  p50 3166  p99 3222  max 3240  (n=1000, switched in 1034/1035)
+  CPU 1 speculative store bypass: off (SSBS=0) in the kernel, off (SSBS=0) at EL0
+Round trip between two EL0 tasks, client CPU 1, server CPU 2, 1000 round trips, ns:
+  CPU 1 runs at 1499 MHz; counter period 18 ns
+  CPU 2 runs at 1499 MHz; counter period 18 ns
+  receive + reply: the server's calls as planned, three system calls a trip.
+  reply_wait: both in one, two a trip. To compare.
+    8 bytes, receive + reply   mean 4077.4  min 4018  p50 4074  p99 4185  max 4240  (n=1000, switched in 1034/1034)
+    8 bytes, reply_wait        mean 4105.7  min 4055  p50 4092  p99 4185  max 5685  (n=1000, switched in 1034/1034)
+   64 bytes, receive + reply   mean 4394.5  min 4314  p50 4388  p99 4481  max 4537  (n=1000, switched in 1034/1035)
+   64 bytes, reply_wait        mean 4425.0  min 4351  p50 4425  p99 4500  max 4574  (n=1000, switched in 1034/1035)
+  256 bytes, receive + reply   mean 5537.8  min 5444  p50 5537  p99 5629  max 5666  (n=1000, switched in 1034/1035)
+  256 bytes, reply_wait        mean 5587.5  min 5351  p50 5592  p99 5666  max 5870  (n=1000, switched in 1034/1035)
+  CPU 1 speculative store bypass: off (SSBS=0) in the kernel, off (SSBS=0) at EL0
+  CPU 2 speculative store bypass: off (SSBS=0) in the kernel, off (SSBS=0) at EL0

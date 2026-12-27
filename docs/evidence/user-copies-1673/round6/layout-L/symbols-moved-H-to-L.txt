@@ -1,0 +1,38 @@
+14713 text symbols in A, 14714 in B; only in A: []; only in B: ['layout_test_pad_1673']
+5141 symbols at another address; shifts (bytes: symbols): {96: 5141}
+the first ten that moved, in address order:
+  0x284e60 ub_sys_null +96
+  0x284e80 ub_sys_call +96
+  0x285110 ub_wait_gone +96
+  0x28522c ub_post_stop.part.0 +96
+  0x285270 ub_acquire +96
+  0x2852c8 ub_run_tasks +96
+  0x285688 ub_sys_mark +96
+  0x2857d0 ub_sys_done +96
+  0x28594c ub_sys_reply +96
+  0x285b40 ub_sys_planned +96
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80800 0x80800 same
+  el0_sync: 0x8166c 0x8166c same
+  el0_irq: 0x8183c 0x8183c same
+  syscall_dispatch: 0x112080 0x112080 same
+  sys_recv_handler: 0x111ca4 0x111ca4 same
+  sys_send_handler: 0x111de8 0x111de8 same
+  sys_yield_handler: 0x111e84 0x111e84 same
+  copy_from_user: 0x112180 0x112180 same
+  copy_to_user: 0x112204 0x112204 same
+  user_copy_fixup: 0x112304 0x112304 same
+  bench_user_syscall: 0x2860ec 0x28614c MOVED +96
+  ub_sys_null: 0x284e00 0x284e60 MOVED +96
+  ub_sys_call: 0x284e20 0x284e80 MOVED +96
+  ub_sys_reply_wait: 0x285e80 0x285ee0 MOVED +96
+  ub_sys_receive: 0x285ca0 0x285d00 MOVED +96
+  ub_sys_reply: 0x2858ec 0x28594c MOVED +96
+  task_block_begin: 0x89d68 0x89d68 same
+  task_wake_locked: 0x89da8 0x89da8 same
+  scheduler_wake_task_on: 0x8cba0 0x8cba0 same
+  switch_to: 0x80328 0x80328 same
+  schedule: 0x8e8a0 0x8e8a0 same
+  yield: 0x8f770 0x8f770 same
+  bench_context_switch_on: 0xd45c0 0xd45c0 same
+  __text_end: 0x350920 0x350980 MOVED +96

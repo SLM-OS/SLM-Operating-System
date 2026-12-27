@@ -1,0 +1,38 @@
+14683 text symbols in A, 14714 in B; only in A: ['CSWTCH.154', 'CSWTCH.347', 'CSWTCH.349', 'CSWTCH.383', 'kill_deferring', 'test_syscall_infer_invalid_model', 'xget_bin_active.2', 'xput_bin_active.3']; only in B: ['CSWTCH.167', 'CSWTCH.350', 'CSWTCH.352', 'CSWTCH.386', 'bin_xfer_claim', 'bin_xfer_end', 'bin_xfer_lock', 'console_shell_killed', 'console_shell_release', 'last_seq.0', 'layout_test_pad_1673', 'littlefs_file_open_recorded', 'lua_msg_subs_drop', 'lua_slm_drop_task_states', 'reap_current', 'reap_head', 'reap_lock', 'reap_retry_at', 'reap_running', 'reap_self', 'reap_task', 'reap_task_killed', 'session_reap_cpu0_irqsave', 'session_reap_done', 'session_reap_poll', 'session_reap_post', 'session_reap_release', 'session_reap_unwatch', 'session_reap_watch', 'session_release', 'session_task_killed', 'shell_bin_xfer_release_task', 'shell_io_tcp_abort', 'shell_session_close_resources', 'shell_session_task_killed', 'watch_head', 'watched_task_gone', 'xget_bin_xfer', 'xput_bin_xfer']
+12207 symbols at another address; shifts (bytes: symbols): {4352: 4369, 4096: 4287, 4000: 1534, 3328: 606, 1344: 370, 3296: 290, 3648: 235, 2688: 140, 256: 119, 4048: 55, 96: 51, 3552: 29, 272: 27, 1280: 11, 264: 7, 3424: 5, 112: 3, 3096: 3, 3104: 3, 2552: 3, 3524: 3, 104: 2, 124: 2, 228: 2, 3404: 2, 2528: 2, 3656: 2, 3664: 2, 3652: 2, 4088: 2, 116: 1, 120: 1, 224: 1, 3092: 1, 3088: 1, 3080: 1, 3564: 1, 2556: 1, 2560: 1, 2544: 1, 2540: 1, 2532: 1, 3440: 1, 3856: 1, -675392: 1, 3336: 1, 3332: 1, 3420: 1, 3632: 1, 3660: 1, 3672: 1, 3992: 1, 4256: 1, 4240: 1, 3584: 1, 4792: 1, 4784: 1, 4036: 1, 4032: 1, 4016: 1, 4012: 1, 4020: 1, 4364: 1, 4372: 1, 4376: 1, 4384: 1, 1152: 1, 832: 1, 2624: 1}
+the first ten that moved, in address order:
+  0xcf140 find_command +96
+  0xcf220 dispatch_cmd +96
+  0xcf2c0 parse_line.constprop.0 +96
+  0xcf3d0 session_next_byte +96
+  0xcf560 shell_parse_uint +96
+  0xcf5c4 shell_resolve_path +96
+  0xcf8d0 shell_read_line +96
+  0xcfac0 shell_read_command +96
+  0xcfea4 shell_session_read_raw +96
+  0xcffcc shell_session_poll_interrupt +96
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80800 0x80800 same
+  el0_sync: 0x8166c 0x8166c same
+  el0_irq: 0x8183c 0x8183c same
+  syscall_dispatch: 0x111380 0x112080 MOVED +3328
+  sys_recv_handler: 0x110fa4 0x111ca4 MOVED +3328
+  sys_send_handler: 0x1110e0 0x111de8 MOVED +3336
+  sys_yield_handler: 0x111180 0x111e84 MOVED +3332
+  copy_from_user: 0x111480 0x112180 MOVED +3328
+  copy_to_user: 0x111504 0x112204 MOVED +3328
+  user_copy_fixup: 0x111604 0x112304 MOVED +3328
+  bench_user_syscall: 0x28514c 0x28614c MOVED +4096
+  ub_sys_null: 0x283e60 0x284e60 MOVED +4096
+  ub_sys_call: 0x283e80 0x284e80 MOVED +4096
+  ub_sys_reply_wait: 0x284ee0 0x285ee0 MOVED +4096
+  ub_sys_receive: 0x284d00 0x285d00 MOVED +4096
+  ub_sys_reply: 0x28494c 0x28594c MOVED +4096
+  task_block_begin: 0x89d68 0x89d68 same
+  task_wake_locked: 0x89da8 0x89da8 same
+  scheduler_wake_task_on: 0x8cba0 0x8cba0 same
+  switch_to: 0x80328 0x80328 same
+  schedule: 0x8e8a0 0x8e8a0 same
+  yield: 0x8f770 0x8f770 same
+  bench_context_switch_on: 0xd3b40 0xd45c0 MOVED +2688
+  __text_end: 0x34f880 0x350980 MOVED +4352
