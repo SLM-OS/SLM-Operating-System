@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/host_key.c b/kernel/net/ssh/host_key.c
+index 0265a532b..51ef9afcf 100644
+--- a/kernel/net/ssh/host_key.c
++++ b/kernel/net/ssh/host_key.c
+@@ -400,7 +400,7 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
+             /* Its own code: the size query worked and gave another size
+              * (the bytes are not read), so asking again changes nothing
+              * and the caller must not retry (#1719). */
+-            return HOST_KEY_E_DAMAGED;
++            return HOST_KEY_E_LOAD;
+         } else {
+             uart_printf("[SSHD] host key: cannot read %s%s (%d); not replacing it "
+                         "(`sshd regenerate-host-key` makes a new key)\r\n",

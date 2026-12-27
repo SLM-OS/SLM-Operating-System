@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd_autostart.c b/kernel/net/ssh/sshd_autostart.c
+index 963042309..1199dd357 100644
+--- a/kernel/net/ssh/sshd_autostart.c
++++ b/kernel/net/ssh/sshd_autostart.c
+@@ -192,7 +192,7 @@ static int start_with_hostkey_retry(uint16_t port, uint32_t *attempts_out)
+         int gave_way = 0;
+         if (attempts > 0u && sshd_lifecycle_generation() != gen) {
+             gave_way = SSHD_AUTOSTART_E_SUPERSEDED;
+-        } else if (!net_is_initialized()) {
++        } else if (!net_is_initialized() && false) {
+             gave_way = SSHD_AUTOSTART_E_NET_DOWN;
+         }
+         if (gave_way != 0) {

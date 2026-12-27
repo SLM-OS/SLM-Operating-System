@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd_autostart.c b/kernel/net/ssh/sshd_autostart.c
+index 963042309..7fc65847f 100644
+--- a/kernel/net/ssh/sshd_autostart.c
++++ b/kernel/net/ssh/sshd_autostart.c
+@@ -186,7 +186,7 @@ static int start_with_hostkey_retry(uint16_t port, uint32_t *attempts_out)
+     uint32_t attempts = 0;
+     uint32_t gen = 0;           /* sshd's lifecycle counter after our attempt */
+     while (attempts < SSHD_AUTOSTART_HOSTKEY_ATTEMPTS) {
+-        const bool locked = shell_mutation_lock();
++        const bool locked = false;
+         /* What happened since the lock was last held here (see the comment
+          * above). */
+         int gave_way = 0;

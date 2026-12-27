@@ -10,7 +10,12 @@ addresses by `<mac>` (`scripts/check-evidence-scrub.py --fix`; the bare
 Each run is `make test RUNTIME_TEST=OFF NET_SSHD=ON TEST_FILTER=<16 tests>` on
 QEMU ARM64; the `.out.log` file is `build/test-output.log` of that run. The
 mutations were made on commit `d387eed71` and reverted afterwards; each
-`mutation-X.diff` is the `git diff` of the mutated tree.
+`mutation-X.diff` is the `git diff` of the mutated tree. The banner in each
+log names the tree it ran on: the three mutation logs read
+`d387eed71-dirty`, and `fixed.out.log` reads `997490378-dirty`, the commit
+before `d387eed71` with the change not yet committed. No log of this round
+ran on a clean commit. The round-3 proofs below repeat these mutations on a
+committed tree and replace them as the proof for the final code.
 
 | File | Tree | Result |
 |------|------|--------|
@@ -54,10 +59,19 @@ Notes:
 
 Review round 2 added twelve tests. Each run is
 `make test RUNTIME_TEST=OFF NET_SSHD=ON TEST_FILTER=<tests>` on QEMU ARM64.
-The mutations were made on the round-2 tree (commit `0e6cb2827` with
-`origin/main` merged in) and reverted afterwards. The self-review commit
-`8528c10ed` that followed changed comments and wiped two key copies; the
-mutation runs were not repeated on it.
+The mutations were made on an uncommitted round-2 tree and reverted
+afterwards: the banners of the mutation logs read `a2baa4af5-dirty`, those
+of the two unmutated runs `53b9c9eee-dirty`. No log of this round ran on a
+clean commit. The commit that followed, `8528c10ed`, was more than a
+comment change: it added these proof files, made
+`test_sshd_hostkey_retry.c` wipe its copies of the host key when a test
+ends, corrected comments in the eight source files it touched (among them
+the claim that the linker drops test hooks from production kernels) and
+changed `docs/ssh.md`.
+The mutation runs were not repeated on it. The round-3 proofs below repeat
+mutations D to I on a committed tree (m16, m17, m18, m05, m06, m10, m24,
+m19) and add one for the key-copy wipe (m20); they replace this round as
+the proof for the final code.
 
 | File | Tree | Tests that fail |
 |------|------|-----------------|
@@ -71,6 +85,102 @@ mutation runs were not repeated on it.
 | `mutation-G` | the SSH-session test does not pause the caller's shell lock | `test_user_mgmt_refused_in_ssh_session_under_shell_lock` |
 | `mutation-H` | `sshd_autostart()` calls `sshd_start()` once, without the retry | `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting` |
 | `mutation-I` | the retry fixture regenerates a key instead of putting the saved key and `.pub` back | `test_retry_fixture_puts_key_and_pub_back` |
+
+## Round 3 fix-proofs (`fix-proofs/round-3/`), 2026-12-27
+
+These are the proofs for the final code. Every run is on commit
+`74c29051f` (the round-2 review fixes), a clean committed tree with one
+mutation applied through the Edit tool and reverted afterwards. Each
+`mNN-*.out.log` starts with a header that names the commit, the diff
+applied (with its sha256), the `make` command and its exit code; the rest
+is `build/test-output.log` of that run. Each `mNN-*.diff` is the `git diff`
+of the mutated tree, so `git apply -R` of it is the fix.
+
+- **The final head.** `origin/main` was merged in after these runs
+  (`8d41dc0d9`). Every diff still applies to that head (`git apply --check`
+  passes for all 26). Of the eight files the diffs touch, the merge changed
+  one, `kernel/tests/test_harness.c`, by one added line outside the lines
+  the diffs touch. The mutation runs were not repeated on the merge; the
+  full suites on the final head are in `gates/`.
+- **Test sets.** `TEST_FILTER` takes at most 16 names, so the tests are in
+  three sets: `P.filter` (16 tests: the commands, the names, `ktest`, the
+  fixtures of `test_sshd.c`), `Q.filter` (16: host key codes, the retry,
+  the retry fixtures) and `T.filter` (7: the autostart entry and giving
+  way). Unmutated, all pass: `fixed-P.out.log` 16 of 16, `fixed-Q.out.log`
+  16 of 16, `fixed-T.out.log` 7 of 7, none ignored.
+- **Every mutated run failed** (`make` exit code 2), with these tests
+  failing and the others of its set passing:
+
+| Proof | Set | Mutation | Tests that fail |
+|-------|-----|----------|-----------------|
+| `m01` | P | the console check is `shell_session_current()->id == 0` instead of the session's console binding | `test_user_mgmt_refused_for_task_without_session`, `test_user_mgmt_runs_on_console`, `test_user_mgmt_runs_on_live_console_binding`, `test_user_mgmt_bad_names_refused`, `test_user_mgmt_fixture_puts_password_file_back`, `test_adduser_writes_to_session` |
+| `m02` | P | the three commands never refuse | `test_user_mgmt_refused_in_network_session`, `..._in_ssh_session`, `..._in_ssh_session_under_shell_lock`, `..._for_task_without_session`, `test_user_mgmt_runs_on_live_console_binding`, `test_adduser_writes_to_session` |
+| `m03` | P | the three commands always refuse | `test_user_mgmt_runs_on_console`, `test_user_mgmt_runs_on_live_console_binding`, `test_user_mgmt_bad_names_refused`, `test_user_mgmt_fixture_puts_password_file_back`, `test_adduser_writes_to_session` |
+| `m04` | P | every name is accepted | `test_bad_names_are_refused_and_not_written`, `test_user_mgmt_bad_names_refused` |
+| `m05` | P | `ktest` puts back only a console binding | `test_ktest_keeps_network_session_binding`, `test_ktest_keeps_unbound_task_unbound` |
+| `m06` | P | `ktest` puts no binding back | the three `test_ktest_keeps_*` tests |
+| `m07` | P | no single-run guard: a second `ktest` starts while one runs (C3) | `test_ktest_refuses_second_run`; the second run it then starts is unfiltered, so the log holds a whole suite run (1.7 MB) |
+| `m08` | P | the user-management fixture removes the password file instead of putting the saved one back (C4) | `test_user_mgmt_fixture_puts_password_file_back` |
+| `m09` | P | the session fixture frees every connection slot, not only its own (C1) | `test_session_fixture_leaves_client_slot` |
+| `m10` | P | the SSH-session test does not pause the caller's shell lock | `test_user_mgmt_refused_in_ssh_session_under_shell_lock` |
+| `m11` | Q | every failed start is retried, not only `SSHD_E_HOSTKEY_READ` | `test_host_key_wrong_size_is_damaged_without_a_read`, `test_autostart_damaged_key_is_not_retried`, `test_autostart_jitter_only_refusal_is_not_retried`, `test_autostart_entropy_refusal_from_key_load_is_not_retried` |
+| `m12` | Q | two attempts instead of three | `test_autostart_two_failed_key_reads_still_start`, `test_autostart_three_failed_key_reads_refuse`, `test_autostart_attempt_holds_shell_lock_wait_does_not` |
+| `m13` | Q | a missing key is reported as a read failure | `test_autostart_missing_key_is_generated_not_retried`, `test_autostart_entropy_refusal_from_key_load_is_not_retried` |
+| `m14` | Q | a failed read is treated as a missing key (a new key would replace the stored one) | `test_host_key_damaged_and_unreadable_have_own_codes`, `test_host_key_short_read_is_a_read_failure`, the three `test_autostart_*_failed_key_read*` tests, `test_autostart_short_key_read_is_retried`, `test_autostart_attempt_holds_shell_lock_wait_does_not` |
+| `m15` | Q | a wrong-size key is reported as a read failure | `test_host_key_damaged_and_unreadable_have_own_codes`, `test_host_key_wrong_size_is_damaged_without_a_read`, `test_autostart_damaged_key_is_not_retried` |
+| `m16` | Q | a short read is reported as a wrong-size key | `test_host_key_short_read_is_a_read_failure`, `test_host_key_wrong_size_is_damaged_without_a_read`, `test_autostart_short_key_read_is_retried` |
+| `m17` | Q | an attempt does not take the shell mutation lock | `test_autostart_attempt_holds_shell_lock_wait_does_not` |
+| `m18` | Q | the lock is held across the waits | `test_autostart_attempt_holds_shell_lock_wait_does_not` |
+| `m19` | Q | the retry fixture regenerates a key instead of putting the saved key, `.pub` and conf back (C6) | `test_retry_fixture_puts_key_pub_and_conf_back` |
+| `m20` | Q | the retry fixture does not wipe its copy of the host key (the wipe of `8528c10ed`) | `test_retry_fixture_puts_key_pub_and_conf_back` |
+| `m21` | Q | a missing NIC counts as a failure, not as a skip | `test_retry_fixture_skips_only_without_nic_or_carrier` |
+| `m22` | Q | the suite end shuts down a network stack it did not start (C5) | `test_retry_suite_end_keeps_network_it_did_not_start` |
+| `m23` | Q | the fixture ignores the listener that `net_init()` restores (C5) | `test_retry_fixture_leaves_listener_net_init_restores` |
+| `m24` | T | `sshd_autostart()` starts once, without the retry | `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting` |
+| `m25` | T | the retry ignores an `sshd start` or `sshd stop` made during a wait (C2) | `test_autostart_gives_way_to_stop_during_first_wait`, `..._second_wait`, `test_autostart_gives_way_to_start_on_another_port` |
+| `m26` | T | the retry ignores the network going down during a wait (C2) | `test_autostart_stops_when_network_goes_down_during_wait` |
+
+Where each round-2 review finding is proved:
+
+| Finding | Proof |
+|---------|-------|
+| C1 fixture freed live connections | `m09` |
+| C2 retry undid `sshd stop`, ignored the network going down | `m25`, `m26`; `test_autostart_keeps_trying_after_net_restart_during_wait` is the positive case (passes in `fixed-T`) |
+| C3 second `ktest` while the lock is paused | `m07` |
+| C4 fixture removed the password file | `m08` |
+| C5 fixture and the listener `net_init()` restores; which network the suite may stop | `m22`, `m23`, `m21` |
+| C6 fixture test did not compare the conf or cover an absent `.pub` | `m19`, `m20` (the test is the fix; it fails when the fixture loses any of the three files or keeps the key copy) |
+| C7 test code in production images | no mutation: `gates/symbols-*.txt` below |
+| C8 comments and docs | no proof (text only) |
+| Console check, names, always-refuse | `m01` to `m04` |
+| Retry only for `SSHD_E_HOSTKEY_READ`, entropy never retried, three attempts, missing key against failed read | `m11` to `m16` |
+| Round-2 mutations D, E, E2, F, F2, G, H, I, rerun | `m16`, `m17`, `m18`, `m05`, `m06`, `m10`, `m24`, `m19` |
+
+Changes of round 3 that have no mutation proof, because they change only
+test code or text and no behaviour of the image: the stack-cycling tests
+skip while a telnet or SSH session is open (it would be cut off; the skip
+shows as IGNORE in the log), the `secure_zero` of the tests' stack copies
+other than the fixture's (m20 covers the fixture's), the comment and doc
+corrections, and the removal of `sshd_autostart_test_start` from production
+builds (shown by the symbol lists).
+
+## Gate runs on the merged head (`gates/`), 2026-12-27
+
+Run through a login shell on `8d41dc0d9`, the round-3 fixes with
+`origin/main` merged in, one after the other. The banners read
+`8d41dc0d9-dirty`: the build counts untracked files, and the round-3 proof
+files were in the tree, not yet committed. No tracked file differed from
+the commit when the runs started. The commits after `8d41dc0d9` on this
+branch add files under `docs/evidence/` only.
+
+| File | Command | Result |
+|------|---------|--------|
+| `make-test.log`, `make-test.test-output.log` | `bash -lc 'make test'` | exit 0, `[PASS] All test suites passed!` |
+| `make-test-NET_SSHD.log`, `make-test-NET_SSHD.test-output.log` | `bash -lc 'make test NET_SSHD=ON'` | exit 0, `[PASS] All test suites passed!`; none of the tests of this change is ignored |
+| `check-braces.log` | `bash -lc 'make check-braces'` | exit 0, 0 violations |
+
+Each `.log` is the output of `make` with a last line `rc=<exit code>`; each
+`.test-output.log` is `build/test-output.log` of that run.
 
 ## Board runs after the merge of #1894 (`round-2/merged-e8b1736e7/`), 2026-12-27
 

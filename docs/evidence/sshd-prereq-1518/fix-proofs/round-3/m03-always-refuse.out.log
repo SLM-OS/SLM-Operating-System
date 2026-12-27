@@ -1,0 +1,263 @@
+### fix-proof m03-always-refuse, 2026-12-27T09:16:53Z
+### commit 74c29051f67853e14e5ca20985e98f0609ff6809
+### working tree: that commit with m03-always-refuse.diff applied (sha256 c2a2d96b30926b3b...), nothing else changed:
+###    kernel/net/ssh/passwd_shell.c | 2 +-
+###    1 file changed, 1 insertion(+), 1 deletion(-)
+### make test RUNTIME_TEST=OFF NET_SSHD=ON TEST_FILTER=test_bad_names_are_refused_and_not_written,test_ktest_refuses_second_run,test_ktest_keeps_network_session_binding,test_ktest_keeps_unbound_task_unbound,test_ktest_keeps_console_binding,test_user_mgmt_refused_in_network_session,test_user_mgmt_refused_in_ssh_session,test_user_mgmt_refused_in_ssh_session_under_shell_lock,test_user_mgmt_refused_for_task_without_session,test_user_mgmt_runs_on_console,test_user_mgmt_runs_on_live_console_binding,test_user_mgmt_bad_names_refused,test_user_mgmt_fixture_puts_password_file_back,test_session_fixture_leaves_client_slot,test_adduser_writes_to_session,test_host_key_read_error_keeps_key
+### make exit code 2; below: build/test-output.log of the run
+S
+[BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40c765d0
+
+========================================
+  SLM-OS v0.4.0 build 20261227091454 (74c29051f-dirty)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL1 on QEMU virt
+[INFO] DTB parsed successfully at 0x40c765d0
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x40000000 - 0x80000000 (1024 MB)
+  UART:      0x9000000 (IRQ 33)
+  GIC dist:  0x8000000
+  GIC cpu:   0x8010000
+  CPUs:      4
+  Timer IRQ: 30
+  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x40000000 - 0x40368da0
+  .data:   0x40930000 - 0x4095b600
+  .bss:    0x40960000 - 0x42a4e000
+  End:     0x42a60000
+  RAM:     0x40000000 - 0x80000000 (1024 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x409bf000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x409ba003 (covers VA 0x0)
+  L1[1]: 0x409bb003 (covers VA 0x40000000)
+  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x40c76000-0x40c79000 (7976 bytes) is clear of every free block (heap starts 0x42a60000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x42a60000 - 0x80000000
+  Total pages:     251296 (1005184 KB)
+  Free pages:      251296 (1005184 KB)
+  Used pages:      0 (0 KB)
+  Reserved:        10848 pages (kernel)
+
+  Free list distribution:
+    Order  5 (  128 KB): 1 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order 10 ( 4096 KB): 1 blocks
+    Order 12 (16384 KB): 1 blocks
+    Order 14 (65536 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 40 of 32 needed)
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x42c00000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: 00:01.0 BAR1 assigned 0x10010000 (size 0x1000)
+[INFO] pcie: 00:01.0 BAR4 assigned 0x10014000 (size 0x4000)
+[INFO] pcie: 00:02.0 BAR0 assigned 0x10018000 (size 0x100)
+[INFO] pcie: qemu-gpex backend, 3 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_bad_names_are_refused_and_not_written,test_ktest_refuses_second_run,test_ktest_keeps_network_session_binding,test_ktest_keeps_unbound_task_unbound,test_ktest_keeps_console_binding,test_user_mgmt_refused_in_network_session,test_user_mgmt_refused_in_ssh_session,test_user_mgmt_refused_in_ssh_session_under_shell_lock,test_user_mgmt_refused_for_task_without_session,test_user_mgmt_runs_on_console,test_user_mgmt_runs_on_live_console_binding,test_user_mgmt_bad_names_refused,test_user_mgmt_fixture_puts_password_file_back,test_session_fixture_leaves_client_slot,test_adduser_writes_to_session,test_host_key_read_error_keeps_key repeat=1 source=build index=3887
+ktest: busy: another test run is in progress
+  [ITER 1/1]  [PASS] test_ktest_refuses_second_run (2862 us)
+  [ITER 1/1]  [PASS] test_ktest_keeps_network_session_binding (1076 us)
+  [ITER 1/1]  [PASS] test_ktest_keeps_unbound_task_unbound (304 us)
+  [ITER 1/1]  [PASS] test_ktest_keeps_console_binding (238 us)
+
+[TEST] Writers report a failed close (#1579)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+  host key: 9 of 9 loads with a failed read refused, key kept
+[SSHD] host key: /mnt/files/etc/ssh/host_ed25519_key is not 64 bytes; not replacing it (`sshd regenerate-host-key` makes a new key)
+  [ITER 1/1]  [PASS] test_host_key_read_error_keeps_key (63142 us)
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/tests/test_sshd.c:1100 - adduser: refused: user management runs on the serial console only (#1518)
+
+  [ITER 1/1]  [FAIL] test_adduser_writes_to_session (1791 us)
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+  [ITER 1/1]  [PASS] test_user_mgmt_refused_in_network_session (1554098 us)
+[INFO] Task 'ssh_writer' (id=7) exiting
+[INFO] Task 'ssh_writer' (id=8) exiting
+[INFO] Task 'ssh_writer' (id=9) exiting
+  [ITER 1/1]  [PASS] test_user_mgmt_refused_in_ssh_session (1384631 us)
+[INFO] Task 'ssh_writer' (id=10) exiting
+[INFO] Task 'ssh_writer' (id=11) exiting
+[INFO] Task 'ssh_writer' (id=12) exiting
+  [ITER 1/1]  [PASS] test_user_mgmt_refused_in_ssh_session_under_shell_lock (1375525 us)
+adduser: refused: user management runs on the serial console only (#1518)
+passwd: refused: user management runs on the serial console only (#1518)
+deluser: refused: user management runs on the serial console only (#1518)
+  [ITER 1/1]  [PASS] test_user_mgmt_refused_for_task_without_session (1305477 us)
+  adduser mallory mallory-pw: returned -13 on the console
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/tests/test_sshd.c:1430 - adduser mallory mallory-pw
+  [ITER 1/1]  [FAIL] test_user_mgmt_runs_on_console (1380756 us)
+adduser: refused: user management runs on the serial console only (#1518)
+passwd: refused: user management runs on the serial console only (#1518)
+deluser: refused: user management runs on the serial console only (#1518)
+adduser: refused: user management runs on the serial console only (#1518)
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/tests/test_sshd.c:1460 - adduser mallory mallory-pw
+  [ITER 1/1]  [FAIL] test_user_mgmt_runs_on_live_console_binding (1304353 us)
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/tests/test_sshd.c:1516 - adduser "": rc=-13, file 194 bytes (was 194): adduser: refused: user management runs on the serial console only (#1518)
+
+  [ITER 1/1]  [FAIL] test_user_mgmt_bad_names_refused (531524 us)
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-345b7aec-c8817753b4554d5f/kernel/tests/test_sshd.c:1574 - the test in between did not change the file
+  [ITER 1/1]  [FAIL] test_user_mgmt_fixture_puts_password_file_back (1062054 us)
+[INFO] Task 'ssh_writer' (id=13) exiting
+  [ITER 1/1]  [PASS] test_session_fixture_leaves_client_slot (18975 us)
+  [ITER 1/1]  [PASS] test_bad_names_are_refused_and_not_written (821343 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_bad_names_are_refused_and_not_written: runs=1 passed=1 failed=0 ignored=0 us min=821343 avg=821343 max=821343
+[FILTER] [PASS] test_ktest_refuses_second_run: runs=1 passed=1 failed=0 ignored=0 us min=2862 avg=2862 max=2862
+[FILTER] [PASS] test_ktest_keeps_network_session_binding: runs=1 passed=1 failed=0 ignored=0 us min=1076 avg=1076 max=1076
+[FILTER] [PASS] test_ktest_keeps_unbound_task_unbound: runs=1 passed=1 failed=0 ignored=0 us min=304 avg=304 max=304
+[FILTER] [PASS] test_ktest_keeps_console_binding: runs=1 passed=1 failed=0 ignored=0 us min=238 avg=238 max=238
+[FILTER] [PASS] test_user_mgmt_refused_in_network_session: runs=1 passed=1 failed=0 ignored=0 us min=1554098 avg=1554098 max=1554098
+[FILTER] [PASS] test_user_mgmt_refused_in_ssh_session: runs=1 passed=1 failed=0 ignored=0 us min=1384631 avg=1384631 max=1384631
+[FILTER] [PASS] test_user_mgmt_refused_in_ssh_session_under_shell_lock: runs=1 passed=1 failed=0 ignored=0 us min=1375525 avg=1375525 max=1375525
+[FILTER] [PASS] test_user_mgmt_refused_for_task_without_session: runs=1 passed=1 failed=0 ignored=0 us min=1305477 avg=1305477 max=1305477
+[FILTER] [FAIL] test_user_mgmt_runs_on_console: runs=1 passed=0 failed=1 ignored=0 us min=1380756 avg=1380756 max=1380756
+[FILTER] [FAIL] test_user_mgmt_runs_on_live_console_binding: runs=1 passed=0 failed=1 ignored=0 us min=1304353 avg=1304353 max=1304353
+[FILTER] [FAIL] test_user_mgmt_bad_names_refused: runs=1 passed=0 failed=1 ignored=0 us min=531524 avg=531524 max=531524
+[FILTER] [FAIL] test_user_mgmt_fixture_puts_password_file_back: runs=1 passed=0 failed=1 ignored=0 us min=1062054 avg=1062054 max=1062054
+[FILTER] [PASS] test_session_fixture_leaves_client_slot: runs=1 passed=1 failed=0 ignored=0 us min=18975 avg=18975 max=18975
+[FILTER] [FAIL] test_adduser_writes_to_session: runs=1 passed=0 failed=1 ignored=0 us min=1791 avg=1791 max=1791
+[FILTER] [PASS] test_host_key_read_error_keeps_key: runs=1 passed=1 failed=0 ignored=0 us min=63142 avg=63142 max=63142
+
+[PDW] end of run: checks resume=29 exit=29 first-run=13 first-exit=13 owner=84 early-ret=11176
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/29 exit=0/29 first-run=0/10 first-exit=0/10 owner=0/78 early-ret=0/4288
+[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/2302
+[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/2286
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/2300
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[FAIL] 5 total failure(s)
+[INFO] Exiting via semihosting...

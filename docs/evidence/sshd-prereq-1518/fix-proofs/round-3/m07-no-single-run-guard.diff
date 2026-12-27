@@ -1,0 +1,16 @@
+diff --git a/kernel/tests/test_harness.c b/kernel/tests/test_harness.c
+index 282b9a864..03c21f9a8 100644
+--- a/kernel/tests/test_harness.c
++++ b/kernel/tests/test_harness.c
+@@ -721,9 +721,8 @@ static uint32_t g_run_busy;
+ 
+ static bool harness_run_begin(void)
+ {
+-    uint32_t expected = 0;
+-    return __atomic_compare_exchange_n(&g_run_busy, &expected, 1u, false,
+-                                       __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
++    __atomic_store_n(&g_run_busy, 1u, __ATOMIC_RELEASE);
++    return true;
+ }
+ 
+ static void harness_run_end(void)

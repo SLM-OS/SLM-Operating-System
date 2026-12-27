@@ -1,0 +1,13 @@
+diff --git a/kernel/tests/test_sshd_hostkey_retry.c b/kernel/tests/test_sshd_hostkey_retry.c
+index 462a2fc76..b0346c4c3 100644
+--- a/kernel/tests/test_sshd_hostkey_retry.c
++++ b/kernel/tests/test_sshd_hostkey_retry.c
+@@ -218,7 +218,7 @@ static bool put_back(struct lfs_mount *files, const struct kept_file *f)
+  * other failure with a driver registered is a failure. */
+ static const char *rt_net_init_skip(int rc, bool have_driver)
+ {
+-    if (!have_driver) {
++    if (!have_driver && rc == NET_E_LINK_DOWN) {
+         return "no NIC driver on this platform";
+     }
+     if (rc == NET_E_LINK_DOWN) {

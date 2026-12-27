@@ -1,0 +1,12 @@
+diff --git a/kernel/tests/test_sshd_hostkey_retry.c b/kernel/tests/test_sshd_hostkey_retry.c
+index 462a2fc76..27ee17b03 100644
+--- a/kernel/tests/test_sshd_hostkey_retry.c
++++ b/kernel/tests/test_sshd_hostkey_retry.c
+@@ -369,7 +369,6 @@ static struct rt_ended rt_end(void)
+         rt.files = NULL;
+     }
+     /* A board's real private key was in here. */
+-    memset(rt.key.data, 0, sizeof(rt.key.data));
+     rt.key.len = -1;
+     sshd_invalidate_hostkey();
+     return e;
