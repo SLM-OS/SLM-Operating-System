@@ -1,0 +1,12 @@
+# scripts/tests/test-check-ubench-code.sh with ../final/c10c-checker-loses-a-mask-kept-on-the-stack.diff applied to 56eec80eb (2026-12-27T15:49:23Z)
+FAIL: the unoptimised good image was rejected
+check-ubench-code: syscall_dispatch: a csdb that is not part of a mask sequence (cmp; sbc/ngc; csdb; and with the mask)
+check-ubench-code: sys_send_handler: a csdb that is not part of a mask sequence (cmp; sbc/ngc; csdb; and with the mask)
+check-ubench-code: sys_recv_handler: a csdb that is not part of a mask sequence (cmp; sbc/ngc; csdb; and with the mask)
+check-ubench-code: sys_log_handler: a csdb that is not part of a mask sequence (cmp; sbc/ngc; csdb; and with the mask)
+check-ubench-code: copy_from_user: 0 masked index, expected at least 1
+check-ubench-code: copy_to_user: 0 masked index, expected at least 1
+check-ubench-code: strncpy_from_user: 0 masked index, expected at least 1
+check-ubench-code: rust_infer: no masked index (cmp; sbc/ngc; csdb; and) in it or in a loader8registry function within 6 calls
+check-ubench-code: FAIL: a hardening step of the system call path is missing, and the figures of `ubench` would not be those of the calls ADR 0019 plans
+exit status 1

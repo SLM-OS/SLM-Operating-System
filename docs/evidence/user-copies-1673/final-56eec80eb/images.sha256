@@ -1,0 +1,10 @@
+# sha256 of the board images built from 56eec80eb (2026-12-27 14:56Z to 15:03Z, clean tree: the build stamp has no -dirty).
+# testA/testB: test kernels with TEST_FILTER (first 16 and last 4 of the 20 tests); ubench: USER_BENCH=ON; head: the default image.
+833ae2a9cd91c86d527db35e6c2cbbec4a912c327c8f4b859715e9b90ae413d6  build/r7-jetson-head/slmos.bin
+6c6c2b21453e66926eacbedc1c7ce6c41b872cdb3e320e331358b28c6b6f7e55  build/r7-jetson-testA/slmos.bin
+bae70a2d91e2f995709228a470ed5d66f542ddd1259faf7233ba3c58472e17ff  build/r7-jetson-testB/slmos.bin
+65179c7b63411a4c70f8789456726ceb828ab690a637a561a44b835b916e5149  build/r7-jetson-ubench/slmos.bin
+92faf5775991b39473eda82e96974d2ad404b2f6918f32572e2f66ec74e74d98  build/r7-pi5-head/slmos.bin
+51c27d856df092712721c054425322e99fb9deb71b1aa726e160ee5a6845c689  build/r7-pi5-testA/slmos.bin
+c8dded502920384b8ab5d899dfc2e77da492b30e4aa2bfa65c0d462b892ce724  build/r7-pi5-testB/slmos.bin
+744a39db9b9b6d52423b19f144ca6326263b5ed4bd992e98237bc3c11c58c451  build/r7-pi5-ubench/slmos.bin

@@ -162,7 +162,7 @@ new entry in the boot L1 table itself would not be, so there is none
   first user process`). Mapping into an entry that exists is unaffected.
 
 A boot prints, for example on QEMU,
-`vmm: kernel level-1 table: 35 of 256 slots in use before the first user
+`vmm: kernel level-1 table: 37 of 256 slots in use before the first user
 process`. Tests: `test_kernel_l1_is_closed_after_the_first_process` and
 `test_no_user_table_after_a_failed_l1_prepare` (`kernel/tests/test_uaccess.c`);
 the panic itself is taken in `make test-user-copies`

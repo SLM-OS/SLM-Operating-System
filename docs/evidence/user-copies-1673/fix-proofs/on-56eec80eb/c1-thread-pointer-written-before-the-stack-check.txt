@@ -1,0 +1,27 @@
+# make test-user-copies with ../final/c1-thread-pointer-written-before-the-stack-check.diff applied to 56eec80eb (2026-12-27T15:49:31Z)
+Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
+    Finished `release` profile [optimized] target(s) in 0.02s
+Building test kernel...
+cmake --build build/kernel-test-uc-slot-trace
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:917:66: warning: "/*" within comment [-Wcomment]
+  917 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1279:44: warning: "/*" within comment [-Wcomment]
+ 1279 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1396:32: warning: "/*" within comment [-Wcomment]
+ 1396 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+check-ubench-code: PASS (23 functions)
+Creating slmos.bin
+flock: getting lock took 0.000004 seconds
+flock: executing make
+[FILTER] [FAIL] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=0 failed=1 ignored=0 us min=10926 avg=10926 max=10926
+[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=15452 avg=15452 max=15452
+[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=6364 avg=6364 max=6364
+[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=1434 avg=1434 max=1434
+[FAIL] test-user-copies uc-slot-trace (qemu rc=1, build/sched-wake-uc-slot-trace.log)
+make[1]: *** [Makefile:2508: _sched-wake-run] Error 1
+make: *** [Makefile:2543: test-user-copies] Error 2
+# exit status 2

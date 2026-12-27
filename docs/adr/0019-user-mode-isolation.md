@@ -440,6 +440,17 @@ nothing a user sees; (d) is the visible step.
     loaded for 500 ms, so 0.5 to 1 s after the work starts. It did not raise it during this
     run, which took under a second. A short burst, or work that leaves the CPU partly
     idle, therefore runs at the slower speed.
+  - *Note of 2026-12-27 (facts only; the text above is unchanged).* Part (a) made the
+    copy routines and the entry path real, and they were measured on its final code
+    (`56eec80eb`, three cold boots per board, the Jetson at `clocks fixed`). The slowest
+    figures are again the Pi 5's: 0.447 µs for a system call (256 bytes) and 3.70 µs
+    for a same-CPU round trip (256 bytes); the Jetson's slowest same-CPU round trip is
+    2.18 µs. Every figure is within the rule's limits and more than 5 % below them, so
+    the rule is not hit. They are no longer the 0.375 and 3.53 µs given above, and the
+    Pi 5's figures are above the planning values
+    ([note under Cost basis](#cost-basis)). Handles and the `call` / `receive` /
+    `reply` calls are still the model's
+    ([figures](../evidence/user-copies-1673/README.md#ubench-system-call-and-round-trip-final-rounds)).
 
 **Stage 2: CPU inference in a model process** ([#1674](https://github.com/SLM-OS/SLM-Operating-System/issues/1674), not started). The runtime splits
 into a kernel part (policies, model memory, router) and an inference crate (GGUF,
@@ -627,6 +638,22 @@ the Jetson is faster than the planning values. At its idle clocks (one run, at
 `417febf3a`) a system call takes about the planning value, 0.40 to 0.42 µs, but round
 trips take longer: 3.70 µs on one CPU and 6.74 µs across CPUs for 64 bytes, 5.06 and
 8.22 µs for 256 bytes. Costs derived from round trips do not hold there.
+
+*Note of 2026-12-27 (facts only; the paragraph and the table above are unchanged).*
+With the real copy routines and entry path of part (a), measured on pi-5-2 at 1500 MHz
+on `56eec80eb` (three cold boots, range of the boot means), the Pi 5 exceeds its
+planning values: a system call takes 0.425 µs with 16 bytes and 0.438 to 0.447 µs with
+256 bytes (planning value 0.4 µs); a same-CPU round trip takes 2.72 to 2.73 µs with
+64 bytes (2.7 µs) and 3.64 to 3.70 µs with 256 bytes (3.6 µs); across CPUs it takes
+4.39 to 4.41 µs with 64 bytes (4.4 µs, exceeded on two boots of three) and 5.52 to
+5.55 µs with 256 bytes (5.6 µs, the one value kept). So the sentence above, that no
+figure exceeds its planning value, holds for the model of 2026-12-25 and not for these
+figures. The Jetson at `clocks fixed` stays under every planning value (0.162 and
+0.167 µs; 1.60 and 2.18 µs on one CPU; 3.05 and 3.79 µs across CPUs). The stop rule's
+limits (0.6 and 4 µs) are met. Whether the costs this ADR derives from the planning
+values stand, or are worked out again, is with the owner; nothing else in this ADR was
+changed for it
+([figures and captures](../evidence/user-copies-1673/README.md#ubench-system-call-and-round-trip-final-rounds)).
 
 The measured figures are means of 5 cold boots on jetson-nano-1 at fixed clocks and on
 pi-5-2 at its idle clock ([method and results](../benchmarks.md#user-mode-system-call-and-round-trip-ubench),

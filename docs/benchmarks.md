@@ -292,26 +292,44 @@ it, using numbers written out in the test:
 The counters exist in test kernels only. The clock speed in the `runs at` line is not
 compared.
 
-**Results with the real copy routines**, 2026-12-26 (Jetson) and 2026-12-27
-(Pi 5): three cold boots per board, range of the three boot means; jetson-nano-1
-with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz, both commit `3b0269c2d`
-([every line and the captures](evidence/user-copies-1673/README.md#ubench-system-call-and-round-trip)):
+**Results with the real copy routines**, 2026-12-27, commit `56eec80eb` (the
+final code of part (a)): three cold boots per board, one `ubench` per boot, range
+of the three boot means; jetson-nano-1 with `clocks fixed` (1728 MHz on every
+core, read before and after each run, 0 clock changes) and pi-5-2 at 1500 MHz
+([every line, the earlier rounds and the captures](evidence/user-copies-1673/README.md#ubench-system-call-and-round-trip-final-rounds)):
 
-| Figure | Jetson | Pi 5 | Limit |
-|---|---|---|---|
-| System call, 16 bytes | 0.161 to 0.162 µs | 0.414 µs | 0.6 µs |
-| System call, 256 bytes | 0.165 to 0.166 µs | 0.425 to 0.432 µs | 0.6 µs |
-| Round trip, one CPU, 8 bytes | 1.428 to 1.439 µs | 2.467 to 2.480 µs | 4 µs |
-| Round trip, one CPU, 64 bytes | 1.584 to 1.588 µs | 2.754 to 2.771 µs | 4 µs |
-| Round trip, one CPU, 256 bytes | 2.147 to 2.161 µs | 3.754 to 3.762 µs | 4 µs |
-| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.84 / 3.10 / 3.76 µs | 4.17 / 4.49 / 5.61 µs | none |
+| Figure | Jetson | Pi 5 | Limit | Planning value (ADR 0019) |
+|---|---|---|---|---|
+| System call, 16 bytes | 0.162 µs | 0.425 µs | 0.6 µs | 0.4 µs |
+| System call, 256 bytes | 0.166 to 0.167 µs | 0.438 to 0.447 µs | 0.6 µs | 0.4 µs |
+| Round trip, one CPU, 8 bytes | 1.430 to 1.464 µs | 2.430 to 2.439 µs | 4 µs | 2.7 µs |
+| Round trip, one CPU, 64 bytes | 1.597 to 1.605 µs | 2.718 to 2.729 µs | 4 µs | 2.7 µs |
+| Round trip, one CPU, 256 bytes | 2.151 to 2.181 µs | 3.641 to 3.703 µs | 4 µs | 3.6 µs |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.78 / 3.05 / 3.77 µs | 4.09 / 4.41 / 5.55 µs | none | 4.4 µs (to 64 bytes), 5.6 µs |
 
-Every deciding figure is within its limit and more than 5 % below it. The
-nearest is the Pi 5's round trip with 256 bytes, 6.0 to 6.1 % under 4 µs. It is
-0.22 to 0.23 µs above the model's 3.53 µs below, and the Pi 5's system call is
-0.05 to 0.06 µs above the model's; the Jetson's figures are within 0.04 µs of
-the model's. No cause is claimed for the Pi 5 difference: the two series are
-builds of different code, with three boots here and five there.
+The two-CPU cells are the middle boot of the three. The same measurement on the
+merge before it (`a224899e3`, jetson-nano-2 and pi-5-2) and on `35c9c2625`
+(jetson-nano-1 and pi-5-2) is in the evidence page; the figures agree within
+0.07 µs.
+
+**Stop rule: met.** Every deciding figure is within its limit and more than 5 %
+below it. The nearest is the Pi 5's round trip with 256 bytes, 7.4 to 9.0 %
+under 4 µs (97 to 159 ns under the 5 % line of 3.8 µs).
+
+**Planning values: the Pi 5 exceeds them.** The limits are not ADR 0019's
+planning values. The Pi 5's system call (0.425 to 0.447 µs against 0.4 µs), its
+one-CPU round trips with 64 bytes (2.72 to 2.73 µs against 2.7 µs) and with
+256 bytes (3.64 to 3.70 µs against 3.6 µs), and on two boots of three its
+two-CPU round trip with 64 bytes (4.39 to 4.41 µs against 4.4 µs) are above
+them; the two-CPU round trip with 256 bytes is within its value. The Jetson is
+under every planning value. Whether the costs the ADR derives from the planning
+values stand is with the owner; the ADR carries a dated note with these figures
+and is otherwise unchanged.
+
+Against the model below, the Pi 5's round trip with 256 bytes is 0.11 to 0.17 µs
+higher and its system call 0.06 to 0.07 µs higher; the Jetson's figures are within
+0.07 µs of the model's. No cause is claimed for the Pi 5 difference: the two
+series are builds of different code, with three boots here and five there.
 
 **Results of the model**, 2026-12-25: means of 5 cold boots, commit `ed0d32524`, jetson-nano-1
 with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
@@ -331,7 +349,7 @@ and the steps listed next still have to fit into that.
 
 That verdict was decided on a model of stage 1's calls. The copy routines and the entry
 path are real since part (a) and are measured above; with them the Pi 5's round trip
-with 256 bytes has 0.24 to 0.26 µs left. Handles, the `call` / `receive` / `reply`
+with 256 bytes has 0.30 to 0.36 µs left on `56eec80eb`. Handles, the `call` / `receive` / `reply`
 calls and their limits come with part (c) and are measured again then.
 
 **The earlier measurement**, 2026-12-23, commit `417febf3a`, also 5 cold boots per
