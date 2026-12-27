@@ -106,4 +106,15 @@ int pmm_test_verify_cleared_link(unsigned int *first, unsigned int *second,
  */
 bool pmm_test_dump_readable(uintptr_t addr);
 
+/*
+ * Test hooks for reserved pages (#1574). pmm_test_page_is_reserved() is
+ * whether the page at addr was never given to the allocator; it also answers
+ * for the pages past heap_end that the state table covers.
+ * pmm_test_set_reserved() marks one page the caller has allocated as
+ * reserved, or back as allocated; the caller must put it back before it
+ * frees the page.
+ */
+bool pmm_test_page_is_reserved(uintptr_t addr);
+void pmm_test_set_reserved(uintptr_t addr, bool reserved);
+
 #endif /* PMM_INTERNAL_H */

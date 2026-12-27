@@ -68,8 +68,9 @@ The boot code passes `MODEL_MEM_WEIGHT_MB` and `MODEL_MEM_WORKSPACE_MB` from
 The functions that take or return a `ModelHandle`, and the per-block metadata
 functions (`rust_model_touch`, `rust_model_set_metadata`,
 `rust_model_get_access_count` and others), exist for kernel tests and have no
-C header. `rust_model_mem_reinit()` recreates the pools and destroys every
-loaded ONNX model; only the eviction harness uses it.
+C header. `rust_model_mem_reinit()` recreates the pools with other sizes, for
+kernel tests. It returns -2 and changes nothing while an ONNX model is loaded or
+a pool block is in use, and -1 for any other failure.
 
 ---
 
@@ -156,6 +157,7 @@ report "disabled". Policies and results: [`../eviction.md`](../eviction.md).
 | `rust_eviction_active_policy_has_gpu_backend(void)` | Whether an active policy can score on the GPU. |
 | `rust_eviction_bump_active_inferences(model, delta)` and `_set_`, `_get_` | Tell the `slm` policy which models are in use. |
 | `rust_eviction_decide_bench`, `rust_eviction_bench_latency_ns`, `rust_eviction_workload_compare`, `rust_eviction_e2e_trace` | Benchmarks behind `bench` and `eviction`. |
+| `int32_t rust_eviction_e2e_check(void)` | Whether the replay of `rust_eviction_e2e_trace` would be refused now: 0, or `RUST_EVICTION_E2E_IN_USE` / `_PAGER_ON`. |
 
 ---
 

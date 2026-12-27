@@ -34,8 +34,8 @@
 typedef struct {
     uint16_t block_index;
     uint8_t pool_id;
-    uint8_t generation;
-    uint32_t _reserved;
+    uint8_t _reserved;
+    uint32_t generation;
 } ModelHandle;
 
 /* Rust FFI functions */
@@ -300,6 +300,33 @@ static void test_freed_memory_reused(void)
 }
 
 /* ============================================================================
+ * Test: A Handle Stays Stale After 256 Reuses of Its Slot (#1524)
+ *
+ * The generation had 8 bits. The count is read from the C copy of the handle,
+ * so this also fails if that copy's layout differs from the Rust struct.
+ * ============================================================================ */
+
+static void test_handle_stale_after_256_reuses(void)
+{
+    ModelHandle first = rust_model_alloc_weights(MODEL_BLOCK_SIZE);
+    TEST_ASSERT_FALSE(handle_is_null(first));
+    TEST_ASSERT_EQUAL_INT(0, rust_model_free(first));
+
+    int wrong = 0;
+    for (uint32_t i = 1; i <= 300u; i++) {
+        ModelHandle h = rust_model_alloc_weights(MODEL_BLOCK_SIZE);
+        if (h.block_index != first.block_index ||
+            h.generation != first.generation + i ||
+            rust_model_get_ptr(first) != NULL ||
+            rust_model_get_ptr(h) == NULL) {
+            wrong++;
+        }
+        rust_model_free(h);
+    }
+    TEST_ASSERT_EQUAL_INT(0, wrong);
+}
+
+/* ============================================================================
  * Test: Large Model Allocation (approach pool limits)
  *
  * Allocates 200MB (100 blocks) to verify near-limit allocations work.
@@ -376,6 +403,7 @@ int test_suite_model_mem(void)
     RUN_TEST(test_statistics_accuracy);
     RUN_TEST(test_pool_exhaustion);
     RUN_TEST(test_freed_memory_reused);
+    RUN_TEST(test_handle_stale_after_256_reuses);
     RUN_TEST(test_large_model_allocation);
 
     return UnityEnd();
