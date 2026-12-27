@@ -73,8 +73,10 @@ pub(crate) fn fp16_to_f32(half: u16) -> f32 {
     f32::from_bits(f32_bits)
 }
 
-/// Model name length (matches C-side struct).
-pub const MODEL_NAME_LEN: usize = 32;
+/// Room for a model's name and its NUL (`RUST_MODEL_NAME_LEN` in the C
+/// header). Any path fits (`VFS_MAX_PATH`); the C entry points refuse a longer
+/// name, because cut it could be another model's (#1882).
+pub const MODEL_NAME_LEN: usize = 128;
 
 // =============================================================================
 // FFI-safe model metadata
@@ -90,6 +92,7 @@ pub struct ModelInfoC {
     pub param_count: u64,
     pub weight_size: u64,
     pub workspace_size: u64,
+    pub load_id: u64,     // this load or swap and no other; never 0
     pub node_count: u32,
     pub input_count: u32,
     pub output_count: u32,
@@ -99,6 +102,9 @@ pub struct ModelInfoC {
     pub last_used_ms: u32, // ms since boot of last access (#37)
 }
 
+// As the C header asserts it for RustModelInfo.
+const _: () = assert!(core::mem::size_of::<ModelInfoC>() == 192);
+
 impl ModelInfoC {
     pub const EMPTY: Self = Self {
         name: [0; MODEL_NAME_LEN],
@@ -107,6 +113,7 @@ impl ModelInfoC {
         param_count: 0,
         weight_size: 0,
         workspace_size: 0,
+        load_id: 0,
         node_count: 0,
         input_count: 0,
         output_count: 0,
@@ -168,6 +175,7 @@ impl LoadedModelEntry {
 /// The model registry state.
 struct ModelRegistry {
     entries: [LoadedModelEntry; MAX_MODELS],
+    last_load_id: u64,
     initialized: bool,
 }
 
@@ -184,6 +192,7 @@ impl ModelRegistry {
                 LoadedModelEntry::empty(),
                 LoadedModelEntry::empty(),
             ],
+            last_load_id: 0,
             initialized: false,
         }
     }
@@ -530,12 +539,18 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
 /// allocated, and here also pinned, until a reboot, and no pool resize would
 /// be possible.
 pub fn load_model(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
+    load_model_with_id(name, data).map(|(idx, _)| idx)
+}
+
+/// As [`load_model`], with this load's `ModelInfoC::load_id`. Read later, the
+/// slot could have another load already.
+pub fn load_model_with_id(name: &[u8], data: &[u8]) -> Result<(usize, u64), LoadError> {
     // None: the task is about to end.
     crate::kernel_ffi::kill_deferred(|| load_in_kill_section(name, data))
         .unwrap_or(Err(LoadError::AllocFailed))
 }
 
-fn load_in_kill_section(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
+fn load_in_kill_section(name: &[u8], data: &[u8]) -> Result<(usize, u64), LoadError> {
     // Also for `kill <pid> <ms>` with a shorter wait.
     crate::kernel_ffi::set_kill_bound_ms(crate::kernel_ffi::KILL_BOUND_LONG_MS);
     let payload = prepare_onnx_payload(name, data)?;
@@ -590,11 +605,13 @@ fn load_in_kill_section(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
                     entry.graph = payload.graph;
                     entry.weight_table = payload.weight_table;
                     entry.info = payload.info;
+                    reg.last_load_id += 1;
+                    entry.info.load_id = reg.last_load_id;
                     entry.active = true;
                     entry.last_used = crate::kernel_ffi::get_time_ns();
                     entry.backend_kind = BackendKind::CpuOnnx;
                     reg.entries[idx] = entry;
-                    Ok(idx)
+                    Ok((idx, reg.last_load_id))
                 }
                 None => Err(LoadError::ModelTooLarge), // All slots pinned
             }
@@ -701,6 +718,8 @@ fn swap_in_kill_section(index: usize, name: &[u8], data: &[u8]) -> Result<(), Lo
                 entry.graph = payload.graph;
                 entry.weight_table = payload.weight_table;
                 entry.info = payload.info;
+                reg.last_load_id += 1;
+                entry.info.load_id = reg.last_load_id;
                 entry.last_used = crate::kernel_ffi::get_time_ns();
                 entry.use_count = 0;
                 Ok((old_weights, old_workspace))
@@ -1030,6 +1049,11 @@ pub fn get_weight_table(index: usize) -> Option<WeightTable> {
 
 /// Find a model by name (null-terminated or exact-length byte slice).
 pub fn find_by_name(name: &[u8]) -> Option<usize> {
+    find_by_name_with_id(name).map(|(idx, _)| idx)
+}
+
+/// As [`find_by_name`], with the `ModelInfoC::load_id` of the model found.
+pub fn find_by_name_with_id(name: &[u8]) -> Option<(usize, u64)> {
     // Trim trailing null
     let name = if name.last() == Some(&0) {
         &name[..name.len() - 1]
@@ -1049,7 +1073,7 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
                     .unwrap_or(entry.name.len());
                 let entry_name = &entry.name[..entry_name_len];
                 if entry_name == name {
-                    found = Some(i);
+                    found = Some((i, entry.info.load_id));
                     break;
                 }
             }
@@ -1175,6 +1199,38 @@ pub(crate) mod shape_tests {
         let r = unsafe { run_inference(idx, x.as_ptr(), 2, y.as_mut_ptr(), 1) };
         unload_model(idx).expect("unload");
         r.map(|_| y[0])
+    }
+
+    /// #1882: names alike in their first 31 bytes are two models, and a list
+    /// shows each name whole. Each load and swap has an id of its own (#1869).
+    #[test]
+    fn long_names_are_kept_whole() {
+        crate::mm::model_mem::ensure_pools_for_tests();
+        super::init();
+        let one = floats(&[1.0]);
+        let w = init("w", FLOAT, &[1, 1], Some((FLOAT_DATA, &one)));
+        let m = model("Relu", &["x"], &[1, 1], &[w]);
+        let (a, b) = (b"/mnt/files/models/long-name-test-a.onnx",
+                      b"/mnt/files/models/long-name-test-b.onnx");
+        let ia = load_model(a, &m).expect("load a");
+        assert_eq!(find_by_name(a), Some(ia));
+        assert_eq!(find_by_name(b), None);
+        let ib = load_model(b, &m).expect("load b");
+        assert_eq!(find_by_name(b), Some(ib));
+        assert_eq!(find_by_name(a), Some(ia));
+        assert_eq!(find_by_name(&a[..31]), None);
+        let (info_a, info_b) = (get_info(ia).unwrap(), get_info(ib).unwrap());
+        assert_eq!(&info_a.name[..a.len() + 1], b"/mnt/files/models/long-name-test-a.onnx\0");
+        assert_eq!(&info_b.name[..b.len() + 1], b"/mnt/files/models/long-name-test-b.onnx\0");
+        assert!(info_a.load_id != 0 && info_b.load_id != 0 && info_a.load_id != info_b.load_id);
+        swap_model(ia, b"/mnt/files/models/long-name-test-c.onnx", &m).expect("swap");
+        assert_eq!(find_by_name(a), None);
+        let swapped = get_info(ia).unwrap().load_id;
+        assert!(swapped != info_a.load_id && swapped != info_b.load_id);
+        assert_eq!(find_by_name_with_id(b), Some((ib, info_b.load_id)));
+        assert_eq!(find_by_name(b"/mnt/files/models/long-name-test-c.onnx"), Some(ia));
+        unload_model(ia).expect("unload");
+        unload_model(ib).expect("unload");
     }
 
     #[test]

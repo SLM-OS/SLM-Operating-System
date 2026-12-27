@@ -129,7 +129,7 @@ Details: [`../scheduler.md`](../scheduler.md).
 ```c
 void task_set_cleanup(struct task *task, task_cleanup_t cleanup, void *cleanup_arg);
 ```
-Register a cleanup callback invoked when the task is destroyed.
+Register a cleanup callback invoked when the task is destroyed, a killed task included. A background task that a shell command allows only once at a time uses `struct bg_task` (`kernel/include/bg_task.h`), whose state goes back to idle when the task is gone, not a flag the task clears at its end: a kill would leave the flag set.
 
 ### Sleeping
 

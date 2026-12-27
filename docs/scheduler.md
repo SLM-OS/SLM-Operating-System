@@ -1059,6 +1059,11 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   still inside after 5 s, or the longer bound its section declared, is
   stopped with `task_kill()` after all (`TASK_KILL_FORCED`, with a `[WARN]`
   line), and `rust_slm_recover_killed()` gives back what it held.
+  A section opened with `kill_defer_enter_unforced()` is never stopped that way:
+  the kill returns `TASK_KILL_PENDING` and the task ends when its section does.
+  It is for what nobody can give back from outside (#1869, #1871). A mark such
+  as "one is running" stores its task's token (`kill_defer_task_token()`) and
+  counts as free once `kill_defer_task_gone()` says so.
   `task_kill()` itself and `scheduler_terminate_task()` still stop any task
   at once.
 - A READY task on no run queue with `in_transit` set is between two

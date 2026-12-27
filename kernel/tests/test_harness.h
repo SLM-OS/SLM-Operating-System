@@ -402,7 +402,8 @@ int test_suite_el0_preempt(void);     /* test_el0_preempt.c: the tick preempts E
 int test_suite_lua_task_kill(void);   /* test_lua_task_kill.c: a killed Lua task gives everything back (#1555) */
 int test_suite_cpu_boost(void);   /* test_cpu_boost.c: the CPU clock after every way a prompt ends (#1544) */
 int test_suite_prompt_kill(void); /* test_prompt_kill.c: a killed prompt releases what it held (#1636) */
-int test_suite_cpu_par(void);     /* test_cpu_par.c: loops and the forward pass on several CPUs (#1170) */
+int test_suite_kill_latch(void);  /* test_kill_latch.c: a killed task leaves no slot or running flag taken (#1869, #1871) */
+int test_suite_cpu_par(void);    /* test_cpu_par.c: loops and the forward pass on several CPUs (#1170) */
 int test_suite_input_wait(void);  /* test_input_wait.c: a shell reader with no input lets its CPU idle (#1543) */
 
 /* Model engine registry + .meta parser tests (admin & telemetry, M5) */
