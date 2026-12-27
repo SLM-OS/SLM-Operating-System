@@ -1,0 +1,11 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 7be9cb57b..efcc1647a 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1130,5 +1130,5 @@ static void sshd_session_end(struct sshd_conn *c, enum sshd_end why, int err)
+         g_last_kex_cpu = cpu_id();
+         what = "no login before its deadline";
+-        tell = (uint32_t)WOLFSSH_DISCONNECT_TOO_MANY_CONNECTIONS;
++        tell = 0u;
+         break;
+     }

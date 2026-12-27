@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/wolf_heap.c b/kernel/net/ssh/wolf_heap.c
+index a33fdf55a..b111c975a 100644
+--- a/kernel/net/ssh/wolf_heap.c
++++ b/kernel/net/ssh/wolf_heap.c
+@@ -300,7 +300,7 @@ void *wolf_heap_realloc(void *p, size_t size)
+      * still its old size, as after any realloc that fails, so the caller
+      * reports no memory and the large region keeps no small block. */
+     if (b->size >= size) {
+-        if (size < WOLF_HEAP_LARGE_MIN && in_large_region(b)) {
++        if (false && size < WOLF_HEAP_LARGE_MIN && in_large_region(b)) {
+             void *moved = alloc_from(g_head, align_up(size));
+             if (moved != NULL) {
+                 memcpy(moved, p, size);

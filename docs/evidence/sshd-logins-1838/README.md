@@ -20,24 +20,40 @@ script before they were copied. Later runs use new random passwords,
 masked before any commit: the runs of `7ec06d77f` used two more (one on
 pi-5-2, one on jetson-nano-2), which were masked in every form (clear
 text, hex with and without spaces, base64) in the scratch copies before
-the files were copied here, so no commit holds them.
+the files were copied here, so no commit holds them. The runs of
+`51755bc76` used two more (one per board), masked the same way before
+the files were copied here; on jetson-nano-2 the console echoed the
+`adduser` line with two characters garbled, and that form was masked
+too.
 
-In the files of `7ec06d77f`, paths of the session's scratch directory
-(the scratch worktrees the builds and mutations ran in) were shortened to
-the part below it, and jetson-nano-2's MAC address in its bare 12-digit
-form and its SSD's serial number in the UEFI boot menu were replaced by
-hand (`<mac>`, `<serial>`).
+In the files of `7ec06d77f`, `51755bc76`, `c67159f63` and the
+`round4-proof-` files, paths of the session's scratch directory (the
+scratch worktrees the builds and mutations ran in) were shortened to the
+part below it, and jetson-nano-2's MAC address in its bare 12-digit form
+and its SSD's serial number in the UEFI boot menu were replaced by hand
+(`<mac>`, `<serial>`).
 
-The directory holds four generations of files:
+The directory holds five generations of files:
 
-- **Final head, `7ec06d77f`.** The code after review round 2: commits
+- **Final code, `aa5af6525`** (review round 3). Commits `85f21833f`,
+  `8181022dd` (code) and `c51b46728` (docs), then `aa5af6525`, the merge
+  of `origin/main` (`391ff154e`, #1897 and #1902). `aa5af6525` is the
+  last commit that changes code. The commits after it change only
+  `docs/` and this directory: `51755bc76`, which the gates and both
+  board images were built from (clean tree, banners `51755bc76`), and
+  `c67159f63`, which the live QEMU run was built from (banner
+  `c67159f63`). The fix-proofs ran on `aa5af6525` and carry `round4-`.
+  Everything is under "Final code" below. **`main` has moved since**
+  (`7d639d1b8`, #1918, during the board runs) and that commit is not
+  merged in: see "State against `main`" there.
+- **Round 2 code, `7ec06d77f`.** The code after review round 2: commits
   `6c1938014`, `099636168` and `7ec06d77f` on top of a merge of
   `origin/main` (`02eaf7c81`, #1901). Every gate, the live QEMU run and
-  both board runs under "Final head" below were made from a clean tree at
-  `7ec06d77f` (banners `7ec06d77f`, no `-dirty` mark). The commit after it
-  changes only docs, a comment in `scripts/test-sshd-logins.sh` and this
-  directory. These files carry `7ec06d77f` in their names; the fix-proofs
-  carry `round3-`.
+  both board runs under "Round 2 code" below were made from a clean tree
+  at `7ec06d77f` (banners `7ec06d77f`, no `-dirty` mark). These files
+  carry `7ec06d77f` in their names; the fix-proofs carry `round3-`.
+  `docs/` quotes from them only where it names the build (the #1900
+  refusals).
 - **Round 1 code on its last merge, `ed2d90a3a`.** Commit `09bebc4f8`
   (the fixes of review round 1) with `origin/main` (`0a4f80a0e`, #1909)
   merged in. Its gates, live QEMU run and board runs are under "Round 1
@@ -51,9 +67,183 @@ The directory holds four generations of files:
 - **Earlier builds** (`68a4f8485`, the queue; `23ddc09d3`, the queue and
   the heap region for scrypt's buffer). They are kept as the record of the
   first review round and are listed under "Earlier builds" at the end.
-  Nothing in `docs/` quotes a number from them any more.
+  `docs/security.md` quotes one number from them, naming the build: the
+  7 of 80 and 1 of 20 "no memory" results of `68a4f8485`, before the
+  heap region.
 
-## Final head (`7ec06d77f`, clean tree, 2026-12-27)
+## Final code (`aa5af6525`; built as `51755bc76` and `c67159f63`, clean trees, 2026-12-27)
+
+`images-sha256.txt` has the sha256 of each board image as built (the
+"Round 3" lines).
+
+### State against `main`
+
+`aa5af6525` has `origin/main` at `391ff154e` merged in. At 16:16 UTC,
+while the board runs below were under way, `main` moved to `7d639d1b8`
+(#1918, "Sessions: release everything after a kill; sshd stop leaves a
+session to its task"). That commit changes image code (`sshd.c`,
+`session_reap.c`, `shell_session.c`) and conflicts with this branch in
+`kernel/net/ssh/sshd.c` (17 hunks), `kernel/src/shell_session.c`,
+`kernel/net/lwip_slm.c`, `kernel/net/ssh/wolf_heap.h`,
+`kernel/include/lua_slm.h`, `kernel/CLAUDE.md` and `docs/ssh.md`. It is
+not merged into this branch. So nothing in this directory was measured
+on a tree that contains #1918, and GitHub runs no CI on the branch while
+the conflict stands: the last CI result is the one on `aa5af6525`.
+
+### Gates
+
+| File | What |
+|---|---|
+| `gate-51755bc76-status.txt` | head and number of uncommitted files (0) at the start and at the end, start time, host load, and the exit status and end time of each gate. The logs it speaks of are the five files in the next three rows |
+| `gate-51755bc76-make-test.log`, `-make-test-console.log` | `bash -lc 'make test'`: exit 0, `PASSED - All tests passed` |
+| `gate-51755bc76-make-test-NET_SSHD.log`, `-make-test-NET_SSHD-console.log` | `bash -lc 'make test NET_SSHD=ON'`: exit 0; console banner `51755bc76` |
+| `gate-51755bc76-check-braces.log` | `bash -lc 'make check-braces'`: 0 violations |
+
+The three ran one after the other (15:57 to 16:30 UTC) while other
+sessions built and tested on the host and while this session's board
+runs went on (load average 5 to 7). CI on `aa5af6525`: 141 of 141 checks
+passed. No gate was run on the commits after `51755bc76`: they change
+only `docs/` and this directory (`make check-evidence-scrub` passed on
+each).
+
+### QEMU ARM64: `make test-sshd-logins`
+
+`qemu-c67159f63-logins.txt`, `-console.log`, `-host-load.txt` (16:59 to
+17:21 UTC, exit 0; console banner `c67159f63`, tree clean when the kernel
+was built: the count of 67 at the end is the `round4-proof-` files, which
+were added to this directory while the run went on, after the build).
+PASS: 153 of 153 logins in 51 rounds (34 of 34 with 2 at once, 51 of 51
+with 3, 68 of 68 with 4). The slowest login of a round took 11.2 to
+12.8 s with 2 at once, 17.1 to 20.8 s with 3 and 22.2 to 25.6 s with 4,
+so the closest round had 34.4 s to spare against the 60 s deadline. One
+check took 5.4 to 7.4 s (mean 6.0 s; the differences between the logins
+of a round, 102 values). A login alone took 6.0 to 6.5 s; 5 of 5 logins
+beside three guessing clients took 22.3 to 24.7 s (bound 35.3 s); 21
+guesses: 19 checked and denied (6, 6 and 7 by client; 5, 5 and 5 during
+the 121.8 s of the timed logins) and 2 connections closed by the server.
+No `[ERROR]` or `PANIC` line on the console. Host load average 1.7 to
+3.5 in the 5-minute samples; the `qemu=` column read 1, this run's own
+QEMU, in every sample. One test-kernel run of this session (the
+allow-all build below, about a minute at 17:04) overlapped it.
+
+### State of the boards as found
+
+The deploy skill says to stop and ask when a board's boot state is not
+the one in its table. Both boards differed from it, in the same way as
+in the runs of `7ec06d77f`:
+
+- **jetson-nano-2:** an `SLMOS.efi.prev` on the ESP that an earlier
+  holder left, and a BootOrder of 10 entries
+  (`0009,0001,0008,0007,0003,0005,0002,0004,0000,0006`) where the
+  skill's table has 14.
+- **pi-5-2:** `kernel_2712.img.prev` and `kernel_2712.img.pre-stab` on
+  the card beside the kernel.
+
+In the runs of `7ec06d77f` (review round 2) the session went ahead on
+both boards without asking; that was against the skill's rule, and it is
+recorded here as such. Before the runs of `51755bc76` the owner accepted
+exactly these states as the boards' current ones (decision of
+2026-12-27, relayed by the orchestrating session), so those runs went
+ahead by that decision. Neither run touched the files or the order: the
+`--check` output before and after is the same
+(`jetson-nano-2-51755bc76-check-before.txt`, `-check-after.txt`), and
+the Pi 5 card listing at the end has both files with the sizes found.
+
+### jetson-nano-2 (UEFI-direct, one cold boot through `--session --no-reboot`)
+
+jetson-nano-1 was not used. Clock governor in auto mode (not `clocks
+fixed`): the run measures logins, not a benchmark.
+
+| File | What |
+|---|---|
+| `jetson-nano-2-51755bc76-labctl-calls.txt` | every labctl call with its raw result, from the health check and the claim to the release statement |
+| `-nvpmodel-before.txt`, `-nvpmodel-after.txt` | raw `nvpmodel -q` on SD Linux before the deploy and after the run: `NV Power Mode: 25W` both times |
+| `-check-before.txt`, `-check-after.txt`, `-deploy.txt`, `-session-clear.txt` | `jetson-uefi-deploy.sh --check` before and after (the same), the session deploy (`SESSION.efi sha256=108da7a85e46ad51`, the build's) and `--session-clear` |
+| `-sd-linux-poweroff.txt` | the final `systemctl poweroff` of SD Linux and the time ping stopped; the board was then powered off through labctl, as found |
+| `-console.txt` | the console over the whole run: cold boot after 55 s off, `Boot-mode : Coldboot`, banner and `kernel status` `51755bc76`, `slmos>` after 42.6 s, no `[ERROR]` line. The host key was generated on this boot; its fingerprint, `SHA256:QFOmwnAwpsslD1vkJjQtCtRKl75c3d5Ap3c6UfYmY5I`, is in the `sshd fingerprint` reply in the labctl-calls file (the store is a RAM disk on this board, so there is no second boot to compare it with) |
+| `-logins.txt` | 153 of 153 in 51 rounds, slowest 1.8 s; one check 0.3 s; alone 0.7 s (40 of 40); 40 of 40 beside three guessing clients (`--guess-pause 0`), 0.9 to 1.3 s against a bound of 6.4 s; 257 guesses: 223 checked and denied (74, 74, 75 by client; 72, 72, 72 during the 84.7 s of the timed logins), 34 connections reset because all four session slots were taken |
+| `-stop1-*` | `sshd stop` under load: one session ended in key exchange, one with its password waiting (no check ran), one during its check; `cancelled=3`; start 129 s later, then 18 of 18 logins |
+| `-netrestart-*`, `-netrestart2-*` | two `net restart` calls under load: sessions lost in key exchange and one during its check; the listener came back by itself and 18 of 18 logins followed each. `-logins-during-stop.txt` of the first: 33 of the 40 timed logins ok, the 7 at the restart reset |
+
+Last `sshd status`: `accepted=1117 kex_ok=476 kex_fail=638 active=0
+timeouts=0 cancelled=3 reaped=0`. One console line has stray bytes in it
+(#1908).
+
+### pi-5-2 (two cold boots from the SD card)
+
+| File | What |
+|---|---|
+| `pi-5-2-51755bc76-labctl-calls.txt` | every labctl call with its raw result: custody block (the card matched the last fingerprint), `sdwire_info`, the kernel swap, `sdwire_hash` of the kernel on the card (`bfa133370380...`, the build's sha256), each console command, the `power_read` calls around the power-off between the two boots, the clean-up, the control boot of the card's own kernel, `record_change` and the release statement |
+| `-console.txt` | the console over the whole run. Boot 1 (the board was off when found; powered on after the card work): banner `51755bc76`, `slmos>` after 17.6 s, host key generated, fingerprint `SHA256:apbxKG3j5eePFgmpzMwuBouBFuAKJTpIGdb9hLG75as`; the only `[ERROR]` line is the known pcie1 one (#1622). `shutdown` output of each boot (`/mnt/files is saved on the SD card`, `Powering off`). Boot 2 (off at 16:40:10.8 by labctl's `server_time`, `power_on` answered at about 16:40:38 by the session's clock: about 27 s off): `host key: loaded from /mnt/files/etc/ssh/host_ed25519_key` and the same fingerprint from `sshd fingerprint`. Boot 3: the card's own kernel (`c145bd4d`), the #1919 control |
+| `-logins.txt` | 153 of 153 in 51 rounds, slowest 3.0 s; one check 0.5 to 0.6 s; alone 1.2 to 1.3 s; 40 of 40 beside three guessing clients, 1.7 to 2.5 s against a bound of 9.4 s; 222 guesses: 183 checked and denied (61, 61, 61 by client; 59, 60, 59 during the 126.8 s of the timed logins), 39 connections reset |
+| `-stop1-*` | `sshd stop` under load: one session ended in key exchange, one with its password waiting (no check ran), one during its check; `cancelled=3`; start 131 s later, then 18 of 18 logins |
+| `-netrestart-*` | `net restart` under load: one session lost in key exchange, one with its password waiting (no check ran), one during its check; the listener came back. **No logins after it:** the board's Ethernet received nothing after the restart (#1919, below) |
+| `-boot2-logins-stored-key.txt` | second cold boot: 18 of 18 logins with the stored `passwd` and host key, and the fingerprint `ssh-keyscan` saw from the host, equal to the console's |
+
+The run removed its `passwd` file and both host-key files from the card's
+store, restored the board's own kernel (card hash equal to the one found)
+and left the board off, as found.
+
+`boards-51755bc76-stop-and-restart-times.txt` has every stop, start and
+`net restart` of both boards with its times and console lines.
+
+**Not done on the boards.** No login after a `net restart` on pi-5-2:
+after `net restart` the Pi 5's Ethernet receives nothing (DHCP times out,
+the RX counter stands still). The card's own kernel (`c145bd4d`, `main`
+of 2026-12-17) does the same on a fresh boot with no SSH client, so it is
+not this change; it is filed as #1919. No session with its password
+waiting was caught by a `net restart` on jetson-nano-2 (one check takes
+0.3 s there); `sshd stop` caught one on each board and pi-5-2's `net
+restart` caught one. No `sshd start` was tried within 120 s of a stop in
+these runs; the refusals (#1900) are in the runs of `7ec06d77f`, 14 of 14
+(below).
+
+### Fix-proofs of review round 3 (`round4-proof-*`)
+
+Each `.diff` takes one fix (or one property a test must hold) out of
+`aa5af6525`. Each `.log` is the run of the named tests with that diff
+applied, in a scratch worktree at `aa5af6525` (first line of the log:
+`commit under test`; kernel banners read `aa5af6525-dirty` because of
+the diff). The three baselines are the same selections without a diff:
+`round4-proof-baseline-no-mutation.log` (exit 0, 53 tests pass),
+`-baseline-part2-no-mutation.log` (exit 0, 45 pass) and
+`-baseline-script-no-mutation.log` (the script self-test, exit 0). Every
+run with a diff ended non-zero (`make` exit 2, the self-test exit 1) on
+the test named here. The proofs of round 2's fixes were run again on
+this commit and are in the same table.
+
+| Diff | What it takes out | Test that fails with it |
+|---|---|---|
+| `r3-a1-queue-ignores-lost-transport` | a waiter in the queue looks at its connection | `test_lost_client_gives_up_its_place_in_the_queue` |
+| `r3-a1-unread-bytes-hide-lost-transport`, `r3-a1-unsorted-bytes-hide-lost-transport` | a lost connection counts as lost while bytes it delivered are still unread, in the receive buffer or not yet sorted into it | `test_lost_connection_with_unread_bytes_leaves_the_queue` |
+| `r3-a1-no-look-after-accept-step` | the look for a reason to end after each `wolfSSH_accept` step | `test_reason_to_end_found_inside_an_accept_step` |
+| `r3-a1-no-look-at-callback-entry` | the look at the top of the password callback | `test_reason_to_end_found_inside_an_accept_step` |
+| `r3-a1-no-look-in-receive-hook` | the look in the receive hook | `test_reason_to_end_found_inside_an_accept_step` |
+| `r3-a1-transport-asked-before-stop` | the order of the reasons (stop before a lost connection) | `test_stop_while_waiting_for_the_client_is_a_stop` |
+| `r3-a1-deadline-end-sends-no-disconnect` | the disconnect message of a session ended by its deadline | `test_session_ended_during_key_exchange_by_each_reason` |
+| `r3-a1-phase-always-not-checked`, `r3-a1-accepted-reported-as-answered` | the phase a session reports when it ends after its check (result not used, answered, accepted) | `test_session_ended_during_its_check_or_after_it` |
+| `r3-a2-callback-leaves-password-copy` | the callback wipes its copy of the password when the session is ended | `test_stop_during_queued_check`, `test_kill_of_queued_session_keeps_nothing` |
+| `r3-a2-reclaim-leaves-password-copy` | reclaiming a dead task's slot wipes the password copy | `test_slot_of_dead_session_task_is_given_back` |
+| `r3-a2-detach-clears-record-before-release`, `r3-a2-orphan-entry-dropped-before-release` | release first, clear the record after | `test_release_survives_a_kill_at_each_boundary` |
+| `r3-a2-second-stop-needs-a-listener` | a stop with no listener still reclaims what dead sessions hold | `test_dead_logged_in_sessions_give_everything_back` |
+| `r3-e3-queued-cancel-not-counted-left-queue` | the `left_queue` count of a waiter that leaves the queue | `test_lost_connection_with_unread_bytes_leaves_the_queue` |
+| `r3-c3-interval-ends-at-clock-read`, `r3-c3-any-overlap-counts-as-answered`, `r3-c3-per-client-check-ignores-interval` | `scripts/sshd-logins.py` counts a guess as answered during the timed logins only if its answer came inside the interval | `scripts/tests/test-sshd-logins.sh` (the self-test) |
+| `c6-guessing-thread-failure-ignored`, `c6-final-status-read-failure-ignored`, `c7-logins-alone-not-held-to-the-limit` | checks of `scripts/sshd-logins.py` and `scripts/test-sshd-logins.sh` | the self-test |
+| `c1-no-recheck-with-turn` | the second look at the cancel request once the turn is taken | `test_cancel_seen_with_the_turn_taken_derives_nothing` |
+| `c2-reaper-skips-logged-in` | reclaiming the slot of a logged-in session whose task is gone | `test_dead_logged_in_sessions_give_everything_back` |
+| `c4-unknown-user-asks-for-main-buffer-only` | every scrypt request refused is "no memory" for all | `test_each_scrypt_request_refused_is_nomem_for_all` |
+| `c8-disconnect-send-result-dropped` | the result of sending the disconnect message is reported | `test_stop_during_queued_check` |
+| `c9-shrink-stays-when-it-cannot-move`, `move-shrunk-block-never-moves` | a shrunk block leaves the large region, or the shrink fails | `test_shrink_that_cannot_leave_the_large_region_fails`, `test_large_region_boundary_is_the_requested_size` |
+| `e5-turn-not-in-queue-order` | the turn goes in queue order | `test_guessing_checks_do_not_keep_right_password_out` |
+| `e6-no-turn-reported-as-wrong-password` | a check that got no turn is reported as busy | `test_check_without_turn_reports_busy` |
+| `kill-turn-is-a-flag-not-a-pi-mutex` | the task whose turn it is cannot be killed in the middle of it | `test_killed_waiter_does_not_block_the_queue` |
+
+`round4-proof-r3-c8-allow-all-build-skips-password-tests.log` is not a
+mutation: it is a `NET_SSHD=ON NET_SSHD_DEMO_ALLOW_ALL=ON` test kernel of
+`aa5af6525` (exit 0), in which the 13 tests that need a password check
+print `[SKIP] ...: NET_SSHD_DEMO_ALLOW_ALL build` and the others pass.
+
+## Round 2 code (`7ec06d77f`, clean tree, 2026-12-27)
 
 `images-sha256.txt` has the sha256 of each board image as built.
 

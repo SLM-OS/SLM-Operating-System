@@ -1,0 +1,10 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 7be9cb57b..efcc1647a 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1788,4 +1790,5 @@ int sshd_stop(void)
+      * stopped. */
+     const bool was_listening = (g_listen_pcb != NULL);
++    if (!was_listening) return SSHD_OK;
+     sshd_release_listener();
+ 

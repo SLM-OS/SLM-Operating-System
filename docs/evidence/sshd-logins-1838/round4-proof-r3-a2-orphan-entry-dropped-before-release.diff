@@ -1,0 +1,10 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 7be9cb57b..efcc1647a 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -905,4 +904,5 @@ static void sshd_orphans_release(void)
+         struct shell_io      *io   = g_orphans[top].io;
+         struct shell_session *sess = g_orphans[top].sess;
++        g_orphan_count = (uint32_t)top;
+         spin_unlock_irqrestore(&g_mod_lock, flags);
+ 

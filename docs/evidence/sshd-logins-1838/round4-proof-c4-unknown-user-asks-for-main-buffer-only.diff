@@ -1,0 +1,20 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 5fc469948..1ae831042 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -658,11 +658,10 @@ static int unknown_user_in_turn(const struct passwd_wait *w)
+      * steps ask for nothing in this build). test_passwd.c compares the
+      * two sequences, so a wolfCrypt update that changes them is seen. */
+     const size_t bsz = 128u * (size_t)PASSWD_SCRYPT_R;
+-    void *blocks = wolf_heap_alloc(bsz * (size_t)PASSWD_SCRYPT_P);
+-    void *v = (blocks == NULL) ? NULL
+-            : wolf_heap_alloc(((size_t)1u << NEW_HASH_LOG2_N) * bsz);
+-    void *y = (v == NULL) ? NULL : wolf_heap_alloc(bsz);
+-    bool nomem = (y == NULL);
++    void *blocks = NULL;
++    void *v = wolf_heap_alloc(((size_t)1u << NEW_HASH_LOG2_N) * bsz);
++    void *y = NULL;
++    bool nomem = (v == NULL);
+     wolf_heap_free(blocks);
+     wolf_heap_free(v);
+     wolf_heap_free(y);

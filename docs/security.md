@@ -804,10 +804,11 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   SSH connections, whatever passwords those send and however often they
   try, plus one for each shell that runs `adduser` or `passwd` at that
   moment. A login for an unknown name has a place in the queue too, but
-  its turn takes no scrypt time. In time the bound is 3 scrypt runs: 23
-  to 40 s under QEMU's emulation on the development host, where one check
-  took 7.7 to 13.4 s (mean 10.9 s) in the run of 2026-12-27 on build
-  `7ec06d77f`. Measured on the boards (2026-12-27, build `51755bc76`,
+  its turn takes no scrypt time. In time the bound is 3 scrypt runs: 16
+  to 22 s under QEMU's emulation on the development host, where one check
+  took 5.4 to 7.4 s (mean 6.0 s) in the run of 2026-12-27 on build
+  `c67159f63` (host load average about 3; on a busier host an earlier
+  build read 7.7 to 13.4 s). Measured on the boards (2026-12-27, build `51755bc76`,
   40 logins each beside three clients that sent a wrong password again
   the moment the last one was answered):
   a login took at most 1.3 s on jetson-nano-2 (0.7 s alone) and at

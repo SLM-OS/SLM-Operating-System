@@ -1,0 +1,79 @@
+commit under test: aa5af6525573de9f4969e5b40ee38d8af46c4c17 with r3-a2-orphan-entry-dropped-before-release.diff applied
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_release_survives_a_kill_at_each_boundary
+5:  SLM-OS v0.4.0 build 20261227161714 (aa5af6525-dirty)
+6:  Small Language Model Operating System
+15:  RAM:       0x40000000 - 0x80000000 (1024 MB)
+16:  UART:      0x9000000 (IRQ 33)
+17:  GIC dist:  0x8000000
+18:  GIC cpu:   0x8010000
+19:  CPUs:      4
+20:  Timer IRQ: 30
+22:  /memreserve/: none
+23:  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+26:  .text:   0x40000000 - 0x40385fc8
+27:  .data:   0x408e0000 - 0x4090b200
+28:  .bss:    0x40910000 - 0x429f5580
+29:  End:     0x42a00000
+30:  RAM window: 0x40000000 - 0x80000000 (1024 MB, platform.h)
+38:  L1 table at: 0x4096f000
+39:  Blocks mapped: 1403
+40:  Bytes mapped: 2806 MB
+41:  L1[0]: 0x4096a003 (covers VA 0x0)
+42:  L1[1]: 0x4096b003 (covers VA 0x40000000)
+43:  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+46:  [PASS] virt_to_phys(0x40000000) = 0x40000000
+47:  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+48:  [PASS] is_mapped(0x40000000) = true
+49:  [PASS] is_mapped(0xc0000000) = false
+50:  [PASS] Write via TTBR1, read via TTBR0 works
+51:  [SKIP] Dynamic map test: all RAM mapped at boot
+59:  Heap range:      0x42a00000 - 0x80000000
+60:  Total pages:     251392 (1005568 KB)
+61:  Free pages:      251392 (1005568 KB)
+62:  Used pages:      0 (0 KB)
+63:  Reserved:        10752 pages (kernel)
+65:  Free list distribution:
+66:    Order  9 ( 2048 KB): 1 blocks
+67:    Order 10 ( 4096 KB): 1 blocks
+68:    Order 12 (16384 KB): 1 blocks
+69:    Order 14 (65536 KB): 1 blocks
+70:    Order 15 (131072 KB): 1 blocks
+71:    Order 16 (262144 KB): 1 blocks
+72:    Order 17 (524288 KB): 1 blocks
+74:  Operations:
+75:    Allocations: 0
+76:    Frees:       0
+77:    Splits:      0
+78:    Merges:      0
+95:  [PASS] Spinlock initialized unlocked
+96:  [PASS] spin_lock acquires lock
+97:  [PASS] spin_trylock returns 0 when lock held
+98:  [PASS] spin_unlock releases lock
+99:  [PASS] spin_trylock returns 1 when lock free
+100:  [PASS] Ticket lock acquire/release works
+101:  [PASS] IRQ save/restore works
+102:  [PASS] IRQ-safe spinlock works
+103:  [PASS] Memory barriers execute without fault
+110:  [PASS] All 4 CPUs online
+111:  [PASS] CPU 0 online flag set
+112:  [PASS] CPU 1 online flag set
+113:  [PASS] CPU 2 online flag set
+114:  [PASS] CPU 3 online flag set
+115:  [PASS] CPU logical map valid
+116:  [PASS] Boot CPU MPIDR correct (0x0)
+161:[FILTER] tests=test_release_survives_a_kill_at_each_boundary repeat=1 source=build index=3982
+169:  task killed in a session's own teardown: on record at the kill 1; shell sessions in use 1 -> 2 -> 2, kbuf regions 1 -> 2 -> 2, 0 released by the next look, 4 of 4 slots free
+170:    FAILED at <scratch>/mut/kernel/tests/test_passwd.c:2432 - at the boundary the shell session and I/O object were not on record any more
+171:  [ITER 1/1]  [FAIL] test_release_survives_a_kill_at_each_boundary (853134 us)
+173:[FILTER] Summary
+174:[FILTER] [FAIL] test_release_survives_a_kill_at_each_boundary: runs=1 passed=0 failed=1 ignored=0 us min=853134 avg=853134 max=853134
+183:[PDW] [PASS] no unexpected witness report
+189:[FAIL] 1 total failure(s)
+--- end of make output ---
+=============
+FAILED - Test failures detected:
+  [ITER 1/1]  [FAIL] test_release_survives_a_kill_at_each_boundary (853134 us)
+[FILTER] [FAIL] test_release_survives_a_kill_at_each_boundary: runs=1 passed=0 failed=1 ignored=0 us min=853134 avg=853134 max=853134
+[FAIL] 1 total failure(s)
+make: *** [Makefile:2392: test] Error 1
+make exit status: 2

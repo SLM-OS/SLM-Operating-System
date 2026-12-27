@@ -1,0 +1,14 @@
+diff --git a/kernel/net/ssh/wolf_heap.c b/kernel/net/ssh/wolf_heap.c
+index a33fdf55a..1f8d2de5e 100644
+--- a/kernel/net/ssh/wolf_heap.c
++++ b/kernel/net/ssh/wolf_heap.c
+@@ -305,8 +305,8 @@ void *wolf_heap_realloc(void *p, size_t size)
+             if (moved != NULL) {
+                 memcpy(moved, p, size);
+                 free_locked(p);
++                p = moved;
+             }
+-            p = moved;
+         }
+         spin_unlock_irqrestore(&g_lock, flags);
+         return p;

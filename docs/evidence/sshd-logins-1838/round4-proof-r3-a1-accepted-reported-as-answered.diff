@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index 7be9cb57b..efcc1647a 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -523,6 +524,5 @@ static int sshd_userauth_passwd(uint8_t auth_type,
+     enum sshd_end why = conn_end_reason(c);
+     if (why == SSHD_END_NONE && derived) {
+-        c->phase = (rc == PASSWD_OK) ? SSHD_PHASE_ACCEPTED
+-                                     : SSHD_PHASE_ANSWERED;
++        c->phase = SSHD_PHASE_ANSWERED;
+         return sshd_auth_result(rc);
+     }

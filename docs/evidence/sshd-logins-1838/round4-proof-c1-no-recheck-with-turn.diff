@@ -1,0 +1,14 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 5fc469948..e54d972e8 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -575,8 +575,7 @@ static int kdf_enter(const struct passwd_wait *w)
+                  * goes for the caller's own reason to stop too (a server
+                  * stop, a lost connection): asked outside the queue lock,
+                  * as above, since it may take the caller's locks. */
+-                bool stop = !probe && w->cancelled != NULL &&
+-                            w->cancelled(w->ctx);
++                bool stop = false;
+                 flags = spin_lock_irqsave(&g_kdf_q_lock);
+                 idx = kdf_find_locked(ticket);
+                 bool mine = !stop && (idx == 0) &&
