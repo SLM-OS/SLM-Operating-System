@@ -1329,11 +1329,100 @@ static void test_ktest_refuses_second_run(void)
     TEST_ASSERT_TRUE_MESSAGE(stats_same, "the refused ktest changed the filter statistics");
 }
 
+/* A run whose task was killed part-way does not keep the guard until the
+ * next boot (it did: every later `ktest` answered busy, and what the dead
+ * run's fixtures had changed stayed changed). While the owner lives a
+ * second run is refused and nothing is reset; once it is killed the next
+ * run takes the guard over and the reset runs once, with the guard held;
+ * a run that ended leaves the guard free, with no reset. The guard here is
+ * the test's own, of the type the harness uses for its one guard. */
+static struct {
+    struct test_run_guard guard;
+    volatile bool taken;
+    int           begin_rc;
+    uint32_t      resets;
+    bool          held_at_reset;
+} dead_guard;
+
+static void dead_guard_reset(void)
+{
+    dead_guard.resets++;
+    dead_guard.held_at_reset = dead_guard.guard.owner == task_current();
+}
+
+static void dead_guard_task(void *arg)
+{
+    (void)arg;
+    dead_guard.begin_rc = test_run_guard_begin(&dead_guard.guard, dead_guard_reset);
+    dead_guard.taken = true;
+    for (;;) {                  /* a test that waits, with no lock held */
+        sleep_ms(10);
+    }
+}
+
+static void test_ktest_guard_reclaimed_from_killed_run(void)
+{
+    memset(&dead_guard, 0, sizeof(dead_guard));
+    struct task *t = task_create_with_priority("dead_guard", dead_guard_task, NULL,
+                                               TASK_PRIORITY_NORMAL);
+    if (t == NULL) {
+        TEST_FAIL_MESSAGE("no task");
+    }
+    const uint32_t gen = t->generation;
+    scheduler_add_task(t);
+    for (uint32_t ms = 0; ms < 2000u && !dead_guard.taken; ms += 10u) {
+        sleep_ms(10);
+    }
+    const bool taken = dead_guard.taken;
+    const int first_rc = dead_guard.begin_rc;
+    const bool busy_alive = test_run_guard_busy(&dead_guard.guard);
+    const int second_rc = test_run_guard_begin(&dead_guard.guard, dead_guard_reset);
+    const uint32_t resets_alive = dead_guard.resets;
+
+    const int kill_rc = task_kill(t, gen);
+    for (uint32_t ms = 0; ms < 2000u && !task_is_over(t, gen); ms += 10u) {
+        sleep_ms(10);
+    }
+    const bool over = task_is_over(t, gen);
+    const bool busy_dead = test_run_guard_busy(&dead_guard.guard);
+    const int reclaim_rc = test_run_guard_begin(&dead_guard.guard, dead_guard_reset);
+    const uint32_t resets_reclaim = dead_guard.resets;
+    const bool held_at_reset = dead_guard.held_at_reset;
+    const bool busy_mine = test_run_guard_busy(&dead_guard.guard);
+    test_run_guard_end(&dead_guard.guard);
+    const bool busy_ended = test_run_guard_busy(&dead_guard.guard);
+    const int again_rc = test_run_guard_begin(&dead_guard.guard, dead_guard_reset);
+    const uint32_t resets_again = dead_guard.resets;
+    test_run_guard_end(&dead_guard.guard);
+    if (!over) {
+        scheduler_terminate_task(t);
+    }
+    (void)task_destroy_gen(t, gen);
+
+    TEST_ASSERT_TRUE(taken);
+    TEST_ASSERT_EQUAL_INT(TEST_RUN_TAKEN, first_rc);
+    TEST_ASSERT_TRUE(busy_alive);
+    TEST_ASSERT_EQUAL_INT(TEST_RUN_BUSY, second_rc);
+    TEST_ASSERT_EQUAL_UINT32(0, resets_alive);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_rc);
+    TEST_ASSERT_TRUE(over);
+    TEST_ASSERT_FALSE_MESSAGE(busy_dead, "a killed run still counts as in progress");
+    TEST_ASSERT_TRUE_MESSAGE(reclaim_rc == TEST_RUN_RECLAIMED,
+                             "the guard of a killed run was not taken over");
+    TEST_ASSERT_EQUAL_UINT32(1, resets_reclaim);
+    TEST_ASSERT_TRUE_MESSAGE(held_at_reset, "the reset ran without the guard held");
+    TEST_ASSERT_TRUE(busy_mine);
+    TEST_ASSERT_FALSE(busy_ended);
+    TEST_ASSERT_EQUAL_INT(TEST_RUN_TAKEN, again_rc);
+    TEST_ASSERT_EQUAL_UINT32(1, resets_again);
+}
+
 int test_suite_shell_session(void)
 {
     UNITY_BEGIN();
 
     RUN_TEST(test_ktest_refuses_second_run);
+    RUN_TEST(test_ktest_guard_reclaimed_from_killed_run);
     RUN_TEST(test_ktest_keeps_network_session_binding);
     RUN_TEST(test_ktest_keeps_unbound_task_unbound);
     RUN_TEST(test_ktest_keeps_console_binding);

@@ -43,6 +43,13 @@ bool sshd_autostart_test_parse_bool(const char *s);
 void sshd_autostart_test_parse_config(struct sshd_autostart_cfg_view *cfg,
                                       char *buf, size_t len);
 
+/* The SSH test fixture's own config file, which sshd_autostart() reads in
+ * place of sshd.conf when a task of the fixture calls it (sshd_test.h): the
+ * VFS path, and the same file mount-relative under /mnt/files. Only a test
+ * kernel ever opens it. */
+#define SSHD_CONF_TEST_PATH  "/mnt/files/etc/sshd.conf.ktest"
+#define SSHD_CONF_TEST_LFS   "/etc/sshd.conf.ktest"
+
 #if defined(ENABLE_BOOT_TESTS)
 /* Autostart's start step (#1719): sshd_start(port), tried again after a
  * failed read of the stored host key, up to 3 attempts. Returns sshd_start's

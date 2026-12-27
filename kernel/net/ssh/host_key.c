@@ -41,6 +41,44 @@ _Static_assert(ED25519_PUB_KEY_SIZE == HOST_KEY_PUB_LEN,
 #define HOSTKEY_PUB_LFS           "/etc/ssh/host_ed25519_key.pub"
 #define HOSTKEY_PUB_TMP_LFS       "/etc/ssh/host_ed25519_key.pub.tmp"
 
+#if defined(ENABLE_BOOT_TESTS)
+#include "sshd_test.h"
+
+/* Test kernels only: a task of the SSH test fixture (sshd_test.h) loads,
+ * makes and saves the fixture's own key pair and never opens the host key.
+ * Every other task gets the real files, as in a production image, where
+ * these four are the constants above. */
+static const char *hk_file(void)
+{
+    return sshd_test_fixture_task() ? HOST_KEY_TEST_FILE_LFS : HOSTKEY_FILE_LFS;
+}
+
+static const char *hk_tmp(void)
+{
+    return sshd_test_fixture_task() ? HOST_KEY_TEST_TMP_LFS : HOSTKEY_TMP_LFS;
+}
+
+static const char *hk_pub(void)
+{
+    return sshd_test_fixture_task() ? HOST_KEY_TEST_PUB_LFS : HOSTKEY_PUB_LFS;
+}
+
+static const char *hk_pub_tmp(void)
+{
+    return sshd_test_fixture_task() ? HOST_KEY_TEST_PUB_TMP_LFS : HOSTKEY_PUB_TMP_LFS;
+}
+
+const char *host_key_test_file(void)
+{
+    return hk_file();
+}
+#else
+#define hk_file()     HOSTKEY_FILE_LFS
+#define hk_tmp()      HOSTKEY_TMP_LFS
+#define hk_pub()      HOSTKEY_PUB_LFS
+#define hk_pub_tmp()  HOSTKEY_PUB_TMP_LFS
+#endif
+
 /* ---------------------------------------------------------------- */
 /* Base64 encoder (no padding, URL-safe variant disabled)            */
 /* ---------------------------------------------------------------- */
@@ -346,7 +384,7 @@ static int persist_pair(struct lfs_mount *mnt,
     if (ensure_dirs(mnt) != 0) return HOST_KEY_E_PERSIST;
 
     /* Private key first (the load-time check looks for this). */
-    if (write_atomic(mnt, HOSTKEY_FILE_LFS, HOSTKEY_TMP_LFS,
+    if (write_atomic(mnt, hk_file(), hk_tmp(),
                      priv_pub, HOST_KEY_RAW_BUF_LEN) != 0) {
         return HOST_KEY_E_PERSIST;
     }
@@ -356,10 +394,10 @@ static int persist_pair(struct lfs_mount *mnt,
     size_t pub_len = format_pub_line(priv_pub + HOST_KEY_PRIV_LEN,
                                       pub_line, sizeof(pub_line));
     if (pub_len == 0u ||
-        write_atomic(mnt, HOSTKEY_PUB_LFS, HOSTKEY_PUB_TMP_LFS,
+        write_atomic(mnt, hk_pub(), hk_pub_tmp(),
                      (const uint8_t *)pub_line, pub_len) != 0) {
         /* The key itself is saved. An older .pub belongs to another key. */
-        (void)littlefs_remove(mnt, HOSTKEY_PUB_LFS);
+        (void)littlefs_remove(mnt, hk_pub());
         return HOST_KEY_E_PUB_FILE;
     }
     return HOST_KEY_OK;
@@ -381,10 +419,10 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
         return HOST_KEY_OK;
     }
 
-    int rd = read_full(mnt, HOSTKEY_FILE_LFS, priv_pub_out, HOST_KEY_RAW_BUF_LEN);
+    int rd = read_full(mnt, hk_file(), priv_pub_out, HOST_KEY_RAW_BUF_LEN);
     if (rd == 0) {
         uart_printf("[SSHD] host key: loaded from %s%s\r\n",
-                    HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS);
+                    HOSTKEY_MNT_PREFIX, hk_file());
         return HOST_KEY_OK;
     }
     if (rd != LFS_ERR_NOENT) {
@@ -395,7 +433,7 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
         if (rd == READ_WRONG_SIZE) {
             uart_printf("[SSHD] host key: %s%s is not %u bytes; not replacing it "
                         "(`sshd regenerate-host-key` makes a new key)\r\n",
-                        HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS,
+                        HOSTKEY_MNT_PREFIX, hk_file(),
                         (unsigned)HOST_KEY_RAW_BUF_LEN);
             /* Its own code: the size query worked and gave another size
              * (the bytes are not read), so asking again changes nothing
@@ -404,7 +442,7 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
         } else {
             uart_printf("[SSHD] host key: cannot read %s%s (%d); not replacing it "
                         "(`sshd regenerate-host-key` makes a new key)\r\n",
-                        HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS, rd);
+                        HOSTKEY_MNT_PREFIX, hk_file(), rd);
         }
         return HOST_KEY_E_LOAD;
     }
@@ -415,7 +453,7 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
     rc = persist_pair(mnt, priv_pub_out);
     if (rc == HOST_KEY_OK) {
         uart_printf("[SSHD] host key: generated + persisted to %s%s\r\n",
-                    HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS);
+                    HOSTKEY_MNT_PREFIX, hk_file());
     } else if (rc == HOST_KEY_E_PUB_FILE) {
         uart_printf("[SSHD] host key: generated + persisted, but its .pub file "
                     "could not be written\r\n");

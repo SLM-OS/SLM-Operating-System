@@ -37,6 +37,11 @@ enum sshd_status_code {
                                    retries it and no other code (#1719). A
                                    damaged key, a key that could not be made
                                    or imported: SSHD_E_NO_HOSTKEY */
+#if defined(ENABLE_BOOT_TESTS)
+    SSHD_E_TEST_FIXTURE = -8,   /* test kernels only: a test fixture owns the
+                                   daemon (sshd_test_fixture_begin), and the
+                                   caller is not one of its tasks */
+#endif
 };
 
 struct sshd_stats {

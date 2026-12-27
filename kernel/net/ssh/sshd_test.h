@@ -28,6 +28,51 @@ void     sshd_test_release_slot(void *handle);
  * held. A slot the listener gave to a client is left alone. */
 void     sshd_test_release_all_slots(void);
 
+/*
+ * The fixture that owns the SSH test state (test kernels only; sshd.c has
+ * the rules). A test that uses the password file, the host key, sshd.conf,
+ * the daemon or its slots begins one first and ends it before it asserts:
+ *   sshd_test_fixture_begin()     the running task becomes the owner; false
+ *                                 when another task owns it (alive or not)
+ *   sshd_test_fixture_end()       by the owner; also drops the added task
+ *   sshd_test_fixture_add_task()  one more task of the owner's (a session
+ *                                 task it started); replaces the last one
+ *   sshd_test_fixture_task()      the running task is the owner or that task
+ *   sshd_test_fixture_abandoned() the owner was killed before it ended
+ *   sshd_test_fixture_forget()    drops an abandoned fixture (after its
+ *                                 state was reset: test_harness.c)
+ *   sshd_test_fixture_keeps_out() a live fixture, and the running task is
+ *                                 not one of its tasks
+ *   sshd_test_busy()              why no fixture may use the daemon or the
+ *                                 pool now (sshd running, a connection
+ *                                 open), or NULL
+ *   sshd_test_slots_taken()       slots test hooks hold now
+ * A kernel that is not a test kernel has none of this: begin fails there,
+ * so such a test is skipped, and no task is ever a fixture's.
+ */
+struct task;
+#if defined(ENABLE_BOOT_TESTS)
+bool        sshd_test_fixture_begin(void);
+void        sshd_test_fixture_end(void);
+bool        sshd_test_fixture_add_task(struct task *t);
+bool        sshd_test_fixture_task(void);
+bool        sshd_test_fixture_abandoned(void);
+void        sshd_test_fixture_forget(void);
+bool        sshd_test_fixture_keeps_out(void);
+const char *sshd_test_busy(void);
+size_t      sshd_test_slots_taken(void);
+#else
+static inline bool sshd_test_fixture_begin(void) { return false; }
+static inline void sshd_test_fixture_end(void) { }
+static inline bool sshd_test_fixture_add_task(struct task *t) { (void)t; return false; }
+static inline bool sshd_test_fixture_task(void) { return false; }
+static inline bool sshd_test_fixture_abandoned(void) { return false; }
+static inline void sshd_test_fixture_forget(void) { }
+static inline bool sshd_test_fixture_keeps_out(void) { return false; }
+static inline const char *sshd_test_busy(void) { return "not a test kernel"; }
+static inline size_t sshd_test_slots_taken(void) { return 0; }
+#endif
+
 #if defined(ENABLE_BOOT_TESTS)
 /* Test kernels only. A slot taken as the listener takes one for a client:
  * in use, and not freed by sshd_test_release_all_slots(). Release it with

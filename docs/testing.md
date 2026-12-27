@@ -803,7 +803,84 @@ of a run (the boot run, or one `ktest`) to its end. Some tests release the
 shell mutation lock while they wait, so a second session can get as far as
 typing `ktest` during a run: it prints `ktest: busy: another test run is in
 progress`, returns an error and touches neither the filter, the statistics
-nor Unity's state (`test_ktest_refuses_second_run`).
+nor Unity's state (`test_ktest_refuses_second_run`). The guard records its
+owner (the task and the generation of its slot), so a run whose task was
+killed part-way does not hold it until the next boot: the next `ktest`
+takes the guard over, prints `[FILTER] the last test run did not end (its
+task is gone); resetting its fixtures`, and calls
+`test_harness_reset_fixtures()` before it runs anything
+(`test_ktest_guard_reclaimed_from_killed_run`). The task of a `ktest` holds
+the shell mutation lock, which is a pi_mutex, and `kill` refuses a task
+that holds one: a run can be killed only while one of its tests waits with
+the lock given up.
+
+#### Tests on a live system
+
+`ktest` runs tests on a board that has users, a host key, an `sshd.conf`,
+perhaps a running sshd with clients, and an operator at the console. A
+test that `ktest` can run keeps two invariants. They are stated here for
+the SSH tests (`test_passwd.c`, `test_sshd.c`, `test_sshd_hostkey_retry.c`),
+which are the ones that were checked against them file by file (#1518);
+tests elsewhere that do not keep them yet are listed in #1916.
+
+**Invariant A: a test never touches the operator's state.**
+
+- **Files.** No SSH test opens, replaces or removes
+  `/mnt/files/etc/passwd`, the host key pair or `sshd.conf`. A test begins
+  the *SSH test fixture* (`sshd_test_fixture_begin()`, `kernel/net/ssh/sshd_test.h`),
+  which names the test's task (and one task it starts) by task slot and
+  generation. For those tasks, and no other, `passwd.c`, `host_key.c` and
+  `sshd_autostart.c` use the fixture's own files:
+  `/etc/passwd.ktest`, `/etc/ssh/host_ed25519_key.ktest` (and `.pub`) and
+  `/etc/sshd.conf.ktest` on `/mnt/files`, each with its `.tmp` file. The
+  test removes them when it begins and when it ends. An account the
+  operator adds on the console while a test waits goes to the real file,
+  at the real hash cost (the fixture has its own cost knob).
+  `test_passwd_fixture_uses_its_own_file`,
+  `test_user_mgmt_fixture_uses_its_own_file` and
+  `test_retry_fixture_uses_its_own_files` check the selection in both
+  directions; the three test files contain no path of a real file.
+- **The daemon.** A running sshd, its listener and every connection slot a
+  test did not take are the operator's. A test that takes a slot or needs
+  sshd stopped is skipped (Unity "ignored", with the reason) while sshd is
+  running or a connection is open (`sshd_test_busy()`). A test takes only
+  slots it allocates and releases every one before its first assertion.
+  While a fixture's owner lives, `sshd_start()` and `sshd_stop()` from any
+  other task return `SSHD_E_TEST_FIXTURE`, and `sshd start`, `sshd stop`
+  and `sshd regenerate-host-key` print `sshd: busy: a test (ktest) is using
+  the daemon`; `sshd_stop()` never closes a slot a test took
+  (`test_fixture_keeps_other_tasks_out_of_sshd`,
+  `test_sshd_stop_leaves_test_slot`, `test_session_fixture_leaves_client_slot`).
+- **Faults and hooks.** The device fault and the hooks of the host-key
+  retry suite are installed for every task while a test runs but act only
+  on the fixture's task; another task's reads, waits and key reads go
+  through unchanged.
+- **The network stack.** The retry suite brings up only a stack that is not
+  initialised and shuts down only that one. Its four tests that take the
+  stack down and up again run, under `ktest`, only on a stack the suite
+  brought up and never while a telnet session is open; in the boot run,
+  where nobody else uses the stack, they run on the stack the earlier
+  suites left up.
+
+Every hook this adds to `kernel/net/ssh/` is compiled only under
+`ENABLE_BOOT_TESTS`; a production image has none of them
+(`docs/evidence/sshd-prereq-1518/README.md` has the symbol check and the
+test-by-test list of what each SSH test touches).
+
+**Invariant B: an interrupted run leaves nothing behind.** Each test undoes
+what it did before its first assertion, since a failed Unity assertion
+returns from the test. For a run whose task is killed, every test file
+that keeps state outside one test body has a reset function
+(`test_passwd_reset()`, `test_sshd_reset()`,
+`test_sshd_hostkey_retry_reset()`), called by
+`test_harness_reset_fixtures()` when the next run takes the guard over:
+hooks and the device fault are removed, test-owned slots freed, the
+fixture's files removed, a daemon the dead run started on one of the
+suite's ports stopped, and the dead owner's fixture cleared. Until that
+reset an abandoned fixture is not handed to anyone
+(`test_killed_run_fixture_is_reset`). No copy of a board's private host key
+is made by any test; the buffers that hold the fixture's key are wiped with
+`secure_zero()` on every path.
 
 **Test code in production images.** The files under `kernel/tests/` are
 compiled and linked into production kernels as well as test kernels, and

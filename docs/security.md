@@ -343,8 +343,9 @@ seeding fix (every direct `-kernel` boot was jitter-only), and a Jetson
 whose key was made before EFI_RNG seeding (#1308). Clients then see a
 changed host-key fingerprint and must accept the new one.
 
-Tests: the test kernel's `test_suite_rng` (run in every ARM64 test kernel,
-with or without `NET_SSHD`; compiled but not run on x86-64) covers the
+Tests: the test kernel's `test_suite_rng` (part of the normal ARM64 suite,
+with or without `NET_SSHD`; a `BOOT_TESTS_HW_SET=ON` kernel returns before
+it, and it is compiled but not run on x86-64) covers the
 classification (the
 seeded platforms; all-zero `kaslr-seed` only, all-zero `rng-seed` plus a
 real `kaslr-seed`, a short seed and an all-zero EFI_RNG seed all
@@ -713,7 +714,16 @@ telnet shell could create an SSH account or reset any password.
   commands among them, and can read, replace or remove
   `/mnt/files/etc/passwd` and the host key. The restriction closes the
   documented way to create an account; it does not make the telnet shell
-  safe to leave reachable. That is closed by taking the kernel shell away
+  safe to leave reachable. Two further ways around it that a network
+  session has today:
+  - Scripts under `/mnt/files` are writable by network sessions, and a
+    script the operator later runs on the console with `lua-admin` runs
+    with the console's standing: it can call `adduser` there.
+  - A logged-in user who truncates the host key file, or disables sshd in
+    `sshd.conf`, removes remote access from the next boot until someone
+    reaches the serial console.
+
+  All of this is closed by taking the kernel shell away
   from network sessions (ADR 0019 stage 1, #1673). Until then an image that
   relies on SSH is built without the boot-time telnet shell.
 - **Names.** `adduser` and `passwd` refuse a name that is empty, starts with
@@ -770,8 +780,14 @@ when the operator chooses to. At boot a failed read is tried 3 times, 200 ms
 apart, before sshd stays down (#1719 item 1,
 [`ssh.md`](ssh.md#host-key-read-at-boot)); a key of the wrong size and the
 jitter-only refusal are not retried, and autostart makes no further attempt
-once someone has run `sshd start` or `sshd stop`, or the network has gone
-down, during a wait. Before #1609 a failed read made sshd generate and
+once someone has run `sshd start`, `sshd stop` or `sshd
+regenerate-host-key` during a wait, or if the network is still down at the
+check before the next attempt (a `net restart` that brought it back in
+between changes nothing). The retry is shown in QEMU only: no lab board
+produced a failed key read at boot. Each attempt waits for the shell
+mutation lock without bound, so a `mutates` command that a telnet session
+is running then (#741) delays autostart and the console prompt by as long
+as it runs (#1915). Before #1609 a failed read made sshd generate and
 save a new key, a fingerprint change that clients could not tell apart from an
 impostor. `/mnt/files/etc/passwd` follows the same rule: a change to the user
 list made after a failed read no longer replaces the file with one user, and a

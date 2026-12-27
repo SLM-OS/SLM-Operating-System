@@ -176,8 +176,19 @@ static void parse_config(struct sshd_autostart_cfg *cfg, char *buf, size_t len)
 static void (*g_retry_sleep)(uint32_t ms) = sleep_ms;
 static void (*g_attempt_hook)(void);
 #define retry_sleep(ms)  g_retry_sleep(ms)
+
+#include "sshd_autostart_test.h"
+#include "sshd_test.h"
+
+/* A task of the SSH test fixture (sshd_test.h) reads the fixture's own
+ * config file and never opens sshd.conf. */
+static const char *conf_path(void)
+{
+    return sshd_test_fixture_task() ? SSHD_CONF_TEST_PATH : SSHD_CONF_PATH;
+}
 #else
 #define retry_sleep(ms)  sleep_ms(ms)
+#define conf_path()      SSHD_CONF_PATH
 #endif
 
 static int start_with_hostkey_retry(uint16_t port, uint32_t *attempts_out)
@@ -239,7 +250,7 @@ void sshd_autostart(void)
 #endif
 
     char buf[SSHD_CONF_MAX_SZ];
-    int n = vfs_read_path(SSHD_CONF_PATH, buf, sizeof(buf) - 1u, 0);
+    int n = vfs_read_path(conf_path(), buf, sizeof(buf) - 1u, 0);
     if (n > 0) {
         buf[n] = '\0';
         parse_config(&cfg, buf, (size_t)n + 1u);

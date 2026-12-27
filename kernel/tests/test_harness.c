@@ -14,6 +14,10 @@
 #include "../include/shell.h"
 #include "../include/shell_session.h"
 #include "../include/task.h"
+#include "../include/spinlock.h"
+#if defined(NET_SSHD)
+#include "../net/ssh/sshd_test.h"
+#endif
 #if !defined(PLATFORM_X86_64)
 #include "../include/dtb.h"
 #endif
@@ -714,27 +718,99 @@ static int harness_run_filtered(void)
  * The boot run and every `ktest` take this guard for their whole length; a
  * `ktest` that finds it taken is refused as busy and changes nothing. It
  * never blocks: a waiter would hold the mutation lock the run may need.
- * A run whose task is killed part-way keeps the guard until the next boot,
- * and every later `ktest` answers busy: the globals are then in an unknown
- * state anyway.
+ *
+ * The guard knows its owner: the task, and the generation of its slot. A
+ * run whose task was killed part-way (a `kill` while its test waited with
+ * the mutation lock given up) no longer runs, so the next `ktest` takes the
+ * guard over instead of answering busy until the next boot, and first puts
+ * back what the dead run's fixtures left (test_harness_reset_fixtures).
  */
-static uint32_t g_run_busy;
+static DEFINE_SPINLOCK(g_run_guard_lock);
+static struct test_run_guard g_run;
+
+int test_run_guard_begin(struct test_run_guard *g, void (*reset)(void))
+{
+    struct task *self = task_current();
+    int rc = TEST_RUN_BUSY;
+    irq_flags_t flags = spin_lock_irqsave(&g_run_guard_lock);
+    if (g->owner == NULL) {
+        rc = TEST_RUN_TAKEN;
+    } else if (task_is_over(g->owner, g->owner_gen)) {
+        rc = TEST_RUN_RECLAIMED;
+    }
+    if (rc != TEST_RUN_BUSY) {
+        g->owner = self;
+        g->owner_gen = self->generation;
+    }
+    spin_unlock_irqrestore(&g_run_guard_lock, flags);
+    /* With the guard held, so no other run starts on the dead run's state. */
+    if (rc == TEST_RUN_RECLAIMED && reset != NULL) {
+        reset();
+    }
+    return rc;
+}
+
+void test_run_guard_end(struct test_run_guard *g)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_run_guard_lock);
+    g->owner = NULL;
+    spin_unlock_irqrestore(&g_run_guard_lock, flags);
+}
+
+bool test_run_guard_busy(struct test_run_guard *g)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_run_guard_lock);
+    const bool busy = g->owner != NULL && !task_is_over(g->owner, g->owner_gen);
+    spin_unlock_irqrestore(&g_run_guard_lock, flags);
+    return busy;
+}
+
+/* What an interrupted run's fixtures left behind, put back or removed: each
+ * test file that keeps state outside one test body has a reset function. */
+void test_harness_reset_fixtures(void)
+{
+#if defined(NET_SSHD)
+#if defined(ENABLE_NETWORKING)
+    test_sshd_hostkey_retry_reset();
+#if !defined(PLATFORM_X86_64)
+    test_sshd_reset();
+#endif
+#endif
+    test_passwd_reset();
+    /* Last: the resets above tell a dead run's daemon and files by the
+     * abandoned fixture. A live owner's fixture is left alone. */
+    sshd_test_fixture_forget();
+#endif
+}
+
+static void harness_reset_after_dead_run(void)
+{
+    uart_puts("[FILTER] the last test run did not end (its task is gone); "
+              "resetting its fixtures\n");
+    g_test_filter.active = false;       /* the dead run's filter */
+    test_harness_reset_fixtures();
+}
 
 static bool harness_run_begin(void)
 {
-    uint32_t expected = 0;
-    return __atomic_compare_exchange_n(&g_run_busy, &expected, 1u, false,
-                                       __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+    return test_run_guard_begin(&g_run, harness_reset_after_dead_run) != TEST_RUN_BUSY;
 }
 
 static void harness_run_end(void)
 {
-    __atomic_store_n(&g_run_busy, 0u, __ATOMIC_RELEASE);
+    test_run_guard_end(&g_run);
 }
 
 bool test_harness_run_busy(void)
 {
-    return __atomic_load_n(&g_run_busy, __ATOMIC_ACQUIRE) != 0u;
+    return test_run_guard_busy(&g_run);
+}
+
+static const char ktest_source[] = "shell";
+
+bool test_harness_run_is_ktest(void)
+{
+    return g_test_filter.active && g_test_filter.source == ktest_source;
 }
 
 static int harness_run_all_guarded(void);
@@ -800,7 +876,7 @@ static int cmd_ktest(int argc, char *argv[])
         return TEST_HARNESS_KTEST_BUSY;
     }
     f.active = true;
-    f.source = "shell";
+    f.source = ktest_source;
     g_test_filter = f;
     int failures = test_harness_run_keeping_session(harness_run_filtered);
     failures += harness_pd_witness_gate("end of ktest");

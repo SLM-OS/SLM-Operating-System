@@ -37,6 +37,41 @@ bool test_harness_run_busy(void);
 /* The `ktest` command's handler, for the test of that refusal. */
 int test_harness_ktest(int argc, char *argv[]);
 
+/* True while a `ktest` typed in a shell runs (not during the boot run): the
+ * board then has an operator, and whatever the tests did not make is the
+ * operator's. */
+bool test_harness_run_is_ktest(void);
+
+/*
+ * The single-run guard, with its owner. test_run_guard_begin() returns
+ * TEST_RUN_TAKEN, TEST_RUN_BUSY (another task's run is alive; nothing
+ * changed) or TEST_RUN_RECLAIMED: the owner was killed before it ended its
+ * run, the caller owns the guard now, and `reset` (may be NULL) was called
+ * once with the guard held. The harness has one guard for the boot run and
+ * every `ktest`; the type is public for the test of the take-over.
+ */
+struct task;
+struct test_run_guard {
+    struct task *owner;         /* NULL: free */
+    uint32_t     owner_gen;     /* the owner's slot generation */
+};
+#define TEST_RUN_TAKEN      0
+#define TEST_RUN_RECLAIMED  1
+#define TEST_RUN_BUSY       (-1)
+int  test_run_guard_begin(struct test_run_guard *g, void (*reset)(void));
+void test_run_guard_end(struct test_run_guard *g);
+bool test_run_guard_busy(struct test_run_guard *g);
+
+/* Puts back or removes what the fixtures of a run that did not end left
+ * behind (hooks, test-owned sshd slots, the fixtures' own files, a daemon
+ * or a network the fixture started). Called when a `ktest` takes the guard
+ * over from a dead run; safe to call with no such state. The per-file reset
+ * functions it calls: */
+void test_harness_reset_fixtures(void);
+void test_passwd_reset(void);
+void test_sshd_reset(void);
+void test_sshd_hostkey_retry_reset(void);
+
 /* ============================================================================
  * Test Suite Declarations
  * ============================================================================ */

@@ -122,6 +122,14 @@ int host_key_regenerate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN]);
 int host_key_fingerprint(const uint8_t pub[HOST_KEY_PUB_LEN],
                          char *out, size_t cap);
 
+/* The SSH test fixture's own key pair and their temporary files,
+ * mount-relative under /mnt/files. Only a test kernel ever opens them
+ * (host_key.c). */
+#define HOST_KEY_TEST_FILE_LFS     "/etc/ssh/host_ed25519_key.ktest"
+#define HOST_KEY_TEST_TMP_LFS      "/etc/ssh/host_ed25519_key.ktest.tmp"
+#define HOST_KEY_TEST_PUB_LFS      "/etc/ssh/host_ed25519_key.ktest.pub"
+#define HOST_KEY_TEST_PUB_TMP_LFS  "/etc/ssh/host_ed25519_key.ktest.pub.tmp"
+
 #if defined(ENABLE_BOOT_TESTS)
 /*
  * Test hook (test kernels only, #1648): `fn` runs after a new key is
@@ -138,6 +146,11 @@ void host_key_test_set_after_generate_hook(void (*fn)(void));
  * a test can make that one read fail or come back short. NULL clears it.
  */
 void host_key_test_set_read_result_hook(int (*fn)(int n));
+
+/* The key file the running task's calls use, mount-relative: the fixture's
+ * own for a task of the SSH test fixture (sshd_test.h), the host key for
+ * every other task. */
+const char *host_key_test_file(void);
 #else
 /* Production kernels compile the test files too, but have no hook:
  * there the setters do nothing. */

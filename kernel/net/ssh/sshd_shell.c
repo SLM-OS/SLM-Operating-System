@@ -16,6 +16,7 @@
  */
 
 #include "sshd.h"
+#include "sshd_test.h"
 
 #include "host_key.h"
 #include "net.h"
@@ -164,6 +165,17 @@ int cmd_sshd(int argc, char **argv)
         print_status();
         return 0;
     }
+#if defined(ENABLE_BOOT_TESTS)
+    /* Test kernels only: while a test fixture owns the daemon, the three
+     * subcommands that change it are refused for everyone else (sshd.c). */
+    if (sshd_test_fixture_keeps_out() &&
+        (strcmp(argv[1], "start") == 0 || strcmp(argv[1], "stop") == 0 ||
+         strcmp(argv[1], "regenerate-host-key") == 0)) {
+        shell_printf("sshd: busy: a test (ktest) is using the daemon; "
+                     "try again when it has ended\r\n");
+        return SSHD_E_TEST_FIXTURE;
+    }
+#endif
     if (strcmp(argv[1], "start") == 0) {
         return do_start(argc, argv);
     }

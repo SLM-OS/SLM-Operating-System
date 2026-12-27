@@ -54,11 +54,37 @@
 #define PASSWD_FILE_MAX_BYTES  (MAX_PASSWD_USERS * MAX_LINE_LEN)
 
 #if defined(ENABLE_BOOT_TESTS)
+#include "sshd_test.h"
+
 void (*passwd_test_tmp_open_hook)(void);
 int passwd_test_log2_n = PASSWD_SCRYPT_LOG2_N;
-#define NEW_HASH_LOG2_N  passwd_test_log2_n
+int passwd_test_fixture_log2_n = PASSWD_SCRYPT_LOG2_N;
+
+/* Test kernels only: a task of the SSH test fixture (sshd_test.h) works on
+ * the fixture's own file, with the fixture's hash cost, and never opens the
+ * password file. Every other task gets the real file, as in a production
+ * image, where these three are the constants. */
+static const char *passwd_lfs(void)
+{
+    return sshd_test_fixture_task() ? PASSWD_TEST_LFS : PASSWD_LFS;
+}
+
+static const char *passwd_tmp_lfs(void)
+{
+    return sshd_test_fixture_task() ? PASSWD_TEST_TMP_LFS : PASSWD_TMP_LFS;
+}
+
+const char *passwd_test_file(void)
+{
+    return passwd_lfs();
+}
+
+#define NEW_HASH_LOG2_N \
+    (sshd_test_fixture_task() ? passwd_test_fixture_log2_n : passwd_test_log2_n)
 #else
-#define NEW_HASH_LOG2_N  PASSWD_SCRYPT_LOG2_N
+#define passwd_lfs()      PASSWD_LFS
+#define passwd_tmp_lfs()  PASSWD_TMP_LFS
+#define NEW_HASH_LOG2_N   PASSWD_SCRYPT_LOG2_N
 #endif
 
 /* ---------------------------------------------------------------- */
@@ -149,7 +175,7 @@ static int read_file_all(struct lfs_mount *mnt, char *buf, size_t cap,
 {
     *cut_short = false;
     buf[0] = '\0';
-    int fd = littlefs_file_open(mnt, PASSWD_LFS, LFS_O_RDONLY);
+    int fd = littlefs_file_open(mnt, passwd_lfs(), LFS_O_RDONLY);
     if (fd == LFS_ERR_NOENT) return 0;
     if (fd < 0) return PASSWD_E_IO;
     int size = littlefs_file_size(mnt, fd);
@@ -166,7 +192,7 @@ static int read_file_all(struct lfs_mount *mnt, char *buf, size_t cap,
 static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
 {
     (void)littlefs_mkdir(mnt, "/etc");
-    int fd = littlefs_file_open(mnt, PASSWD_TMP_LFS,
+    int fd = littlefs_file_open(mnt, passwd_tmp_lfs(),
                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
     if (fd < 0) return -1;
 #if defined(ENABLE_BOOT_TESTS)
@@ -181,7 +207,7 @@ static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
      * is empty then, and it would replace every user (#1579). A close after a
      * failed sync returns 0, so both count. */
     if (n != (int)len || synced < 0 || closed < 0) {
-        (void)littlefs_remove(mnt, PASSWD_TMP_LFS);
+        (void)littlefs_remove(mnt, passwd_tmp_lfs());
         return -1;
     }
     /* No remove before the rename: lfs_rename replaces an existing
@@ -189,8 +215,8 @@ static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
      * window with no /etc/passwd at all, after which the bootstrap
      * gate rejects every SSH login until users are re-added on the
      * console (#1067). */
-    if (littlefs_rename(mnt, PASSWD_TMP_LFS, PASSWD_LFS) != 0) {
-        (void)littlefs_remove(mnt, PASSWD_TMP_LFS);
+    if (littlefs_rename(mnt, passwd_tmp_lfs(), passwd_lfs()) != 0) {
+        (void)littlefs_remove(mnt, passwd_tmp_lfs());
         return -1;
     }
     return 0;
@@ -573,12 +599,12 @@ static int rebuild_locked(struct lfs_mount *mnt, const char *target,
      * other user would lose their login (#1609). */
     if (n < 0) {
         uart_printf("[passwd] cannot read %s%s: nothing changed\r\n",
-                    PASSWD_PATH_PREFIX, PASSWD_LFS);
+                    PASSWD_PATH_PREFIX, passwd_lfs());
         return n;
     }
     if (cut_short) {
         uart_printf("[passwd] %s%s is larger than %u bytes: nothing changed\r\n",
-                    PASSWD_PATH_PREFIX, PASSWD_LFS,
+                    PASSWD_PATH_PREFIX, passwd_lfs(),
                     (unsigned)(sizeof(in_buf) - 1u));
         return PASSWD_E_TOO_BIG;
     }

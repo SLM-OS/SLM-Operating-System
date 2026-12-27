@@ -197,6 +197,11 @@ SSH, and a logged-in SSH user could do the same to every other user.
 - **What it does not cover.** The restriction is on the three commands, not
   on the file. A telnet or SSH session still has the kernel shell's file
   commands and can read, replace or remove `/mnt/files/etc/passwd` with them.
+  It can also write a script under `/mnt/files` that the operator later runs
+  on the console with `lua-admin`, where the script has the console's
+  standing; and a logged-in user who truncates the host key file or disables
+  sshd in `sshd.conf` removes remote access from the next boot until someone
+  reaches the serial console ([`security.md`](security.md)).
   That ends when network sessions lose the kernel shell (ADR 0019 stage 1,
   #1673: the user-mode `rshell` for network sessions); until then an image
   that relies on SSH runs without the telnet shell.
@@ -231,8 +236,8 @@ use at that moment. Before, one failed read left sshd down until someone ran
 | The read fails 3 times | 3 | sshd stays down: `[SSHD] autostart: not started: the host key could not be read in 3 attempts (-7); the key file is unchanged, ...` |
 | The key file is not 64 bytes (damaged) | 1 | sshd stays down, `sshd_start failed (-3)`; reading it again would give the same. The size alone decides this, and only when the size query worked: the bytes of such a file are not read |
 | The key file is 64 bytes and the read returns an error or fewer bytes | up to 3 | A read failure, tried again as in the two "the read fails" rows: nothing says the file is damaged |
-| During a wait someone runs `sshd start` or `sshd stop` | 1 or 2 | Autostart gives way and makes no further attempt: `[SSHD] autostart: gave way after N attempt(s): ...`. sshd stays as that command left it (stopped, or listening on the port it named) |
-| The network goes down before an attempt (`net stop`, a failed `net restart`) | 0, 1 or 2 | No further attempt: `[SSHD] autostart: not started: the network went down while autostart waited ...`. No listener is made on a stack that is down |
+| During a wait someone runs `sshd start`, `sshd stop` or `sshd regenerate-host-key` | 1 or 2 | Autostart gives way and makes no further attempt: `[SSHD] autostart: gave way after N attempt(s): ...`. sshd stays as that command left it (stopped, or listening on the port it named) |
+| The network is down at the check before an attempt (`net stop`, a failed `net restart`; a `net restart` that brought it back changes nothing) | 0, 1 or 2 | No further attempt: `[SSHD] autostart: not started: the network went down while autostart waited ...`. No listener is made on a stack that is down |
 | Jitter-only boot entropy (#1648) | 0 or 1 | Refused, never retried: waiting adds no seed. Autostart checks it before the first attempt; if the class drops while a new key is made, that attempt is the only one |
 
 Only that one failure is retried, by its own codes: `HOST_KEY_E_LOAD` (the
@@ -250,8 +255,17 @@ Those commands run under the shell mutation lock, and each autostart attempt
 (and its `net_init()`) takes the same lock, so an attempt and such a command
 never run at once; the lock is released before each wait. The other side of
 that: autostart waits for a `mutates` command that a telnet session is
-running at that moment, so the 400 ms above is the retry's own share, and the
-console prompt can come later than that.
+running at that moment, and it waits without bound (the same blocking that
+#741 describes between two sessions), so the 400 ms above is the retry's own
+share, and the console prompt can come later than that by as long as that
+command runs. Bounding the wait is #1915; the boot path was not changed
+here. Once the boot-time telnet shell is opt-in (#1673) there is normally no
+such holder at boot.
+
+The retry is shown in QEMU only (`test_sshd_hostkey_retry.c`, with the
+block device failing reads): no lab board has produced a failed read of its
+host key at boot, so the board runs of #1518 show only the first row of the
+table, a key that loads on the first attempt.
 
 A later attempt does not undo what was typed during the wait before it.
 `sshd_start()` and `sshd_stop()` each advance a counter
@@ -565,7 +579,7 @@ host-key fingerprint.
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 | `kernel/tests/test_sshd_hostkey_retry.c` | 23 cases | Autostart's start step with the block device under `/mnt/files` failing every read (#1719): the read works after one or two failed attempts and sshd starts with the stored key; three failures leave sshd down after 3 attempts and 2 waits of 200 ms; a missing key, a damaged key and both entropy refusals get one attempt and no wait; the key file is never replaced. A 64-byte key whose read comes back short is a read failure and is retried; a key of the wrong size is damaged without its bytes being read. Each attempt holds the shell mutation lock and each wait does not. `sshd_autostart()` itself, enabled by `sshd.conf`, listens with the stored key after two failed reads (two waits) and after none. An `sshd stop` typed during the first or the second wait stays a stop, an `sshd start` on another port during a wait keeps that port, a network taken down during a wait gets no listener, and after a `net restart` that works during a wait autostart goes on and listens (the wait hook runs the command, as a telnet session would). The fixture puts the key, its `.pub` and `sshd.conf` back byte for byte, leaves no `.pub` where the key had none and wipes its own copy of the private key (checked by its own test); when the suite ends it shuts down a network stack only if the fixture initialised it (its own test), a failed `net_init()` is a skip only without a NIC driver or without carrier (its own test), and the fixture leaves alone an sshd that `net_init()` restores (a listener `net stop` had stopped), key included (its own test). Three tests (network down, network restart, restored listener) take the stack down and up again whoever initialised it, which aborts every TCP connection: they are skipped by name while a telnet session is open, so a telnet session that types `ktest` is not cut off (a telemetry client or an iperf3 transfer is; run them from the serial console). All tests are skipped by name with sshd running or an SSH session open, and, where the fixture has to bring the network up itself, without a NIC driver or without carrier. Runs after the network suites, since it starts sshd |
 
-124 cases. All but `test_rng.c` (run in every ARM64 test kernel; compiled but not run on x86-64) are built only with `NET_SSHD=ON`: run them with
+124 cases. All but `test_rng.c` (part of the normal ARM64 suite, which a `BOOT_TESTS_HW_SET=ON` kernel returns before; compiled but not run on x86-64) are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
 CMake; the suite takes longer than the default one, since real scrypt is slow under
 TCG, and has the same 600 s limit). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and

@@ -155,6 +155,121 @@ static void lifecycle_changed(void)
     (void)__atomic_add_fetch(&g_lifecycle_gen, 1u, __ATOMIC_RELEASE);
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+/*
+ * Test kernels only: the tasks of the test fixture that owns the SSH test
+ * state (sshd_test.h, docs/testing.md "Tests on a live system"). `ktest`
+ * runs the SSH tests on a board that has users, a host key and perhaps an
+ * operator at the console, so:
+ *   - passwd.c, host_key.c and sshd_autostart.c give these tasks, and no
+ *     other, the fixture's own files in place of the password file, the
+ *     host key pair and sshd.conf;
+ *   - while the owner lives, sshd_start() and sshd_stop() called by any
+ *     other task are refused (SSHD_E_TEST_FIXTURE), and sshd_stop() never
+ *     closes a slot a test hook took.
+ * A task is named by its slot and the slot's generation, so an owner that
+ * was killed is told from a new task in the same slot.
+ */
+static struct {
+    struct task *task;
+    uint32_t     gen;
+} g_fixture[2];                 /* [0] the owner, [1] a task it started */
+
+static bool fixture_is(size_t i, const struct task *t)
+{
+    return t != NULL && g_fixture[i].task == t && g_fixture[i].gen == t->generation;
+}
+
+static bool fixture_owner_lives_locked(void)
+{
+    return g_fixture[0].task != NULL &&
+           !task_is_over(g_fixture[0].task, g_fixture[0].gen);
+}
+
+bool sshd_test_fixture_task(void)
+{
+    const struct task *me = task_current();
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    const bool mine = fixture_is(0, me) || fixture_is(1, me);
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return mine;
+}
+
+bool sshd_test_fixture_begin(void)
+{
+    struct task *me = task_current();
+    bool taken = false;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (me != NULL && (g_fixture[0].task == NULL || fixture_is(0, me))) {
+        g_fixture[0].task = me;
+        g_fixture[0].gen = me->generation;
+        taken = true;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return taken;
+}
+
+void sshd_test_fixture_end(void)
+{
+    const struct task *me = task_current();
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (fixture_is(0, me)) {
+        g_fixture[0].task = NULL;
+        g_fixture[1].task = NULL;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+}
+
+bool sshd_test_fixture_add_task(struct task *t)
+{
+    const struct task *me = task_current();
+    bool added = false;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (fixture_is(0, me)) {
+        g_fixture[1].task = t;
+        g_fixture[1].gen = (t != NULL) ? t->generation : 0u;
+        added = true;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return added;
+}
+
+bool sshd_test_fixture_abandoned(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    const bool abandoned = g_fixture[0].task != NULL && !fixture_owner_lives_locked();
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return abandoned;
+}
+
+void sshd_test_fixture_forget(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (!fixture_owner_lives_locked()) {
+        g_fixture[0].task = NULL;
+        g_fixture[1].task = NULL;
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+}
+
+/* True when a fixture's owner lives and the running task is not one of the
+ * fixture's: the daemon is not this caller's to start or stop now. */
+static bool fixture_keeps_out(void)
+{
+    const struct task *me = task_current();
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    const bool out = fixture_owner_lives_locked() &&
+                     !fixture_is(0, me) && !fixture_is(1, me);
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return out;
+}
+
+bool sshd_test_fixture_keeps_out(void)
+{
+    return fixture_keeps_out();
+}
+#endif
+
 /* ---------------------------------------------------------------- */
 /* User authentication callback                                      */
 /* ---------------------------------------------------------------- */
@@ -757,6 +872,12 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
 
 int sshd_start(uint16_t port)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    /* Before the counter: a refused caller did nothing to give way to. */
+    if (fixture_keeps_out()) {
+        return SSHD_E_TEST_FIXTURE;
+    }
+#endif
     lifecycle_changed();
     /* #1648: no sshd on a jitter-only boot, whoever asks (autostart,
      * `sshd start`, net restart). Loading an existing host key needs no
@@ -902,6 +1023,11 @@ int sshd_start(uint16_t port)
 
 int sshd_stop(void)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    if (fixture_keeps_out()) {
+        return SSHD_E_TEST_FIXTURE;
+    }
+#endif
     lifecycle_changed();        /* also when nothing listens: see the counter */
     if (!g_listen_pcb) return SSHD_OK;
 
@@ -910,6 +1036,13 @@ int sshd_stop(void)
     /* Tear down any open sessions (peer will see RST). */
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+#if defined(ENABLE_BOOT_TESTS)
+        /* A slot a test hook took is the test's to close: it has no pcb,
+         * and the test's own task still uses its wolfSSH object. */
+        if (g_conns[i].test_owned) {
+            continue;
+        }
+#endif
         if (g_conns[i].in_use) {
             conn_close_locked(&g_conns[i]);
         }
@@ -1023,6 +1156,37 @@ bool sshd_test_slot_in_use(void *handle)
     const bool in_use = ((struct sshd_conn *)handle)->in_use;
     spin_unlock_irqrestore(&g_mod_lock, flags);
     return in_use;
+}
+
+/* Why a test that takes slots or starts the daemon cannot run now, or NULL:
+ * the daemon and every slot a test did not take are the operator's. */
+const char *sshd_test_busy(void)
+{
+    const char *why = NULL;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    if (g_listen_pcb != NULL) {
+        why = "sshd is running; this test needs it stopped (`sshd stop` first)";
+    }
+    for (size_t i = 0; why == NULL && i < SSHD_MAX_SESSIONS; i++) {
+        if (g_conns[i].in_use && !g_conns[i].test_owned) {
+            why = "an SSH connection is open; this test needs none";
+        }
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return why;
+}
+
+size_t sshd_test_slots_taken(void)
+{
+    size_t n = 0;
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+        if (g_conns[i].in_use && g_conns[i].test_owned) {
+            n++;
+        }
+    }
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return n;
 }
 #endif
 

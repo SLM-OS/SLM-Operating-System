@@ -112,6 +112,18 @@ extern void (*passwd_test_tmp_open_hook)(void);
  * that changes a password once per failing read takes ~10 s per hash at
  * N=2^15 under QEMU TCG. Verify uses the N stored in each line. */
 extern int passwd_test_log2_n;
+/* The same for a task of the SSH test fixture (sshd_test.h), which changes
+ * nobody else's hashes: an account an operator adds while a test runs gets
+ * the real cost. */
+extern int passwd_test_fixture_log2_n;
+/* The file the running task's calls use, mount-relative: the fixture's own
+ * for a task of the fixture, the password file for every other task. */
+const char *passwd_test_file(void);
 #endif
+
+/* The fixture's own password file and its temporary file, mount-relative
+ * under /mnt/files. Only a test kernel ever opens them (passwd.c). */
+#define PASSWD_TEST_LFS      "/etc/passwd.ktest"
+#define PASSWD_TEST_TMP_LFS  "/etc/passwd.ktest.tmp"
 
 #endif /* SLMOS_SSH_PASSWD_H */

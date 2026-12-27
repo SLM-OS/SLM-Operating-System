@@ -17,21 +17,39 @@
  * The tests replace the wait between two attempts (so the suite does not
  * sleep), count the waits, and end a device fault during the Nth one.
  *
- * Every test starts and ends with sshd stopped, the real sleep in place and
- * the key file, its .pub file and sshd.conf holding the bytes they held
- * before it (or absent, if they were).
+ * Tests on a live system (docs/testing.md): `ktest` can run this suite on a
+ * board that has its host key, an sshd.conf and an operator.
+ *   - The board's key file, its .pub file and sshd.conf are never opened.
+ *     Each test begins the SSH test fixture (sshd_test.h): from rt_begin()
+ *     to rt_end() the test's task gets the fixture's own files in
+ *     host_key.c and sshd_autostart.c (KEY_FILE, PUB_FILE, CONF_FILE
+ *     below), every other task keeps the real ones, and `sshd start`,
+ *     `sshd stop` and `sshd regenerate-host-key` from another session are
+ *     refused. rt_end() removes the fixture's files. No copy of the
+ *     board's private key is ever in this file's memory; the buffers that
+ *     hold the fixture's key are wiped on every path all the same.
+ *   - The daemon is the operator's when it runs: every test is skipped, by
+ *     name and with the reason, while sshd is running, a connection is
+ *     open, or net_init() started again an sshd that `net stop` stopped.
+ *     A test starts sshd only inside the fixture and stops it in rt_end().
+ *   - The device fault and the three hooks act only on the fixture's task;
+ *     any other task's reads, waits and key reads go through unchanged.
+ *   - The network stack: the fixture brings up only a stack that is not
+ *     initialised, and the suite's end shuts down only that one. Four
+ *     tests take the stack down and up again in between. Under `ktest`
+ *     they run only on a stack the fixture brought up, and never while a
+ *     telnet session is open (net_cycle_skip()); in the boot run, where
+ *     nobody else uses the stack, they run on the stack the earlier
+ *     suites left up.
+ *   - Shared by every task for the length of a test, and put back by
+ *     rt_end(): sshd's cached host key (dropped, so the next start reads
+ *     its file) and, in two tests, the forced jitter-only RNG class.
+ * Directories the suite had to make (/etc, /etc/ssh) stay.
  *
- * The suite needs /mnt/files, a network stack that comes up and a stopped
- * sshd. Where one of them is missing (a board without a NIC or without
- * carrier, an sshd someone started with `sshd start` before `ktest` or one
- * that net_init() starts again after a `net stop`, an open SSH session; a
- * test kernel runs no autostart) its tests are skipped by name. When the
- * suite ends it shuts the stack down only if the fixture initialised it.
- * Three tests take the stack down and up again in between, whoever
- * initialised it; they are skipped while a telnet session is open
- * (net_cycle_would_cut_someone_off()). Directories the suite had to make
- * (/etc, /etc/ssh) stay. The copies it keeps of the key are wiped when
- * each test ends.
+ * The suite needs /mnt/files and a network stack that comes up; where one
+ * is missing (a board without a NIC or without carrier) its tests are
+ * skipped by name. A run that is killed part-way is cleaned up by
+ * test_sshd_hostkey_retry_reset(), which the next run calls first.
  */
 
 #if defined(NET_SSHD) && defined(ENABLE_NETWORKING)
@@ -51,15 +69,21 @@
 #include "../net/ssh/sshd.h"
 #include "../net/ssh/sshd_autostart.h"
 #include "../net/ssh/sshd_autostart_test.h"
+#include "../net/ssh/sshd_test.h"
 #include "lfs.h"
 #include "../include/shell_io_tcp.h"
+#include "../include/shell_internal.h"
+#include "../include/task.h"
+#include "../include/sched.h"
+#include "../include/timer.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 
-#define KEY_FILE     "/etc/ssh/host_ed25519_key"
-#define PUB_FILE     "/etc/ssh/host_ed25519_key.pub"
-#define CONF_FILE    "/etc/sshd.conf"
+/* The fixture's own files (host_key.h, sshd_autostart_test.h). */
+#define KEY_FILE     HOST_KEY_TEST_FILE_LFS
+#define PUB_FILE     HOST_KEY_TEST_PUB_LFS
+#define CONF_FILE    SSHD_CONF_TEST_LFS
 #define RETRY_PORT   2397u
 #define OTHER_PORT   2398u
 #define NEVER        UINT32_MAX
@@ -71,13 +95,7 @@ enum rt_act {
     RT_ACT_SSHD_START_OTHER,    /* `sshd start <another port>` */
     RT_ACT_NET_DOWN,            /* `net stop` */
     RT_ACT_NET_RESTART,         /* `net restart` that works */
-};
-
-/* A file as the test found it: `len` bytes, or absent. */
-struct kept_file {
-    const char *path;
-    int         len;            /* -1: no such file */
-    uint8_t     data[512];
+    RT_ACT_REGENERATE,          /* `sshd regenerate-host-key` */
 };
 
 static struct {
@@ -101,17 +119,16 @@ static struct {
     enum rt_act act;            /* what they do */
     int      act_rc;
     const char *skip;           /* why the test cannot run here */
-    struct kept_file key, pub, conf;
-} rt = {
-    .key  = { .path = KEY_FILE },
-    .pub  = { .path = PUB_FILE },
-    .conf = { .path = CONF_FILE },
-};
+    bool     nested;            /* the caller had begun the fixture itself */
+} rt;
 
+/* The device fault and the hooks below are in place for every task while a
+ * test runs, but act only on the fixture's: a read, a wait or a key read of
+ * any other task goes through as if they were not there. */
 static int rt_read(struct blkdev *dev, uint32_t block, uint32_t off,
                    void *buf, uint32_t size)
 {
-    if (rt.failing) {
+    if (rt.failing && sshd_test_fixture_task()) {
         rt.failed_reads++;
         return BLKDEV_ERR_IO;
     }
@@ -129,6 +146,10 @@ static bool holds_shell_lock(void)
 /* In place of the 200 ms sleep between two attempts. */
 static void rt_wait(uint32_t ms)
 {
+    if (!sshd_test_fixture_task()) {
+        sleep_ms(ms);           /* somebody else's autostart: the real wait */
+        return;
+    }
     rt.waits++;
     rt.wait_ms = ms;
     if (!holds_shell_lock()) {
@@ -150,6 +171,10 @@ static void rt_wait(uint32_t ms)
             if (rt.act_rc == 0) {
                 rt.act_rc = net_init();
             }
+        } else if (rt.act == RT_ACT_REGENERATE) {
+            static char cmd[] = "sshd", verb[] = "regenerate-host-key";
+            char *argv[] = { cmd, verb, NULL };
+            rt.act_rc = cmd_sshd(2, argv);
         } else {
             rt.act_rc = net_shutdown();
         }
@@ -160,6 +185,9 @@ static void rt_wait(uint32_t ms)
 /* At the start of every attempt, before sshd_start(). */
 static void rt_attempt(void)
 {
+    if (!sshd_test_fixture_task()) {
+        return;
+    }
     rt.attempts_seen++;
     if (holds_shell_lock()) {
         rt.attempts_locked++;
@@ -169,6 +197,9 @@ static void rt_attempt(void)
 /* The result of the read of the key's bytes. */
 static int rt_key_read(int n)
 {
+    if (!sshd_test_fixture_task()) {
+        return n;
+    }
     rt.key_reads++;
     if (rt.key_reads > rt.bad_key_reads) {
         return n;
@@ -179,37 +210,54 @@ static int rt_key_read(int n)
     return (n > 0) ? n - 1 : n;
 }
 
-/* 0, or -1 when the file could not be kept (too large, or unreadable). */
-static int keep_file(struct lfs_mount *files, struct kept_file *f)
+/* The fixture's files, named in full: this file opens and removes nothing
+ * else on the mount. */
+static const char *const rt_files[] = {
+    HOST_KEY_TEST_FILE_LFS, HOST_KEY_TEST_TMP_LFS,
+    HOST_KEY_TEST_PUB_LFS, HOST_KEY_TEST_PUB_TMP_LFS,
+    SSHD_CONF_TEST_LFS,
+};
+#define RT_FILES (sizeof(rt_files) / sizeof(rt_files[0]))
+
+static bool rt_file_exists(struct lfs_mount *files, const char *path)
 {
-    f->len = -1;
-    int fd = littlefs_file_open(files, f->path, LFS_O_RDONLY);
-    if (fd == LFS_ERR_NOENT) {
-        return 0;
+    int fd = littlefs_file_open(files, path, LFS_O_RDONLY);
+    if (fd >= 0) {
+        (void)littlefs_file_close(files, fd);
     }
-    if (fd < 0) {
-        return -1;
-    }
-    const int size = littlefs_file_size(files, fd);
-    int n = -1;
-    if (size >= 0 && (size_t)size <= sizeof(f->data)) {
-        n = littlefs_file_read(files, fd, f->data, sizeof(f->data));
-    }
-    (void)littlefs_file_close(files, fd);
-    if (n != size) {
-        return -1;
-    }
-    f->len = n;
-    return 0;
+    return fd != LFS_ERR_NOENT;         /* unreadable counts as there */
 }
 
-static bool put_back(struct lfs_mount *files, const struct kept_file *f)
+/* True when none of the fixture's files is left. */
+static bool rt_remove_files(struct lfs_mount *files)
 {
-    if (f->len < 0) {
-        const int rc = littlefs_remove(files, f->path);
-        return rc == 0 || rc == LFS_ERR_NOENT;
+    bool gone = true;
+    for (size_t i = 0; i < RT_FILES; i++) {
+        const int rc = littlefs_remove(files, rt_files[i]);
+        if (rc != 0 && rc != LFS_ERR_NOENT) {
+            gone = false;
+        }
+        if (rt_file_exists(files, rt_files[i])) {
+            gone = false;
+        }
     }
-    return littlefs_put_file(files, f->path, f->data, (size_t)f->len) == 0;
+    return gone;
+}
+
+/* The faults and hooks of a test, taken away: after this every task reads
+ * the device, waits and reads keys as before the test. */
+static void rt_undo_faults(void)
+{
+    rt.failing = false;
+    sshd_autostart_test_set_retry_sleep(NULL);
+    sshd_autostart_test_set_attempt_hook(NULL);
+    host_key_test_set_read_result_hook(NULL);
+    host_key_test_set_after_generate_hook(NULL);
+    (void)rng_test_force_jitter_only(false);
+    if (rt.dev) {
+        rt.dev->ops = rt.real;
+        rt.dev = NULL;
+    }
 }
 
 /* Why a failed net_init() makes the suite's tests skip, or NULL when it
@@ -243,10 +291,18 @@ static struct lfs_mount *rt_begin(void)
         unity_fail(__FILE__, __LINE__, "/mnt/files has no block device to fault");
         return NULL;
     }
+    /* A fixture the caller began itself (a test that plays the operator's
+     * part inside it) is used as it is, with whatever daemon the caller
+     * started in it; rt_end() then leaves it to the caller. */
+    rt.nested = sshd_test_fixture_task();
     struct sshd_stats st;
     sshd_get_stats(&st);
-    if (st.running) {
-        rt.skip = "sshd is running; the suite needs it stopped (`sshd stop` first)";
+    rt.skip = rt.nested ? NULL : sshd_test_busy();
+    if (rt.skip != NULL) {
+        return NULL;
+    }
+    if (!rt.nested && sshd_test_fixture_keeps_out()) {
+        rt.skip = "another task owns the SSH test fixture";
         return NULL;
     }
     /* sshd_start() needs the stack, as autostart brings it up first. Only a
@@ -282,9 +338,19 @@ static struct lfs_mount *rt_begin(void)
         rt.skip = "an SSH session is still open; the suite needs none";
         return NULL;
     }
-    if (keep_file(files, &rt.key) != 0 || keep_file(files, &rt.pub) != 0 ||
-        keep_file(files, &rt.conf) != 0) {
-        unity_fail(__FILE__, __LINE__, "could not keep the key, .pub or sshd.conf file");
+    /* Nothing was changed up to here. From here on the task works on the
+     * fixture's files, and nobody else starts or stops the daemon. */
+    if (!sshd_test_fixture_begin()) {
+        rt.skip = "no SSH test fixture here (another task owns it, or this is "
+                  "not a test kernel)";
+        return NULL;
+    }
+    (void)littlefs_mkdir(files, "/etc");
+    (void)littlefs_mkdir(files, "/etc/ssh");
+    if (!rt.nested && !rt_remove_files(files)) {
+        sshd_test_fixture_end();
+        unity_fail(__FILE__, __LINE__, "the fixture's files of an earlier run "
+                                       "could not be removed");
         return NULL;
     }
     sshd_invalidate_hostkey();      /* the next start reads the file */
@@ -327,30 +393,23 @@ static struct lfs_mount *rt_begin(void)
 
 struct rt_ended {
     bool running;               /* sshd was running */
-    bool restored;              /* the three files are as they were */
+    bool cleared;               /* none of the fixture's files is left */
     bool net_back;              /* a network the test took down is up again */
     uint16_t port;              /* the port sshd listened on, if running */
 };
 
-/* Ends the faults and puts everything back. Call before any assertion. */
+/* Ends the faults, stops the fixture's daemon, removes the fixture's files
+ * and ends the fixture. Call before any assertion. (A fixture the caller
+ * began itself keeps its daemon and its files: they are the caller's.) */
 static struct rt_ended rt_end(void)
 {
     struct rt_ended e = { false, true, true, 0 };
-    rt.failing = false;
-    sshd_autostart_test_set_retry_sleep(NULL);
-    sshd_autostart_test_set_attempt_hook(NULL);
-    host_key_test_set_read_result_hook(NULL);
-    host_key_test_set_after_generate_hook(NULL);
-    (void)rng_test_force_jitter_only(false);
-    if (rt.dev) {
-        rt.dev->ops = rt.real;
-        rt.dev = NULL;
-    }
+    rt_undo_faults();
     struct sshd_stats st;
     sshd_get_stats(&st);
     e.running = st.running;
     e.port = st.running ? st.port : 0;
-    if (st.running) {
+    if (st.running && !rt.nested) {
         (void)sshd_stop();
     }
     /* A test that took the network down during a wait brings it up again
@@ -361,18 +420,56 @@ static struct rt_ended rt_end(void)
     }
     rt.act = RT_ACT_NONE;
     rt.act_at_wait = NEVER;
-    if (rt.files) {
-        const bool key = put_back(rt.files, &rt.key);
-        const bool pub = put_back(rt.files, &rt.pub);
-        const bool conf = put_back(rt.files, &rt.conf);
-        e.restored = key && pub && conf;
-        rt.files = NULL;
+    if (rt.files && !rt.nested) {
+        e.cleared = rt_remove_files(rt.files);
     }
-    /* A board's real private key was in here. */
-    memset(rt.key.data, 0, sizeof(rt.key.data));
-    rt.key.len = -1;
+    rt.files = NULL;
+    /* sshd's cached copy of the fixture's key: the operator's next
+     * `sshd start` reads the board's file. */
     sshd_invalidate_hostkey();
+    if (!rt.nested) {
+        sshd_test_fixture_end();
+    }
+    rt.nested = false;
     return e;
+}
+
+/* What a run of this suite that did not end left behind (test_harness.c
+ * calls this for a run whose task is gone, before the next run starts).
+ * The daemon is stopped only when the dead run's fixture is still recorded
+ * and sshd listens on one of the suite's two ports: then the dead run
+ * started it, since nobody else could while its task lived. */
+void test_sshd_hostkey_retry_reset(void)
+{
+    rt_undo_faults();
+    if (sshd_test_fixture_abandoned()) {
+        const uint16_t port = sshd_listen_port();
+        if (sshd_listening() && (port == RETRY_PORT || port == OTHER_PORT)) {
+            (void)sshd_stop();
+        }
+        sshd_invalidate_hostkey();
+    }
+    const char *sub;
+    struct lfs_mount *files = vfs_get_mount_ctx("/mnt/files", &sub);
+    if (files != NULL) {
+        (void)rt_remove_files(files);
+    }
+    if ((rt.act == RT_ACT_NET_DOWN || rt.act == RT_ACT_NET_RESTART) &&
+        !net_is_initialized()) {
+        (void)net_init();       /* the dead run took the stack down */
+    }
+    rt.act = RT_ACT_NONE;
+    rt.act_at_wait = NEVER;
+    rt.heal_at_wait = NEVER;
+    rt.files = NULL;
+    rt.nested = false;
+    rt.skip = NULL;
+    if (rt.net_started) {       /* a stack the dead run brought up */
+        if (net_is_initialized()) {
+            (void)net_shutdown();
+        }
+        rt.net_started = false;
+    }
 }
 
 static int key_on_disk(struct lfs_mount *files, uint8_t *buf, size_t cap)
@@ -406,7 +503,10 @@ static bool key_file_is(struct lfs_mount *files, const uint8_t key[HOST_KEY_RAW_
 {
     uint8_t now[HOST_KEY_RAW_BUF_LEN + 1];
     const int n = key_on_disk(files, now, sizeof(now));
-    return n == (int)HOST_KEY_RAW_BUF_LEN && memcmp(now, key, HOST_KEY_RAW_BUF_LEN) == 0;
+    const bool is = n == (int)HOST_KEY_RAW_BUF_LEN &&
+                    memcmp(now, key, HOST_KEY_RAW_BUF_LEN) == 0;
+    secure_zero(now, sizeof(now));
+    return is;
 }
 
 struct outcome {
@@ -416,7 +516,7 @@ struct outcome {
     uint32_t wait_ms;
     uint32_t failed_reads;
     bool     running;
-    bool     restored;
+    bool     cleared;           /* none of the fixture's files is left */
     bool     key_kept;          /* the file holds the key it held before */
     bool     serves_stored;     /* sshd's public key is the stored one */
 };
@@ -442,7 +542,7 @@ static bool run_failing(uint32_t heal_at_wait, struct outcome *o)
     o->key_kept = key_file_is(files, key);
     const struct rt_ended e = rt_end();
     o->running = e.running;
-    o->restored = e.restored;
+    o->cleared = e.cleared;
     secure_zero(key, sizeof(key));
     if (!have_key) {
         unity_fail(__FILE__, __LINE__, "no stored host key to start from");
@@ -466,7 +566,7 @@ static void test_autostart_one_failed_key_read_still_starts(void)
     TEST_ASSERT_TRUE_MESSAGE(o.running, "sshd is not running after the retry");
     TEST_ASSERT_TRUE_MESSAGE(o.serves_stored, "sshd does not use the stored key");
     TEST_ASSERT_TRUE_MESSAGE(o.key_kept, "the key file changed");
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* Two failed reads: the third attempt starts sshd. */
@@ -484,7 +584,7 @@ static void test_autostart_two_failed_key_reads_still_start(void)
     TEST_ASSERT_TRUE_MESSAGE(o.running, "sshd is not running after two retries");
     TEST_ASSERT_TRUE_MESSAGE(o.serves_stored, "sshd does not use the stored key");
     TEST_ASSERT_TRUE_MESSAGE(o.key_kept, "the key file changed");
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* Three failed reads: sshd stays down, after exactly 3 attempts and 2 waits,
@@ -502,7 +602,7 @@ static void test_autostart_three_failed_key_reads_refuse(void)
     TEST_ASSERT_EQUAL_UINT32(200, o.wait_ms);
     TEST_ASSERT_FALSE_MESSAGE(o.running, "sshd started without its host key");
     TEST_ASSERT_TRUE_MESSAGE(o.key_kept, "the key file changed");
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* No key file: one attempt makes a key and starts sshd. Nothing is retried. */
@@ -522,7 +622,10 @@ static void test_autostart_missing_key_is_generated_not_retried(void)
     const int rc = sshd_autostart_test_start(RETRY_PORT, &attempts);
     const uint32_t waits = rt.waits;
     const int n = key_on_disk(files, now, sizeof(now));
+    const bool new_key = memcmp(now, key, sizeof(key)) != 0;
     const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
+    secure_zero(now, sizeof(now));
 
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_EQUAL_INT(0, removed);
@@ -532,9 +635,8 @@ static void test_autostart_missing_key_is_generated_not_retried(void)
     TEST_ASSERT_EQUAL_UINT32(0, waits);
     TEST_ASSERT_TRUE(e.running);
     TEST_ASSERT_EQUAL_INT((int)HOST_KEY_RAW_BUF_LEN, n);
-    TEST_ASSERT_TRUE_MESSAGE(memcmp(now, key, sizeof(key)) != 0,
-                             "the removed key is back; no new key was made");
-    TEST_ASSERT_TRUE_MESSAGE(e.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(new_key, "the removed key is back; no new key was made");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
 /* A key file of the wrong size is refused on the first attempt, and left as
@@ -557,6 +659,8 @@ static void test_autostart_damaged_key_is_not_retried(void)
     const int n = key_on_disk(files, now, sizeof(now));
     const bool same = n == (int)sizeof(junk) - 1 && memcmp(now, junk, sizeof(junk) - 1) == 0;
     const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
+    secure_zero(now, sizeof(now));
 
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_EQUAL_INT(0, put);
@@ -565,7 +669,7 @@ static void test_autostart_damaged_key_is_not_retried(void)
     TEST_ASSERT_EQUAL_UINT32(0, waits);
     TEST_ASSERT_FALSE_MESSAGE(e.running, "sshd started with a damaged host key");
     TEST_ASSERT_TRUE_MESSAGE(same, "the damaged key file was changed");
-    TEST_ASSERT_TRUE_MESSAGE(e.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
 /* host_key.c tells the two apart: a wrong size is HOST_KEY_E_DAMAGED, a
@@ -586,13 +690,15 @@ static void test_host_key_damaged_and_unreadable_have_own_codes(void)
     const int put = littlefs_put_file(files, KEY_FILE, junk, sizeof(junk) - 1);
     const int damaged = host_key_load_or_generate(got);
     const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
+    secure_zero(got, sizeof(got));
 
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_TRUE_MESSAGE(failed_reads > 0, "no read of the device failed");
     TEST_ASSERT_EQUAL_INT(HOST_KEY_E_LOAD, unreadable);
     TEST_ASSERT_EQUAL_INT(0, put);
     TEST_ASSERT_EQUAL_INT(HOST_KEY_E_DAMAGED, damaged);
-    TEST_ASSERT_TRUE_MESSAGE(e.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
 /* A key file of the right size whose read comes back one byte short is a
@@ -617,13 +723,15 @@ static void test_host_key_short_read_is_a_read_failure(void)
     }
     const bool kept = key_file_is(files, key);
     const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
+    secure_zero(got, sizeof(got));
 
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_EQUAL_UINT32(1, reads);
     TEST_ASSERT_EQUAL_INT(HOST_KEY_E_LOAD, rc);
     TEST_ASSERT_TRUE_MESSAGE(wiped, "part of the key was left in the caller's buffer");
     TEST_ASSERT_TRUE_MESSAGE(kept, "the key file changed");
-    TEST_ASSERT_TRUE_MESSAGE(e.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
 /* ... and autostart tries it again: the second read is whole, sshd starts
@@ -647,6 +755,7 @@ static void test_autostart_short_key_read_is_retried(void)
     const bool serves_stored = serves(key);
     const bool kept = key_file_is(files, key);
     const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
 
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_EQUAL_INT(SSHD_OK, rc);
@@ -656,7 +765,7 @@ static void test_autostart_short_key_read_is_retried(void)
     TEST_ASSERT_TRUE_MESSAGE(e.running, "sshd is not running after the retry");
     TEST_ASSERT_TRUE_MESSAGE(serves_stored, "sshd does not use the stored key");
     TEST_ASSERT_TRUE_MESSAGE(kept, "the key file changed");
-    TEST_ASSERT_TRUE_MESSAGE(e.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
 /* A key file of the wrong size is damaged whatever a read of it would do:
@@ -682,6 +791,8 @@ static void test_host_key_wrong_size_is_damaged_without_a_read(void)
     const uint32_t waits = rt.waits;
     const uint32_t reads = rt.key_reads;
     const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
+    secure_zero(got, sizeof(got));
 
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_EQUAL_INT(0, put);
@@ -691,7 +802,7 @@ static void test_host_key_wrong_size_is_damaged_without_a_read(void)
     TEST_ASSERT_EQUAL_UINT32(0, waits);
     TEST_ASSERT_EQUAL_UINT32(0, reads);
     TEST_ASSERT_FALSE_MESSAGE(e.running, "sshd started with a damaged host key");
-    TEST_ASSERT_TRUE_MESSAGE(e.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
 /* The weak-entropy refusal (#1648) is never retried: on a jitter-only boot
@@ -714,13 +825,14 @@ static void test_autostart_jitter_only_refusal_is_not_retried(void)
     rt.failing = false;
     const uint32_t waits = rt.waits;
     const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
 
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_EQUAL_INT(SSHD_E_ENTROPY, rc);
     TEST_ASSERT_EQUAL_UINT32(1, attempts);
     TEST_ASSERT_EQUAL_UINT32(0, waits);
     TEST_ASSERT_FALSE_MESSAGE(e.running, "sshd started on a jitter-only boot");
-    TEST_ASSERT_TRUE_MESSAGE(e.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
 static void demote_after_generate(void)
@@ -749,6 +861,8 @@ static void test_autostart_entropy_refusal_from_key_load_is_not_retried(void)
     const uint32_t waits = rt.waits;
     const int n = key_on_disk(files, now, sizeof(now));
     const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
+    secure_zero(now, sizeof(now));
 
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_EQUAL_INT(0, removed);
@@ -758,7 +872,7 @@ static void test_autostart_entropy_refusal_from_key_load_is_not_retried(void)
     TEST_ASSERT_EQUAL_UINT32(0, waits);
     TEST_ASSERT_FALSE_MESSAGE(e.running, "sshd started after the entropy refusal");
     TEST_ASSERT_TRUE_MESSAGE(n == -1, "a key was written");
-    TEST_ASSERT_TRUE_MESSAGE(e.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
 /* Each attempt runs under the shell mutation lock, as `sshd start`, `sshd
@@ -787,6 +901,7 @@ static void test_autostart_attempt_holds_shell_lock_wait_does_not(void)
     const uint32_t waits = rt.waits, waits_free = rt.waits_lock_free;
     const bool left_locked = holds_shell_lock();
     const struct rt_ended e = rt_end();
+    secure_zero(key, sizeof(key));
 
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_EQUAL_INT(SSHD_E_HOSTKEY_READ, rc);
@@ -796,7 +911,7 @@ static void test_autostart_attempt_holds_shell_lock_wait_does_not(void)
     TEST_ASSERT_EQUAL_UINT32(2, waits);
     TEST_ASSERT_EQUAL_UINT32(2, waits_free);
     TEST_ASSERT_FALSE_MESSAGE(left_locked, "the shell lock is still held afterwards");
-    TEST_ASSERT_TRUE_MESSAGE(e.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(e.cleared, "the fixture's files were left behind");
 }
 
 /* sshd_autostart() itself, the function the boot calls: enabled by
@@ -807,7 +922,7 @@ struct real_outcome {
     bool     listening;
     uint16_t port;
     uint32_t attempts_seen, waits, wait_ms, key_reads;
-    bool     serves_stored, key_kept, restored;
+    bool     serves_stored, key_kept, cleared;
 };
 
 static bool run_real_autostart(uint32_t bad_reads, struct real_outcome *o)
@@ -836,7 +951,8 @@ static bool run_real_autostart(uint32_t bad_reads, struct real_outcome *o)
     o->key_reads = rt.key_reads;
     o->serves_stored = serves(key);
     o->key_kept = key_file_is(files, key);
-    o->restored = rt_end().restored;
+    o->cleared = rt_end().cleared;
+    secure_zero(key, sizeof(key));
     return true;
 }
 
@@ -858,7 +974,7 @@ static void test_autostart_entry_retries_key_read_then_listens(void)
     TEST_ASSERT_EQUAL_UINT32(3, o.key_reads);
     TEST_ASSERT_TRUE_MESSAGE(o.serves_stored, "sshd does not use the stored key");
     TEST_ASSERT_TRUE_MESSAGE(o.key_kept, "the key file changed");
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* A key that reads at once: one attempt, no wait, the stored key. The plain
@@ -878,7 +994,7 @@ static void test_autostart_entry_reads_stored_key_without_waiting(void)
     TEST_ASSERT_EQUAL_UINT32(1, o.key_reads);
     TEST_ASSERT_TRUE_MESSAGE(o.serves_stored, "sshd does not use the stored key");
     TEST_ASSERT_TRUE_MESSAGE(o.key_kept, "the key file changed");
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* Leave the network as the suite found it: down again only if a test of
@@ -893,144 +1009,151 @@ static void rt_suite_net_end(void)
     }
 }
 
-static bool same_file(const struct kept_file *a, const struct kept_file *b)
+/* The fixture itself. Before and after it the test's task would open the
+ * board's key file (host_key.c says which file a task uses; the board's is
+ * never opened here); inside it the task gets the fixture's file. A test
+ * that makes a key (and so its .pub), damages the key and writes an
+ * sshd.conf did all of that to the fixture's files, and rt_end() leaves
+ * none of them and no fixture. */
+static void test_retry_fixture_uses_its_own_files(void)
 {
-    return a->len == b->len && (a->len < 0 || memcmp(a->data, b->data, (size_t)a->len) == 0);
-}
-
-/* One use of the fixture by a test that replaces the key (and so writes a
- * .pub), then damages the key and overwrites sshd.conf. */
-struct fixture_round {
-    bool began, restored, pub_made, wiped;
-    int  kept0, regen, put, conf_put, kept1;
-    int  key0_len, pub0_len, conf0_len, pub1_len;
-    bool key_back, pub_back, conf_back;
-};
-
-static void fixture_round_run(struct lfs_mount *files, bool run, struct fixture_round *r)
-{
-    static struct kept_file key0 = { .path = KEY_FILE }, pub0 = { .path = PUB_FILE };
-    static struct kept_file conf0 = { .path = CONF_FILE };
-    static struct kept_file key1 = { .path = KEY_FILE }, pub1 = { .path = PUB_FILE };
-    static struct kept_file conf1 = { .path = CONF_FILE }, mid = { .path = PUB_FILE };
+#if defined(ENABLE_BOOT_TESTS)
     static const char junk[] = "0123456789";
     uint8_t made[HOST_KEY_RAW_BUF_LEN];
-    memset(r, 0, sizeof(*r));
-    r->kept0 = r->regen = r->put = r->conf_put = r->kept1 = -1;
-    if (!run) {
-        return;
-    }
-    r->kept0 = keep_file(files, &key0) + keep_file(files, &pub0) + keep_file(files, &conf0);
-    r->began = rt_begin() != NULL;
-    if (r->began) {
-        r->regen = host_key_regenerate(made);
-        r->pub_made = keep_file(files, &mid) == 0 && mid.len > 0;
-        r->put = littlefs_put_file(files, KEY_FILE, junk, sizeof(junk) - 1);
-        r->conf_put = littlefs_put_file(files, CONF_FILE, junk, sizeof(junk) - 1);
-        r->restored = rt_end().restored;
-        /* The fixture's own copy of the private key is gone. */
-        r->wiped = rt.key.len == -1;
-        for (size_t i = 0; i < sizeof(rt.key.data); i++) {
-            if (rt.key.data[i] != 0u) {
-                r->wiped = false;
-            }
-        }
-        r->kept1 = keep_file(files, &key1) + keep_file(files, &pub1) + keep_file(files, &conf1);
-    }
-    r->key0_len = key0.len;
-    r->pub0_len = pub0.len;
-    r->conf0_len = conf0.len;
-    r->pub1_len = pub1.len;
-    r->key_back = r->kept1 == 0 && key0.len > 0 && same_file(&key0, &key1);
-    r->pub_back = r->kept1 == 0 && same_file(&pub0, &pub1);
-    r->conf_back = r->kept1 == 0 && same_file(&conf0, &conf1);
-    /* A board's real private key was in these. */
-    secure_zero(key0.data, sizeof(key0.data));
-    secure_zero(key1.data, sizeof(key1.data));
-    secure_zero(made, sizeof(made));
-}
-
-/* The fixture itself: a test that replaces the key and its .pub file,
- * damages the key and overwrites sshd.conf leaves all three with the bytes
- * they had, and a key that had no .pub file has none afterwards. */
-static void test_retry_fixture_puts_key_pub_and_conf_back(void)
-{
-    static struct kept_file found_key = { .path = KEY_FILE }, found_pub = { .path = PUB_FILE };
-    static struct kept_file found_conf = { .path = CONF_FILE };
-    static const char pub_seed[] = "ssh-ed25519 AAAAfixture slmos-fixture\n";
-    static const char conf_seed[] = "enabled=false\nport=2399\n";
-    uint8_t made[HOST_KEY_RAW_BUF_LEN];
-    struct fixture_round with_pub, no_pub;
+    const bool own_before = strcmp(host_key_test_file(), KEY_FILE) == 0;
     struct lfs_mount *files = rt_begin();
     if (!files) {
         RT_SKIP_OR_FAILED();
     }
-    (void)rt_end();                 /* the suite can run here; nothing changed */
-
-    /* A key, a .pub and an sshd.conf for the fixture to keep, whatever the
-     * mount holds (nothing, on a fresh RAM disk); what it holds is put
-     * back at the end. */
-    const int found = keep_file(files, &found_key) + keep_file(files, &found_pub) +
-                      keep_file(files, &found_conf);
-    const bool have_key = found == 0 && stored_key(made);
-    (void)littlefs_mkdir(files, "/etc");
-    const bool seeded = have_key &&
-        littlefs_put_file(files, PUB_FILE, pub_seed, sizeof(pub_seed) - 1) == 0 &&
-        littlefs_put_file(files, CONF_FILE, conf_seed, sizeof(conf_seed) - 1) == 0;
-    int unpub = -1;
-    fixture_round_run(files, seeded, &with_pub);
-    /* A private key without its companion .pub file: a test that makes a
-     * .pub (a regenerate does) must leave none. */
-    if (seeded) {
-        unpub = littlefs_remove(files, PUB_FILE);
-    }
-    fixture_round_run(files, seeded && unpub == 0, &no_pub);
-
-    bool as_found = true;
-    if (found == 0) {
-        const bool k = put_back(files, &found_key);
-        const bool p = put_back(files, &found_pub);
-        const bool c = put_back(files, &found_conf);
-        as_found = k && p && c;
-    }
-    sshd_invalidate_hostkey();
-    /* A board's real private key was in these. */
-    secure_zero(found_key.data, sizeof(found_key.data));
+    const bool own_during = strcmp(host_key_test_file(), KEY_FILE) == 0;
+    const bool empty_at_start = !rt_file_exists(files, KEY_FILE) &&
+                                !rt_file_exists(files, PUB_FILE) &&
+                                !rt_file_exists(files, CONF_FILE);
+    const int regen = host_key_regenerate(made);
+    const bool key_made = key_file_is(files, made);
+    const bool pub_made = rt_file_exists(files, PUB_FILE);
+    const int put = littlefs_put_file(files, KEY_FILE, junk, sizeof(junk) - 1);
+    const int conf_put = littlefs_put_file(files, CONF_FILE, junk, sizeof(junk) - 1);
+    const bool cleared = rt_end().cleared;
     secure_zero(made, sizeof(made));
+    bool left = false;
+    for (size_t i = 0; i < RT_FILES; i++) {
+        left = left || rt_file_exists(files, rt_files[i]);
+    }
+    const bool own_after = strcmp(host_key_test_file(), KEY_FILE) == 0;
+    const bool fixture_left = sshd_test_fixture_task();
 
-    TEST_ASSERT_EQUAL_INT(0, found);
-    TEST_ASSERT_TRUE(have_key);
-    TEST_ASSERT_TRUE(seeded);
-    TEST_ASSERT_TRUE(as_found);
-
-    TEST_ASSERT_TRUE(with_pub.began);
-    TEST_ASSERT_EQUAL_INT(0, with_pub.kept0);
-    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, with_pub.regen);
-    TEST_ASSERT_EQUAL_INT(0, with_pub.put);
-    TEST_ASSERT_EQUAL_INT(0, with_pub.conf_put);
-    TEST_ASSERT_TRUE(with_pub.restored);
-    TEST_ASSERT_EQUAL_INT(0, with_pub.kept1);
-    TEST_ASSERT_EQUAL_INT((int)HOST_KEY_RAW_BUF_LEN, with_pub.key0_len);
-    TEST_ASSERT_EQUAL_INT((int)sizeof(pub_seed) - 1, with_pub.pub0_len);
-    TEST_ASSERT_EQUAL_INT((int)sizeof(conf_seed) - 1, with_pub.conf0_len);
-    TEST_ASSERT_TRUE_MESSAGE(with_pub.key_back, "the key file was not put back");
-    TEST_ASSERT_TRUE_MESSAGE(with_pub.pub_back, "the .pub file was not put back");
-    TEST_ASSERT_TRUE_MESSAGE(with_pub.conf_back, "sshd.conf was not put back");
-    TEST_ASSERT_TRUE_MESSAGE(with_pub.wiped,
-                             "the fixture still holds a copy of the private key");
-
-    TEST_ASSERT_EQUAL_INT(0, unpub);
-    TEST_ASSERT_TRUE(no_pub.began);
-    TEST_ASSERT_EQUAL_INT(0, no_pub.kept0);
-    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, no_pub.regen);
-    TEST_ASSERT_TRUE(no_pub.restored);
-    TEST_ASSERT_EQUAL_INT(0, no_pub.kept1);
-    TEST_ASSERT_EQUAL_INT(-1, no_pub.pub0_len);
-    TEST_ASSERT_TRUE_MESSAGE(no_pub.pub_made, "the round made no .pub file to take away");
-    TEST_ASSERT_TRUE_MESSAGE(no_pub.pub1_len == -1, "a .pub file was left behind");
-    TEST_ASSERT_TRUE_MESSAGE(no_pub.key_back, "the key file was not put back");
-    TEST_ASSERT_TRUE_MESSAGE(no_pub.conf_back, "sshd.conf was not put back");
+    TEST_ASSERT_FALSE_MESSAGE(own_before, "a task without the fixture uses its key file");
+    TEST_ASSERT_TRUE_MESSAGE(own_during, "the fixture's task does not use the fixture's key file");
+    TEST_ASSERT_TRUE(empty_at_start);
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, regen);
+    TEST_ASSERT_TRUE_MESSAGE(key_made, "the new key is not in the fixture's file");
+    TEST_ASSERT_TRUE_MESSAGE(pub_made, "the new key's .pub is not the fixture's file");
+    TEST_ASSERT_EQUAL_INT(0, put);
+    TEST_ASSERT_EQUAL_INT(0, conf_put);
+    TEST_ASSERT_TRUE(cleared);
+    TEST_ASSERT_FALSE_MESSAGE(left, "a file of the fixture was left behind");
+    TEST_ASSERT_FALSE_MESSAGE(own_after, "the task still uses the fixture's key file afterwards");
+    TEST_ASSERT_FALSE_MESSAGE(fixture_left, "the fixture was not ended");
+#else
+    TEST_IGNORE_MESSAGE("needs a test kernel");
+#endif
 }
+
+/* A setup that fails changes nothing (C6: a failed rt_begin() used to
+ * return with a copy of the board's key still in memory; there is no such
+ * copy any more, and nothing else is left either). Another task owns the
+ * SSH test fixture here, so rt_begin() must refuse: with a reason, the
+ * device's operations and the three hooks as they were, no file made, and
+ * the other task's fixture untouched. */
+#if defined(ENABLE_BOOT_TESTS)
+static struct {
+    volatile bool ready, release, done;
+    bool          began;
+} rt_other;
+
+static void rt_other_task(void *arg)
+{
+    (void)arg;
+    rt_other.began = sshd_test_fixture_begin();
+    rt_other.ready = true;
+    for (uint32_t ms = 0; ms < 10000u && !rt_other.release; ms += 10u) {
+        sleep_ms(10);
+    }
+    sshd_test_fixture_end();
+    rt_other.done = true;
+    task_exit();
+}
+
+static void test_retry_fixture_failed_setup_changes_nothing(void)
+{
+    /* Can the suite run here at all? */
+    struct lfs_mount *files = rt_begin();
+    if (!files) {
+        RT_SKIP_OR_FAILED();
+    }
+    (void)rt_end();
+    struct blkdev *dev = littlefs_mount_device(files);
+    const struct blkdev_ops *ops_before = dev->ops;
+
+    memset(&rt_other, 0, sizeof(rt_other));
+    struct task *t = task_create_with_priority("rt_other", rt_other_task, NULL,
+                                               TASK_PRIORITY_NORMAL);
+    if (t == NULL) {
+        TEST_FAIL_MESSAGE("no task");
+    }
+    scheduler_add_task(t);
+    for (uint32_t ms = 0; ms < 2000u && !rt_other.ready; ms += 10u) {
+        sleep_ms(10);
+    }
+    const bool other_owns = rt_other.ready && rt_other.began;
+
+    const bool began = rt_begin() != NULL;
+    const bool reason = rt.skip != NULL;
+    if (began) {
+        (void)rt_end();
+    }
+    rt.skip = NULL;
+    const bool ops_same = dev->ops == ops_before;
+    const bool mine = sshd_test_fixture_task();
+    const bool still_theirs = sshd_test_fixture_keeps_out();
+    bool made = false;
+    for (size_t i = 0; i < RT_FILES; i++) {
+        made = made || rt_file_exists(files, rt_files[i]);
+    }
+    /* With no hook left in place a wait is the real one: this task is not
+     * the fixture's, so rt_wait() would not count it either way; the
+     * counter shows that no hook of this file ran at all. */
+    const uint32_t waits_before = rt.waits;
+    uint32_t attempts = 0;
+    const int refused = sshd_autostart_test_start(RETRY_PORT, &attempts);
+    const uint32_t waits_after = rt.waits;
+    const bool listening = sshd_listening();
+
+    rt_other.release = true;
+    for (uint32_t ms = 0; ms < 2000u && !rt_other.done; ms += 10u) {
+        sleep_ms(10);
+    }
+    const bool ended = rt_other.done;
+    if (!ended) {
+        scheduler_terminate_task(t);
+        sshd_test_fixture_forget();
+    }
+
+    TEST_ASSERT_TRUE_MESSAGE(other_owns, "the other task did not get the fixture");
+    TEST_ASSERT_FALSE_MESSAGE(began, "the fixture began beside another task's");
+    TEST_ASSERT_TRUE_MESSAGE(reason, "the refused setup gave no reason");
+    TEST_ASSERT_TRUE_MESSAGE(ops_same, "the refused setup left its device fault in place");
+    TEST_ASSERT_FALSE_MESSAGE(mine, "the refused setup took the fixture");
+    TEST_ASSERT_TRUE_MESSAGE(still_theirs, "the other task lost its fixture");
+    TEST_ASSERT_FALSE_MESSAGE(made, "the refused setup made a file");
+    TEST_ASSERT_EQUAL_INT(SSHD_E_TEST_FIXTURE, refused);
+    TEST_ASSERT_EQUAL_UINT32(1, attempts);
+    TEST_ASSERT_EQUAL_UINT32(waits_before, waits_after);
+    TEST_ASSERT_FALSE_MESSAGE(listening, "sshd was started beside another task's fixture");
+    TEST_ASSERT_TRUE(ended);
+}
+#endif
 
 /* A failed net_init() is a skip without a NIC driver, whatever the code,
  * and with a driver only when the code says there is no carrier. */
@@ -1078,6 +1201,14 @@ static void test_retry_suite_end_keeps_network_it_did_not_start(void)
  * that is armed is dropped. */
 static const char *net_cycle_would_cut_someone_off(void)
 {
+    /* Under `ktest` the stack is the operator's unless the fixture brought
+     * it up: the test then leaves it alone. (The boot run has no operator:
+     * there the tests run on the stack the earlier suites left up.) */
+    if (test_harness_run_is_ktest() && !rt.net_started) {
+        return "this test restarts the network, and the stack that is up was "
+               "not brought up by the suite; run it with the network stopped "
+               "(`net stop`, from the serial console)";
+    }
     return (shell_io_tcp_active_count() != 0u)
                ? "a telnet session is open and this test restarts the network; "
                  "run it from the serial console with no telnet session open"
@@ -1089,7 +1220,8 @@ struct lifecycle_outcome {
     bool     have_key;
     int      rc, act_rc;
     uint32_t attempts, waits;
-    bool     running, restored, net_back, net_down_at_end;
+    bool     running, cleared, net_back, net_down_at_end;
+    bool     key_changed;       /* the key file holds another key afterwards */
     uint16_t port;
 };
 
@@ -1121,10 +1253,11 @@ static bool run_lifecycle(enum rt_act act, uint32_t at_wait, struct lifecycle_ou
     o->act_rc = rt.act_rc;
     o->waits = rt.waits;
     o->net_down_at_end = !net_is_initialized();
+    o->key_changed = rt_file_exists(files, KEY_FILE) && !key_file_is(files, key);
     const struct rt_ended e = rt_end();
     o->running = e.running;
     o->port = e.port;
-    o->restored = e.restored;
+    o->cleared = e.cleared;
     o->net_back = e.net_back;
     secure_zero(key, sizeof(key));
     return true;
@@ -1146,7 +1279,7 @@ static void test_autostart_keeps_trying_after_net_restart_during_wait(void)
     TEST_ASSERT_EQUAL_UINT32(1, o.waits);
     TEST_ASSERT_TRUE_MESSAGE(o.running, "sshd is not running after the retry");
     TEST_ASSERT_EQUAL_UINT32(RETRY_PORT, o.port);
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* `sshd stop` during the first wait stays a stop: autostart gives way
@@ -1163,7 +1296,7 @@ static void test_autostart_gives_way_to_stop_during_first_wait(void)
     TEST_ASSERT_EQUAL_UINT32(1, o.attempts);
     TEST_ASSERT_EQUAL_UINT32(1, o.waits);
     TEST_ASSERT_FALSE_MESSAGE(o.running, "autostart undid the `sshd stop`");
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* The same during the second wait: two attempts, no third. */
@@ -1179,7 +1312,26 @@ static void test_autostart_gives_way_to_stop_during_second_wait(void)
     TEST_ASSERT_EQUAL_UINT32(2, o.attempts);
     TEST_ASSERT_EQUAL_UINT32(2, o.waits);
     TEST_ASSERT_FALSE_MESSAGE(o.running, "autostart undid the `sshd stop`");
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
+}
+
+/* `sshd regenerate-host-key` during a wait, the command itself: it makes a
+ * new key and leaves sshd stopped ("run `sshd start`"), and autostart gives
+ * way to it instead of starting sshd with the new key 200 ms later. */
+static void test_autostart_gives_way_to_regenerate_host_key_during_wait(void)
+{
+    struct lifecycle_outcome o;
+    if (!run_lifecycle(RT_ACT_REGENERATE, 1, &o)) {
+        RT_SKIP_OR_FAILED();
+    }
+    TEST_ASSERT_TRUE(o.have_key);
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, o.act_rc);
+    TEST_ASSERT_TRUE_MESSAGE(o.key_changed, "`sshd regenerate-host-key` made no new key");
+    TEST_ASSERT_EQUAL_INT(SSHD_AUTOSTART_E_SUPERSEDED, o.rc);
+    TEST_ASSERT_EQUAL_UINT32(1, o.attempts);
+    TEST_ASSERT_EQUAL_UINT32(1, o.waits);
+    TEST_ASSERT_FALSE_MESSAGE(o.running, "autostart started sshd after the regenerate");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* `sshd start <another port>` during a wait: sshd stays on that port and
@@ -1197,7 +1349,7 @@ static void test_autostart_gives_way_to_start_on_another_port(void)
     TEST_ASSERT_EQUAL_UINT32(1, o.waits);
     TEST_ASSERT_TRUE_MESSAGE(o.running, "the sshd started during the wait is gone");
     TEST_ASSERT_EQUAL_UINT32(OTHER_PORT, o.port);
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* `net stop` during a wait: no listener is made on a stack that is down. */
@@ -1215,7 +1367,7 @@ static void test_autostart_stops_when_network_goes_down_during_wait(void)
     TEST_ASSERT_TRUE_MESSAGE(o.net_down_at_end, "the network came back by itself");
     TEST_ASSERT_FALSE_MESSAGE(o.running, "sshd listens on a network that is down");
     TEST_ASSERT_TRUE_MESSAGE(o.net_back, "the test could not bring the network back");
-    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+    TEST_ASSERT_TRUE_MESSAGE(o.cleared, "the fixture's files were left behind");
 }
 
 /* An sshd that `net stop` stopped is the operator's: net_init() starts it
@@ -1225,7 +1377,6 @@ static void test_autostart_stops_when_network_goes_down_during_wait(void)
  * recorded for the next net_init() as it was. */
 static void test_retry_fixture_leaves_listener_net_init_restores(void)
 {
-    static struct kept_file found_key = { .path = KEY_FILE }, found_pub = { .path = PUB_FILE };
     uint8_t key[HOST_KEY_RAW_BUF_LEN];
     struct lfs_mount *files = rt_begin();
     if (!files) {
@@ -1237,10 +1388,16 @@ static void test_retry_fixture_leaves_listener_net_init_restores(void)
         RT_SKIP_OR_FAILED();
     }
     const bool owned_before = rt.net_started;
-    const int found = keep_file(files, &found_key) + keep_file(files, &found_pub);
+    /* The operator's part is played inside a fixture the test begins
+     * itself: the daemon it starts serves the fixture's key, and nobody
+     * else can start or stop sshd meanwhile. rt_begin() below finds the
+     * fixture begun and leaves it, and its daemon, to this test. */
+    if (!sshd_test_fixture_begin()) {
+        TEST_IGNORE_MESSAGE("another task owns the SSH test fixture");
+    }
 
     const bool locked = shell_mutation_lock();
-    const bool have_key = found == 0 && stored_key(key);
+    const bool have_key = stored_key(key);
     sshd_invalidate_hostkey();
     /* The operator: `sshd start`, then `net stop`. */
     const int started = have_key ? sshd_start(OTHER_PORT) : -1;
@@ -1270,17 +1427,12 @@ static void test_retry_fixture_leaves_listener_net_init_restores(void)
     sshd_invalidate_hostkey();
     rt.net_started = owned_before;
     rt.skip = NULL;
-    bool as_found = true;
-    if (found == 0) {
-        const bool k = put_back(files, &found_key);
-        const bool p = put_back(files, &found_pub);
-        as_found = k && p;
-    }
+    rt.nested = false;
+    const bool as_found = rt_remove_files(files);
     shell_mutation_unlock(locked);
-    secure_zero(found_key.data, sizeof(found_key.data));
+    sshd_test_fixture_end();
     secure_zero(key, sizeof(key));
 
-    TEST_ASSERT_EQUAL_INT(0, found);
     TEST_ASSERT_TRUE(have_key);
     TEST_ASSERT_EQUAL_INT(SSHD_OK, started);
     TEST_ASSERT_TRUE(served);
@@ -1303,7 +1455,10 @@ int test_suite_sshd_hostkey_retry(void)
 {
     UnityBegin("sshd autostart: host-key read retry (#1719)");
 
-    RUN_TEST(test_retry_fixture_puts_key_pub_and_conf_back);
+    RUN_TEST(test_retry_fixture_uses_its_own_files);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_TEST(test_retry_fixture_failed_setup_changes_nothing);
+#endif
     RUN_TEST(test_retry_fixture_leaves_listener_net_init_restores);
     RUN_TEST(test_retry_fixture_skips_only_without_nic_or_carrier);
     RUN_TEST(test_retry_suite_end_keeps_network_it_did_not_start);
@@ -1323,6 +1478,7 @@ int test_suite_sshd_hostkey_retry(void)
     RUN_TEST(test_autostart_entry_reads_stored_key_without_waiting);
     RUN_TEST(test_autostart_gives_way_to_stop_during_first_wait);
     RUN_TEST(test_autostart_gives_way_to_stop_during_second_wait);
+    RUN_TEST(test_autostart_gives_way_to_regenerate_host_key_during_wait);
     RUN_TEST(test_autostart_gives_way_to_start_on_another_port);
     RUN_TEST(test_autostart_stops_when_network_goes_down_during_wait);
     RUN_TEST(test_autostart_keeps_trying_after_net_restart_during_wait);
