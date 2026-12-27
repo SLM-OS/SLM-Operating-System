@@ -1595,6 +1595,16 @@ if(USER_BENCH)
         PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Release>>:-O2>")
 endif()
 
+# The EL0 smoke programs share the one page of .text.user (the linker scripts
+# assert it). At -O0 the programs of a test kernel are 6,228 bytes, so a Debug
+# test kernel did not link. They are optimised in every build type, like the
+# bench programs above; Release builds get no extra flag. The Debug test-kernel
+# cells of CI's build matrix (scripts/ci/build_matrix.py) link such a kernel.
+if(NOT PLATFORM STREQUAL "X86_64")
+    set_source_files_properties(kernel/src/user_smoke.c
+        PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Release>>:-O2>")
+endif()
+
 # Fails the build of any ARM64 kernel whose system call path lost a hardening
 # step (ADR 0019 stage 1 part (a), #1673): the branch-history loop in the EL0
 # vectors, the masked call number, the LDTR/STTR copies; with USER_BENCH=ON
