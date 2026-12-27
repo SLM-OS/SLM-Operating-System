@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 5e7fae98c..0f5510dc1 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -693,7 +693,7 @@ static bool username_storable(const char *username)
+     }
+     for (const char *p = username; *p != '\0'; p++) {
+         const unsigned char c = (unsigned char)*p;
+-        if (c == ':' || c < 0x20u || c == 0x7Fu) {
++        if (c == ':') {
+             return false;
+         }
+     }

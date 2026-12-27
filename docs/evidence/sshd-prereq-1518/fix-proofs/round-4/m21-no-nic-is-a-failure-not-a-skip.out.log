@@ -1,0 +1,322 @@
+### fix-proof m21-no-nic-is-a-failure-not-a-skip, 2026-12-27T16:40:33Z
+### commit e34ff08ff20622b4f65f17ad32de627b822f2ef3
+### tree: a detached checkout of that commit with m21-no-nic-is-a-failure-not-a-skip.diff applied (sha256 ff87ee223738ff5d...), nothing else changed:
+###    kernel/tests/test_sshd_hostkey_retry.c | 2 +-
+###    1 file changed, 1 insertion(+), 1 deletion(-)
+### git status --porcelain:
+###    M kernel/tests/test_sshd_hostkey_retry.c
+### make test RUNTIME_TEST=OFF NET_SSHD=ON TEST_FILTER=test_retry_fixture_uses_its_own_files,test_retry_fixture_leaves_listener_net_init_restores,test_retry_fixture_skips_only_without_nic_or_carrier,test_retry_suite_end_keeps_network_it_did_not_start,test_host_key_damaged_and_unreadable_have_own_codes,test_host_key_short_read_is_a_read_failure,test_host_key_wrong_size_is_damaged_without_a_read,test_autostart_one_failed_key_read_still_starts,test_autostart_two_failed_key_reads_still_start,test_autostart_three_failed_key_reads_refuse,test_autostart_short_key_read_is_retried,test_autostart_missing_key_is_generated_not_retried,test_autostart_damaged_key_is_not_retried,test_autostart_jitter_only_refusal_is_not_retried,test_autostart_entropy_refusal_from_key_load_is_not_retried,test_autostart_attempt_holds_shell_lock_wait_does_not
+### make exit code 2; below: build/test-output.log of the run
+S
+[BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40c165d0
+
+========================================
+  SLM-OS v0.4.0 build 20261227163848 (e34ff08ff-dirty)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL1 on QEMU virt
+[INFO] DTB parsed successfully at 0x40c165d0
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x40000000 - 0x80000000 (1024 MB)
+  UART:      0x9000000 (IRQ 33)
+  GIC dist:  0x8000000
+  GIC cpu:   0x8010000
+  CPUs:      4
+  Timer IRQ: 30
+  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x40000000 - 0x4037af20
+  .data:   0x408d0000 - 0x408f9e00
+  .bss:    0x40900000 - 0x429e6020
+  End:     0x429f0000
+  RAM:     0x40000000 - 0x80000000 (1024 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x4095f000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x4095a003 (covers VA 0x0)
+  L1[1]: 0x4095b003 (covers VA 0x40000000)
+  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x40c16000-0x40c19000 (7976 bytes) is clear of every free block (heap starts 0x429f0000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x429f0000 - 0x80000000
+  Total pages:     251408 (1005632 KB)
+  Free pages:      251408 (1005632 KB)
+  Used pages:      0 (0 KB)
+  Reserved:        10736 pages (kernel)
+
+  Free list distribution:
+    Order  4 (   64 KB): 1 blocks
+    Order  9 ( 2048 KB): 1 blocks
+    Order 10 ( 4096 KB): 1 blocks
+    Order 12 (16384 KB): 1 blocks
+    Order 14 (65536 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 40 of 32 needed)
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x42c00000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: 00:01.0 BAR1 assigned 0x10010000 (size 0x1000)
+[INFO] pcie: 00:01.0 BAR4 assigned 0x10014000 (size 0x4000)
+[INFO] pcie: 00:02.0 BAR0 assigned 0x10018000 (size 0x100)
+[INFO] pcie: qemu-gpex backend, 3 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_retry_fixture_uses_its_own_files,test_retry_fixture_leaves_listener_net_init_restores,test_retry_fixture_skips_only_without_nic_or_carrier,test_retry_suite_end_keeps_network_it_did_not_start,test_host_key_damaged_and_unreadable_have_own_codes,test_host_key_short_read_is_a_read_failure,test_host_key_wrong_size_is_damaged_without_a_read,test_autostart_one_failed_key_read_still_starts,test_autostart_two_failed_key_reads_still_start,test_autostart_three_failed_key_reads_refuse,test_autostart_short_key_read_is_retried,test_autostart_missing_key_is_generated_not_retried,test_autostart_damaged_key_is_not_retried,test_autostart_jitter_only_refusal_is_not_retried,test_autostart_entropy_refusal_from_key_load_is_not_retried,test_autostart_attempt_holds_shell_lock_wait_does_not repeat=1 source=build index=3953
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing VirtIO-Net driver...
+[INFO] VirtIO-Net found at 0xa003e00 (mmio version=2)
+[INFO] Device features: 0x10130bf8024
+[INFO] VirtIO queue 0 initialized: size=256
+[INFO] VirtIO queue 1 initialized: size=256
+[INFO] MAC address: <mac>
+[INFO] Link status: UP
+[INFO] VirtIO-Net IRQ 79 registered
+[INFO] VirtIO-Net driver initialized
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+  [ITER 1/1]  [PASS] test_retry_fixture_uses_its_own_files (44518 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key.ktest
+[WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+[SSHD] listening on port 2398
+[INFO] Shutting down network subsystem...
+[INFO] Network interface eth0 detached
+[INFO] Network subsystem shut down
+[INFO] Initializing network subsystem...
+[INFO] lwIP subsystem already initialized — re-attaching netifs only
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[SSHD] listening on port 2398
+[INFO] net: sshd listening again on port 2398
+[INFO] Shutting down network subsystem...
+[INFO] Network interface eth0 detached
+[INFO] Network subsystem shut down
+[INFO] Initializing network subsystem...
+[INFO] lwIP subsystem already initialized — re-attaching netifs only
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[SSHD] listening on port 2398
+[INFO] net: sshd listening again on port 2398
+[SSHD] stopped
+  [ITER 1/1]  [PASS] test_retry_fixture_leaves_listener_net_init_restores (26930 us)
+    FAILED at <scratch>/wt4/kernel/tests/test_sshd_hostkey_retry.c:1164 - no NIC driver must be a skip, whatever net_init returned
+  [ITER 1/1]  [FAIL] test_retry_fixture_skips_only_without_nic_or_carrier (963 us)
+  [ITER 1/1]  [PASS] test_retry_suite_end_keeps_network_it_did_not_start (7066 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: /mnt/files/etc/ssh/host_ed25519_key.ktest is not 64 bytes; not replacing it (`sshd regenerate-host-key` makes a new key)
+  [ITER 1/1]  [PASS] test_host_key_damaged_and_unreadable_have_own_codes (14020 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+  [ITER 1/1]  [PASS] test_host_key_short_read_is_a_read_failure (14361 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: /mnt/files/etc/ssh/host_ed25519_key.ktest is not 64 bytes; not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] host key: /mnt/files/etc/ssh/host_ed25519_key.ktest is not 64 bytes; not replacing it (`sshd regenerate-host-key` makes a new key)
+  [ITER 1/1]  [PASS] test_host_key_wrong_size_is_damaged_without_a_read (19653 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 1 of 3); trying again in 200 ms
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] listening on port 2397
+[SSHD] stopped
+  [ITER 1/1]  [PASS] test_autostart_one_failed_key_read_still_starts (17559 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 1 of 3); trying again in 200 ms
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 2 of 3); trying again in 200 ms
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] listening on port 2397
+[SSHD] stopped
+  [ITER 1/1]  [PASS] test_autostart_two_failed_key_reads_still_start (16378 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 1 of 3); trying again in 200 ms
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 2 of 3); trying again in 200 ms
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+  [ITER 1/1]  [PASS] test_autostart_three_failed_key_reads_refuse (12433 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 1 of 3); trying again in 200 ms
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] listening on port 2397
+[SSHD] stopped
+  [ITER 1/1]  [PASS] test_autostart_short_key_read_is_retried (14862 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] listening on port 2397
+[SSHD] stopped
+  [ITER 1/1]  [PASS] test_autostart_missing_key_is_generated_not_retried (22093 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: /mnt/files/etc/ssh/host_ed25519_key.ktest is not 64 bytes; not replacing it (`sshd regenerate-host-key` makes a new key)
+  [ITER 1/1]  [PASS] test_autostart_damaged_key_is_not_retried (20057 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[RNG] refusing sshd start: boot entropy is jitter-only: DTB /chosen/rng-seed is missing or unusable (credited seed bytes: rng-seed 0, kaslr-seed 0, EFI_RNG 0 [efi_rng=n/a]; 32 needed) and there is no hardware TRNG; see docs/security.md "Jitter-only boots" (#1648)
+  [ITER 1/1]  [PASS] test_autostart_jitter_only_refusal_is_not_retried (15270 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[RNG] refusing host-key persist: boot entropy is jitter-only: DTB /chosen/rng-seed is missing or unusable (credited seed bytes: rng-seed 0, kaslr-seed 0, EFI_RNG 0 [efi_rng=n/a]; 32 needed) and there is no hardware TRNG; see docs/security.md "Jitter-only boots" (#1648)
+  [ITER 1/1]  [PASS] test_autostart_entropy_refusal_from_key_load_is_not_retried (15564 us)
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key.ktest
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 1 of 3); trying again in 200 ms
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+[SSHD] autostart: host key read failed (attempt 2 of 3); trying again in 200 ms
+[SSHD] host key: cannot read /mnt/files/etc/ssh/host_ed25519_key.ktest (-5); not replacing it (`sshd regenerate-host-key` makes a new key)
+  [ITER 1/1]  [PASS] test_autostart_attempt_holds_shell_lock_wait_does_not (16100 us)
+[INFO] Shutting down network subsystem...
+[INFO] Network interface eth0 detached
+[INFO] Network subsystem shut down
+
+[FILTER] Summary
+[FILTER] [PASS] test_retry_fixture_uses_its_own_files: runs=1 passed=1 failed=0 ignored=0 us min=44518 avg=44518 max=44518
+[FILTER] [PASS] test_retry_fixture_leaves_listener_net_init_restores: runs=1 passed=1 failed=0 ignored=0 us min=26930 avg=26930 max=26930
+[FILTER] [FAIL] test_retry_fixture_skips_only_without_nic_or_carrier: runs=1 passed=0 failed=1 ignored=0 us min=963 avg=963 max=963
+[FILTER] [PASS] test_retry_suite_end_keeps_network_it_did_not_start: runs=1 passed=1 failed=0 ignored=0 us min=7066 avg=7066 max=7066
+[FILTER] [PASS] test_host_key_damaged_and_unreadable_have_own_codes: runs=1 passed=1 failed=0 ignored=0 us min=14020 avg=14020 max=14020
+[FILTER] [PASS] test_host_key_short_read_is_a_read_failure: runs=1 passed=1 failed=0 ignored=0 us min=14361 avg=14361 max=14361
+[FILTER] [PASS] test_host_key_wrong_size_is_damaged_without_a_read: runs=1 passed=1 failed=0 ignored=0 us min=19653 avg=19653 max=19653
+[FILTER] [PASS] test_autostart_one_failed_key_read_still_starts: runs=1 passed=1 failed=0 ignored=0 us min=17559 avg=17559 max=17559
+[FILTER] [PASS] test_autostart_two_failed_key_reads_still_start: runs=1 passed=1 failed=0 ignored=0 us min=16378 avg=16378 max=16378
+[FILTER] [PASS] test_autostart_three_failed_key_reads_refuse: runs=1 passed=1 failed=0 ignored=0 us min=12433 avg=12433 max=12433
+[FILTER] [PASS] test_autostart_short_key_read_is_retried: runs=1 passed=1 failed=0 ignored=0 us min=14862 avg=14862 max=14862
+[FILTER] [PASS] test_autostart_missing_key_is_generated_not_retried: runs=1 passed=1 failed=0 ignored=0 us min=22093 avg=22093 max=22093
+[FILTER] [PASS] test_autostart_damaged_key_is_not_retried: runs=1 passed=1 failed=0 ignored=0 us min=20057 avg=20057 max=20057
+[FILTER] [PASS] test_autostart_jitter_only_refusal_is_not_retried: runs=1 passed=1 failed=0 ignored=0 us min=15270 avg=15270 max=15270
+[FILTER] [PASS] test_autostart_entropy_refusal_from_key_load_is_not_retried: runs=1 passed=1 failed=0 ignored=0 us min=15564 avg=15564 max=15564
+[FILTER] [PASS] test_autostart_attempt_holds_shell_lock_wait_does_not: runs=1 passed=1 failed=0 ignored=0 us min=16100 avg=16100 max=16100
+
+[PDW] end of run: checks resume=0 exit=0 first-run=4 first-exit=4 owner=8 early-ret=665
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/59
+[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/202
+[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/202
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/202
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[FAIL] 1 total failure(s)
+[INFO] Exiting via semihosting...

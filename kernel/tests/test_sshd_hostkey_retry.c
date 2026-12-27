@@ -35,12 +35,12 @@
  *   - The device fault and the three hooks act only on the fixture's task;
  *     any other task's reads, waits and key reads go through unchanged.
  *   - The network stack: the fixture brings up only a stack that is not
- *     initialised, and the suite's end shuts down only that one. Four
+ *     initialised, and the suite's end shuts down only that one. Three
  *     tests take the stack down and up again in between. Under `ktest`
  *     they run only on a stack the fixture brought up, and never while a
- *     telnet session is open (net_cycle_skip()); in the boot run, where
- *     nobody else uses the stack, they run on the stack the earlier
- *     suites left up.
+ *     telnet session is open (net_cycle_would_cut_someone_off()); in the
+ *     boot run, where nobody else uses the stack, they run on the stack
+ *     the earlier suites left up.
  *   - Shared by every task for the length of a test, and put back by
  *     rt_end(): sshd's cached host key (dropped, so the next start reads
  *     its file) and, in two tests, the forced jitter-only RNG class.
@@ -1191,14 +1191,13 @@ static void test_retry_suite_end_keeps_network_it_did_not_start(void)
     TEST_ASSERT_TRUE_MESSAGE(kept, "the suite shut down a network it had not initialised");
 }
 
-/* Three tests take the network down and bring it up again, whoever
- * initialised it (as test_net_shutdown_* in test_net.c do). net_shutdown()
- * aborts every TCP connection, so on a board they would cut off the telnet
- * session that typed `ktest`, or someone else's: with a telnet session
- * open they are skipped by name. (SSH sessions make the whole suite skip,
- * and the boot run has no session.) Other connections are not looked for:
- * a telemetry client or an iperf3 transfer is cut off, and a `bulk listen`
- * that is armed is dropped. */
+/* Three tests take the network down and bring it up again. net_shutdown()
+ * aborts every TCP connection, so under `ktest` they run only on a stack
+ * the fixture itself brought up (the operator's stack is left alone), and
+ * never with a telnet session open: skipped by name otherwise. SSH
+ * sessions make the whole suite skip. In the boot run, which has no
+ * operator and no session, they run on the stack the earlier suites left
+ * up, as test_net_shutdown_* in test_net.c do. */
 static const char *net_cycle_would_cut_someone_off(void)
 {
     /* Under `ktest` the stack is the operator's unless the fixture brought

@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index f72fefd67..d42ccf90c 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1308,7 +1308,7 @@ void sshd_test_release_all_slots(void)
+ {
+     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
+-        if (g_conns[i].in_use && g_conns[i].test_owned) {
++        if (g_conns[i].in_use) {
+             g_conns[i].in_use = false;
+             g_conns[i].test_owned = false;
+         }

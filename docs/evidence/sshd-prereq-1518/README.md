@@ -5,6 +5,251 @@ Recorded 2026-12-26 and 2026-12-27 for the pull request of branch
 addresses by `<mac>` (`scripts/check-evidence-scrub.py --fix`; the bare
 12-digit MACs of the UEFI boot menu were replaced before the copy).
 
+## Round 4: tests on a live system (`fix-proofs/round-4/`, `round-4/`), 2026-12-27
+
+Review round 3 found six defects (C1 to C6), all in test code that `ktest`
+can run on a board in use. Round 4 does not fix them one by one: it makes
+two rules hold for every test of `kernel/tests/test_passwd.c`,
+`test_sshd.c` and `test_sshd_hostkey_retry.c`, with a test for each rule
+(`docs/testing.md`, "Tests on a live system").
+
+- **Invariant A: a test never touches the operator's state.** No test of
+  the three files reads, replaces or removes `/etc/passwd`, the host-key
+  files or `sshd.conf`, and none uses or frees an SSH connection slot, a
+  listener or a network stack it did not create.
+- **Invariant B: an interrupted run leaves nothing behind.** The single-run
+  guard knows its owner (task and generation); a run whose task is gone is
+  taken over and its fixtures are reset before the next run starts.
+
+**How it is done.** One SSH test fixture (`sshd_test.h`,
+`sshd_test_fixture_begin/end`), owned by a task and its generation. While
+it lives, `passwd.c`, `host_key.c` and `sshd_autostart.c` give the
+fixture's tasks, and only them, files of the fixture's own
+(`/etc/passwd.ktest`, `/etc/ssh/host_ed25519_key.ktest` with its `.pub`,
+`/etc/sshd.conf.ktest`, and their `.tmp` files); every other task keeps the
+real files. `sshd_start()` and `sshd_stop()` from a task outside the
+fixture return `SSHD_E_TEST_FIXTURE`, and the shell's `sshd start`,
+`sshd stop` and `sshd regenerate-host-key` print a `busy` line.
+`sshd_stop()` leaves slots a test took. A test that takes a slot or starts
+the daemon is skipped by name, with the reason, while sshd runs or an SSH
+connection is open.
+
+**All of it is test-kernel only.** Every line this round adds under
+`kernel/net/ssh/` is inside `#if defined(ENABLE_BOOT_TESTS)`; in a
+production build the selectors are macros that expand to the old string
+constants. The reading taken of the brief's "test code and docs only" is
+that such hooks are what "Any hook this adds must be test-kernel only"
+allows; the proof that no production code changed is the object
+comparison under "Production images" below.
+
+### Invariant A, test by test
+
+"Fixture files" are the `.ktest` files above; they are absent before a test
+and removed when it ends. "Own slot" is a slot of sshd's pool that the test
+took through a test hook and released itself. Columns: the files a test
+opens on `/mnt/files`; the connection slots it takes; what it does to the
+daemon and its listener; what it does to the network stack.
+
+`test_passwd.c` (16 tests; none takes a slot, starts the daemon or touches
+the network; in a kernel without the fixture every test is skipped):
+
+| Tests | Files | Proof |
+|-------|-------|-------|
+| `test_passwd_fixture_uses_its_own_file` | fixture password file; checks that `passwd.c` gives the task the real file's name before and after the fixture and the fixture's file during it, that `adduser` writes the fixture's file, and that the file is gone at the end. The real file is not looked at | `n04` |
+| `test_set_rejects_overlong_username`, `test_set_rejects_overlong_password`, `test_adduser_rejects_overlong_username`, `test_null_inputs_return_BAD_ARG` | none reached (refused before any file is read); run inside the fixture all the same | - |
+| `test_any_users_false_when_file_missing`, `test_adduser_verify_roundtrip`, `test_verify_wrong_password_returns_E_WRONG`, `test_verify_unknown_user_returns_E_NOT_FOUND`, `test_adduser_refuses_duplicate`, `test_deluser_refuses_last_user` | fixture password file | `n04` (selector) |
+| `test_bad_name_empty_is_refused`, `test_bad_name_leading_hash_is_refused`, `test_bad_name_with_colon_is_refused`, `test_bad_name_with_control_char_is_refused`, `test_bad_names_are_refused_and_not_written` | fixture password file (checked unchanged after each refusal) | `n31` to `n34`, `m04` |
+
+`test_sshd.c` (37 tests; none touches the network except
+`test_sshd_stop_leaves_test_slot`):
+
+| Tests | Files | Slots | Daemon and listener | Network |
+|-------|-------|-------|---------------------|---------|
+| `test_initial_stats_are_stopped` | none | none | reads the statistics; skipped while sshd runs (a running sshd is the operator's) | - |
+| `test_get_stats_tolerates_null`, `test_preauth_deadline` | none | none | none (pure functions) | - |
+| `test_ring_push_pop_roundtrip`, `test_ring_push_to_full_caps_at_capacity`, `test_ring_partial_push_returns_pushed_count`, `test_ring_wraps_around` | none | one own slot, released before the first assertion | none; skipped while sshd runs or a connection is open | - |
+| `test_session_io_closed_when_peer_gone`, `test_session_write_ends_when_send_fails`, `test_session_write_ends_when_peer_gone`, `test_session_write_waits_for_live_client`, `test_session_write_limit_frees_lock`, `test_session_write_limit_needs_waiter`, `test_session_without_lock_outlives_limit`, `test_session_outlives_wait_for_other_holder`, `test_session_write_limit_counts_from_progress`, `test_session_prompt_ends_when_client_stalls`, `test_session_prompt_goes_on_while_client_reads`, `test_session_prompt_goes_on_for_slow_client`, `test_session_prompt_silence_does_not_count`, `test_session_prompt_refused_outlives_limit` | none | one own slot with a wolfSSH object of the test's, released by the test | none; skipped while sshd runs or a connection is open | - |
+| `test_slot_pool_respects_max_sessions` | none | every slot of the pool, which the skip rule has shown to be idle; all released | none; skipped while sshd runs or a connection is open | - |
+| `test_sshd_status_writes_to_session`, `test_sshd_fingerprint_writes_to_session` | none (the fingerprint is computed from the public key sshd holds in memory) | none | read only | - |
+| `test_adduser_writes_to_session` | none (an over-long name is refused before the password file is read) | none | none | - |
+| `test_user_mgmt_refused_in_network_session`, `test_user_mgmt_refused_for_task_without_session`, `test_user_mgmt_runs_on_console`, `test_user_mgmt_runs_on_live_console_binding`, `test_user_mgmt_bad_names_refused` | fixture password file | none | none | - |
+| `test_user_mgmt_refused_in_ssh_session`, `test_user_mgmt_refused_in_ssh_session_under_shell_lock` | fixture password file | one own slot (the session the command runs in) | none; skipped while sshd runs or a connection is open; while the test waits with the shell lock given up, another session's `sshd start`/`stop`/`regenerate-host-key` is refused | - |
+| `test_user_mgmt_fixture_uses_its_own_file` | fixture password file; the same checks as `test_passwd_fixture_uses_its_own_file`, through the console `adduser`, and that other tasks keep the full hash cost meanwhile | none | none | - |
+| `test_fixture_keeps_other_tasks_out_of_sshd` | fixture password file | none | a second task's `sshd_start()`, `sshd_stop()` and shell `sshd` verbs are refused; nothing listens afterwards | - |
+| `test_session_fixture_leaves_client_slot` | none | one slot taken the way `on_accept()` takes a client's (the stand-in for a client), released by the test; the fixtures must leave it | none | - |
+| `test_sshd_stop_leaves_test_slot` | fixture key files (the daemon it starts generates the fixture's key) | one own slot | starts sshd on port 2396 inside the fixture and stops it; drops sshd's cached key afterwards, so the next start reads the stored key | brings the stack up only if it is not initialised, and shuts down only that |
+| `test_killed_run_fixture_is_reset` | fixture password file (made by the task that is killed, removed by the reset) | one own slot, taken by the task that is killed and freed by the reset | none | - |
+
+`test_sshd_hostkey_retry.c` (25 tests). For every test but the first row:
+the files are the fixture's key, `.pub` and conf files; no slot is taken;
+the daemon is started only inside the fixture (port 2397, and 2398 where
+a test plays the operator; never the operator's listener, since the test
+is skipped while one exists) and stopped when the test ends; every test is skipped while sshd runs, an SSH connection is open or
+`net_init()` brought back a listener `net stop` had stopped; the device
+fault and the three hooks act on the fixture's tasks only; the fixture
+brings the network up only when it is not initialised and the suite's end
+shuts down only that stack.
+
+| Tests | Beyond the common part |
+|-------|------------------------|
+| `test_retry_fixture_skips_only_without_nic_or_carrier` | nothing at all (a pure function) |
+| `test_retry_fixture_uses_its_own_files` | checks that `host_key.c` gives the task the real key file's name before and after the fixture and the fixture's during it, that a regenerated key and its `.pub` land in the fixture's files, and that the fixture's files are gone at the end; the stored key is not looked at (`n05`) |
+| `test_retry_fixture_failed_setup_changes_nothing` | a second task holds the fixture; the refused setup leaves no file, no device fault, no hook and no listener (`n08`) |
+| `test_retry_suite_end_keeps_network_it_did_not_start` | calls the suite's end with the stack marked as not the suite's: it must stay up (`n22`) |
+| `test_retry_fixture_leaves_listener_net_init_restores`, `test_autostart_stops_when_network_goes_down_during_wait`, `test_autostart_keeps_trying_after_net_restart_during_wait` | take the stack down and up again: under `ktest` only a stack the fixture brought up, never with a telnet session open; in the boot run the stack the earlier suites left up (`m23`, `m26`, `n26`) |
+| `test_host_key_damaged_and_unreadable_have_own_codes`, `test_host_key_short_read_is_a_read_failure`, `test_host_key_wrong_size_is_damaged_without_a_read`, `test_autostart_one_failed_key_read_still_starts`, `test_autostart_two_failed_key_reads_still_start`, `test_autostart_three_failed_key_reads_refuse`, `test_autostart_short_key_read_is_retried`, `test_autostart_missing_key_is_generated_not_retried`, `test_autostart_damaged_key_is_not_retried`, `test_autostart_attempt_holds_shell_lock_wait_does_not`, `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting`, `test_autostart_gives_way_to_stop_during_first_wait`, `test_autostart_gives_way_to_stop_during_second_wait`, `test_autostart_gives_way_to_regenerate_host_key_during_wait`, `test_autostart_gives_way_to_start_on_another_port` | nothing |
+| `test_autostart_jitter_only_refusal_is_not_retried`, `test_autostart_entropy_refusal_from_key_load_is_not_retried` | force the RNG's jitter-only class for the length of the test and put it back; every task sees it meanwhile (the one shared state these tests change, stated in the file's header) |
+
+**Outside the invariant's list, in one of the three files.** The five
+`test_session_prompt_*` tests of `test_sshd.c` (#1695, #1814; this pull
+request changes only their skip rule for the slot pool) load a test model,
+close every SLM session and reset the SLM test state. SLM sessions and a
+loaded model are not among the things Invariant A names (user file, host
+key files, `sshd.conf`, connection slots, listener, network stack), and
+they are left as they were: under `ktest` on a board they end an
+operator's SLM session. #1916 records it with the other suites.
+
+State that is shared and that a test changes for its own length, in full:
+sshd's cached host key (dropped at the end, so the next `sshd start` reads
+the stored key from its file) and, in the two tests of the last row, the
+forced jitter-only class. Directories the fixtures had to make (`/etc`,
+`/etc/ssh`) stay.
+
+Other suites are outside this pull request and are not made to follow the
+two invariants here: #1916 lists the ones seen to touch the operator's
+state under `ktest` (`test_host_key.c`, `test_sshd_autostart.c`,
+`test_fs_write_errors.c`, whose `test_host_key_read_error_keeps_key` also
+writes and regenerates the stored key, `test_net.c`, and the SLM-prompt
+session tests of `test_sshd.c`, which reset SLM sessions).
+
+### Invariant B
+
+| Part | Test | Proof |
+|------|------|-------|
+| The guard refuses a second run while its owner lives | `test_ktest_refuses_second_run` | `n01` |
+| The guard is taken over from an owner whose task is gone, and the reset function runs before the new run | `test_ktest_guard_reclaimed_from_killed_run` (a helper task takes a guard of the test's own and is killed) | `n01`, `n02` |
+| The reset clears what a killed run left: the fixture, its password file, its slot | `test_killed_run_fixture_is_reset` | `n03` |
+| A setup that is refused leaves nothing | `test_retry_fixture_failed_setup_changes_nothing` | `n08` |
+| Key copies are wiped on every path (C6) | no test can read a stack buffer after its function returned; by reading: every buffer of the three files that holds a private key is passed to `secure_zero()` before each return, and no copy of the board's own private key is ever made (the fixtures never open that file) | - |
+
+`ktest` prints `[FILTER] the last test run did not end (its task is gone);
+resetting its fixtures` when it takes a guard over.
+
+### Round 4 fix-proofs (`fix-proofs/round-4/`)
+
+These are the proofs for the final code and replace rounds 1 to 3. Every
+run is on commit `e34ff08ff`, in a scratch worktree (a detached checkout of
+that commit) with one mutation made through the Edit tool and reverted
+afterwards. Each `.out.log` starts with a header that names the commit, the
+diff applied (with its sha256), `git status --porcelain` of the mutated
+tree, the `make` command and its exit code; the rest is
+`build/test-output.log` of that run. In the copies the scratch worktree's
+path is written `<scratch>`. Each `.diff` is the `git diff` of the mutated
+tree.
+
+The commits after `e34ff08ff` change comments in
+`kernel/tests/test_sshd_hostkey_retry.c`, docs and files under
+`docs/evidence/`; `git apply --check` passes for all 37 diffs on the final
+head (rerun after the last merge of `origin/main`, see "Gate runs").
+
+Unmutated, all pass with none ignored: `fixed-P.out.log` 16 of 16
+(`P.filter`), `fixed-Q.out.log` 16 of 16 (`Q.filter`), `fixed-T.out.log`
+8 of 8 (`T.filter`), `fixed-A.out.log` 16 of 16 (the tests of the two
+invariants). `TEST_FILTER` takes at most 16 names, hence the sets.
+
+The `m` proofs are the round-3 mutations made again on this code with the
+round-3 sets (two test names replaced by their successors); every mutated
+run failed (`make` exit code 2) with these tests failing and the others of
+its set passing:
+
+| Proof | Set | Mutation | Tests that fail |
+|-------|-----|----------|-----------------|
+| `m01` | P | the console check is `shell_session_current()->id == 0` | `test_user_mgmt_refused_for_task_without_session`, `test_user_mgmt_runs_on_console`, `test_user_mgmt_runs_on_live_console_binding`, `test_user_mgmt_bad_names_refused`, `test_user_mgmt_fixture_uses_its_own_file`, `test_adduser_writes_to_session` |
+| `m02` | P | the three commands never refuse | `test_user_mgmt_refused_in_network_session`, `..._in_ssh_session`, `..._in_ssh_session_under_shell_lock`, `..._for_task_without_session`, `test_user_mgmt_runs_on_live_console_binding`, `test_adduser_writes_to_session` |
+| `m03` | P | the three commands always refuse | `test_user_mgmt_runs_on_console`, `test_user_mgmt_runs_on_live_console_binding`, `test_user_mgmt_bad_names_refused`, `test_user_mgmt_fixture_uses_its_own_file`, `test_adduser_writes_to_session` |
+| `m04` | P | every name is accepted | `test_bad_names_are_refused_and_not_written`, `test_user_mgmt_bad_names_refused` |
+| `m05` | P | `ktest` puts back only a console binding | `test_ktest_keeps_network_session_binding`, `test_ktest_keeps_unbound_task_unbound` |
+| `m06` | P | `ktest` puts no binding back | the three `test_ktest_keeps_*` tests |
+| `m09` | P | `sshd_test_release_all_slots()` frees every slot, not only test-owned ones | `test_session_fixture_leaves_client_slot` |
+| `m11` | Q | every failed start is retried, not only `SSHD_E_HOSTKEY_READ` | `test_host_key_wrong_size_is_damaged_without_a_read`, `test_autostart_damaged_key_is_not_retried`, `test_autostart_jitter_only_refusal_is_not_retried`, `test_autostart_entropy_refusal_from_key_load_is_not_retried` |
+| `m12` | Q | two attempts instead of three | `test_autostart_two_failed_key_reads_still_start`, `test_autostart_three_failed_key_reads_refuse`, `test_autostart_attempt_holds_shell_lock_wait_does_not` |
+| `m15` | Q | a wrong-size key is reported as a read failure | `test_host_key_damaged_and_unreadable_have_own_codes`, `test_host_key_wrong_size_is_damaged_without_a_read`, `test_autostart_damaged_key_is_not_retried` |
+| `m16` | Q | a short read is reported as a wrong-size key, the size is not checked before the read | `test_host_key_short_read_is_a_read_failure`, `test_host_key_wrong_size_is_damaged_without_a_read`, `test_autostart_short_key_read_is_retried` |
+| `m17` | Q | an attempt does not take the shell mutation lock | `test_autostart_attempt_holds_shell_lock_wait_does_not` |
+| `m18` | Q | the lock is held over all attempts, the waits included | `test_autostart_attempt_holds_shell_lock_wait_does_not` |
+| `m21` | Q | a missing NIC counts as a failure, not as a skip | `test_retry_fixture_skips_only_without_nic_or_carrier` |
+| `m23` | Q | the fixture ignores the listener that `net_init()` restores | `test_retry_fixture_leaves_listener_net_init_restores` |
+| `m24` | T | `sshd_autostart()` starts once, without the retry | `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting` |
+| `m26` | T | the retry ignores the network going down during a wait | `test_autostart_stops_when_network_goes_down_during_wait` |
+
+The `n` proofs are new or redone by hand, each run with the tests named
+(the `make` line in the log has the filter):
+
+| Proof | Mutation | Tests run: result |
+|-------|----------|-------------------|
+| `n01` | the single-run guard always grants (replaces `m07`) | `test_ktest_refuses_second_run` and `test_ktest_guard_reclaimed_from_killed_run` fail; the second run the first test then starts is unfiltered, so the log holds a whole suite run (1.7 MB) |
+| `n02` | the guard is never taken over from a dead owner (C5) | `test_ktest_guard_reclaimed_from_killed_run` fails; `test_ktest_refuses_second_run` passes |
+| `n03` | the harness reset does not call `test_sshd_reset()` (C5) | `test_killed_run_fixture_is_reset` fails |
+| `n04` | `passwd.c` gives every task the real password file (C1, C3; replaces `m08`) | `test_passwd_fixture_uses_its_own_file`, `test_user_mgmt_fixture_uses_its_own_file` fail |
+| `n05` | `host_key.c` gives every task the real key files (replaces `m19`, `m20`) | `test_retry_fixture_uses_its_own_files` fails |
+| `n06` | `sshd_autostart.c` gives every task the real `sshd.conf` | `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting` fail |
+| `n07` | `sshd_stop()` closes test-owned slots too (C2) | `test_sshd_stop_leaves_test_slot` fails |
+| `n08` | the fixture keeps no task out of `sshd_start()`/`sshd_stop()` (C2, C6) | `test_fixture_keeps_other_tasks_out_of_sshd`, `test_retry_fixture_failed_setup_changes_nothing` fail |
+| `n09` | `sshd_test_busy()` does not see a client's connection (C4) | `test_session_fixture_leaves_client_slot` fails; `test_slot_pool_respects_max_sessions` passes (the pool is idle in QEMU) |
+| `n10` | the SSH-session test does not give up the caller's shell lock (`m10` redone) | `test_user_mgmt_refused_in_ssh_session_under_shell_lock` fails |
+| `n13` | a missing key is reported as a read failure (`m13` redone) | `test_autostart_missing_key_is_generated_not_retried`, `test_autostart_entropy_refusal_from_key_load_is_not_retried` fail |
+| `n14` | a failed read is treated as a missing key (`m14` redone; E12) | all seven run fail: `test_host_key_read_error_keeps_key`, `test_host_key_damaged_and_unreadable_have_own_codes`, `test_host_key_short_read_is_a_read_failure`, the three `test_autostart_*_failed_key_read*` tests, `test_autostart_short_key_read_is_retried` |
+| `n22` | the suite's end shuts down any network (`m22` redone) | `test_retry_suite_end_keeps_network_it_did_not_start` fails |
+| `n25` | the retry ignores a lifecycle change made during a wait (`m25` redone; E9) | `test_autostart_gives_way_to_regenerate_host_key_during_wait`, `..._to_stop_during_first_wait`, `..._to_stop_during_second_wait`, `..._to_start_on_another_port` fail |
+| `n26` | releasing the listener (as `net stop` does) counts as a lifecycle change (E4) | `test_autostart_keeps_trying_after_net_restart_during_wait` fails (and `test_autostart_stops_when_network_goes_down_during_wait`, which then reports "superseded" in place of "network down") |
+| `n27` | the wait is 100 ms instead of 200 ms (E9) | `test_autostart_one_failed_key_read_still_starts`, `..._two_failed_key_reads_still_start`, `..._three_failed_key_reads_refuse`, `test_autostart_entry_retries_key_read_then_listens` fail |
+| `n31` | an empty name is accepted (E9) | of the four `test_bad_name_*` tests only `test_bad_name_empty_is_refused` fails |
+| `n32` | a name that starts with `#` is accepted (E9) | only `test_bad_name_leading_hash_is_refused` fails |
+| `n33` | a name with `:` is accepted (E9) | only `test_bad_name_with_colon_is_refused` fails |
+| `n34` | a name with a control character is accepted (E9) | only `test_bad_name_with_control_char_is_refused` fails |
+
+Round-3 proofs with no successor, and why: `m07`, `m08`, `m19`, `m20`
+mutated code that no longer exists (the old guard, and fixtures that saved
+the operator's files and put them back; the fixtures now never open those
+files), so `n01`, `n04` and `n05` take their place.
+
+**E12** (`test_host_key_read_error_keeps_key` and `m14`). The round-3
+`m14` run did not include that test: it is not in `Q.filter`, and the log
+does not name it, so it was not run, not passed. Run under the same
+mutation here (`n14`) it fails, as it did under round 1's mutation C. The
+round-3 table is corrected by this paragraph; no test needed a change.
+
+Where each round-3 finding is answered:
+
+| Finding | Answer |
+|---------|--------|
+| C1 the bad-names test removed the real password file | Invariant A: `test_passwd.c` on the fixture's file; `n04` |
+| C2 `sshd_stop()` from another session disposed of a test's session | `sshd_stop()` skips test-owned slots (`n07`); other tasks are kept out of the daemon while a fixture lives (`n08`) |
+| C3 the fixture lost a console `adduser` at its restore | nothing is saved or restored any more: the operator's file is never opened (`n04`) |
+| C4 the pool-capacity test on a pool in use | skipped while sshd runs or a connection is open (`n09` for the check itself) |
+| C5 a killed run kept the guard | owner-aware guard, take-over and reset (`n01`, `n02`, `n03`) |
+| C6 key copies, failed setup | `secure_zero()` on every path (by reading, see Invariant B); a refused setup changes nothing (`n08`) |
+| C7, C8, S1, S2, S3, E11 | text: `docs/security.md`, `docs/ssh.md`; S3 is #1915 |
+| E4 | `n26` |
+| E9 | `n27` (200 ms), `n31` to `n34` (each name rule), `n25` (`sshd regenerate-host-key`) |
+| E12 | `n14`, above |
+| E13 `whoami` prints `ssh` in a telnet session | #1917, not changed here |
+
+### Board procedure in earlier rounds (E2, E7, E10)
+
+In rounds 1 to 3 the board runs went ahead on conditions for which the
+deploy skill says "stop and ask", without an answer: jetson-nano-2's
+BootOrder had ten entries where the skill's table listed fourteen,
+`SLMOS.efi.prev` was on its ESP, and pi-5-2's card held
+`kernel_2712.img.prev` and `kernel_2712.img.pre-stab`. Those runs should
+have stopped. The owner accepted exactly these states on 2026-12-27; the
+skill and `docs/lab-operations.md` now record them. Round 3 also cut power
+to a running SLM-OS without `shutdown` where the cut was not the test,
+captured the closing default-image boot only in part, and left keys of the
+fingerprint out of a release statement. The round-4 runs below shut SLM-OS
+down with `shutdown` before each power-off, capture the closing boot in
+full and give every fingerprint key in the release statement.
+
 ## Round 1 fix-proofs (`fix-proofs/`)
 
 Each run is `make test RUNTIME_TEST=OFF NET_SSHD=ON TEST_FILTER=<16 tests>` on
@@ -86,9 +331,10 @@ the proof for the final code.
 | `mutation-H` | `sshd_autostart()` calls `sshd_start()` once, without the retry | `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting` |
 | `mutation-I` | the retry fixture regenerates a key instead of putting the saved key and `.pub` back | `test_retry_fixture_puts_key_and_pub_back` |
 
-## Round 3 fix-proofs (`fix-proofs/round-3/`), 2026-12-27
+## Round 3 fix-proofs (`fix-proofs/round-3/`), 2026-12-27, replaced
 
-These are the proofs for the final code. Every run is on commit
+Replaced by the round-4 proofs above, which repeat these mutations on the
+round-4 code. These were the proofs for the round-3 code. Every run is on commit
 `74c29051f` (the round-2 review fixes), a clean committed tree with one
 mutation applied through the Edit tool and reverted afterwards. Each
 `mNN-*.out.log` starts with a header that names the commit, the diff
