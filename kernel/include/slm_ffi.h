@@ -1408,14 +1408,20 @@ int slm_gpu_run_mnist(void *logits_bytes_out);
  *
  * slm_gpu_run_with_input returns SLM_GPU_ERR_INPUT_TOO_LARGE when
  * `input_cap` exceeds the handoff's input_buf_size. That is a
- * request-sizing mismatch with nothing sent to the GPU, so unlike
- * the other failures it does not count toward the #552 circuit
+ * request-sizing mismatch with nothing sent to the GPU, so like the
+ * other SLM_GPU_ERR_* codes it does not count toward the #552 circuit
  * breaker. (slm_gpu_set_input keeps returning -2 for the same case.) */
 #define SLM_GPU_ERR_INPUT_TOO_LARGE  (-20)
 /* The cold channel is down: a GPU program is past its deadline, a
  * recovery is running, or recovery failed (#1171). Nothing reached the
  * GPU and the breaker doesn't count it; the caller takes its CPU path. */
 #define SLM_GPU_ERR_CHANNEL_DOWN     (-21)
+/* No usable pipeline for this kind: its sources are not in the build, the
+ * cold bring-up did not store it, or the kind is invalid (#1870). Nothing
+ * reached the GPU and the breaker doesn't count it. It stays that way
+ * until `nvgpu cold` builds the pipeline, so callers use the CPU and don't
+ * ask again on every decision. */
+#define SLM_GPU_ERR_NO_PIPELINE      (-22)
 int slm_gpu_run(uint32_t kind, void *output, size_t output_cap);
 int slm_gpu_set_input(uint32_t kind, const void *bytes, size_t cap);
 int slm_gpu_set_input_fill(uint32_t kind, uint32_t value_bits,
@@ -1455,6 +1461,9 @@ int slm_fp32_argmax(const void *logits_bytes, uint32_t n_logits);
  *   -1 = no input buffer (input_buf_phys == 0)
  *   -2 = cap exceeds input_buf_size
  *   -3 = NULL bytes pointer
+ *   SLM_GPU_ERR_NO_PIPELINE = no MNIST pipeline
+ *   SLM_GPU_ERR_CHANNEL_DOWN = the channel is down
+ * -1 is also returned while the dispatch breaker is open.
  * On non-Jetson platforms returns -1 unconditionally.
  */
 int slm_gpu_set_mnist_input(const void *bytes, size_t cap);
@@ -1489,9 +1498,13 @@ int slm_gpu_set_mnist_input_fill(uint32_t value_bits, uint32_t n_floats);
  * AI_SCHED_N_ACTIONS on Jetson). Caller does argmax + decode.
  *
  * Returns 0 on success, negative rc on failure:
- *   -1  bad pointer or no pipeline with an input buffer
- *   -2  state_bytes_len exceeds the handoff's input buffer cap
- *   -3  internal set_input error (kind mismatch in handoff)
+ *   -1  bad pointer, rate-limited, try-lock contended, breaker open, or
+ *       the dispatch failed
+ *   SLM_GPU_ERR_NO_PIPELINE  no pipeline with an input buffer; starts
+ *       the 50 ms window like a served dispatch, so the following calls
+ *       return -1 (rate-limited) without taking the dispatch lock
+ *   SLM_GPU_ERR_INPUT_TOO_LARGE  state_bytes_len exceeds the handoff's
+ *       input buffer
  * On non-Jetson platforms returns -1.
  */
 int slm_gpu_run_sched_inference(const void *state_bytes,
@@ -1550,12 +1563,13 @@ void slm_gpu_sched_dispatch_timing(struct slm_gpu_sched_timing *out);
  * Returns 0 on success (all `n_rows` scores written), negative rc on
  * failure (`scores_out` contents unspecified):
  *   -1  bad pointer, n_rows == 0 or > SLM_EVICTION_BATCH_MAX_ROWS,
- *       no pipeline with an input buffer (`gpu use eviction on` accepted but no
- *       producer ran), rate-limited, or try-lock contended by another
- *       GPU dispatch
+ *       rate-limited, try-lock contended by another GPU dispatch,
+ *       breaker open, or the dispatch failed
+ *   SLM_GPU_ERR_NO_PIPELINE  no pipeline with an input buffer (`gpu use
+ *       eviction on` accepted but the cold bring-up built none); starts
+ *       the 50 ms window, as on the sched path
  *   SLM_GPU_ERR_INPUT_TOO_LARGE  n_rows exceeds the rows the producer
  *       staged (e.g. a --batch 1 producer); no GPU work was done
- *   -3  internal set_input error (kind mismatch in handoff)
  * On non-Jetson platforms returns -1.
  *
  * Admission control matches the sched path: a 50 ms system-wide
@@ -1618,21 +1632,26 @@ void slm_gpu_eviction_dispatch_timing(struct slm_gpu_eviction_timing *out);
 /*
  * GPU dispatch circuit breaker (#552 mitigation).
  *
- * `slm_gpu_run_mnist` and `slm_gpu_run_sched_inference` track
- * consecutive failures of the post-launch semaphore poll. After
- * 3 back-to-back failures the breaker trips and both entry
- * points return -1 immediately, before taking the IRQ-off
- * dispatch lock — preventing the 2-s-per-iteration starvation
- * that wedges the shell when the GPU enters a degraded state
- * (PBDMA accepts the submit, shader silently no-ops).
+ * The pipeline dispatches (`slm_gpu_run`, `slm_gpu_run_with_input`,
+ * sched, eviction) count consecutive failures over all kinds. After 3
+ * in a row the breaker opens and they return -1 immediately, before
+ * taking the IRQ-off dispatch lock — preventing the 2-s-per-iteration
+ * starvation that wedges the shell when the GPU enters a degraded
+ * state (PBDMA accepts the submit, shader silently no-ops).
  *
- * Reset paths:
- *   - any successful dispatch zeroes the counter automatically;
- *   - `gpu use inference on` calls `slm_gpu_dispatch_breaker_reset`
- *     so the operator can manually retry.
+ * An open breaker closes (gpu_breaker.h has the state machine, #1870):
+ *   - after a back-off (10 s, doubling to 10 min) one probe dispatch
+ *     goes to the GPU: success closes the breaker, failure opens it
+ *     again with the longer back-off;
+ *   - `gpu use inference on` and a successful channel recovery call
+ *     `slm_gpu_dispatch_breaker_reset`.
  *
- * On non-Jetson platforms `_reset` is a no-op and `_is_tripped`
- * returns false.
+ * Not counted, in either direction: slm_gpu_set_input[_fill], and
+ * dispatches that never reached the GPU (SLM_GPU_ERR_*).
+ *
+ * `_reset` waits for the dispatch lock: don't call it with that lock
+ * held. `_is_tripped` is true while the breaker is open or probing.
+ * Off Jetson nothing dispatches, so the breaker stays closed.
  */
 void slm_gpu_dispatch_breaker_reset(void);
 bool slm_gpu_dispatch_breaker_is_tripped(void);

@@ -242,7 +242,9 @@ A (#596, the first compute dispatch returning all zeros) was never shown to
 be specific to an inherited channel, and the cold channel has never run
 without this safety net, so removing it would change the UEFI path's
 first-call behaviour without a measurement. Cost: two extra dispatches
-once per kind per boot. The Linux-L2 rationale in the comments (#644's
+once per kind per boot. (Since #1870 both extra dispatches run inside the
+first user dispatch, `launch_warmed_locked`, and the first one that fails
+ends it.) The Linux-L2 rationale in the comments (#644's
 inherit evict) goes with the inherit arm.
 
 **D2. The address-reuse branch in `usb_enumerate_one` is kept and
