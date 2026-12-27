@@ -272,8 +272,8 @@ static void test_daif_saved_in_context(void)
 /*
  * Test: New task's DAIF starts with IRQ masked (0x080).
  * This prevents timer interrupts from firing during the fragile first
- * context switch into the task. IRQs are unmasked when the task calls
- * spin_unlock_irqrestore or explicitly clears the I bit.
+ * context switch into the task. task_entry_trampoline() unmasks them once
+ * the switch is complete (#1047), on the CPUs task_entry_unmasks_irq() names.
  */
 static void test_new_task_daif_irq_masked(void)
 {
@@ -363,20 +363,10 @@ static void test_task_create_multiple_all_irq_masked(void)
     #undef MULTI_DAIF_COUNT
 }
 
-/*
- * Regression test: Idle task (ID 1) also has DAIF=0x080.
- * The idle task is created by scheduler_init(), not task_create_with_priority(),
- * so it follows a different code path. This verifies that path also sets
- * DAIF correctly to prevent timer ISR corruption during context switch.
- */
-static void test_idle_task_daif(void)
-{
-    struct task *idle = task_get(1);
-    TEST_ASSERT_NOT_NULL(idle);
-
-    /* Idle task should also have IRQ masked in its saved context */
-    TEST_ASSERT_EQUAL_HEX64(0x080, idle->context.daif);
-}
+/* No test reads a live idle task's saved DAIF. scheduler_init() creates idle
+ * with task_create(), so the tests above cover its first value; once idle has
+ * run, the value depends on its last switch-out: I clear from its own yield(),
+ * 0x3c0 when a tick's schedule() preempted it inside the ISR. */
 #endif /* !PLATFORM_X86_64 */
 
 /* ============================================================================
@@ -7845,9 +7835,11 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
     }
     sched_set_policy(&stub_policy);
 
-    /* CPU 0 is rarely empty here: the shell task (started by kernel_main
-     * in test builds too, IDLE priority, pinned to CPU 0) sits READY in
-     * its queue while it polls for input. Set the trigger one above
+    /* CPU 0 may not be empty here: the shell task (started by kernel_main
+     * in test builds too, IDLE priority, pinned to CPU 0) is READY in its
+     * queue whenever it polls for input: all the time where the console
+     * only yields, now and then where it sleeps between polls
+     * (input_wait.h). Set the trigger one above
      * whatever backlog CPU 0 already has, so the first task stays on
      * CPU 0 and only the second (which pushes CPU 0 past the threshold)
      * is redirected. A fixed min_target_ready=1 assumed an empty CPU 0
@@ -9654,7 +9646,6 @@ int test_suite_scheduler(void)
     RUN_TEST(test_new_task_daif_irq_masked);
     RUN_TEST(test_daif_not_zero_on_create);
     RUN_TEST(test_task_create_multiple_all_irq_masked);
-    RUN_TEST(test_idle_task_daif);
 #endif
 
     /* Unit tests: task_slot() accessor (#321) */

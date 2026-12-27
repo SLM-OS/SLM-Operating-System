@@ -24,7 +24,7 @@ CMake compiles one driver per platform, so there is no dispatch at run time.
 |----------|---------|
 | `uart_init()` | Set the UART up. First call in `kernel_main()` that produces output |
 | `uart_putc()` | Write one character, waiting for space |
-| `uart_getc()` | Read one character, yielding the CPU while it waits |
+| `uart_getc()` | Read one character, yielding or sleeping while it waits (`docs/scheduler.md`, "Waiting for Shell Input") |
 | `uart_try_getc()` | Read one character, or return -1 at once |
 | `uart_irq_init()`, `uart_irq_handler()` | Receive interrupt; Pi 5 only |
 
