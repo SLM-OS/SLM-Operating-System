@@ -26,7 +26,7 @@ isolation (#29). Trusted networks only.
 | HTTP client (`http get`, plain HTTP) | ✅ | ✅ | ✅ | ✅ | — |
 | Listeners restored after `net restart` (#1415) | ✅ | ✅ | ✅ | ✅ | — |
 | SSH, port 2222 (`NET_SSHD=ON` only; default OFF) | ✅ in that build | — not built (x86-64) | ✅ in that build; autostart ON | ✅ in that build; autostart ON | — not built |
-| SSH host key and users across reboots | n/a (RAM) | — | ✅ kept on the SD card, unencrypted (#1551); key and user checked across a power-off on pi-5-1 (2026-12-26) | 🟡 read at boot from `\slmos\ssh` on the NVMe ESP when installed with `scripts/jetson-uefi-deploy.sh --ssh-state` (unencrypted; same fingerprint and user on 10 of 10 cold boots, jetson-nano-2, 2026-12-26). Run-time changes (`adduser`, `passwd`, `deluser`, a regenerated key) last until the next reboot; with no files installed the key is new every boot and there are no users (#1400) | — |
+| SSH host key and users across reboots | n/a (RAM) | — | ✅ kept on the SD card, unencrypted (#1551); key and user checked across a power-off on pi-5-1 (2026-12-27) | 🟡 read at boot from `\slmos\ssh` on the NVMe ESP when installed with `scripts/jetson-uefi-deploy.sh --ssh-state` (unencrypted; same fingerprint and user on 10 of 10 cold boots, jetson-nano-2, 2026-12-26). Run-time changes (`adduser`, `passwd`, `deluser`, a regenerated key) last until the next reboot; with no files installed the key is new every boot and there are no users (#1400) | — |
 | Loopback TCP (`lo`, 127.0.0.1) | ✅ | ✅ | ✅ | ✅ | — |
 | Network requirement in the suite (#1347) | ✅ | ✅ | 🟡 (named skip on pi-5-1) | ✅ | — |
 

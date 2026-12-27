@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index be034e003..de072d928 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -362,7 +362,7 @@ case "$MODE" in
+             elif [ -f "$p" ] && [ -r "$p" ]; then
+                 present+=("$p"); SSH_PRESENT+=("$f")
+             else
+-                die "$p is not a regular file that can be read (a directory, a dangling link, or no read permission?); nothing on the board was changed"
++                SSH_ABSENT+=("$f")
+             fi
+         done
+         [ "${#present[@]}" -gt 0 ] \

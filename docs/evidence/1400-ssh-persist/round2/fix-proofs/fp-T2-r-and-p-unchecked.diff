@@ -1,0 +1,13 @@
+diff --git a/scripts/slmos-ssh-state.py b/scripts/slmos-ssh-state.py
+index 77a34a92b..e57e65f23 100755
+--- a/scripts/slmos-ssh-state.py
++++ b/scripts/slmos-ssh-state.py
+@@ -200,7 +200,7 @@ def parse_passwd(text):
+             if cost is None:
+                 raise ValueError("cost")
+             log2_n, r, p = (int(v) for v in cost.groups())
+-            if not 0 < log2_n <= SCRYPT_LOG2_N or r != SCRYPT_R or p != SCRYPT_P:
++            if not 0 < log2_n <= SCRYPT_LOG2_N:
+                 raise ValueError("cost")
+             if len(unb64(salt)) != SALT_LEN:
+                 raise ValueError("salt")

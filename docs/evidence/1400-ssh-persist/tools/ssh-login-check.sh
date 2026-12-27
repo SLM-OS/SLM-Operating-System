@@ -12,7 +12,12 @@
 #      the user's (16 random hex digits, made here and printed, since it is
 #      nobody's password).
 # After each login it prints ssh's own exit status (PIPESTATUS, through
-# sshpass), not the status of a filter after it.
+# sshpass), not the status of a filter after it. That status is 255 after a
+# good session too: SLM-OS's sshd closes the connection when the client's
+# input ends and sends no exit-status message, so OpenSSH reports "closed by
+# remote host". The proof of a login is ssh's "Authenticated to ..." line
+# and the shell output after it; a refused password prints
+# "Permission denied (password)" and no "Authenticated" line.
 #
 # The password is read by sshpass from <password-file> and is never printed;
 # the file stays outside the repository. Public-key authentication is off

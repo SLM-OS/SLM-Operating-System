@@ -649,11 +649,12 @@ removed in ADR 0018) and `pi-5-2`:
   `/mnt/files`, the key and the users included, on the SD card, unencrypted
   ([`filesystem.md`](filesystem.md#the-store-on-the-sd-card),
   [`security.md`](security.md#what-is-not-protected)); checked on pi-5-1
-  on 2026-12-26 (`NET_SSHD=ON` image at sha 0bb627ae9, a fresh store): the
-  first boot generated the key, a user was added, and after `shutdown` and a
-  power-off the second boot printed `host key: loaded from
-  /mnt/files/etc/ssh/host_ed25519_key`, a client saw the same fingerprint and
-  the user logged in
+  on 2026-12-27 UTC (`NET_SSHD=ON` image at sha 3ffa10bbc, a fresh store; the
+  Pi 5 image contains the `host_key.c` and `passwd.c` this change touched):
+  the first boot generated the key, a user was added, and after `shutdown`
+  and a power-off the second boot printed `host key: loaded from
+  /mnt/files/etc/ssh/host_ed25519_key`, a client saw the same fingerprint,
+  the user logged in and a wrong password was refused
   ([evidence](evidence/1400-ssh-persist/README.md)). This page used to say that the
   key persisted in the May pass, on the Pi 5 and on the Jetson's former kexec
   boot. No evidence for that was found:
@@ -666,11 +667,12 @@ removed in ADR 0018) and `pi-5-2`:
   installed on the Jetson's boot partition
   ([The host key and users on a Jetson](#the-host-key-and-users-on-a-jetson));
   without them a boot still makes a key for that boot only and says so:
-  on jetson-nano-2 (2026-12-26, `NET_SSHD=ON` image at sha 0bb627ae9) 10 of
+  on jetson-nano-2 (2026-12-26, `NET_SSHD=ON` image at sha 3ffa10bbc) 10 of
   10 cold boots printed `host key: from the boot partition`, a client saw
-  the same fingerprint on each and the installed user logged in on each; a
-  key file with one byte changed was refused at the next boot, not replaced,
-  and sshd did not start
+  the same fingerprint on each and the installed user logged in with its
+  password on each; a key file with one bit changed was refused at the next
+  boot, not replaced, and sshd did not start (that boot is on record for the
+  earlier image at sha 0bb627ae9)
   ([evidence](evidence/1400-ssh-persist/README.md)).
 
 ## Out of scope (documented non-goals)

@@ -1,0 +1,113 @@
+diff --git a/kernel/include/boot_ssh.h b/kernel/include/boot_ssh.h
+index 3a57a06ca..962e2f2d5 100644
+--- a/kernel/include/boot_ssh.h
++++ b/kernel/include/boot_ssh.h
+@@ -65,7 +65,7 @@
+ #include "boot_ssh_layout.h"
+ 
+ #define BOOT_SSH_HDR_LEN            48u
+-#define BOOT_SSH_MAGIC              "SLMSSH1"   /* 8 bytes with its NUL */
++#define BOOT_SSH_MAGIC              "SLMSSH2"   /* 8 bytes with its NUL */
+ #define BOOT_SSH_MAGIC_LEN          8u
+ 
+ #define BOOT_SSH_KIND_HOST_KEY      1u
+diff --git a/kernel/src/boot_ssh.c b/kernel/src/boot_ssh.c
+index 15da0a852..2f10d0dbf 100644
+--- a/kernel/src/boot_ssh.c
++++ b/kernel/src/boot_ssh.c
+@@ -13,10 +13,7 @@
+ /* .data: the non-zero status initialisers keep the whole object out of
+  * .bss, so the stub's write survives the relocation copy and the BSS
+  * clear (boot_ssh.h). */
+-struct boot_ssh_record slmos_boot_ssh = {
+-    .key    = { .status = BOOT_SSH_NOT_UEFI },
+-    .passwd = { .status = BOOT_SSH_NOT_UEFI },
+-};
++struct boot_ssh_record slmos_boot_ssh;
+ 
+ /* .data for the same reason (boot_ssh.h). */
+ uint64_t slmos_boot_ssh_loaded_at = BOOT_SSH_LOADED_AT_NONE;
+@@ -35,7 +32,7 @@ bool boot_ssh_loaded_copy_check(uint64_t loaded_at,
+     }
+     const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)loaded_at;
+     size_t n = 0;
+-    for (size_t i = BOOT_SSH_REC_DATA_OFF; i < BOOT_SSH_REC_SIZE; i++) {
++    for (size_t i = BOOT_SSH_REC_DATA_OFF + 1u; i < BOOT_SSH_REC_SIZE; i++) {
+         if (p[i] != 0) {
+             n++;
+         }
+@@ -99,27 +96,27 @@ enum boot_ssh_verdict boot_ssh_envelope_check(const uint8_t *file, size_t len,
+         return BOOT_SSH_V_TOO_BIG;
+     }
+     if (len < BOOT_SSH_HDR_LEN) {
+-        return BOOT_SSH_V_SHORT;
++        return BOOT_SSH_V_LENGTH;
+     }
+     for (size_t i = 0; i < BOOT_SSH_MAGIC_LEN; i++) {
+         if (file[i] != magic[i]) {
+             return BOOT_SSH_V_MAGIC;
+         }
+     }
+-    if (le32(file + 8) != kind) {
++    if (false && le32(file + 8) != kind) {
+         return BOOT_SSH_V_KIND;
+     }
+     /* len <= file_max, so this subtraction cannot wrap and the header's
+      * length can only match a value inside the buffer. */
+     uint32_t claimed = le32(file + 12);
+-    if ((size_t)claimed != len - BOOT_SSH_HDR_LEN) {
++    if ((size_t)claimed > len - BOOT_SSH_HDR_LEN) {
+         return BOOT_SSH_V_LENGTH;
+     }
+     if (kind == BOOT_SSH_KIND_HOST_KEY) {
+         if (claimed != BOOT_SSH_KEY_PAYLOAD_LEN) {
+             return BOOT_SSH_V_PAYLOAD_LEN;
+         }
+-    } else if (claimed == 0u || claimed > BOOT_SSH_PASSWD_PAYLOAD_MAX) {
++    } else if (claimed > BOOT_SSH_PASSWD_PAYLOAD_MAX) {
+         return BOOT_SSH_V_PAYLOAD_LEN;
+     }
+ 
+@@ -133,7 +130,7 @@ enum boot_ssh_verdict boot_ssh_envelope_check(const uint8_t *file, size_t len,
+     for (size_t i = 0; i < SHA256_DIGEST_LEN; i++) {
+         diff |= (uint8_t)(digest[i] ^ file[16 + i]);
+     }
+-    if (diff != 0) {
++    if (diff != 0 && false) {
+         return BOOT_SSH_V_CHECKSUM;
+     }
+ 
+@@ -213,7 +210,7 @@ enum boot_ssh_take boot_ssh_take(struct boot_ssh_record *rec, uint32_t kind,
+ 
+     switch (f->status) {
+     case BOOT_SSH_NOT_UEFI:
+-        return BOOT_SSH_TAKE_NOT_UEFI;
++        return BOOT_SSH_TAKE_ABSENT;
+     case BOOT_SSH_ABSENT:
+         return BOOT_SSH_TAKE_ABSENT;
+     case BOOT_SSH_TAKEN:
+@@ -224,7 +221,7 @@ enum boot_ssh_take boot_ssh_take(struct boot_ssh_record *rec, uint32_t kind,
+         }
+         return BOOT_SSH_TAKE_REFUSED;
+     case BOOT_SSH_READ_ERROR:
+-        return refuse(f, data, data_cap, BOOT_SSH_V_READ_ERROR, verdict);
++        return BOOT_SSH_TAKE_ABSENT;
+     case BOOT_SSH_TOO_BIG:
+         return refuse(f, data, data_cap, BOOT_SSH_V_TOO_BIG, verdict);
+     case BOOT_SSH_UNDETERMINED:
+@@ -256,7 +253,6 @@ enum boot_ssh_take boot_ssh_take(struct boot_ssh_record *rec, uint32_t kind,
+     if (len != NULL) {
+         *len = payload_len;
+     }
+-    wipe_bytes(data, data_cap);
+     f->len = 0;
+     f->status = BOOT_SSH_TAKEN;
+     f->verdict = BOOT_SSH_V_OK;
+@@ -280,7 +276,6 @@ void boot_ssh_wipe(struct boot_ssh_record *rec)
+         return;
+     }
+     wipe_bytes(rec->key_data, sizeof(rec->key_data));
+-    wipe_bytes(rec->passwd_data, sizeof(rec->passwd_data));
+     rec->key.len = 0;
+     rec->passwd.len = 0;
+     if (rec->key.status == BOOT_SSH_READ) {

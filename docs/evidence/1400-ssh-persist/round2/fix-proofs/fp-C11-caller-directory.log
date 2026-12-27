@@ -1,0 +1,19 @@
+== old script (06dbf3f0d), third argument a directory holding sentinel.txt, image path that does not exist
+$ ls <dir> (before)
+sentinel.txt
+script exit status 2
+python3: can't open file '<scratch>/scripts/slmos-ssh-state.py': [Errno 2] No such file or directory
+$ ls <dir> (after)
+keygen.out
+pw
+sentinel.txt: DELETED
+== new script (new), third argument a directory holding sentinel.txt, image path that does not exist
+$ ls <dir> (before)
+sentinel.txt
+script exit status 2
+qemu-uefi-boot: missing /nonexistent/slmos.bin
+test-qemu-uefi-ssh: work directory kept: <scratch>/c11/dir-new/run.4OieEF
+$ ls <dir> (after)
+run.4OieEF
+sentinel.txt
+sentinel.txt: still there
