@@ -61,14 +61,52 @@ refused. It is `SENSOR_MONITOR_ALERT_TOPIC` in `component.h` now, and a
 
 A component's state is one of `COMPONENT_LOADED`, `_INITIALIZING`,
 `_RUNNING`, `_SUSPENDED`, `_UPDATING`, `_TERMINATING` and `_UNLOADED`
-(`component.h`). A built-in goes through four of them:
+(`component.h`). `_SUSPENDED` is reserved: nothing sets it.
 
 | State | Set when | By |
 |---|---|---|
+| `COMPONENT_LOADED` | Registered | `component_register()` |
 | `COMPONENT_INITIALIZING` | After registration, before the task starts | `component_run()` |
-| `COMPONENT_RUNNING` | The entry function starts | The entry function |
+| `COMPONENT_RUNNING` | The entry function's start-up has worked | The entry function |
+| `COMPONENT_UPDATING` | The component is asked to stop | `component_stop()`, hot swap |
 | `COMPONENT_TERMINATING` | The entry function is about to return | The entry function |
-| `COMPONENT_UNLOADED` | The task has exited | The cleanup callback `component_run()` installed, which also removes every subscription the component held |
+| `COMPONENT_UNLOADED` | The task has exited, or was killed | The cleanup callback `component_run()` installed, which first removes every subscription the component held. The registry slot is free from here on |
+
+`component_transition(index, task_id, state)` is the only way to change a
+state (#1876). It checks two things and changes nothing if either fails:
+
+- **the owner:** the registry slot holds the id of the task that runs the
+  component (0 while there is none), and only a caller that names that task is
+  accepted (`COMPONENT_ERR_OWNER`). A task whose component was unregistered
+  can't touch the next component at the same index;
+- **the transition** (`COMPONENT_ERR_TRANSITION`):
+
+| From | To |
+|---|---|
+| `LOADED` | `INITIALIZING` |
+| `INITIALIZING` | `RUNNING`, `UPDATING`, `TERMINATING` |
+| `RUNNING` | `UPDATING`, `TERMINATING` |
+| `UPDATING` | `TERMINATING` |
+| any of these | `UNLOADED` |
+
+`RUNNING` also needs a task id in the entry. Each registered name is unique:
+`component_register()` refuses one that is in use.
+
+An entry function uses two wrappers that name the calling task:
+`component_set_own_state(index, state)` and `component_keep_running(index)`,
+which is false once the component was asked to stop or was unregistered.
+
+`component_stop(name)` asks a component to stop and waits, up to 10 s
+(`COMPONENT_STOP_TIMEOUT_MS`), until its task and its registry entry are gone.
+A component that serializes its own starts and stops sets `.stop` in the table
+and is stopped through that (`slm-runner`; its state stays `RUNNING` while the
+stop is pending).
+
+Starts, stops and hot swaps take turns. One that finds another under way waits
+up to 3 s for it, then prints `Another component start, stop or swap is under
+way` and fails without changing anything. So do `component register`,
+`component unregister` and `slm runner start` and `stop`. A task killed in the
+middle of one does not keep the others out.
 
 `component run <name>` (or `component_run()`):
 
@@ -76,8 +114,8 @@ A component's state is one of `COMPONENT_LOADED`, `_INITIALIZING`,
    component that serializes its own starts and stops, such as `slm-runner`,
    spawns itself with `component_spawn()`, which runs steps 2 to 5);
 2. refuses a component that is running, or whose earlier task is still alive
-   in any other state (starting or stopping); a stale entry whose task is gone
-   is replaced;
+   in any other state (starting or stopping); an entry without a task
+   (registered by hand, or its start was killed) is replaced;
 3. registers the component and sets it to `INITIALIZING`;
 4. if the entry sets `.model_name`, makes sure that model is loaded first:
    it waits up to 2 s for an in-flight `model preload`, otherwise loads it
@@ -116,12 +154,37 @@ topics: `component_direct_channel_create()`, `_send()`, `_receive()` and
 
 `component swap <old> <new>` (`component_hot_swap()`) replaces a running
 component with another built-in (or a fresh instance of the same one) and
-moves every topic subscription to the new one; nothing else carries over.
+moves its topic subscriptions to the new one (exact topics; a wildcard
+subscription is not moved, #1879); nothing else carries over. The steps:
+
+1. check that the new name is a built-in and is not already running;
+2. save the old component's subscriptions;
+3. ask the old component to stop and wait until its task is gone, as
+   `component_stop()` does. The two never run side by side: the new one usually
+   gets the same registry index, and until #1174 the old task went on taking
+   its messages;
+4. start the new component and wait, up to 10 s
+   (`COMPONENT_START_TIMEOUT_MS`), until it is `RUNNING`;
+5. subscribe it to the saved topics. One that the router refuses is named in a
+   warning, and the swap goes on without it.
+
+Messages published between steps 3 and 5 reach no subscriber and are not kept.
+
+What a failed swap leaves is printed, and is one of these:
+
+| Failure | Old component | New component |
+|---|---|---|
+| Unknown name, the new one is already running, or another start, stop or swap is under way | Untouched | As it was |
+| The old one does not stop within the limit | Registered and subscribed, state `UPDATING` (`slm-runner`: `RUNNING`); it ends when its task next checks | Not started |
+| The new one does not start, or ends or hangs before it is `RUNNING` | Gone, with its subscriptions. It is not restored: its task and state no longer exist, and what stopped the new one (usually memory) would stop it too | Stopped and not registered. Exception: one that can't be stopped either (it hangs, or it is an `slm-runner` still opening its session) stays registered, without the saved topics; the swap says so |
+
 `component_hot_swap_stateful()` (Lua `slm.component_hot_swap_stateful`, admin
-only) also passes up to 256 bytes of state: the old component's export
-callback fills a buffer, and the new one reads it with
+only) also passes up to 256 bytes of state: between steps 3 and 4 the old
+component's export callback fills a buffer, and the new one reads it with
 `component_get_swap_state()` when it starts (`sensor_monitor` carries its alert
-count this way).
+count this way). The buffer belongs to the task that this swap starts; a
+component that never reads it leaves nothing for a later start. If the export
+fails, the new component starts without state and a warning says so.
 
 ---
 
@@ -134,7 +197,7 @@ component run <name>                        Start a built-in
 component swap <old> <new>                  Hot-swap, keeping subscriptions
 component send <msg>                        Send a message to the echo service
 component register <name> <version> <type>  Register an entry by hand (no task)
-component unregister <index>                Remove a registry entry
+component unregister <index>                Remove a registry entry no task runs
 component status <name|index>               One component's details
 
 msg send <topic> <data>                     Publish
@@ -221,22 +284,30 @@ static void temp_alert_entry(void *arg)
 ```
 
 `arg` is the component's registry index, cast through `uintptr_t`. The
-function sets `COMPONENT_RUNNING` when it starts and `COMPONENT_TERMINATING`
-before it returns; the cleanup callback does the rest:
+function does what can fail first, then sets `COMPONENT_RUNNING` (a hot swap
+takes that to mean the start worked), and sets `COMPONENT_TERMINATING` before it
+returns. Its loop ends when `component_keep_running()` turns false; the cleanup
+callback does the rest:
 
 ```c
 static void temp_alert_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
-    component_set_state((uint32_t)comp_idx, COMPONENT_RUNNING);
-
-    msg_router_subscribe("/sensors/temp", comp_idx);  /* 13 bytes: under the 15-byte limit */
+    if (msg_router_subscribe("/sensors/temp", comp_idx) != 0) {  /* 13 bytes: limit is 15 */
+        uart_puts("[temp_alert] Failed to subscribe\r\n");
+        component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+        return;
+    }
+    if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
+        return;                                   /* asked to stop before it ran */
+    }
     uart_puts("[temp_alert] Started, watching /sensors/temp\r\n");
 
     int alerts = 0;
     uint64_t start = hw_timeout_start();
 
-    while (!hw_timeout_expired(start, 60)) {      /* exit after 60 s with no message */
+    /* Exit after 60 s with no message, or when asked to stop. */
+    while (!hw_timeout_expired(start, 60) && component_keep_running((uint32_t)comp_idx)) {
         char topic_buf[MSG_ROUTER_TOPIC_LEN];
         const char *data = msg_router_receive(comp_idx, topic_buf);
 
@@ -260,12 +331,15 @@ static void temp_alert_entry(void *arg)
     }
 
     uart_printf("[temp_alert] Exiting (%d alerts)\r\n", alerts);
-    component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+    component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
 }
 ```
 
 Points that matter:
 
+- **Check `component_keep_running()` at least every few seconds.** It is how a
+  hot swap stops the component. One that doesn't look within 10 s
+  (`COMPONENT_STOP_TIMEOUT_MS`) makes the swap fail.
 - **Ack every message** with `msg_router_ack()` once it is processed. Until
   then the slot stays full and publishers to this component wait (up to 5 s
   each).
@@ -311,6 +385,7 @@ Add the component to `builtin_components[]` in the same file:
 | `entry` | `component_entry_t` | The entry function |
 | `model_name` | `const char *` | Optional: an ONNX model that must be loaded before the task starts (only `"mnist"` can be loaded automatically; any other must already be loaded) |
 | `run` | `int (*)(void)` | Optional: the component's own start, called by `component run` instead of the default spawn; it spawns with `component_spawn()` and returns the registry index or -1 |
+| `stop` | `int (*)(void)` | Optional: the component's own stop, called by `component_stop()` and a hot swap instead of the state change; it waits for the task to end and returns 0, or a negative value |
 
 Priority: `IDLE` is the shell's own priority, so the component and the shell
 take turns on CPU 0. A higher priority runs before the shell whenever it is
@@ -331,7 +406,7 @@ not run during that wait and the publish times out after 5 s.
 int model_idx = rust_model_find("mnist");          /* registry index, or -1 */
 if (model_idx < 0) {
     uart_puts("[my_component] model not loaded\r\n");
-    component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+    component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
     return;
 }
 int cls = rust_infer_classify((uint32_t)model_idx); /* argmax of the output, or < 0 */
@@ -365,7 +440,7 @@ The second message prints `[temp_alert] HIGH: 95 (alert #1)`.
 ### 5. Test it
 
 Add the component's tests to the boot-test suites in `kernel/tests/`:
-`test_component.c` covers the registry, and `test_msg_router.c` and the
+`test_component.c` covers the registry, stopping and hot swap, and `test_msg_router.c` and the
 integration tests the router and the built-ins. Run them with `make test`.
 How suites are written and registered is in [`../testing.md`](../testing.md).
 
@@ -381,8 +456,8 @@ How suites are written and registered is in [`../testing.md`](../testing.md).
 | `kernel/src/shell_component.c` | `component` and `msg` shell commands |
 | `runtime/src/component/` | Rust registry (`registry.rs`), types (`state.rs`), FFI (`mod.rs`), manifest parser (`manifest.rs`) |
 | `runtime/src/msg_router.rs` | Message router |
-| `kernel/tests/test_component.c` | Registry tests |
+| `kernel/tests/test_component.c` | Registry, stop and hot-swap tests |
 
 ---
 
-*Last updated: 8 December 2026*
+*Last updated: 25 December 2026*

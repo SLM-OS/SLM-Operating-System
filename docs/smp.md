@@ -48,8 +48,8 @@ between the two:
 No arithmetic on the affinity fields replaces the lookup: folding Aff0 and
 Aff1 together gives Jetson CPUs 4 and 5 the ids 2 and 3 (fixed in PR #647,
 pinned by `kernel/tests/test_mpidr_lookup.c`). `init_cpu_map()` fills the map
-and takes the CPU count from the device tree when it has one, else from
-`CPU_MAX` in `platform.h`.
+for `CPU_MAX` CPUs, the constant in `platform.h`; the device tree is not
+asked (#1867).
 
 A task can be moved to another CPU whenever interrupts are unmasked, so an id
 read by a task is only current while interrupts are masked or the task is
@@ -101,35 +101,77 @@ hypervisor, and SMC on Pi 5 and Jetson, where TF-A at EL3 answers.
 **A secondary that stops (Pi 5).** `kernel/sched/cpu_supervisor.c` runs a task on
 CPU 0 that looks at every secondary once a second. A CPU whose tick,
 `schedule()` or idle-pass count moves is alive, however busy it is. After 6
-samples without any of them the supervisor asks PSCI (`AFFINITY_INFO`). Only if
-the answer is OFF does it discard the CPU's run queue and start
-it again; tasks that were queued there are lost. A CPU that is on, for example
+samples without any of them, or at the first sample if the CPU reported its fault
+itself, the supervisor asks PSCI (`AFFINITY_INFO`). Only if
+the answer is OFF does it start the CPU again. A CPU that is on, for example
 one running a long task with IRQs masked, keeps its queue, and one `[WARN]` line
 names it (#1686). `cpu resurrect <N>` asks PSCI and restarts in the same way, at
 once: rc 0 restarted, -2 the CPU is not off, -3 PSCI gave an error, -4 the start
-failed. The supervisor runs only in Pi 5 production images (#216, closed); QEMU
-ARM64 test kernels build the same code for `kernel/tests/test_cpu_supervisor.c`.
+failed (the supervisor tries again), -5 the CPU is retired. The supervisor runs
+only in Pi 5 production images (#216, closed); QEMU ARM64 test kernels build the
+same code for `kernel/tests/test_cpu_supervisor.c`.
+
+What the death of the CPU means for its tasks is decided in one place,
+`sched_settle_dead_cpu()` (#1733). The restarted CPU waits in `secondary_init()`
+until that is done. The console names every task it touches.
+
+| Task | Result |
+|---|---|
+| The one the CPU was running, and one it was just switching out of or into (`task->on_cpu` names the CPU) | Ended (`TASK_TERMINATED`, on no CPU). `task_is_over()` is the one test for it: `kill`, the clock boost and the parallel loops use it. A `pi_mutex` it holds stays locked (#1500) |
+| Queued there, unpinned, or being stolen by the CPU | Moved to a CPU that runs |
+| Queued there, pinned to it | Stays queued, and the restarted CPU runs it |
+
+The slot of an ended task is not freed at once, because the task's owner may still
+wait for it and use the pointer. The owner's `task_destroy()` frees it, or `kill <id>`,
+or `task_create()` when no other slot is left. It is never freed if the task held a
+`pi_mutex`, which points to it, or if the task's `wait_lock` was lost with the CPU
+(`enum task_slot_fate`, `task.h`).
+
+The restart counts as a success once the CPU itself reports. From then on it takes
+tasks and a share of the [parallel loops](scheduler.md#loops-split-over-the-cpus-1170)
+again. In two cases the CPU is **retired** instead, which means it stays off until a
+reboot, its pinned tasks are ended too, and one line says why:
+
+- It died for the third time within one hour (`CPU_FAULT_LIMIT`,
+  `CPU_FAULT_WINDOW_S`).
+- It died with its own run-queue lock held, or another scheduler lock that the
+  restart needs. The lock is not broken, because what it protects may be half changed.
+
+A CPU is retired only if it reported its fault itself. PSCI alone is not enough, since
+no `CPU_ON` follows whose answer could contradict it: such a CPU is left alone, with a
+`[WARN]` (rc -2).
+
+Neither the supervisor nor any other CPU spins for ever on such a lock. A path that
+takes another CPU's run-queue lock gives up when that CPU is not running and the lock
+has not come free for 500 ms, and marks the queue closed; every later path sees that
+at once. This holds on every platform: on QEMU, Jetson and x86-64 a faulted CPU stays
+halted and is never restarted, but its queue lock can no longer hang the others. Not
+covered: a CPU that dies with some other lock held, such as the page allocator's or
+another CPU's queue lock, or in the middle of waking another task.
 
 **Which CPUs get tasks (#1692).** `cpu_count` is the number of configured CPUs, not
-of running ones. `cpu_is_online(cpu)` (`smp.h`, the CPU's `cpu_data[].online` flag)
-says whether a CPU runs, and every path that places a task asks it. `cpus_online` is
-the number of set flags, not the highest running CPU.
+of running ones. Each CPU has one state (`enum cpu_state`, `smp.h`): off, starting,
+online, faulted, restarting or retired. `cpu_is_online(cpu)` says whether it is
+online, and every path that places a task asks it. `cpus_online` is the number of
+CPUs in that state, not the highest running CPU.
 
 - A CPU is online from the moment it reports itself, before its first `schedule()`.
   A task queued in between stays on its queue and runs.
 - It goes offline when it calls `psci_cpu_off()`, and, if it is not CPU 0, on a
   fault that ends in a halt: `panic()`, the page-fault dump on ARM64, any CPU
-  exception on x86-64. What was already queued there is lost, except for unpinned
-  tasks that another CPU steals or the rebalancer takes away in time.
+  exception on x86-64. What was already queued there waits for the supervisor on a
+  Pi 5 (above). Elsewhere it never runs, except for unpinned tasks that another CPU
+  steals or the rebalancer takes away.
 - An unpinned task is placed on a running CPU only, whatever the policy answers.
 - A pin to a CPU that is not running is refused: `scheduler_add_task()`,
   `scheduler_add_task_to_cpu()`, `sched_set_task_affinity()` and
   `sched_migrate_task()` return -1 and the task stays as it was. The first two also
   print a WARN.
 - A wake-up is not refused, because nobody would see the error. An unpinned task
-  wakes on a running CPU. A pinned one is queued on its own CPU and waits there; if
-  that CPU is off and the supervisor has yet to restart it, the restart discards the
-  task with the rest of the queue.
+  wakes on a running CPU. A pinned one is queued on its own CPU and waits there, also
+  while that CPU is off and being restarted. If the CPU is retired or its queue is
+  closed, nothing can ever run the task: it is ended, and a WARN names it. A
+  `pi_mutex` that was just handed to it goes on to the next waiter.
 
 ## Bringing up the secondary CPUs on x86-64
 

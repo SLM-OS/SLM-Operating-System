@@ -248,10 +248,10 @@ static void handle_page_fault(struct trap_frame *tf, uint64_t esr, uint64_t far,
      * gates it from further instructions, so subsequent attempts
      * to dispatch work to this CPU cleanly fail (the CPU is
      * power-gated, not idling half-halted in a WFI that SEV
-     * might technically wake). This is part of the #216 recovery
-     * work: a future CPU 0 supervisor will detect the dormant
-     * core and resurrect it via psci_cpu_on; the clean-off state
-     * is the precondition that makes resurrection reliable.
+     * might technically wake). The supervisor on CPU 0
+     * (cpu_supervisor.c, #216) finds the CPU off, settles its
+     * tasks and starts it again; it can do that only because the
+     * CPU is really off.
      *
      * Not extended to Jetson / QEMU yet — their recovery stories
      * differ and need their own validation. */
@@ -265,7 +265,7 @@ static void handle_page_fault(struct trap_frame *tf, uint64_t esr, uint64_t far,
          * to %lu reads extra bytes from the arg register on
          * strict implementations. */
         uart_printf("\nCPU %lu offlining via PSCI — remaining CPUs "
-                    "continue (see #216 for auto-resurrection plan).\n",
+                    "continue. cpu_supervisor decides on a restart.\n",
                     (unsigned long)current_cpu);
     }
     /* The dump is complete: let another CPU's dump start. */
@@ -306,9 +306,12 @@ void el1_sync_handler(struct trap_frame *tf)
 
     /* Every other EL1 synchronous exception ends in a dump and a halt. Mask
      * IRQs and take the dump lock first, so the SLOT_TRACE lines below
-     * and the page-fault or panic dump stay together (fault_dump.h). */
+     * and the page-fault or panic dump stay together (fault_dump.h). A
+     * fault inside this CPU's own dump gets one line and no new dump. */
     __asm__ volatile("msr daifset, #0xF");
-    (void)fault_dump_begin();
+    if (fault_dump_begin() == FAULT_DUMP_NESTED) {
+        fault_dump_nested_halt("fault", tf->elr, esr, far);
+    }
 
 #if defined(CONFIG_SLOT_TRACE)
     /* #1213 slot trace: the first EL1 synchronous exception dumps every
@@ -337,14 +340,15 @@ void el1_sync_handler(struct trap_frame *tf)
         /* Never returns */
     }
 
-    /* All other synchronous exceptions */
-    panic("EL1 Synchronous Exception\n\n"
-          "  EC:    0x%x (%s)\n"
-          "  ESR:   0x%lx\n"
-          "  FAR:   0x%lx\n"
-          "  ELR:   0x%lx\n"
-          "  SPSR:  0x%lx",
-          ec, decode_ec(ec), esr, far, tf->elr, tf->spsr);
+    /* All other synchronous exceptions: the panic goes on in the dump begun
+     * above. */
+    panic_in_dump("EL1 Synchronous Exception\n\n"
+                  "  EC:    0x%x (%s)\n"
+                  "  ESR:   0x%lx\n"
+                  "  FAR:   0x%lx\n"
+                  "  ELR:   0x%lx\n"
+                  "  SPSR:  0x%lx",
+                  ec, decode_ec(ec), esr, far, tf->elr, tf->spsr);
 }
 
 /*
@@ -551,11 +555,17 @@ void el1_serror_handler(struct trap_frame *tf)
     uint64_t esr;
     __asm__ volatile("mrs %0, esr_el1" : "=r"(esr));
 
-    panic("EL1 SError (Asynchronous Exception)\n\n"
-          "  ESR:   0x%lx\n"
-          "  ELR:   0x%lx\n"
-          "  SPSR:  0x%lx",
-          esr, tf->elr, tf->spsr);
+    /* As in el1_sync_handler(), so that the line for an SError inside a dump
+     * says where the dump was. An SError sets no FAR. */
+    __asm__ volatile("msr daifset, #0xF");
+    if (fault_dump_begin() == FAULT_DUMP_NESTED) {
+        fault_dump_nested_halt("SError", tf->elr, esr, 0);
+    }
+    panic_in_dump("EL1 SError (Asynchronous Exception)\n\n"
+                  "  ESR:   0x%lx\n"
+                  "  ELR:   0x%lx\n"
+                  "  SPSR:  0x%lx",
+                  esr, tf->elr, tf->spsr);
 }
 
 /* ============================================================================

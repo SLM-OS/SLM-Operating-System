@@ -609,14 +609,17 @@ static const struct help_entry help_entries[] = {
         "\n"
         "Usage:\n"
         "  cpu\n"
-        "  cpu resurrect <N>\n"
+        "  cpu resurrect <N>  (Pi 5) restart CPU N if a fault turned it off.\n"
+        "                     The supervisor does so by itself within seconds.\n"
+        "                     A retired CPU stays off until a reboot: 3 faults\n"
+        "                     in an hour, or it died with a scheduler lock.\n"
         "  cpu ndiv <9-135>   (Jetson) pin every core's clock request:\n"
         "                     MHz = 12.8 x NDIV, 105 = 1344, 135 = 1728.\n"
         "                     Diagnostic (#1204). Switches to manual clock mode,\n"
         "                     which `clocks auto` ends; not persistent.\n"
         "\n"
         "Displays per-core information:\n"
-        "  - Online status\n"
+        "  - Status: online, offline or retired\n"
         "  - Currently running task\n"
         "  - Isolation state\n"
     ),
@@ -777,13 +780,16 @@ static const struct help_entry help_entries[] = {
     ),
 
     HELP_TEXT("dtb",
-        "dtb - Show device tree info\n"
+        "dtb - Show device tree data and platform constants\n"
         "\n"
         "Usage:\n"
         "  dtb\n"
         "\n"
-        "Displays parsed Device Tree information or platform defaults\n"
-        "if no DTB was provided by the bootloader.\n"
+        "Shows what was read from the device tree (memory reservations,\n"
+        "boot arguments, seed lengths, bootloader version) and, apart from\n"
+        "it, the RAM, UART, GIC, CPU and timer values compiled in from\n"
+        "platform.h. On x86-64, which has no device tree, it names the\n"
+        "source of the RAM end and the CPU count.\n"
     ),
 
     HELP_TEXT("dtb-dump",

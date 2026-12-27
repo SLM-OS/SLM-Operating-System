@@ -1192,6 +1192,36 @@ static void test_echo_killed_during_send(void)
     TEST_ASSERT_EQUAL_INT(-1, es_rc);
 }
 
+/* The same with a stop, which the echo task sees in its loop (#1174). It may
+ * still take the message if it is past that check, and then the sender must be
+ * told so. */
+static void test_echo_stopped_during_send(void)
+{
+    if (cpu_count < 2u) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    uint32_t gen;
+    __atomic_store_n(&es_sent, false, __ATOMIC_RELEASE);
+    TEST_ASSERT_TRUE(component_run("echo") >= 0);
+    const uint32_t before = component_echo_count_for_test();
+    TEST_ASSERT_NOT_NULL(start_on_cpu1("echo_sender", es_sender, &gen));
+    for (uint32_t ms = 0; ms < 3000u && !component_echo_unread_for_test(); ms++) {
+        timer_busy_wait_us(1000u);
+    }
+    const bool on_its_way = component_echo_unread_for_test();
+    TEST_ASSERT_EQUAL_INT(0, component_stop("echo"));
+    TEST_ASSERT_TRUE_MESSAGE(on_its_way, "the message was not sent before the stop");
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_flag("send ended", &es_sent, 2000000u) >= 0,
+                             "a sender waited for a stopped echo task");
+    EXPECT_EQUAL(component_echo_count_for_test() == before ? -1 : 0, es_rc,
+                 "the sender was told the wrong end of its message");
+
+    TEST_ASSERT_EQUAL_INT(-1, send_echo());
+    TEST_ASSERT_TRUE(component_run("echo") >= 0);
+    TEST_ASSERT_EQUAL_INT(0, send_echo());
+    TEST_ASSERT_EQUAL_INT(0, component_stop("echo"));
+}
+
 static bool eh_in;              /* the first sender is in the hook */
 static bool eh_go;              /* it may go on */
 static bool ea_sent, eb_sent;
@@ -1357,6 +1387,7 @@ int test_suite_kill_latch(void)
     RUN_LATCH_TEST(test_preload_joins_a_component_load);
     RUN_LATCH_TEST(test_echo_after_kill);
     RUN_LATCH_TEST(test_echo_killed_during_send);
+    RUN_LATCH_TEST(test_echo_stopped_during_send);
     RUN_LATCH_TEST(test_echo_restart_during_send);
 #endif
     return (int)UnityEnd();

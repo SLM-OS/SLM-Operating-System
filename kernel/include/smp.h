@@ -41,10 +41,8 @@
 #define PSCI_AFF_OFF            1
 #define PSCI_AFF_ON_PENDING     2
 
-/* Secondary-CPU wait bound for scheduler_init_primary() to complete.
- * Inner delay is ~100k iterations of a volatile loop. On Pi 5 (~2.4 GHz)
- * that's ~40 us per retry, so 125k retries ≈ 5 s. Matched to allow for
- * the slowest path through scheduler_init. */
+/* Secondary-CPU wait bound for scheduler_init() on CPU 0 to complete:
+ * retries of 100 us each (secondary_init), so 12.5 s. */
 #define SCHED_INIT_MAX_RETRIES  125000
 
 /* MPIDR masks */
@@ -55,13 +53,43 @@
 #define MPIDR_AFF_MASK          (MPIDR_AFF0_MASK | MPIDR_AFF1_MASK | \
                                  MPIDR_AFF2_MASK | MPIDR_AFF3_MASK)
 
+/*
+ * What a CPU is doing. smp_set_cpu_state() is the only writer once the CPUs
+ * are up, and at any time one party may call it:
+ *
+ *   OFF         not started, or it died and its tasks are settled
+ *   STARTING    told to start; it has not reported in yet
+ *   ONLINE      runs, or is about to run, its queue
+ *   FAULTED     stopped by a fatal fault; its tasks are not settled yet. On
+ *               platforms that only halt it, and after a fault inside its
+ *               dump (fault_dump_nested_halt), it stays like this
+ *   RESTARTING  started again, but it waits in secondary_init() until the
+ *               supervisor has settled the tasks of its last life
+ *   RETIRED     off for the rest of the boot
+ *
+ *   OFF -> STARTING             boot_secondary(), before CPU_ON (x86-64 does
+ *                               without this state)
+ *   STARTING -> ONLINE          the CPU itself, in secondary_init()
+ *   any -> FAULTED              the CPU itself, in its fault path
+ *   FAULTED, OFF -> RESTARTING -> STARTING, or -> OFF, or -> RETIRED
+ *                               the supervisor (cpu_supervisor.c), only while
+ *                               PSCI says OFF or the CPU waits for it
+ */
+enum cpu_state {
+    CPU_OFF = 0,
+    CPU_STARTING,
+    CPU_ONLINE,
+    CPU_FAULTED,
+    CPU_RESTARTING,
+    CPU_RETIRED,
+};
+
 /* Per-CPU data structure */
 struct per_cpu {
     uint32_t cpu_id;            /* Logical CPU ID */
     uint64_t mpidr;             /* Physical MPIDR value */
-    volatile bool online;       /* Runs, or is about to run, its queue. Read
-                                 * it with cpu_is_online(), change it with
-                                 * smp_set_cpu_online() */
+    volatile uint32_t state;    /* enum cpu_state. Read it with cpu_state() or
+                                 * cpu_is_online() */
     void *stack_top;            /* Top of this CPU's boot stack */
 
     /* Statistics */
@@ -72,7 +100,12 @@ struct per_cpu {
 extern struct per_cpu cpu_data[MAX_CPUS];
 extern uint64_t cpu_logical_map[MAX_CPUS];
 extern uint32_t cpu_count;
-extern volatile uint32_t cpus_online;   /* how many cpu_data[].online are set */
+extern volatile uint32_t cpus_online;   /* how many CPUs are CPU_ONLINE */
+
+static inline enum cpu_state cpu_state(uint32_t cpu)
+{
+    return (enum cpu_state)cpu_data[cpu].state;
+}
 
 /*
  * Is `cpu` running? The one answer for every path that places a task
@@ -82,11 +115,12 @@ extern volatile uint32_t cpus_online;   /* how many cpu_data[].online are set */
  * A CPU counts as running from the moment it reports itself, shortly before
  * its first schedule(): a task queued in between stays on its queue and is
  * the first it runs. It stops counting when it takes a fatal fault or calls
- * psci_cpu_off(). A task placed just before that is lost with the queue.
+ * psci_cpu_off(). What becomes of a task placed just before that is
+ * sched_settle_dead_cpu()'s business (sched.h).
  */
 static inline bool cpu_is_online(uint32_t cpu)
 {
-    return cpu < cpu_count && cpu_data[cpu].online;
+    return cpu < cpu_count && cpu_state(cpu) == CPU_ONLINE;
 }
 
 /* The highest running CPU: for a task that should stay off CPU 0 if it can. */
@@ -99,18 +133,22 @@ static inline uint32_t cpu_last_online(void)
     return cpu > 0u ? cpu - 1u : 0u;
 }
 
-/* Called by the CPU itself, or for a CPU that PSCI reports as off. */
-static inline void smp_set_cpu_online(uint32_t cpu, bool online)
+/* See enum cpu_state for who may call this. */
+static inline void smp_set_cpu_state(uint32_t cpu, enum cpu_state state)
 {
-    if (cpu_data[cpu].online == online) {
-        return;
-    }
-    cpu_data[cpu].online = online;
-    if (online) {
+    const uint32_t old = __atomic_exchange_n(&cpu_data[cpu].state, (uint32_t)state,
+                                             __ATOMIC_SEQ_CST);
+    if (old != CPU_ONLINE && state == CPU_ONLINE) {
         __atomic_add_fetch(&cpus_online, 1, __ATOMIC_SEQ_CST);
-    } else {
+    } else if (old == CPU_ONLINE && state != CPU_ONLINE) {
         __atomic_sub_fetch(&cpus_online, 1, __ATOMIC_SEQ_CST);
     }
+}
+
+/* Called by the CPU itself: it runs its queue from now on, or never again. */
+static inline void smp_set_cpu_online(uint32_t cpu, bool online)
+{
+    smp_set_cpu_state(cpu, online ? CPU_ONLINE : CPU_FAULTED);
 }
 
 #if defined(PLATFORM_X86_64)

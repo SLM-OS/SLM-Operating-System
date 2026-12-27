@@ -374,8 +374,9 @@ waited for `TASK_TERMINATED` and calls `task_destroy`) and the run queue's
 zombie reaper (the next `schedule()` on the CPU it exited on). Three rules
 keep a slot from being freed or reused under a CPU that still uses it:
 
-- **`task->on_cpu`.** The CPU that switches a task in sets it to 1 (under
-  its `rq_lock`). The same CPU clears it with a store-release right after
+- **`task->on_cpu`.** The CPU that switches a task in sets it to its own id + 1
+  (under its `rq_lock`, before it takes the task off the queue, so that the
+  tasks of a CPU that dies are known, #1883). The same CPU clears it with a store-release right after
   `switch_to` returns on the next task's stack (`sched_finish_switch`, also
   called first thing in `task_entry_trampoline` for a new task), that is,
   after the outgoing task's context has been saved and its stack left.
@@ -1901,10 +1902,10 @@ and #1170 arrays were added later):
 | `cpu_data[]`, `cpu_logical_map[]`, `cpu_current_el_fallback[]` | `kernel/sched/smp.c` (x86: `kernel/arch/x86_64/platform_x86.c`) | 40 B / 8 B / 8 B | written during boot only | read on every `cpu_id()` lookup (`ARM64_GET_LOGICAL_CPU` in assembly) | Not padded: read-only after boot, so the shared lines stay shared-clean; padding `cpu_logical_map[]` would spread a table every CPU scans over eight lines |
 | `cpu_boot_flag[]` | `kernel/sched/smp.c` | 4 B, array aligned | each secondary once at boot; the Pi 5 supervisor on a resurrect | CPU 0 polls it during secondary boot only | Not padded: not on the scheduler, steal, wake or tick path |
 | `cpu_stacks[][]` | `kernel/sched/smp.c` | `STACK_SIZE` each | owner | no | Not padded: each element is far larger than a line |
-| `last_activity[]`, `frozen_samples[]`, `resurrect_attempts[]`, `resurrect_successes[]` | `kernel/sched/cpu_supervisor.c` | 4 / 4 / 8 / 8 B | the supervisor task, once a second; `resurrect_*[]` only when a CPU is restarted, by the supervisor or by `cpu resurrect` | tests, through `cpu_supervisor_get_stats()` | Not padded: written at most once a second, not on the scheduler, steal, wake or tick path |
+| `last_activity[]`, `frozen_samples[]`, `resurrect_attempts[]`, `resurrect_successes[]` | `kernel/sched/cpu_supervisor.c` | 4 / 4 / 8 / 8 B | the supervisor task, once a second; `resurrect_attempts[]` when a CPU is restarted, by the supervisor or by `cpu resurrect`, and `resurrect_successes[]` by that CPU | tests, through `cpu_supervisor_get_stats()` | Not padded: written at most once a second, not on the scheduler, steal, wake or tick path |
 | `pmu_ready_per_cpu[]` | `kernel/arch/arm64/pmu.c` | 1 B | each CPU once at boot | the profile harness | Not padded: written once per boot |
 | `gicr_cpu_base[]`, `spi_excluded_by[][]`, `spi_forced_cpu0_by[][]` | `kernel/drivers/gic.c` | 8 B / bitmap rows | boot; core isolation calls | no | Not padded: not written on the scheduler, steal, wake or tick path |
-| `dump_line_start[]`, `dump_uart_held[]`, `dump_entry[]` | `kernel/src/fault_dump.c` | 1 B / 1 B / small | the dumping CPU | no | Not padded: fault path only |
+| `dump_line_start[]`, `dump_entry[]`, `dump_nested[]` | `kernel/src/fault_dump.c` | 1 B / small / 4 B | the dumping CPU | no | Not padded: fault path only |
 | `smp_done_wb[]` | `kernel/src/shell_sys.c` | 4 B | each `bench smp` worker once per run | the shell polls it during `bench smp` | Not padded: bench harness, not a scheduler path. Its false sharing ends when the workers finish |
 | `workers[]` (#1170) | `kernel/src/cpu_par.c` | `struct par_worker`, 128 B, aligned | first line (`state`, `asleep`, `lane`, `id`): the task that holds the pool, and the worker; second line (counters): the worker only | yes, a poll: the worker reads its `state` for the next loop, and the holder reads it until the worker is done | **Padded** (struct aligned, `CACHE_LINE_ASSERT_PADDED`): one worker's hand-over takes no line from another, and its counters none from the polled word |
 | `tracer_percpu[]` (AI trace ring) | `kernel/sched/ai/sched_trace_ai.c` | 64 B header + ring | owner | readers on demand | Already padded by hand (`_hdrpad`) |
@@ -1938,7 +1939,7 @@ the CPU uses it for its matmul rows and attention heads
   for any task (on, except on the secondaries of a cooperative build). CPU 0
   has no worker: the shells and `net_pump` live there. A step gets at most the
   online CPUs, without the caller's own, isolated ones
-  (`sched_isolate_core`) and ones lost to a fault. Workers are created by the
+  (`sched_isolate_core`) and ones stopped by a fault. Workers are created by the
   first loop that is shared and stay, asleep, until a kill.
 - **Split.** Every lane takes chunks from one atomic counter, so a slow or
   preempted lane takes fewer. An item is computed whole by one lane.
@@ -1972,14 +1973,14 @@ the CPU uses it for its matmul rows and attention heads
 | Worker slow, preempted or descheduled | The caller waits, yielding and then sleeping between looks, for as long as it takes |
 | `kill` or `slm.task_kill` of a worker | Waits for the chunk (`kill_defer.h`), then the task ends. After 5 s (#1641) it is ended in the chunk, as by raw `task_kill()`. The next step creates it again |
 | Worker ended by raw `task_kill()` in a chunk | Seen from its slot (generation, or TERMINATED and on no CPU). The caller does the whole loop again |
-| Worker's CPU takes a fatal exception (page fault, SError, any other) or calls `panic()` | Only that CPU stops, with IRQs masked, after its dump. `fault_dump_end()`, the last call of every such path, reports it (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
+| Worker's CPU takes a fatal exception (page fault, SError, any other) or calls `panic()` | Only that CPU stops, with IRQs masked, after its dump. `fault_dump_end()`, the last call of every such path, reports it (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU is out of the pool. On a Pi 5 it is back as soon as the supervisor has restarted it and it reports (`cpu_par_cpu_back()`, [smp.md](smp.md)), and the next step gives it a new worker; elsewhere it stays out until a reboot |
 | Prompt stopped, disconnected or killed | Acts between two steps, with the pool free. A kill that has waited 5 s ends the prompt by force (#1641), as in the next row |
 | Caller ended in a step, by a forced kill or raw `task_kill()` | The pool stays claimed and its workers finish that one loop, until the next caller finds it gone, stops the loop after the chunks in progress, waits for the workers and takes the pool. It waits 1 s at most, and once up to 1 s more to kill a worker left on the queue of a stopped CPU. If a worker is still in a chunk then, this step and later ones run on the caller's CPU alone until that worker is done, with one WARN |
 | Caller killed while it wakes a sleeping worker | The kill takes effect after the wake: interrupts are masked from taking the worker's `asleep` flag to the end of the wake (#1772). Otherwise the worker would miss every loop until its own sleep of 60 s ends |
 | `slm unload` after that | Stops the loop and waits in the same way before it frees the model's pages (`cpu_par_stop_dead_loop()`). If a worker is still in a chunk after 2 s, the pages are kept until a reboot, with a WARN |
 | No memory or task slot for a worker | One WARN; the loops run on the CPUs that have one. Tried again after 2 s |
 | Worker's CPU hangs without a fatal exception | No proof that the worker is dead: the caller waits, and the prompt hangs until it is killed, which takes 5 s. Later prompts run on one CPU |
-| A CPU stops while it holds its own `rq_lock` | Every CPU that needs that run queue spins, with or without a prompt |
+| A CPU stops while it holds its own `rq_lock` | The first CPU that needs that run queue waits 500 ms, then the queue is closed and nobody waits for it again (`rq_lock_remote()`, `sched.c`). The CPU is not restarted. This does not depend on a running prompt |
 
 A loop done again must give the same bytes, so a loop function stores its
 outputs, never adds to them, and no output overlaps an input. What it reads and

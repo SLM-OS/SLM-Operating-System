@@ -153,46 +153,43 @@ pub extern "C" fn component_register(
     }
 }
 
-/// Set component state.
+/// Change a component's state on behalf of the task that runs it.
 ///
 /// @param index: Component index
+/// @param task_id: The component's task (0 while it has none)
 /// @param state: New state (0=Loaded, 1=Initializing, 2=Running, etc.)
 ///
-/// Returns 0 on success, -1 on error.
+/// Returns 0, or COMPONENT_ERR_NONE (-1: no component at the index),
+/// COMPONENT_ERR_OWNER (-2: another task runs it) or COMPONENT_ERR_TRANSITION
+/// (-3: not an allowed transition, or no such state). Values in component.h.
 #[no_mangle]
-pub extern "C" fn component_set_state(index: u32, state: u8) -> i32 {
-    let new_state = match state {
-        0 => ComponentState::Loaded,
-        1 => ComponentState::Initializing,
-        2 => ComponentState::Running,
-        3 => ComponentState::Suspended,
-        4 => ComponentState::Updating,
-        5 => ComponentState::Terminating,
-        6 => ComponentState::Unloaded,
-        _ => return -1,
+pub extern "C" fn component_transition(index: u32, task_id: u32, state: u8) -> i32 {
+    let Some(to) = ComponentState::from_u8(state) else {
+        return -3;
     };
-
-    match registry::set_state(index as usize, new_state) {
+    match registry::transition(index as usize, task_id, to) {
         Ok(()) => 0,
-        Err(_) => -1,
+        Err(registry::TransitionError::NoComponent) => -1,
+        Err(registry::TransitionError::NotOwner) => -2,
+        Err(registry::TransitionError::Illegal) => -3,
     }
+}
+
+/// 1 if task `task_id` runs the component at `index` and it is Running, else 0.
+#[no_mangle]
+pub extern "C" fn component_is_running(index: u32, task_id: u32) -> i32 {
+    registry::is_running(index as usize, task_id) as i32
 }
 
 /// Record the task that runs a component (0 = none).
 ///
-/// Returns 0 on success, -1 if the slot is not active.
+/// Returns 0 on success, -1 if the slot is not active or has another task.
 #[no_mangle]
 pub extern "C" fn component_set_task(index: u32, task_id: u32) -> i32 {
     match registry::set_task(index as usize, task_id) {
         Ok(()) => 0,
         Err(_) => -1,
     }
-}
-
-/// End a task's link to a component; no effect if the slot names another task.
-#[no_mangle]
-pub extern "C" fn component_clear_task(index: u32, task_id: u32) {
-    registry::clear_task(index as usize, task_id);
 }
 
 /// Find the component that a task runs.

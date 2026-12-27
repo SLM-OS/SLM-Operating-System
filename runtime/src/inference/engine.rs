@@ -1323,6 +1323,9 @@ unsafe fn run_inference_inner(
                 record_inference(elapsed);
                 return Ok(n);
             }
+            // No MNIST pipeline on this boot: the cold bring-up said so
+            // once, so don't repeat it for every inference (#1870).
+            Err(super::gpu::GpuError::NotAvailable) => {}
             Err(_) => {
                 crate::log::log_info(b"[engine] mnist GPU fastpath failed -- falling back to CPU\0");
                 // Fall through to CPU path. Caller still gets a valid

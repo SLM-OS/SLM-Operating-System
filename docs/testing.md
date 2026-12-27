@@ -352,6 +352,7 @@ independent of `PLATFORM`:
 | `test-slm-trace-to-evt` | `scripts/slm-trace-to-evt.py` (#1534): SAT1 versions 1 and 2 to EVT1, models kept apart, runs of one block joined per pool, bad files refused |
 | `check-evidence-scrub` | no MAC address and no `/home/<user>` path in any file under `docs/evidence/`, members of tar, zip and gzip archives included (`scripts/check-evidence-scrub.py`): the whole tree, not only changed files, tracked and new ones. Files git ignores are not seen until they are added with `git add -f`. Made-up and broadcast addresses count too. Not caught: a MAC inside a longer hex run (a DHCP client id, an EUI-64), 12 bare hex digits without `MAC` or `enx`/`wlx` in front, dotted or space-separated forms, escaped or dash-joined home paths (`-home-<user>-`), and archives inside archives; new evidence is checked for these by eye. `--fix <file>...` replaces them with `<mac>` and `~` |
 | `check-slm-default-threads` | `SLM_DEFAULT_THREADS` (`kernel/include/config.h`, #1170) is 3 on the Pi 5, 1 on the Jetson and x86-64 and 4 on QEMU ARM64, expanded by the host preprocessor with each platform's define. The kernel tests only compare a session with the macro, so they pass with any value. A new measured default needs a change in the script too |
+| `check-boot-fat` | only `kernel/fs/boot_fat.c` attaches a card to FatFs and mounts the volume (#802), in every file of `kernel/` that is not a test or vendored, built or not. `fat_entry.c` may remount inside its caller's session. The run-time half is `kernel/tests/test_boot_fat.c` |
 
 The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
@@ -504,7 +505,7 @@ fingerprint mismatch, no prompt, no `SSHPASS`.
   and the stack-overflow panic inside `schedule()`. They stay stopped, so it is
   only in `FAULT_DUMP_SELFTEST=ON` kernels and runs alone, on ARM64 and x86-64:
   `make test FAULT_DUMP_SELFTEST=ON TEST_FILTER=test_workers_on_cpus_that_stop`.
-  No CI job builds such a kernel, so this is a manual check: run it on both
+  No CI job runs this test, so it is a manual check: run it on both
   architectures after a change to `cpu_par.c`, `fault_dump.c` or an exception
   or panic path.
 - `make runtime-test` splits each op, and the golden model, over 1 to 9 real
@@ -542,7 +543,7 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 | `qemu-test-board-config` | the same with `AI_SCHED=ON WORK_STEALING=ON` and `RUNTIME_TEST=OFF` (the scheduler options both boards ship, #1702) | **Yes** |
 | `qemu-test-el0-preempt` | only the EL0 preemption tests, with `SECONDARY_PREEMPT=ON`, the boards' preemption path ("Preemption of EL0 code" below, #1673) | **Yes** |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (GRUB ISO, `isa-debug-exit`) with `TEST_TIMEOUT=600`, `make test-x86-memmap` included (#1616) | **Yes** |
-| `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` ("Cross-CPU Wake Tests" below); the X86_64 job also `make test-x86-memmap` | **Yes** |
+| `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` ("Cross-CPU Wake Tests" below) and `make test-fault-dump` ("Fault Dumps"); the X86_64 job also `make test-x86-memmap` | **Yes** |
 | `host-test` | `make -k host-unit-tests` | **Yes** |
 
 Every `qemu-test` job goes through `scripts/ci/make_test_quarantine.sh`,
@@ -940,8 +941,25 @@ CPU halts: `panic()`, the ARM64 EL1 synchronous handler (page-fault dump,
 SLOT_TRACE fault lines), the SLOT_TRACE bad-SP dump, and the x86-64
 exception dump. `fault_dump_end()` also tells the CPU pool that this CPU has
 stopped (`cpu_par_cpu_lost()`, #1170), so a caller must not return to the task
-after it.
+after it. Only a restart of the CPU takes that back (`cpu_par_cpu_back()`, Pi 5).
 
+- **A fault inside a dump ends it (#1866).** `fault_dump_begin()` returns
+  `FAULT_DUMP_NESTED` when this CPU is dumping already, and every caller then
+  calls `fault_dump_nested_halt()`: one line with ESR, ELR and FAR (the vector,
+  RIP and CR2 on x86-64), the locks released, the CPU offline and halted. It
+  does not start a new dump and does not print `fault_dump_end()`'s line, so a
+  fault that repeats cannot use up the stack. A `panic()` inside a dump, such
+  as a failed `ASSERT` in a helper, ends the same way. If printing that line
+  faults, the CPU releases the locks without printing and halts. The ARM64
+  synchronous handler, which begins its dump and then panics for everything but
+  an abort, calls `panic_in_dump()` for that reason. So does the SError handler,
+  whose nested line gives FAR as 0, because an SError sets none. The other results
+  (`STALLED`, `CAPPED`, `NOLOCK`) mean that the dump goes on without the lock,
+  as below. On Pi 5 a CPU halted this way stays in WFI and is not switched off,
+  so the CPU supervisor does not restart it. Should PSCI wrongly report it as
+  off, the supervisor can retire it, and the record of its lost task is dropped
+  before the task's slot is reused (`cpu_par_cpu_settling()`,
+  `test_retired_cpu_does_not_name_a_reused_slot`).
 - **One dump at a time.** A CPU that faults while another dumps waits for
   the dump lock until the holder finishes, or until the holder has printed
   nothing for 50 ms, measured on the generic timer counter (TSC on x86-64),
@@ -958,7 +976,8 @@ after it.
 - **No lock can block a dump.** The dumping CPU's own prints skip the UART
   lock. The dump takes the UART lock itself if it is free within 20 ms, so
   other CPUs' ordinary prints wait instead of splitting dump lines; if it is
-  not (a CPU faulted while printing), the dump prints without it.
+  not, the dump prints without it. A CPU that faulted while it was printing
+  has the lock already: its dump keeps it, and gives it back at the end.
 - **A stopped dump cannot silence the console.** An ordinary print waits for
   the UART lock only while the dump's holder keeps printing. Once the holder
   has printed nothing for 50 ms (it hung, or parked without ending its
@@ -973,8 +992,9 @@ after it.
   polls with no change the wait ends.
 - **x86-64.** The exception handler in `kernel/arch/x86_64/idt.c` and
   `panic()` use the same lock and prefixes, with the TSC as the counter.
-  The lock-primitive tests run in the x86-64 suite; the forced double
-  fault below is ARM64 only, so concurrent x86-64 dumps are untested.
+  The lock-primitive tests run in the x86-64 suite and the nested-fault test
+  below runs on x86-64 too; the two concurrent dumps below are ARM64 only,
+  so concurrent x86-64 dumps are untested.
 
 `kernel/tests/test_fault_dump.c` tests the lock on private instances (free,
 nested, silent holder times out at the stall bound, printing holder holds
@@ -987,6 +1007,15 @@ and checks that both dumps complete, then faults CPU 3 and stops it for good
 prints within 1 s. The harness runs only those two tests, because CPUs 1 to
 3 stay halted. With `SLOT_TRACE=ON` as well, the first fault goes through
 `slot_trace_dump()`, which ends the run through semihosting.
+
+`make test-fault-dump` (QEMU ARM64, or `PLATFORM=X86_64`) runs these with
+real faults, and the `test-sched-wake` CI jobs run it on both platforms.
+Its first boot is `test_fault_dump_nested_halts_with_one_line` (#1866): CPUs 1
+to 3 each dump and go wrong inside the dump (one data abort, a data abort at
+the end of every line, one `panic()`), and each must stop after one dump with
+its locks released and without having read its task slot again.
+`scripts/check-nested-dump-log.py` then checks the log: one line per CPU, with
+the register values of the nested fault, and nothing after it. On ARM64 a second boot runs the two tests above.
 
 ### PMM Free-List Verification (every build)
 

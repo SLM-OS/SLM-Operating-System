@@ -10,6 +10,7 @@
 #if defined(CONFIG_SLOT_TRACE)
 
 #include "config.h"
+#include "el_regs.h"
 #include "task.h"
 #include "sched.h"
 #include "smp.h"
@@ -279,13 +280,16 @@ void slot_trace_pd_tick(uint32_t cpu, int pd)
 
 void slot_trace_bad_sp_fault(void *tf, uint64_t orig_sp)
 {
-    /* Serialized dump, every line tagged with this CPU (fault_dump.h). */
-    (void)fault_dump_begin();
     uint64_t esr, far, elr;
     const uint64_t *x = (const uint64_t *)tf;  /* x0..x30 at 0..240 (trap.h) */
     __asm__ volatile("mrs %0, esr_el1" : "=r"(esr));
     __asm__ volatile("mrs %0, far_el1" : "=r"(far));
-    __asm__ volatile("mrs %0, elr_el1" : "=r"(elr));
+    __asm__ volatile("mrs %0, " KERN_ELR_NAME : "=r"(elr));   /* ELR_EL2 under VHE */
+    /* Serialized dump, every line tagged with this CPU (fault_dump.h). A
+     * fault inside this CPU's own dump gets one line and no new dump. */
+    if (fault_dump_begin() == FAULT_DUMP_NESTED) {
+        fault_dump_nested_halt("fault with a bad SP", elr, esr, far);
+    }
     uart_printf_unlocked("\nSLOTTRACE-FAULT bad SP at EL1 sync entry: cpu=%u sp=0x%lx "
                          "esr=0x%lx far=0x%lx elr=0x%lx\n",
                          cpu_id(), (unsigned long)orig_sp, (unsigned long)esr,

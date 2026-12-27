@@ -1012,7 +1012,7 @@ Register a new component. Returns component index on success, -1 on error.
 ```c
 int component_run(const char *name);
 ```
-Run a built-in component by name. Creates a task and links it to the component.
+Run a built-in component by name. Creates a task and links it to the component. Starts, stops and hot swaps take turns: each waits up to 3 s for another one, then fails. Task context only: it can sleep.
 
 ```c
 int component_find(const char *name);
@@ -1024,18 +1024,29 @@ Find a component by name. Returns index or -1.
 ```c
 int component_hot_swap(const char *old_name, const char *new_name);
 ```
-Replace a running component. Saves subscriptions, unregisters old, starts new, restores subscriptions.
+Replace a running component: save its subscriptions, stop it and wait until its task is gone, start the new one, wait until it is `COMPONENT_RUNNING`, restore the subscriptions. Returns the new index, or -1; what each failure leaves is in [`../tutorials/component.md`](../tutorials/component.md#hot-swap).
 
 ```c
 int component_hot_swap_stateful(const char *old_name, const char *new_name,
                                 component_state_export_fn export_fn);
 ```
-Stateful hot-swap: calls `export_fn` to serialize old component's state (up to 256 bytes), then performs standard hot-swap. New component retrieves state via `component_get_swap_state()` during init.
+Stateful hot-swap: once the old component's task has ended, calls `export_fn` to serialize its state (up to 256 bytes) and then starts the new component, which takes the state with `component_get_swap_state()` during init. A failed export gives a warning and a start without state.
 
 ```c
 uint32_t component_get_swap_state(uint8_t *buf, uint32_t max_size);
 ```
-Read the state buffer from the most recent stateful hot-swap. One-shot (clears after read). Returns bytes copied, or 0 if no state.
+Take the state that a stateful hot-swap saved for the calling task. One-shot (clears after read). Returns bytes copied, or 0 if there is none for this task.
+
+```c
+int component_stop(const char *name);
+```
+Ask a component to stop and wait up to 10 s (`COMPONENT_STOP_TIMEOUT_MS`; `slm-runner` waits longer) until its task and registry entry are gone. Returns 0, -1 if it is not registered, -2 if it did not stop or can't be stopped now. Task context only: it sleeps.
+
+```c
+int component_set_own_state(uint32_t index, uint8_t state);
+bool component_keep_running(uint32_t index);
+```
+For a component's entry function: change its own state, and ask whether to go on. The second is false once the component was asked to stop or was unregistered.
 
 ### Direct Messaging
 
@@ -1068,4 +1079,4 @@ Publish a message. It currently calls `msg_router_publish`, so it copies the dat
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 25 December 2026*
