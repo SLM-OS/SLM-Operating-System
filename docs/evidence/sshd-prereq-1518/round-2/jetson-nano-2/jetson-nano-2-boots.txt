@@ -1,0 +1,70 @@
+capture 1  returned 2026-12-27T02:23:13.083Z  [Captured 1407 lines in 44.1s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 2  returned 2026-12-27T02:28:32.393Z  [Captured 1407 lines in 46.3s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 3  returned 2026-12-27T02:31:40.535Z  [Captured 1407 lines in 41.7s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 4  returned 2026-12-27T02:34:46.034Z  [Captured 1407 lines in 41.8s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 5  returned 2026-12-27T02:37:53.989Z  [Captured 1407 lines in 41.8s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 6  returned 2026-12-27T02:46:55.013Z  [Captured 1407 lines in 42.4s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 7  returned 2026-12-27T02:50:01.623Z  [Captured 1407 lines in 42.0s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 8  returned 2026-12-27T02:53:06.797Z  [Captured 1407 lines in 41.7s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 9  returned 2026-12-27T02:56:14.347Z  [Captured 1407 lines in 41.8s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+
+capture 10  returned 2026-12-27T02:59:20.176Z  [Captured 1407 lines in 41.6s, pattern 'slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:' matched]
+    SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+    [SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+    [SSHD] autostart: listening on port 2222
+    [TELNETD] autostart: listening on port 2323
+    [ERROR] lines: 0
+

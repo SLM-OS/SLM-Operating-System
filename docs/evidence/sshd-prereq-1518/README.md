@@ -1,11 +1,11 @@
 # Evidence: user management on the console only (#1518), bad names, host-key read retry (#1719 item 1)
 
-Recorded 2026-12-26 for the pull request of branch
-`fix/1518-console-only-users`. Home paths are replaced by `~` and MAC
+Recorded 2026-12-26 and 2026-12-27 for the pull request of branch
+`fix/1518-console-only-users` (#1886). Home paths are replaced by `~` and MAC
 addresses by `<mac>` (`scripts/check-evidence-scrub.py --fix`; the bare
 12-digit MACs of the UEFI boot menu were replaced before the copy).
 
-## Fix-proofs (`fix-proofs/`)
+## Round 1 fix-proofs (`fix-proofs/`)
 
 Each run is `make test RUNTIME_TEST=OFF NET_SSHD=ON TEST_FILTER=<16 tests>` on
 QEMU ARM64; the `.out.log` file is `build/test-output.log` of that run. The
@@ -50,7 +50,143 @@ Notes:
   `test_adduser_writes_to_session` fail because they run the commands on the
   console session, where the mutation refuses them.
 
-## Board runs
+## Round 2 fix-proofs (`fix-proofs/round-2/`)
+
+Review round 2 added twelve tests. Each run is
+`make test RUNTIME_TEST=OFF NET_SSHD=ON TEST_FILTER=<tests>` on QEMU ARM64.
+The mutations were made on the round-2 tree (commit `0e6cb2827` with
+`origin/main` merged in) and reverted afterwards. The self-review commit
+`8528c10ed` that followed changed comments and wiped two key copies; the
+mutation runs were not repeated on it.
+
+| File | Tree | Tests that fail |
+|------|------|-----------------|
+| `fixed-new-tests.out.log` | as committed | none (12 of 12 pass) |
+| `fixed-earlier-tests.out.log` | as committed | none (the 16 round-1 tests pass) |
+| `mutation-D` | a short read of the host key file is reported as a wrong-size (damaged) key, and the size is not checked before the read | `test_host_key_short_read_is_a_read_failure`, `test_host_key_wrong_size_is_damaged_without_a_read`, `test_autostart_short_key_read_is_retried` |
+| `mutation-E` | an autostart attempt does not take the shell mutation lock | `test_autostart_attempt_holds_shell_lock_wait_does_not` |
+| `mutation-E2` | the lock is held over all attempts, the waits included | `test_autostart_attempt_holds_shell_lock_wait_does_not` |
+| `mutation-F` | `ktest` puts back only a console binding (the round-1 code) | `test_ktest_keeps_network_session_binding`, `test_ktest_keeps_unbound_task_unbound` |
+| `mutation-F2` | `ktest` does not put the binding back at all | the three `test_ktest_keeps_*` tests |
+| `mutation-G` | the SSH-session test does not pause the caller's shell lock | `test_user_mgmt_refused_in_ssh_session_under_shell_lock` |
+| `mutation-H` | `sshd_autostart()` calls `sshd_start()` once, without the retry | `test_autostart_entry_retries_key_read_then_listens`, `test_autostart_entry_reads_stored_key_without_waiting` |
+| `mutation-I` | the retry fixture regenerates a key instead of putting the saved key and `.pub` back | `test_retry_fixture_puts_key_and_pub_back` |
+
+## Round 2 board runs (`round-2/`)
+
+Both boards ran clean `NET_SSHD=ON` production builds of commit `8528c10ed`
+(no `-dirty` suffix: the banner and `kernel status` read `8528c10ed`). The
+commits after `8528c10ed` on the branch add only files under
+`docs/evidence/`. Every boot is a cold power-on boot. A boot passes when it
+reaches `slmos>`, prints no `[ERROR]` line outside the deploy skill's
+known-errors list, and prints `[SSHD] autostart: listening on port 2222`.
+
+Files, per board:
+
+- `<board>-labctl-calls.txt`: every labctl MCP call that named the board and
+  was performed, in order, with its raw result (boot captures in full). Each
+  call starts with a line `### issued <time> returned <time> <tool> <args>`.
+  Those two times are the development host's clock when the call was sent
+  and when its result arrived; they are not labctl's clock. labctl's own
+  clock appears only as `server_time` in the `power_read` results, one of
+  which follows each `power_off`. The confirmation round trip of a
+  destructive call (the first call that only returns a token) is left out.
+  The test password is replaced by `<masked>`.
+- `<board>-boots.txt`: per boot capture, the banner, the `[ERROR]` lines and
+  the `[SSHD]` / `[TELNETD]` lines, extracted from the calls file.
+- `<board>-hostkey-by-boot.txt`: `ssh-keyscan` of port 2222 after each boot
+  and the fingerprint of the key it returned.
+- `<board>-refusal-telnet.txt`, `<board>-refusal-ssh.txt`: a telnet and an
+  SSH session (logged in as the test user `t1518`) in which `adduser`,
+  `passwd` and `deluser` each print `refused: user management runs on the
+  serial console only (#1518)` and return -13.
+- `symbols-pi-5-2.txt`, `symbols-jetson.txt`: `nm` of the two production
+  ELFs. The test hooks (`g_retry_sleep`, `g_attempt_hook`, their setters, the
+  read-result hook, the console stand-in) are absent; the list shows the
+  test-named symbols that remain.
+
+### pi-5-2 (`round-2/pi-5-2/`), 2026-12-26
+
+Image sha256 `7eb71b8fbc8ec49f...`. The calls file has `sdwire_info`,
+`sdwire_hash` (kernel and `config.txt`) and `sdwire_ls` of the card before
+the first write and after the last one, and the `sdwire_hash` after each
+`sdwire_update`.
+
+- **Series: 10 of 10 counted boots passed.** Eleven boots were run. Boot 2
+  was captured with `tail=14`, so its `[ERROR]` lines cannot be checked; it
+  is not counted, and the series is boots 1 and 3 to 11. Each counted boot
+  has one `[ERROR]` line, the known `pcie1: link training timeout` (#1622).
+- **Off time.** Each cold boot is `power_off` then `power_on`; between the
+  return of one and the return of the other 13.6 to 20.0 s passed by the
+  host clock (the `###` lines), and labctl's `power_on` waits out the rest of
+  its own cycle delay. No longer off time is claimed.
+- **Host key (#1719 item 1).** Boot 1 found no key and printed `host key:
+  generated + persisted`. Boots 2 to 11 printed `host key: loaded from
+  /mnt/files/etc/ssh/host_ed25519_key`, and `ssh-keyscan` returned the same
+  key on all eleven boots (`SHA256:OyLvzvUH...`), equal to the console's
+  `sshd fingerprint`. No boot needed a second read attempt, so these boots
+  show the read path working, not the retry; the retry is shown by the QEMU
+  tests above.
+- **Refusals, on boot 11.** `adduser t1518` on the serial console: `ok`.
+  Over telnet and over SSH all three commands were refused.
+- **`ktest` run.** The card then held a `NET_SSHD=ON` boot-test kernel of the
+  same commit (sha256 `aade2f2846a96c92...`). Its boot run passed, and
+  `ktest` from the shell passed
+  `test_user_mgmt_refused_in_ssh_session`,
+  `test_user_mgmt_refused_in_ssh_session_under_shell_lock`, the three
+  `test_ktest_keeps_*` tests, `test_user_mgmt_runs_on_live_console_binding`,
+  `test_retry_fixture_puts_key_and_pub_back`,
+  `test_autostart_short_key_read_is_retried` and
+  `test_autostart_entry_retries_key_read_then_listens`.
+  `test_autostart_attempt_holds_shell_lock_wait_does_not` is ignored under
+  `ktest` by design (the caller holds the lock); the boot run checks it.
+- **What was left on the card.** `kernel_2712.img` is again the kernel found
+  at claim time (sha256 `26495c0bdb1f38ff...`), `config.txt` is unchanged,
+  and no extra kernel file remains. On `/mnt/files` (the card's data
+  partition) the test user's `/mnt/files/etc/passwd` and both host key files
+  were removed with `rm`; the directory `/mnt/files/etc/ssh/` remains, empty.
+  It existed before this round (round 1 created it), and SLM-OS has no
+  command that removes a directory.
+
+### jetson-nano-2 (`round-2/jetson-nano-2/`), 2026-12-27
+
+Image sha256 `91a03eb807cf2461...`, booted as a session image: before each
+boot `scripts/jetson-uefi-deploy.sh --session --no-reboot` from SD Linux
+(`jetson-nano-2-deploy.txt`), then `power_off`, a wait, `power_on`.
+
+- **Series: 10 of 10 boots passed.** Each capture is 1407 lines, starts with
+  `Boot-mode : Coldboot`, has no `[ERROR]` line, and `kernel status` reads
+  `sha 8528c10ed`.
+- **Off time.** A `power_read` follows each `power_off` and another precedes
+  each `power_on`; from boot 2 on their `server_time` values are 47 to 49 s
+  apart. On boot 1 the second `power_read` was sent together with the wait
+  and ran before it, so that boot's off time is given only by the host-clock
+  `###` lines of its `power_off` and `power_on` (48.5 s between their
+  returns).
+- **Host key.** `/mnt/files` is a RAM disk on the Jetson until #1400, so
+  every boot printed `host key: generated + persisted` and `ssh-keyscan`
+  returned a different key each time. These boots show that autostart
+  listens on every boot. They cannot show a stored key being read back, and
+  so say nothing about the read retry on this board.
+- **Refusals, on boot 1.** As on pi-5-2. The test user lived on the RAM disk
+  and was gone at the next power cycle.
+- **One power cycle that is not a boot of the series.** After boot 5 the
+  confirmation tokens of the boot-menu key presses expired, so that power
+  cycle booted the board's default image instead of SD Linux. Nothing was
+  changed; the next power cycle reached SD Linux.
+- **Board state.** `jetson-nano-2-check-before.txt` shows what was found: a
+  session image, the entry `Boot000A` and `BootNext=000A` left by another
+  task's interrupted session (#1400), which also left test files under
+  `\slmos\ssh\` on the ESP. The session deploys of this series replaced that
+  session image and used its entry; `--session-clear` then removed both
+  (`jetson-nano-2-check-after.txt`). `SLMOS.efi`, `SLMOS.efi.prev` and
+  BootOrder are the same before and after. `\slmos\ssh\` was not touched and
+  is still there; the image of this series does not read it.
+
+## Round 1 board runs (`pi-5-2/`, `jetson-nano-2/`), superseded
+
+These files are the single boots of review round 1, kept as recorded. Round
+2 changed code in the image, so they are not evidence for the final code.
 
 One cold boot per board of a `NET_SSHD=ON` build of commit `d7457a7b5`
 (`d387eed71` with `origin/main` merged in). The banner reads

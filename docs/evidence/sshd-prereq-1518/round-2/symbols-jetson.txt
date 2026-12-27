@@ -1,0 +1,12 @@
+### 2026-12-26T12:00:32Z production NET_SSHD=ON image, build/kernel-jetson/slmos.elf, sha256 of slmos.bin: 91a03eb807cf2461badcfd35e6ba5abe78606038c37e541e6b34197c7c95ce30
+### strings:   SLM-OS v0.4.0 build 20261226113855 (8528c10ed)
+### aarch64-none-elf-nm build/kernel-jetson/slmos.elf | grep -E '<pattern>'  (test hooks that must be absent)
+### grep exit 1 (1 = no such symbol)
+### test-named symbols that remain (stateless wrappers and ktest support)
+00000000800d6e0c t cmd_ktest
+0000000080243fe4 T sshd_autostart_test_parse_bool
+0000000080244068 T sshd_autostart_test_parse_config
+0000000080243fc0 T sshd_autostart_test_parse_decimal_u16
+0000000080244064 T sshd_autostart_test_start
+0000000080243fe0 T sshd_autostart_test_token_equals
+00000000800d71f0 T test_harness_run_keeping_session

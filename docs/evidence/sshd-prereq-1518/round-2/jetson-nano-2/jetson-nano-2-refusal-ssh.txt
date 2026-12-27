@@ -1,0 +1,32 @@
+### 2026-12-27T02:24:47Z ssh -p 2222 t1518@192.168.4.5 (password from a file, random per run)
+Warning: Permanently added '[192.168.4.5]:2222' (ED25519) to the list of known hosts.
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> whoami
+ssh
+slmos> 
+slmos> adduser mallory pw12345678
+adduser: refused: user management runs on the serial console only (#1518)
+Command returned error: -13
+slmos> 
+slmos> passwd t1518 hacked12345678
+passwd: refused: user management runs on the serial console only (#1518)
+Command returned error: -13
+slmos> 
+slmos> deluser t1518
+deluser: refused: user management runs on the serial console only (#1518)
+Command returned error: -13
+slmos> 
+slmos> whoami
+ssh
+slmos> 
+slmos> exit
+Unknown command: exit
+Type 'help' for available commands.
+slmos> 
+slmos> Connection to 192.168.4.5 closed by remote host.
+Connection to 192.168.4.5 closed.
+
+### ssh exit 0

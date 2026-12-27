@@ -1,0 +1,67 @@
+### boot 1  2026-12-27T02:21:16Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:21:30Z ping stopped after 8 s
+### boot 2  2026-12-27T02:26:37Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:26:49Z ping stopped after 8 s
+### boot 3  2026-12-27T02:29:52Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:30:04Z ping stopped after 8 s
+### boot 4  2026-12-27T02:32:58Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:33:10Z ping stopped after 8 s
+### boot 5  2026-12-27T02:36:06Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:36:18Z ping stopped after 8 s
+no ssh
+### boot 6  2026-12-27T02:45:05Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:45:17Z ping stopped after 8 s
+### boot 7  2026-12-27T02:48:13Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:48:25Z ping stopped after 8 s
+### boot 8  2026-12-27T02:51:19Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:51:31Z ping stopped after 8 s
+### boot 9  2026-12-27T02:54:26Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:54:38Z ping stopped after 8 s
+### boot 10  2026-12-27T02:57:33Z git 8528c10ed 0 changed files; scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/kernel-jetson/slmos.bin (sha256 91a03eb807cf2461)
+esp: EFI/SLMOS/SESSION.efi sha256=91a03eb807cf2461 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+### exit 0
+### 2026-12-27T02:57:44Z ping stopped after 8 s
+### 2026-12-27T03:00:37Z scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.5
+esp: EFI/SLMOS/SESSION.efi absent (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+efi: deleted Boot000A 'SLM-OS Session'
+done: no BootNext, no reboot; safe to power-cycle
+### exit 0

@@ -1,0 +1,12 @@
+### 2026-12-26T12:00:32Z production NET_SSHD=ON image, build/kernel-pi-5-2/slmos.elf, sha256 of slmos.bin: 7eb71b8fbc8ec49fd07d174ffc332529251e473185639c1d867f43e0326ea269
+### strings:   SLM-OS v0.4.0 build 20261226113545 (8528c10ed)
+### aarch64-none-elf-nm build/kernel-pi-5-2/slmos.elf | grep -E '<pattern>'  (test hooks that must be absent)
+### grep exit 1 (1 = no such symbol)
+### test-named symbols that remain (stateless wrappers and ktest support)
+00000000001270ec t cmd_ktest
+000000000028a824 T sshd_autostart_test_parse_bool
+000000000028a8a8 T sshd_autostart_test_parse_config
+000000000028a800 T sshd_autostart_test_parse_decimal_u16
+000000000028a8a4 T sshd_autostart_test_start
+000000000028a820 T sshd_autostart_test_token_equals
+00000000001274d0 T test_harness_run_keeping_session
