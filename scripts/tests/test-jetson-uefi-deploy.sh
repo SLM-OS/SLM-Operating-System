@@ -704,9 +704,11 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
 
     # A write refused on the board (dirty FAT) leaves no staged copy.
     reset
-    if FSCK_FAIL_AT=1 run --ssh-state 192.0.2.1 "$SD"; then fail "--ssh-state: dirty FAT accepted"; show
-    elif [ -z "$(ls "$T/rtmp" | grep slmos-ssh)" ] && [ ! -e "$T/esp/slmos" ] && ! has '^mount ro=0'; then
-        ok "--ssh-state: dirty FAT stops the write and the staged copies are deleted"
+    FSCK_FAIL_AT=1 run --ssh-state 192.0.2.1 "$SD"; rc=$?
+    if [ "$rc" = 0 ]; then fail "--ssh-state: dirty FAT accepted"; show
+    elif [ "$rc" = 1 ] && [ -z "$(ls "$T/rtmp" | grep slmos-ssh)" ] && [ ! -e "$T/esp/slmos" ] && ! has '^mount ro=0' \
+         && ! grep -q "SSH_STATE_BAD_ESP" "$T/out"; then
+        ok "--ssh-state: dirty FAT stops the write before the install's own check (exit 1, not 10) and the staged copies are deleted"
     else fail "--ssh-state: dirty FAT left staged copies"; show; ls -la "$T/rtmp"; fi
 
     # Nor does a missing ESP node (#1328), which exits before any check.
@@ -963,7 +965,14 @@ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
     step_case "S3: fsck fails after the renames" 9 s2 s2 - - M 'PARTIAL_INSTALL: .*stopped in step change' FSCK_FAIL_AT=4
     step_case "S4: the marker cannot be removed" 9 s2 s2 - - M 'PARTIAL_INSTALL: .*stopped in step commit.*installing is present' \
         RM_FAIL_MATCH=ssh/installing
-    step_case "S4: fsck fails after the marker is removed" 9 s2 s2 - - - 'PARTIAL_INSTALL: the install marker is gone' FSCK_FAIL_AT=5
+    step_case "S4: fsck fails after the marker is removed" 9 s2 s2 - - - 'PARTIAL_INSTALL: the install marker is not in the listing above, but the last step failed' FSCK_FAIL_AT=5
+    # The flush after the marker's removal fails: the removal may not be
+    # on the drive, and the run says so (it does not say "gone").
+    step_case "S4: the flush after the marker's removal fails" 9 s2 s2 - - - \
+        'PARTIAL_INSTALL: .*the removal may not be on the drive and the marker may be back after a power cycle' NVME_FAIL_AT=4
+    if has '^nvme-failed' && ! grep -q -e "marker is gone" -e "^done:" "$T/out"; then
+        ok "--ssh-state, S4 + failed flush: no claim that the marker is gone, no success line"
+    else fail "--ssh-state, S4 + failed flush: wrong report"; show; fi
     # After the mixed pair of a failed second rename, a plain second run
     # completes, and the listing of the failed run named both hashes.
     install_sd
@@ -1221,7 +1230,24 @@ probe 9 M=0 K=new P=new"
        && grep -q "esp: host key after this run:    fingerprint $fsd" "$T/out" && ! grep -q "host key CHANGES" "$T/out"; then
         ok "--ssh-state: a first install shows that the board had no host key"
     else fail "--ssh-state: first install fingerprints"; show; fi
+    # Two different keys whose printed notes are the same (both damaged in
+    # the same way, as with no openssl on the board): the change is
+    # decided from the files' hashes, so it is still announced.
+    mkdir -p "$T/flip2"; cp "$SD/host_ed25519_key" "$T/flip2/host_ed25519_key"; flipbit "$T/flip2/host_ed25519_key" 61
+    reset
+    SSH_STATE_UNCHECKED=1 run --ssh-state 192.0.2.1 "$T/flip"
+    again; SSH_STATE_UNCHECKED=1 run --ssh-state 192.0.2.1 "$T/flip2"; rc=$?
+    n1=$(sed -n 's/^esp: host key on the board now:  \(.*\) (file sha256 .*/\1/p' "$T/out")
+    n2=$(sed -n 's/^esp: host key after this run:    \(.*\) (file sha256 .*/\1/p' "$T/out")
+    if [ "$rc" = 0 ] && [ -n "$n1" ] && [ "$n1" = "$n2" ] && ! cmp -s "$T/flip/host_ed25519_key" "$T/flip2/host_ed25519_key" \
+       && grep -q "NOTE: the host key CHANGES" "$T/out" && ! grep -q "the host key stays the same" "$T/out"; then
+        ok "--ssh-state: two different keys with the same printed note are still announced as a change (decided from the hashes)"
+    else fail "--ssh-state: change decided from the printed notes (rc=$rc)"; show; fi
     again
+    if SSH_STATE_UNCHECKED=1 run --ssh-state 192.0.2.1 "$T/flip2" && grep -q "the host key stays the same" "$T/out"; then
+        ok "--ssh-state: the same damaged key again stays the same"
+    else fail "--ssh-state: same damaged key again"; show; fi
+    install_sd
     if run --ssh-state-clear 192.0.2.1 && grep -q "esp: host key on the board now:  fingerprint $fsd" "$T/out" \
        && grep -q "esp: host key after this run:    none (this run removes the host key" "$T/out"; then
         ok "--ssh-state-clear: shows the host key it removes"

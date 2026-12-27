@@ -235,9 +235,11 @@ static struct boot_pw_scratch {
  * character encoding, a name is compared byte for byte, and its length
  * is counted in bytes. scripts/slmos-ssh-state.py (name_ok) applies the
  * same rule to the same bytes, so a file the host tool passes is one
- * this check takes and the reverse. (A name typed at the shell for
- * adduser or passwd gets its own check with the console-only-users
- * change, PR #1886; it is not on this branch.) parse_line() has already
+ * this check takes and the reverse. passwd_adduser() and passwd_set()
+ * apply it to a name typed at the shell too, so the store never writes a
+ * line it cannot read back. (The console-only-users change, PR #1886,
+ * brings its own name check and error code; the two are folded into one
+ * when the second of the two PRs merges.) parse_line() has already
  * checked the length, ':' cannot be
  * in the name it cut, and a line that starts with '#' never reaches it;
  * they are tested again here so the rule reads whole in one place.
@@ -1134,6 +1136,10 @@ int passwd_adduser(const char *username, const char *password)
     size_t un_len = strlen(username);
     if (un_len > PASSWD_MAX_USERNAME_LEN) return PASSWD_E_BAD_ARG;
     if (strlen(password) > PASSWD_MAX_PASSWORD_LEN) return PASSWD_E_BAD_ARG;
+    /* A name whose line the store could not read back ("a:b", "#x", a
+     * control byte): written, it would be an unreadable line, and since
+     * #1400 round 5 (C7) one such line stops every later change. */
+    if (!boot_pw_name_ok(username)) return PASSWD_E_BAD_ARG;
 
     struct passwd_entry e;
     memcpy(e.username, username, un_len + 1u);
@@ -1160,6 +1166,8 @@ int passwd_set(const char *username, const char *new_password)
     size_t un_len = strlen(username);
     if (un_len > PASSWD_MAX_USERNAME_LEN) return PASSWD_E_BAD_ARG;
     if (strlen(new_password) > PASSWD_MAX_PASSWORD_LEN) return PASSWD_E_BAD_ARG;
+    /* As in passwd_adduser: no line the store cannot read back. */
+    if (!boot_pw_name_ok(username)) return PASSWD_E_BAD_ARG;
 
     struct passwd_entry e;
     memcpy(e.username, username, un_len + 1u);

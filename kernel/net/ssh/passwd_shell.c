@@ -30,16 +30,18 @@ static const char *result_str(int rc)
 {
     switch (rc) {
     case PASSWD_OK:           return "ok";
-    case PASSWD_E_BAD_ARG:    return "bad argument";
+    case PASSWD_E_BAD_ARG:    return "bad argument (a user name is 1 to 32 bytes, without ':' "
+                                     "or control characters, not starting with '#'; a "
+                                     "password is at most 128 bytes)";
     case PASSWD_E_NOT_FOUND:  return "user not found";
     case PASSWD_E_WRONG:      return "wrong password";
     case PASSWD_E_IO:         return "io error (/mnt/files missing, full or failing?)";
     case PASSWD_E_FULL:       return "user table full";
     case PASSWD_E_EXISTS:     return "user already exists";
     case PASSWD_E_LAST_USER:  return "refusing to remove last user";
-    case PASSWD_E_FORMAT:     return "/mnt/files/etc/passwd has a line that cannot be read "
-                                     "(the [passwd] WARN line shows it); nothing changed. "
-                                     "Repair or remove that line first";
+    case PASSWD_E_FORMAT:     return "the user store has a line that cannot be read (the "
+                                     "[passwd] lines above show it and name the store); "
+                                     "nothing changed. Repair or remove that line first";
     case PASSWD_E_KDF:        return "kdf failure";
     case PASSWD_E_COST:       return "passwd entry cost factor too high (corrupt /etc/passwd?)";
     case PASSWD_E_TOO_BIG:    return "/mnt/files/etc/passwd is too large to change; nothing changed";

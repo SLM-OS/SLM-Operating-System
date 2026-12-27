@@ -1194,7 +1194,7 @@ ssh_state_exit() {
                 echo "PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step ${step}), and what is on the ESP now is not known. If the install marker $ssh_mark is there, the next boot reads neither file, refuses both and does not start sshd. Run --check"
                 rc=9 ;;
             commit:*:absent)
-                echo "PARTIAL_INSTALL: the install marker is gone and the files listed above are what the next boot reads, but the last check after removing the marker failed (step commit). Run --check; if it shows the pair asked for, the install is complete"
+                echo "PARTIAL_INSTALL: the install marker is not in the listing above, but the last step failed (step commit: removing the marker, the flush of the drive after it, or the check on a fresh mount). If it was the flush, the removal may not be on the drive and the marker may be back after a power cycle; the boot then refuses both files. Run --check after the next power cycle; if it shows the pair asked for and no marker, the install is complete"
                 rc=9 ;;
             *)
                 # Also a run that tidied its own files and found an
@@ -1222,6 +1222,7 @@ ssh_cut_here() {
 ssh_state_install() {
     local op a b c n p i bad="" first=1 had_dir=0
     local top_kind=absent dir_kind=absent key_now=none key_new=""
+    local key_now_sum=absent key_new_sum=untouched
     # ($kind, $got and $note are set by ssh_kind, ssh_sha and ssh_note.)
     local -a news=() news_src=() news_sum=() rms=()
     local -A old=()
@@ -1266,15 +1267,22 @@ ssh_state_install() {
         # Nothing ties a state directory to a board: the fingerprints are
         # how the operator sees that the directory given is this board's.
         ssh_sha "$ssh_d/host_ed25519_key" || ssh_lookup_die "$ssh_d/host_ed25519_key" S0
+        # Whether the key changes is decided from the two files' sha256,
+        # never from the two texts printed: without openssl, or for two
+        # files refused for the same reason, the texts are the same for
+        # different keys.
+        key_now_sum=$got
         if [ "$got" = absent ]; then key_now="none"
-        else note=""; ssh_note "$mnt/$ssh_d/host_ed25519_key" host_ed25519_key; key_now=$note; fi
-        key_new="unchanged (this run does not touch it)"
+        else note=""; ssh_note "$mnt/$ssh_d/host_ed25519_key" host_ed25519_key; key_now="$note (file sha256 ${got:0:16})"; fi
+        key_new="unchanged (this run does not touch it)"; key_new_sum=untouched
         for ((i = 0; i < ${#news[@]}; i++)); do
             if [ "${news[i]}" = "$ssh_d/host_ed25519_key" ]; then
-                note=""; ssh_note "${news_src[i]}" host_ed25519_key; key_new=$note
+                note=""; ssh_note "${news_src[i]}" host_ed25519_key
+                key_new="$note (file sha256 ${news_sum[i]:0:16})"; key_new_sum=${news_sum[i]}
             fi
         done
         for p in "${rms[@]+"${rms[@]}"}"; do
+            [ "$p" != "$ssh_d/host_ed25519_key" ] || key_new_sum=removed
             [ "$p" != "$ssh_d/host_ed25519_key" ] || key_new="none (this run removes the host key: the board then makes one for each boot)"
         done
     fi
@@ -1293,10 +1301,10 @@ ssh_state_install() {
     fi
     echo "esp: host key on the board now:  $key_now"
     echo "esp: host key after this run:    $key_new"
-    case "$key_new" in
-        unchanged*) ;;
-        "$key_now") echo "esp: the host key stays the same" ;;
-        *) [ "$key_now" = none ] || echo "esp: NOTE: the host key CHANGES. Nothing ties a state directory to a board: if the directory given was made for another board, this board gets that board's key and users; put this board's own directory back with --ssh-state. SSH clients that know the old key will refuse the new one" ;;
+    case "$key_new_sum" in
+        untouched) ;;
+        "$key_now_sum") echo "esp: the host key stays the same" ;;
+        *) [ "$key_now_sum" = absent ] || echo "esp: NOTE: the host key CHANGES. Nothing ties a state directory to a board: if the directory given was made for another board, this board gets that board's key and users; put this board's own directory back with --ssh-state. SSH clients that know the old key will refuse the new one" ;;
     esac
 
     # S1: the temporaries.

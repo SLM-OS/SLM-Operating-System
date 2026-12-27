@@ -196,7 +196,7 @@ Exit status:
 | 7 | `SSH_STATE_REFUSED` (`--ssh-state`): a file in the directory would be refused at boot. Refused on the host before any SSH; nothing copied | `scripts/slmos-ssh-state.py check <file>` names the reason; make the file again with that tool |
 | 8 | `STAGING_MISMATCH`: a file staged on the board (the image, a `--put` file, a `--ssh-state` file) does not have the sha256 of the file the host checked. The ESP was not mounted for writing | Run the command again; a second mismatch points at the link or the board's RAM, so stop and report it |
 | 9 | `PARTIAL_INSTALL` (`--ssh-state`, `--ssh-state-clear`): the install stopped after its marker was written. The script lists the five names in `slmos/ssh` with their hashes. While the marker is there a boot refuses both files and does not start sshd | Run `--ssh-state <ip> <dir>` again, or `--ssh-state-clear <ip>`; `--check <ip>` shows the state ([What an interrupted install leaves](#what-an-interrupted-install-leaves)) |
-| 10 | `SSH_STATE_BAD_ESP`: the check before the install (step S0) did not pass. A directory (or other non-file) is under one of the install's names in `slmos/ssh`, or `slmos` / `slmos/ssh` is not a directory; or the check itself could not be completed (a mount, an `fsck` or a lookup failed: exit 10 whatever status that command returned). Nothing changed | Look with `--check <ip>`; an odd entry was not made by this script, so stop and ask before removing it. After a failed mount or lookup, run the command again |
+| 10 | `SSH_STATE_BAD_ESP`: the check before the install (step S0) did not pass. A directory (or other non-file) is under one of the install's names in `slmos/ssh`, or `slmos` / `slmos/ssh` is not a directory; or the check itself could not be completed (a mount or a lookup failed: exit 10 whatever status that command returned). Nothing changed. (The `fsck` before any write runs earlier, for every mode, and a dirty FAT there is exit 1) | Look with `--check <ip>`; an odd entry was not made by this script, so stop and ask before removing it. After a failed mount or lookup, run the command again |
 | 11 | `SSH_STATE_TEST_CUT` stopped the install on purpose (testing only). Nothing tidied | Finish with `--ssh-state` or `--ssh-state-clear` |
 
 `make test` runs `scripts/tests/test-jetson-uefi-deploy.sh`, which checks the
@@ -396,7 +396,9 @@ where nothing more runs.
 
 | Stops in | On the ESP afterwards | Script says | The next boot |
 |---|---|---|---|
-| S0 (an odd entry, or a mount, `fsck` or lookup of the check failed) | Unchanged | `SSH_STATE_BAD_ESP`, exit 10 | As before |
+| Before S0: the `fsck` that precedes every write finds errors | Unchanged | `fsck reported errors BEFORE the write`, exit 1 | As before |
+| S0 (an odd entry, or a mount or lookup of the check failed) | Unchanged | `SSH_STATE_BAD_ESP`, exit 10 | As before |
+| S1 or later, fails, and the ESP cannot be mounted or listed afterwards | Not known | `PARTIAL_INSTALL`, exit 9, "what is on the ESP now is not known"; run `--check` | With `M`: both refused. Without: whatever pair is there |
 | S1, fails | Old `K`, `P`; the run's `.new` files removed | exit 1, "stopped before any file in use was changed" | As before |
 | S1, fails and a flush of the drive fails in the removal | Old `K`, `P` in use; whether the `.new` files are gone from the drive is not known | `SSH_STATE_LEFTOVER`, exit 1, "a flush of the drive failed ... does not say that the ESP is as it was" | As before (`.new` is not read) |
 | S1, fails and the removal fails too, or fails on an `fsck` error (nothing is removed from a FAT that `fsck` does not pass, #1187) | Old `K`, `P`, a `.new` file | `SSH_STATE_LEFTOVER`, exit 1 | As before (`.new` is not read) |
@@ -406,7 +408,7 @@ where nothing more runs.
 | S2, fails and a flush of the drive fails in the removal | Old `K`, `P`; whether `M` is gone from the drive is not known | `PARTIAL_INSTALL`, exit 9, "a flush of the drive failed ... the marker may still be there" | With `M`: both refused. Without: as before |
 | S2, cut | Old `K`, `P`, the `.new` files, perhaps `M` | nothing | With `M`: both refused. Without: as before |
 | S3, fails or cut | Any mix of old and new `K`, `P` (for example the new key and the old user file after a failed second rename), perhaps a `.new`, and `M`. Nothing is tidied | `PARTIAL_INSTALL`, exit 9, with the five names and their hashes | Both refused, sshd not started |
-| S4, fails or cut | New `K`, `P`, perhaps `M` | `PARTIAL_INSTALL`, exit 9 | With `M`: both refused. Without: the new pair |
+| S4, fails or cut | New `K`, `P`, perhaps `M` (after a failed flush `M` may be absent from the listing and back after a power cycle; the script says so) | `PARTIAL_INSTALL`, exit 9 | With `M`: both refused. Without: the new pair |
 | Done | New `K`, `P` (or neither), no `.new`, no `M` | exit 0 | The new pair |
 
 So a boot never uses one old and one new file: the pair is mixed only

@@ -350,9 +350,12 @@ byte; bytes from 0x80 up are allowed and not interpreted, and the length
 counts bytes, so a name in UTF-8 may hold fewer than 32 characters. The
 kernel (`boot_pw_name_ok()`) and `slmos-ssh-state.py` (`name_ok()`) use
 this one rule, and the kernel test and the host tool's test run the same
-list of names. The rule covers the boot partition's user file only: a
-check of the names typed at the shell's `adduser` is not on this branch
-and arrives with the console-only-users change (PR #1886). `slmos-ssh-state.py adduser` itself makes only names of letters,
+list of names. The shell's `adduser` and `passwd` apply the same rule to
+the name typed, on every platform (`bad argument ...`, nothing written):
+a name such as `a:b` or `#x` would otherwise be written as a line the
+store cannot read back. The console-only-users change (PR #1886) brings
+a name check and an error code of its own; the two are folded into one
+when the second of the two PRs merges. `slmos-ssh-state.py adduser` itself makes only names of letters,
 digits, `.`, `_` and `-`, and prints a byte outside ASCII as `\xNN`. The cost part of a line has one spelling, `N=<n>,r=<n>,p=<n>`:
 those three fields in that order, each number in its one decimal spelling
 (one to three digits, no leading zero), with nothing else between or
@@ -373,9 +376,10 @@ too: a line with `N=015` written by an earlier build still logs its user
 in, and the next change to the store writes every line back in the one
 spelling. A line there that cannot be read at all (a `[passwd] WARN` at
 load names it) is skipped for logins, and while one is present `adduser`,
-`passwd` and `deluser` are refused and change nothing (`/mnt/files/etc/passwd
-has a line that cannot be read ...; nothing changed. Repair or remove that
-line first`): a rewrite would otherwise drop that line, and with it an
+`passwd` and `deluser` are refused and change nothing (`[passwd]
+/mnt/files/etc/passwd has <n> line(s) that cannot be read ...: nothing
+changed`, then `the user store has a line that cannot be read ...; nothing
+changed. Repair or remove that line first`): a rewrite would otherwise drop that line, and with it an
 account, without anyone having asked.
 
 A boot-partition file is refused too when the firmware could not say whether it exists, or when
@@ -417,8 +421,12 @@ the same on a Pi 5, and it ends when the shell leaves the kernel (ADR 0019
 stage 1 part (d), tracked in #1673;
 [`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson)).
 
-The Pi 5, QEMU without UEFI and x86-64 are unchanged: the key and the users
-are files under `/mnt/files/etc`, as described above.
+On the Pi 5, QEMU without UEFI and x86-64 the key and the users stay files
+under `/mnt/files/etc`, as described above. Two things changed there with
+#1400: `adduser`, `passwd` and `deluser` are refused while the user file
+holds a line that cannot be read (it used to be dropped at the next
+change), and `adduser` and `passwd` refuse a name the file could not hold
+(below).
 
 ### What does not work yet
 

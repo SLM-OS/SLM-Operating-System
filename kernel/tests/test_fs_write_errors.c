@@ -1427,6 +1427,53 @@ static void passwd_unreadable_line(struct lfs_mount *files)
     TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("ann", "ann-old"));
 }
 
+/* The store never writes a line it cannot read back: a name that would
+ * make one ("a:b" is cut at the ':', "#x" is a comment, a control byte)
+ * is refused by adduser and passwd before anything is written, so a
+ * mistyped name cannot leave the unreadable line that stops every later
+ * change. A name the rule allows is written and read back. */
+static void passwd_unstorable_names(struct lfs_mount *files)
+{
+    static char base[1024], now[1024];
+    static const char *const odd_names[] = {
+        "", "a:b", ":", "#late", "tab\tname", "new\nline", "del\x7f",
+    };
+    static const char *const good[] = { "a#b", "dot.name-1_x", "sp ace" };
+    const int blen = make_users(files, base, sizeof(base));
+    TEST_ASSERT_TRUE(blen > 0);
+
+    const size_t n_odd = sizeof(odd_names) / sizeof(odd_names[0]);
+    for (size_t i = 0; i < n_odd; i++) {
+        TEST_ASSERT_TRUE_MESSAGE(passwd_adduser(odd_names[i], "pw") == PASSWD_E_BAD_ARG,
+                                 "adduser took a name the store cannot read back");
+        TEST_ASSERT_TRUE_MESSAGE(passwd_set(odd_names[i], "pw") == PASSWD_E_BAD_ARG,
+                                 "passwd took a name the store cannot read back");
+    }
+    int n = read_file(files, PW, now, sizeof(now));
+    TEST_ASSERT_EQUAL_INT(blen, n);
+    TEST_ASSERT_EQUAL_MEMORY(base, now, (size_t)blen);
+
+    /* Every name the store does take is one it reads back, and the
+     * store still changes afterwards. */
+    for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+        TEST_ASSERT_TRUE_MESSAGE(passwd_adduser(good[i], "good-pw") == PASSWD_OK,
+                                 "adduser refused a name the rule allows");
+        TEST_ASSERT_TRUE_MESSAGE(passwd_verify(good[i], "good-pw") == PASSWD_OK,
+                                 "a line the store wrote was not read back");
+    }
+    for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+        TEST_ASSERT_TRUE_MESSAGE(passwd_deluser(good[i]) == PASSWD_OK,
+                                 "the store stopped taking changes");
+    }
+    n = read_file(files, PW, now, sizeof(now));
+    uart_printf("  passwd names: %u refused, %u written and read back, file "
+                "%d bytes again (was %d)\n",
+                (unsigned)n_odd,
+                (unsigned)(sizeof(good) / sizeof(good[0])), n, blen);
+    TEST_ASSERT_EQUAL_INT(2, line_count(now, n));
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("ann", "ann-old"));
+}
+
 /* The LittleFS store took a cost number with a leading zero ("N=015")
  * before #1400, so it still does: that user logs in, and a change by
  * another user keeps the line (rewritten in the one spelling). */
@@ -1469,6 +1516,9 @@ static void test_passwd_unreadable_line_refuses_change(void)
         passwd_unreadable_line(files);
         if (!Unity.current_test_failed) {
             passwd_old_cost_spelling(files);
+        }
+        if (!Unity.current_test_failed) {
+            passwd_unstorable_names(files);
         }
         (void)littlefs_remove(files, PW);
         files_end(files);
