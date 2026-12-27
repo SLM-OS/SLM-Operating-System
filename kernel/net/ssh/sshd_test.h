@@ -21,10 +21,38 @@
 void    *sshd_test_take_slot(void);
 void     sshd_test_release_slot(void *handle);
 
-/* Drop the `in_use` flag on every slot. Defensive reset called at the
+/* Free every slot that has no session task. Defensive reset called at the
  * start of each test that takes slots; tolerates earlier tests that
  * longjmp'd out of an assertion without releasing what they held. */
 void     sshd_test_release_all_slots(void);
+
+/* A session as after a login: a slot, a real wolfSSH object from the
+ * daemon's own CTX (made here, without a host key, if there is none) and the
+ * daemon's own session task ("sshd-0"), which waits at the prompt. The client
+ * takes all output and sends nothing. NULL if there is no slot or memory. The
+ * sshd listener must not be running (#1427, #1802). */
+void    *sshd_test_session_start(void);
+
+/* enum conn_state of a slot, and whether its wolfSSH object exists. */
+#define SSHD_TEST_FREE    0
+#define SSHD_TEST_OPEN    1
+#define SSHD_TEST_ENDING  2
+#define SSHD_TEST_ORPHAN  3
+int      sshd_test_slot_state(void *handle);
+bool     sshd_test_slot_has_ssh(void *handle);
+
+/* Prompts that such sessions have written since boot. */
+uint32_t sshd_test_prompts_seen(void);
+
+/* While on, the next packet such a session writes does not return: its task
+ * sleeps inside wolfSSH_stream_send() with a block of the wolfSSL heap. */
+void     sshd_test_hold_send(bool on);
+bool     sshd_test_send_held(void);
+
+/* Run `hook` in each sshd_start() between building a context and publishing
+ * it; NULL ends that. And cache the host key as sshd_start() does (SSHD_*). */
+void     sshd_test_before_publish(void (*hook)(void));
+int      sshd_test_load_hostkey(void);
 
 /* Direct access to the per-conn RX ring. */
 size_t   sshd_test_ring_push(void *handle, const void *src, size_t n);
@@ -101,7 +129,7 @@ uint32_t sshd_test_auth_disconnect_reason(int passwd_rc);
  * A pre-auth session as on_accept makes one (#1838): a free slot, a wolfSSH
  * object on a context wired by the daemon's own sshd_ctx_wire(), bound to the
  * slot by conn_bind_ssh(), and the daemon's session task, started by
- * conn_spawn_task(). The task runs the pre-auth phase (the kill-deferred
+ * conn_start_task(). The task runs the pre-auth phase (the kill-deferred
  * section, the deadline, stop and kill requests, the not-checked disconnect,
  * closing the slot) and ends there: no shell. Two things are replaced. The
  * handshake: instead of wolfSSH_accept, one step hands `user` and `pw` to the
@@ -178,14 +206,14 @@ struct sshd_test_login {
     volatile int      end_phase;
 };
 bool     sshd_test_login_start(struct sshd_test_login *l);
-/* The slot is still held / still has its wolfSSH object. */
+/* The slot is still held (not CONN_FREE). Whether it still has its wolfSSH
+ * object: sshd_test_slot_has_ssh() above. */
 bool     sshd_test_slot_in_use(void *handle);
-bool     sshd_test_slot_has_ssh(void *handle);
 /* The pre-auth limit of sessions started from now on, in ms; 0: the daemon's. */
 void     sshd_test_set_preauth_ms(uint32_t ms);
-/* What sshd_stop() does to the open sessions (it needs a listener itself),
- * and the state right after it, read before any session task could run:
- * how many session tasks were asked to end, whether `handle`'s slot is
+/* What sshd_stop() does to the open sessions, and the state right after
+ * it, read before any session task could run (a caller on CPU 0): how many
+ * sessions were asked to end for the first time, whether `handle`'s slot is
  * still held and still has its wolfSSH object, and how many slots a
  * listener started at that moment could hand out. */
 struct sshd_test_stop {
@@ -195,12 +223,11 @@ struct sshd_test_stop {
     bool     ssh_kept;
 };
 void     sshd_test_stop_sessions(void *handle, struct sshd_test_stop *out);
-/* What a new connection does first: on_accept's reap of the slots whose
- * task is gone, then the new session task's release of what dead logged-in
- * sessions held. Returns the slots free after the reap. */
+/* What net_poll() and the end of a `kill` do, session_reap_poll(): notice
+ * the session tasks that are gone and start the release task. Then waits,
+ * 5 s at most, until no slot is CONN_ORPHAN. Returns the free slots. */
 uint32_t sshd_test_reap(void);
-/* Dead logged-in sessions whose shell session and I/O object were released
- * so far. */
+/* Sessions the release task has released so far (`sshd status` reaped=). */
 uint32_t sshd_test_orphans_released(void);
 /* The slot is held and has a shell session and I/O object recorded. */
 bool     sshd_test_slot_has_shell(void *handle);
@@ -219,13 +246,13 @@ struct sshd_test_buffered {
     bool     at_eof;        /* the stream is over and all of it was read */
 };
 void     sshd_test_buffered(void *handle, struct sshd_test_buffered *out);
-/* Called by the task that releases a session's shell session and shell I/O
- * object, between the steps that can be repeated and the release itself:
- * `where` says which release. NULL: none. A test stops the task there. */
-#define SSHD_TEST_AT_ORPHAN_RELEASE 1   /* sshd_orphans_release() */
-#define SSHD_TEST_AT_DETACH         2   /* conn_shell_detach() */
+/* Called by the task that releases a session (conn_release), between the
+ * step that can be repeated and the release itself: `where` says which
+ * task. NULL: none. A test stops the task there. */
+#define SSHD_TEST_AT_ORPHAN_RELEASE 1   /* the release task, after a kill */
+#define SSHD_TEST_AT_DETACH         2   /* the session's own task */
 void     sshd_test_set_release_hook(void (*hook)(int where));
-/* Dead sessions' shell sessions and I/O objects not released yet. */
+/* Killed sessions not released yet (slots in CONN_ORPHAN). */
 uint32_t sshd_test_orphans_waiting(void);
 #endif
 

@@ -980,6 +980,7 @@ static void test_virtqueue_add_two_distinct_buffers(void)
 #include "lwip/priv/tcp_priv.h"  /* tcp_listen_pcbs (#1415) */
 #include "../include/iperf3d.h"
 #if defined(NET_SSHD)
+#include "../include/task.h"         /* task_sleep_ms */
 #include "../net/ssh/sshd.h"
 #include "../net/ssh/sshd_test.h"
 #endif
@@ -3154,6 +3155,19 @@ static void t1415_start_all(void)
 #endif
 }
 
+#if defined(NET_SSHD)
+/* Sleeps: a session ends in its own task, which has idle priority. */
+static bool t1415_ssh_ended(void *ctx)
+{
+    (void)ctx;
+    struct sshd_stats st;
+    net_poll();
+    task_sleep_ms(2);
+    sshd_get_stats(&st);
+    return st.active == 0;
+}
+#endif
+
 static void t1415_stop_all(void)
 {
     tcp_shell_server_stop();
@@ -3161,6 +3175,8 @@ static void t1415_stop_all(void)
     iperf3d_stop();
 #if defined(NET_SSHD)
     sshd_stop();
+    /* The tests that follow take the slots (#1687). */
+    (void)test_wait_until("ssh sessions ended", t1415_ssh_ended, NULL, TEST_WAIT_S(5));
 #endif
     for (int i = 0; i < 20; i++) {
         net_poll();

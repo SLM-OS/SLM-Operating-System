@@ -33,6 +33,7 @@
 #include "shell_io.h"
 #include "task.h"
 #include "config.h"
+#include "kill_defer.h"
 #include "lua_slm.h"
 #include "spinlock.h"
 #include "string.h"
@@ -113,6 +114,8 @@ static void session_reset_defaults(struct shell_session *s)
     s->read_prefetch_pos = 0;
     s->read_prefetch_len = 0;
     s->read_after_cr = false;
+
+    s->task_token = 0;
 }
 
 void shell_session_init(void)
@@ -154,6 +157,9 @@ void shell_session_bind(struct task *t, struct shell_session *s)
     sessions_by_task[idx] = s;
     if (s) {
         s->owner_task = t;
+        if (t == task_current()) {
+            s->task_token = kill_defer_task_token();
+        }
     }
 }
 
@@ -256,11 +262,14 @@ uint32_t shell_session_pool_in_use(void)
     return n;
 }
 
-void shell_session_free(struct shell_session *s)
+void shell_session_task_killed(struct shell_session *s)
 {
-    if (!s || s == &console_session) {
-        return;
-    }
+    lua_slm_drop_task_states(s->task_token);
+    s->lua = NULL;
+}
+
+void shell_session_close_resources(struct shell_session *s)
+{
     /* Close any held xput fd before tearing down the session.
      * Without this, a peer that opens an `xput begin` and
      * disconnects before `xput finish` (or before a chunk-error
@@ -270,47 +279,25 @@ void shell_session_free(struct shell_session *s)
      * returns LFS_ERR_NOMEM. Run this OUTSIDE pool_lock — the
      * close path takes the LFS mount's own spinlock and we
      * don't want to nest. */
-    shell_session_close(s);
-    shell_session_release(s);
-}
-
-void shell_session_close(struct shell_session *s)
-{
-    if (!s || s == &console_session) {
-        return;
-    }
     shell_xput_session_close_for(s);
+    shell_bin_xfer_release_task(s->task_token);
     if (s->lua) {
         lua_slm_session_close((lua_State *)s->lua);
         s->lua = NULL;
     }
 }
 
-void shell_session_close_abandoned(struct shell_session *s)
+void shell_session_free(struct shell_session *s)
 {
     if (!s || s == &console_session) {
         return;
     }
-    shell_xput_session_close_for(s);    /* outside pool_lock, as above */
-    s->lua = NULL;                      /* not closed: #1578 */
-}
-
-void shell_session_release(struct shell_session *s)
-{
-    if (!s || s == &console_session) {
-        return;
-    }
+    shell_session_close_resources(s);
     irq_flags_t flags = spin_lock_irqsave(&pool_lock);
     s->in_use     = false;
     s->io         = NULL;
     s->owner_task = NULL;
     spin_unlock_irqrestore(&pool_lock, flags);
-}
-
-void shell_session_abandon(struct shell_session *s)
-{
-    shell_session_close_abandoned(s);
-    shell_session_release(s);
 }
 
 bool shell_interrupt_requested(void)

@@ -1634,6 +1634,20 @@ void shell_io_tcp_destroy(struct shell_io *io)
      * tick. */
 }
 
+void shell_io_tcp_abort(struct shell_io *io)
+{
+    if (!io) return;
+    struct tcp_shell_ctx *ctx = (struct tcp_shell_ctx *)io->ctx;
+    sys_prot_t lev = lwip_core_lock();
+    ctx->session = NULL;        /* as in shell_io_tcp_destroy */
+    mark_closed(ctx, "killed");
+    if (ctx->pcb) {
+        tcp_abort(ctx->pcb);    /* on_err() clears ctx->pcb */
+    }
+    ctx->shell_done = true;
+    lwip_core_unlock(lev);
+}
+
 uint32_t shell_io_tcp_active_count(void)
 {
     uint32_t n = 0;

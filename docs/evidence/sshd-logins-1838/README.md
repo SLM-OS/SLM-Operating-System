@@ -43,9 +43,9 @@ The directory holds five generations of files:
   board images were built from (clean tree, banners `51755bc76`), and
   `c67159f63`, which the live QEMU run was built from (banner
   `c67159f63`). The fix-proofs ran on `aa5af6525` and carry `round4-`.
-  Everything is under "Final code" below. **`main` has moved since**
-  (`7d639d1b8`, #1918, during the board runs) and that commit is not
-  merged in: see "State against `main`" there.
+  Everything is under "Final code before #1918" below. `main` moved
+  during the board runs (`7d639d1b8`, #1918); the merge of it and the
+  runs on the merged code are under "Merge of #1918".
 - **Round 2 code, `7ec06d77f`.** The code after review round 2: commits
   `6c1938014`, `099636168` and `7ec06d77f` on top of a merge of
   `origin/main` (`02eaf7c81`, #1901). Every gate, the live QEMU run and
@@ -71,7 +71,49 @@ The directory holds five generations of files:
   7 of 80 and 1 of 20 "no memory" results of `68a4f8485`, before the
   heap region.
 
-## Final code (`aa5af6525`; built as `51755bc76` and `c67159f63`, clean trees, 2026-12-27)
+## Merge of #1918 (`main` at `7d639d1b8`)
+
+The sections below this one were measured on trees without #1918. This
+section is about the merge commit that brings it in and the runs made on
+it.
+
+### Reconciliation with #1918
+
+#1918 and this branch both changed how a session's slot is released after
+a kill, what `sshd stop` does to a session and how a slot left by a dead
+task is handled. `main`'s design is the base of the merged code. "main"
+below means that #1918's code was taken as it is and this branch's
+version removed; "main + #1838" that #1918's code was taken and this
+change's additions put on top of it.
+
+| File, hunk group | Kept | Why |
+|---|---|---|
+| `sshd.c`: `struct sshd_conn`, slot states | main + #1838 | `state` (`CONN_FREE/OPEN/ENDING/ORPHAN`), `has_task`, `wolf`, `reap` from #1918 replace this branch's `in_use`, `owner`, `stopping`, `authed`. Added on top: `transport_lost`, `in_preauth`, `preauth_start`, `phase`, `auth_not_checked`, `pw_copy`, `test` (the login state the four reasons are read from, the absolute deadline, the password copy in the slot) |
+| `sshd.c`: opening, closing and releasing a slot (`conn_open_locked`, `conn_close_locked`, `conn_release`) | main + #1838 | #1918's functions. `conn_close_locked` also wipes `pw_copy` (C2); `conn_release` counts a release done by the release task as `reaped` and has the two test hook places |
+| `sshd.c`: a slot whose task was killed (`conn_task_killed`, `conn_reap_release`, the watch) | main | This branch's `conns_reap_locked`, the orphan list and `sshd_orphans_release` are removed, with the calls to them from `on_accept`, `sshd status`, `sshd start` and `sshd stop`. #1918's release task does the same job at once (from `net_poll` and at the end of a `kill`) and survives its own kill |
+| `sshd.c`: `sshd stop` | main + #1838 | #1918's body: marks each slot `CONN_ENDING`, resets the connection, works without a listener, prints "disconnected, each ends when its current command does". The loop is a function of its own (`sshd_end_sessions`) so that a test can run it without stopping the listener, and it counts the slots it marked |
+| `sshd.c`: `conn_abort` | main + #1838 | #1918's function; it also sets `transport_lost`, so a session before login sees a reset by a stop like any other lost connection, after the stop itself (C5: the reasons are asked in the order stop, kill, transport, deadline) |
+| `sshd.c`: calls into wolfSSH before login (`wolfSSH_accept`, the disconnect message) | main + #1838 | Each call is bracketed by #1918's `shell_io_ssh_wolf_begin/_end`, with #1918's 30 s kill bound. This branch's test step runs inside the same bracket |
+| `sshd.c`: the session before login (`sshd_session_preauth`, `conn_end_reason`, `sshd_session_end`) | this branch, on #1918's primitives | Kept as one outer kill-deferred section around #1918's per-call sections. With the per-call sections alone a kill between two calls ends the task where it stands: no `cancelled` count, no console line, no disconnect message, and the queued check's place found only by the queue's dead-task sweep. So main's mechanism cannot carry S1 and C7 (a kill is one of four reasons with one outcome in every phase) or C1 (a kill request ends the wait for the queue at the next look). The stop reason reads #1918's `CONN_ENDING`; after a kill request the task resets its connection (`conn_reset`), as a kill of a logged-in session does, and frees its slot with #1918's `conn_release(c, true)`. A forced stop is left to #1918's watch and release task |
+| `sshd.c`: the absolute deadline and the password copy in the slot | this branch | #1918 has neither (C4, C9; C2). They live in fields of the slot and are cleared by #1918's `conn_close_locked` |
+| `sshd.c`: attaching the shell after login (`conn_shell_attach`) | main + #1838 | #1918's steps (session and I/O object recorded in the slot under the lock). Added: when no shell session is free while killed sessions still wait for the release task, the attach is tried again for up to 1 s (the release task gives them back) |
+| `sshd.c`: starting the session task, `on_accept`, `sshd_start`, host-key change | main | #1918's code; test logins of this branch start through the same `conn_start_task` |
+| `sshd.c`, `sshd_test.h`: test hooks | this branch, rewritten | Rewritten on `state` and the release task: `sshd_test_reap` waits for the release task instead of running a reaper; this branch's duplicate `sshd_test_slot_has_ssh` removed in favour of #1918's |
+| `shell_session.c`, `shell_session.h` | main | #1918's `shell_session_close_resources` / `shell_session_free` / `shell_session_task_killed`; this branch's `shell_session_close`, `_close_abandoned`, `_release`, `_abandon` removed |
+| `lua_slm.c`, `lua_slm.h` | main | #1918's `lua_slm_drop_task_states`; this branch's `lua_slm_session_io_gone` removed |
+| `wolf_heap.c`, `wolf_heap.h` | both | #1918's owner API and this branch's large-allocation region and test watch do not overlap. One addition the merge needed: `wolf_heap_free_owner()` and the test's used-bytes count also walk the large region, or a task killed inside a wolfSSH call during a password check would leave its large allocations behind |
+| `lwip_slm.c` | main, comment extended | #1918's `net restart` code; the comment also says where a session before login notices the abort |
+| `kernel/CLAUDE.md` | main + one sentence | #1918's paragraph on the release task; the sentence on the pre-login section is added |
+| `docs/ssh.md` | main + #1838 | #1918's command table row and state table; the phase and reason table, "What a session holds" and the #1900 text rewritten for the merged code |
+| `kernel/tests/test_session_end.c` (#1918's tests) | main, unchanged | No test of #1918 was removed or changed |
+| `kernel/tests/test_passwd.c` (this branch's tests) | this branch, adapted | Three tests were written against this branch's reaper and orphan list and now drive #1918's release task: `test_slot_of_dead_session_task_is_given_back`, `test_dead_logged_in_sessions_give_everything_back`, `test_release_survives_a_kill_at_each_boundary` (its second boundary now kills #1918's release task) |
+
+Behaviour that changed for this branch through the merge: `sshd stop` and
+a kill reset a connection instead of closing it; the `[SSHD] stopped`
+line has #1918's wording; a slot left by a killed task is released by
+the release task at once, not at the next connection or `sshd` command.
+
+## Final code before #1918 (`aa5af6525`; built as `51755bc76` and `c67159f63`, clean trees, 2026-12-27)
 
 `images-sha256.txt` has the sha256 of each board image as built (the
 "Round 3" lines).
@@ -85,10 +127,11 @@ session to its task"). That commit changes image code (`sshd.c`,
 `session_reap.c`, `shell_session.c`) and conflicts with this branch in
 `kernel/net/ssh/sshd.c` (17 hunks), `kernel/src/shell_session.c`,
 `kernel/net/lwip_slm.c`, `kernel/net/ssh/wolf_heap.h`,
-`kernel/include/lua_slm.h`, `kernel/CLAUDE.md` and `docs/ssh.md`. It is
-not merged into this branch. So nothing in this directory was measured
-on a tree that contains #1918, and GitHub runs no CI on the branch while
-the conflict stands: the last CI result is the one on `aa5af6525`.
+`kernel/include/lua_slm.h`, `kernel/CLAUDE.md` and `docs/ssh.md`. It
+was not merged when the runs of this section were made, so nothing in
+this section was measured on a tree that contains #1918, and the last CI
+result before the merge is the one on `aa5af6525`. The merge and the
+runs on it are under "Merge of #1918" above.
 
 ### Gates
 

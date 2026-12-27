@@ -35,8 +35,8 @@ enum sshd_status_code {
 
 /*
  * Why a session that has not logged in yet must end now, in the order in
- * which the reasons are looked for (`sshd stop` also closes the TCP side,
- * so it is asked about first). The table of what each reason does in each
+ * which the reasons are looked for (`sshd stop` and a kill also reset
+ * the connection, so they are asked about first). The table of what each reason does in each
  * phase is in docs/ssh.md ("How a session ends before login").
  */
 enum sshd_end {
@@ -108,7 +108,11 @@ struct sshd_stats {
  * after the [RNG] refusal line; checked before anything else. */
 int sshd_start(uint16_t port);
 
-/* Stop accepting new connections + tear down any open sessions. */
+/* Stop accepting new connections and disconnect every open session. Does not
+ * wait for them: a session's own task frees the session and its slot, as soon
+ * as the command it runs returns, so `active` can stay above 0 for a while
+ * and those slots are not given to new connections (#1427). Also ends the
+ * sessions left when the listener is already closed. */
 int sshd_stop(void);
 
 /* Close the listen pcb and forget it, leaving open sessions alone.
@@ -134,7 +138,9 @@ const uint8_t *sshd_internal_public_key(void);
 
 /* Tell sshd to forget the cached host key so the next sshd_start
  * call re-reads it from disk (or regenerates if removed). Used by
- * `sshd regenerate-host-key`. */
+ * `sshd regenerate-host-key`. Closes the listener. Sessions that are still
+ * ending keep the wolfSSH context of the old key; it is freed with the last of
+ * them. */
 void sshd_invalidate_hostkey(void);
 
 #endif /* SSHD_H */

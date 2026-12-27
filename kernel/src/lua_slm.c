@@ -932,10 +932,11 @@ struct lua_state_slot {
     uint8_t draining;                   /* lua_msg_drain is running (#1697) */
     uint8_t closing;                    /* lua_slm_close is running (#1695) */
     struct lua_task_ctx *ctx;           /* Lua task owning the state, or NULL */
+    uint64_t owner;                     /* the task that made it, as a token */
     /* The task that runs this state for a remote session, or NULL (#1695),
      * and that session's io, or NULL once the session is over. Written under
-     * lua_state_slots_lock. A fix of #1578 (a session task killed inside
-     * `lua`) must clear both. */
+     * lua_state_slots_lock. lua_slm_drop_task_states() clears both for a
+     * killed session task before it frees the state's memory. */
     const struct task *session_task;
     struct shell_io *session_io;
     uint64_t closed_at;                 /* session seen closed; 0 = it is open */
@@ -1001,6 +1002,7 @@ static struct lua_state_slot *lua_state_slot_alloc(struct lua_task_ctx *ctx)
             slot->draining = 0;         /* set if killed in a callback */
             slot->closing = 0;
             slot->ctx = ctx;
+            slot->owner = kill_defer_task_token();
             slot->session_task = NULL;
             slot->session_io = NULL;
             slot->closed_at = 0;
@@ -1171,24 +1173,6 @@ static void lua_session_watch(lua_State *L, const struct task *task,
 {
     irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
     lua_session_watch_locked(lua_state_slot_by_tag(L), task, io);
-    spin_unlock_irqrestore(&lua_state_slots_lock, flags);
-}
-
-/* The session of `io` is over and its task never runs again (killed): end
- * the watch of every state that task ran for it, before `io` is freed.
- * lua_slm_poll_closed_sessions() would otherwise read the freed object and
- * stop a task slot that may be another task's by then. The state itself
- * stays as the kill left it (#1578). */
-void lua_slm_session_io_gone(const struct shell_io *io)
-{
-    if (io == NULL) return;
-    irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
-    for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
-        struct lua_state_slot *slot = &lua_state_slots[i];
-        if (slot->session_task != NULL && slot->session_io == io) {
-            lua_session_watch_locked(slot, NULL, NULL);
-        }
-    }
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
 }
 
@@ -2454,6 +2438,31 @@ static void lua_task_release(void *arg)
         ctx->bytecode = NULL;
     }
     __atomic_store_n(&ctx->active, 0, __ATOMIC_RELEASE);
+}
+
+/* As lua_task_release(), for the states of a shell session's task. */
+void lua_slm_drop_task_states(uint64_t token)
+{
+    if (token == 0 || token == KILL_DEFER_NO_TASK) {
+        return;
+    }
+    for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
+        struct lua_state_slot *slot = &lua_state_slots[i];
+        irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
+        const bool mine = slot->active && !slot->ctx && slot->owner == token;
+        if (mine) {
+            /* First: lua_slm_poll_closed_sessions() may run beside this. */
+            lua_session_watch_locked(slot, NULL, NULL);
+            slot->L = NULL;
+        }
+        spin_unlock_irqrestore(&lua_state_slots_lock, flags);
+        if (mine) {
+            lua_msg_subs_drop(slot->component_idx);
+            msg_router_unsubscribe_all(slot->component_idx);
+            (void)lua_heap_free_owner(lua_state_slot_owner(slot));
+            lua_state_slot_release(slot);
+        }
+    }
 }
 
 static void lua_task_entry(void *arg)

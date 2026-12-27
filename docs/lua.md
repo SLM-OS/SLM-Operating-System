@@ -96,8 +96,8 @@ Four limits remain:
   client left more input unread than the server's 8 KB buffer and the data
   waiting behind it can take. The server does not see the disconnect then,
   until a keepalive probe is answered with a reset. A `kill` of the
-  session's task ends the script sooner, but the session keeps one of the four
-  SSH places until `sshd stop` (#1802), which ends all other SSH sessions too.
+  session's task ends the script and the session sooner. The Lua state is then
+  dropped without its finalizers.
 - A client whose network disappears sends no disconnect. Over SSH, a script
   that prints nothing then goes on for about 12 minutes, until keepalive gives
   up ([`ssh.md`](ssh.md)). Over telnet it goes on for ever (#1801). An idle

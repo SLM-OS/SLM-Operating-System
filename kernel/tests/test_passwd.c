@@ -33,6 +33,7 @@
 #include "littlefs_slm.h"
 #include "kbuf.h"
 #include "sched.h"
+#include "session_reap.h"
 #include "shell_session.h"
 #include "smp.h"
 #include "sshd.h"
@@ -1099,7 +1100,7 @@ static void test_stop_during_queued_check(void)
     struct sshd_test_stop st = { 0 };
     l.send_fails = false;
     if (queued) {
-        l.send_fails = true;    /* the stop closes the TCP side */
+        l.send_fails = true;    /* the stop resets the connection */
         sshd_test_stop_sessions(l.handle, &st);
     }
     bool over = queued &&
@@ -1217,17 +1218,29 @@ static void test_kill_of_queued_session_keeps_nothing(void)
     TEST_ASSERT_EQUAL_INT(SSHD_PHASE_NOT_CHECKED, l.end_phase);
     TEST_ASSERT_EQUAL_UINT32(0u, ks.queued);
     TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_cancelled - before.sessions_cancelled);
-    /* The task did it all itself: nothing was left for the reaper. */
+    /* The task did it all itself: nothing was left for the release task. */
     TEST_ASSERT_EQUAL_UINT32(0u, after.sessions_reaped - before.sessions_reaped);
     TEST_ASSERT_EQUAL_UINT32(before.active, after.active);
     TEST_ASSERT_EQUAL_INT(PASSWD_OK, holder.rc);
+}
+
+/* Holds the release task (session_reap.h) just before it gives a killed
+ * session's slot back, while `release_hold` is set. */
+static volatile bool release_hold;
+
+static void release_hold_hook(int where)
+{
+    while (where == SSHD_TEST_AT_ORPHAN_RELEASE && release_hold) {
+        task_sleep_ms(5);
+    }
 }
 
 /*
  * A session task stopped in a way it cannot handle itself (task_kill, which
  * stops it at once wherever it is) leaves its slot and its place in the
  * queue behind. Both are found by the task's being gone and given back:
- * the slot by the next look at the slots, the place by the next caller.
+ * the slot by the release task (session_reap.h), the place by the next
+ * caller.
  */
 static void test_slot_of_dead_session_task_is_given_back(void)
 {
@@ -1253,17 +1266,22 @@ static void test_slot_of_dead_session_task_is_given_back(void)
     /* The password the session waits to have checked is in its slot, not on
      * the task's stack (C2): there before the kill, still there with the
      * task dead (a task stopped by force wipes nothing), and wiped by the
-     * reaper that gives the slot back. task_kill is the forced stop: it is
-     * what a `kill` ends in when its wait for the pre-auth section runs
-     * out, and it stops the task where it is. */
+     * release task that gives the slot back. task_kill is the forced stop:
+     * it is what a `kill` ends in when its wait for the pre-auth section
+     * runs out, and it stops the task where it is. The release task is held
+     * just before it closes the slot until the slot has been looked at. */
     bool copy_queued = queued && sshd_test_pw_copy_set(l.handle);
+    release_hold = true;
+    sshd_test_set_release_hook(release_hold_hook);
     int kill_rc = queued ? task_kill(l.task, l.generation) : -99;
     bool task_gone = queued &&
         wait_sleeping("killed session task gone", login_task_gone, &l,
                       TEST_WAIT_S(60)) >= 0;
     bool copy_dead = sshd_test_pw_copy_set(l.handle);
     bool held_dead = sshd_test_slot_in_use(l.handle);
-    /* sshd_get_stats looks at the slots. */
+    release_hold = false;
+    (void)sshd_test_reap();     /* the release task runs to its end */
+    sshd_test_set_release_hook(NULL);
     sshd_get_stats(&after);
     bool slot_free = !sshd_test_slot_in_use(l.handle);
     bool copy_after = sshd_test_pw_copy_set(l.handle);
@@ -1283,7 +1301,7 @@ static void test_slot_of_dead_session_task_is_given_back(void)
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_rc);
     uart_printf("  password copy in the slot: with the check queued %d, with "
                 "the task dead and the slot not yet reclaimed (held %d) %d, "
-                "after the reaper %d\n", (int)copy_queued, (int)held_dead,
+                "after the release task %d\n", (int)copy_queued, (int)held_dead,
                 (int)copy_dead, (int)copy_after);
     TEST_ASSERT_TRUE(task_gone);
     TEST_ASSERT_TRUE_MESSAGE(copy_queued,
@@ -1291,7 +1309,7 @@ static void test_slot_of_dead_session_task_is_given_back(void)
     TEST_ASSERT_TRUE_MESSAGE(held_dead && copy_dead,
         "the dead task's slot was not left as the kill found it");
     TEST_ASSERT_TRUE_MESSAGE(!copy_after,
-        "the reaper gave the slot back with the password still in it");
+        "the release task gave the slot back with the password still in it");
     TEST_ASSERT_TRUE_MESSAGE(slot_free,
         "the slot of a session task that is gone was not given back");
     TEST_ASSERT_EQUAL_UINT32(1u, after.sessions_reaped - before.sessions_reaped);
@@ -1551,7 +1569,7 @@ static void test_lost_client_gives_up_its_place_in_the_queue(void)
  * `sshd stop` while a session waits for its client's next message (after a
  * wrong password, asleep between two looks) is a stop, not a client that
  * went away (C5): counted as cancelled, not as a failed key exchange. The
- * stop has closed the TCP side, so the disconnect message is tried and not
+ * stop has reset the connection, so the disconnect message is tried and not
  * sent (C8). Before the fix the session, woken from its sleep, looked for
  * the end of the stream first and counted itself as kex_fail.
  */
@@ -1574,7 +1592,7 @@ static void test_stop_while_waiting_for_the_client_is_a_stop(void)
     task_sleep_ms(50);
     struct sshd_test_stop st = { 0 };
     if (answered) {
-        l.send_fails = true;    /* the stop closes the TCP side */
+        l.send_fails = true;    /* the stop resets the connection */
         sshd_test_stop_sessions(l.handle, &st);
     }
     bool over = answered &&
@@ -1622,11 +1640,14 @@ static bool login_task_gone(void *ctx)
  * Logged-in sessions whose tasks are dead (C2): every slot is taken by a
  * session that holds a shell session and a shell I/O object, and each
  * session task is then stopped by task_kill, as a `kill` of a task in the
- * shell does. Once by the look a new connection takes, once by `sshd
- * stop`: the slots, the shell sessions and the I/O objects come back, and
- * as many new logins as there are slots succeed. Before the fix a dead
- * logged-in session was skipped by both, and after SSHD_MAX_SESSIONS of
- * them no client could connect until a reboot.
+ * shell does. The release task of session_reap.h (#1918) gives the slots,
+ * the shell sessions and the I/O objects back, and as many new logins as
+ * there are slots succeed. Three times: with nothing else done, with what
+ * `sshd stop` does to the sessions done first, and with sshd_stop() itself
+ * called first, without a listener: a stop marks and resets the dead
+ * sessions' slots and must not keep the release task from them. Before
+ * the fix a dead logged-in session was never released, and after
+ * SSHD_MAX_SESSIONS of them no client could connect until a reboot.
  */
 static void test_dead_logged_in_sessions_give_everything_back(void)
 {
@@ -1646,7 +1667,7 @@ static void test_dead_logged_in_sessions_give_everything_back(void)
     bool ok[MODES] = { false };
     uint32_t free_after[MODES] = { 0 }, pool_held[MODES] = { 0 },
              pool_after[MODES] = { 0 }, released[MODES] = { 0 },
-             logins[MODES] = { 0 }, kills[MODES] = { 0 }, asked[MODES] = { 0 };
+             logins[MODES] = { 0 }, kills[MODES] = { 0 };
     bool full[MODES] = { false };
     uint32_t pool_before = shell_session_pool_in_use();
     /* Each shell I/O object is one kbuf region. */
@@ -1678,19 +1699,13 @@ static void test_dead_logged_in_sessions_give_everything_back(void)
             up = wait_sleeping("killed session task gone", login_task_gone,
                                &held[i], TEST_WAIT_S(60)) >= 0;
         }
-        if (mode == 0u) {
-            free_after[mode] = sshd_test_reap();    /* a new connection */
-        } else if (mode == 2u) {
+        if (mode == 2u) {
             (void)sshd_stop();                      /* no listener */
-            for (unsigned i = 0; i < N; i++) {
-                if (!sshd_test_slot_in_use(held[i].handle)) free_after[mode]++;
-            }
-        } else {
+        } else if (mode == 1u) {
             struct sshd_test_stop st = { 0 };       /* sshd stop */
             sshd_test_stop_sessions(NULL, &st);
-            free_after[mode] = st.free_slots;
-            asked[mode] = st.asked;
         }
+        free_after[mode] = sshd_test_reap();        /* the release task */
         pool_after[mode] = shell_session_pool_in_use();
         kbuf_after[mode] = kbuf_region_count();
         uart_printf("  kbuf regions (one per shell I/O object): %u before, "
@@ -1712,15 +1727,15 @@ static void test_dead_logged_in_sessions_give_everything_back(void)
         ok[mode] = up && after.active == before.active &&
                    after.sessions_reaped - before.sessions_reaped == N;
         uart_printf("  %u logged-in sessions killed, then %s: all slots were "
-                    "taken %d, %u killed, %u asked to end; %u of %u slots "
-                    "free, shell sessions in use %u -> %u -> %u, %u orphans "
+                    "taken %d, %u killed; %u of %u slots "
+                    "free, shell sessions in use %u -> %u -> %u, %u "
                     "released, reaped +%u; then %u of %u new logins\n",
                     (unsigned)N,
-                    mode == 0u ? "a new connection's look"
+                    mode == 0u ? "the release task alone"
                     : mode == 1u ? "what sshd stop does to the sessions"
                                  : "sshd_stop() with no listener",
                     (int)full[mode], (unsigned)kills[mode],
-                    (unsigned)asked[mode], (unsigned)free_after[mode],
+                    (unsigned)free_after[mode],
                     (unsigned)N, (unsigned)pool_before,
                     (unsigned)pool_held[mode], (unsigned)pool_after[mode],
                     (unsigned)released[mode],
@@ -1743,7 +1758,6 @@ static void test_dead_logged_in_sessions_give_everything_back(void)
         TEST_ASSERT_EQUAL_UINT32(N, released[mode]);
         TEST_ASSERT_TRUE_MESSAGE(kbuf_after[mode] == kbuf_before,
             "the shell I/O object of a dead logged-in session was not freed");
-        TEST_ASSERT_EQUAL_UINT32(0u, asked[mode]);
         TEST_ASSERT_TRUE_MESSAGE(logins[mode] == N,
             "not every slot took a new login after the dead sessions");
         TEST_ASSERT_TRUE(ok[mode]);
@@ -1860,7 +1874,7 @@ static void how_do(enum end_how how, struct sshd_test_login *l)
     struct sshd_test_stop st = { 0 };
     switch (how) {
     case HOW_STOP:
-        l->send_fails = true;       /* the stop closes the TCP side */
+        l->send_fails = true;       /* the stop resets the connection */
         sshd_test_stop_sessions(l->handle, &st);
         break;
     case HOW_KILL:
@@ -2050,9 +2064,15 @@ static void test_reason_to_end_found_inside_an_accept_step(void)
                     in_step.recv_before, in_step.recv_after,
                     (unsigned)in_step.left.ring_bytes, (unsigned)l.auth_calls,
                     (unsigned)runs);
+        /* The unread bytes stay in the ring, not handed to wolfSSH, except
+         * after a stop: that resets the connection and throws them away
+         * itself (conn_abort, #1918). */
+        const bool ring_ok = (cases[i].how == HOW_STOP)
+            ? (in_step.left.ring_bytes == 0u)
+            : (in_step.left.ring_bytes >= 2u);
         if (!ok || l.auth_answer != answer || runs != 0u ||
             in_step.recv_before != 2 || in_step.recv_after != -1 ||
-            in_step.left.ring_bytes < 2u) {
+            !ring_ok) {
             bad++;
         }
     }
@@ -2270,14 +2290,20 @@ static void test_lost_connection_with_unread_bytes_leaves_the_queue(void)
 /* ---- round 3: a task killed between two steps of a release (C4) ---- */
 
 static struct {
-    struct task *volatile target;   /* the task to stop in the hook */
+    struct task *volatile target;   /* the task to stop in the hook; NULL:
+                                       whichever task gets there first */
     volatile int  where;            /* SSHD_TEST_AT_* to stop at */
     volatile bool reached;
+    struct task *volatile task;     /* the task that was stopped */
+    volatile uint32_t generation;
 } rel;
 
 static void rel_hook(int where)
 {
-    if (where != rel.where || task_current() != rel.target) return;
+    if (where != rel.where || rel.reached) return;
+    if (rel.target != NULL && task_current() != rel.target) return;
+    rel.task = task_current();
+    rel.generation = task_current()->generation;
     rel.reached = true;
     for (;;) {
         task_sleep_ms(5);           /* until the test kills this task */
@@ -2290,41 +2316,29 @@ static bool rel_reached(void *ctx)
     return rel.reached;
 }
 
-static struct {
-    struct task *task;
-    uint32_t     generation;
-} reaper;
-
-static void reaper_entry(void *arg)
-{
-    (void)arg;
-    (void)sshd_test_reap();         /* stopped in rel_hook */
-}
-
-static bool reaper_gone(void *ctx)
+static bool rel_task_gone(void *ctx)
 {
     (void)ctx;
     return kill_defer_task_gone(
-        kill_defer_task_token_of(reaper.task, reaper.generation));
+        kill_defer_task_token_of(rel.task, rel.generation));
 }
 
 /*
  * The ownership rule (docs/ssh.md, "What a session holds"): a task that
  * dies between two steps of a release leaves everything where the next
- * look finds it. Two boundaries, each with a task stopped (task_kill) right
- * at it:
+ * release finds it. Two boundaries, each with a task stopped (task_kill)
+ * right at it:
  *
- * 1. the task that releases what a dead logged-in session left
- *    (sshd_orphans_release), after it has closed what the shell session
- *    held and before it gives the shell session and the I/O object back.
- *    Before the fix it had taken the entry out of the table first: nobody
- *    could find the two again.
- * 2. a logged-in session's own task in its teardown (conn_shell_detach), at
- *    the same point. Before the fix it had cleared the slot's record of
- *    both first.
+ * 1. the release task of session_reap.h, which releases what a dead
+ *    logged-in session left (conn_release), after it has closed what the
+ *    shell session held and before it gives the shell session, the I/O
+ *    object and the slot back.
+ * 2. a logged-in session's own task in its teardown (conn_release), at the
+ *    same point.
  *
- * In both cases the next look gives back the shell session (pool count) and
- * the I/O object (kbuf regions), once.
+ * In both cases a new release task gives back the shell session (pool
+ * count) and the I/O object (kbuf regions), once. (Before #1918 this
+ * branch had a reaper of its own, and these were its two boundaries.)
  */
 static void test_release_survives_a_kill_at_each_boundary(void)
 {
@@ -2350,27 +2364,16 @@ static void test_release_survives_a_kill_at_each_boundary(void)
         bool up = sshd_test_login_start(&s) &&
             wait_sleeping("session logged in", login_holding, &s,
                           TEST_WAIT_S(120)) >= 0;
-        struct task *victim = NULL;
-        uint32_t victim_gen = 0;
         if (up && b == 0u) {
-            /* The session's task dies; a second task starts the release
+            /* The session's task dies; the release task starts the release
              * of what it left and is stopped inside it. */
+            rel.where  = SSHD_TEST_AT_ORPHAN_RELEASE;
+            rel.target = NULL;
+            sshd_test_set_release_hook(rel_hook);
             up = task_kill(s.task, s.generation) == TASK_KILL_OK &&
                  wait_sleeping("session task gone", login_task_gone, &s,
                                TEST_WAIT_S(60)) >= 0;
-            reaper.task = up ? task_create("sshd_reaper", reaper_entry, NULL)
-                             : NULL;
-            up = up && reaper.task != NULL;
-            if (up) {
-                reaper.generation = reaper.task->generation;
-                rel.where  = SSHD_TEST_AT_ORPHAN_RELEASE;
-                rel.target = reaper.task;
-                sshd_test_set_release_hook(rel_hook);
-                task_set_affinity(reaper.task, 0);
-                scheduler_add_task(reaper.task);
-                victim = reaper.task;
-                victim_gen = reaper.generation;
-            }
+            session_reap_poll();
         } else if (up) {
             /* The session ends by itself and is stopped in its teardown. */
             rel.where  = SSHD_TEST_AT_DETACH;
@@ -2379,30 +2382,24 @@ static void test_release_survives_a_kill_at_each_boundary(void)
             struct sshd_test_stop st = { 0 };
             s.send_fails = true;
             sshd_test_stop_sessions(s.handle, &st);
-            victim = s.task;
-            victim_gen = s.generation;
         }
         up = up && wait_sleeping("task at the boundary", rel_reached, NULL,
                                  TEST_WAIT_S(60)) >= 0;
         /* At the boundary nothing is given back yet, and all of it is on
-         * record: in the table of the dead sessions' things, or the slot. */
+         * record in the slot, which waits for the release task (1) or is
+         * still the session's (2). */
         pool[b][1] = shell_session_pool_in_use();
         kbuf[b][1] = kbuf_region_count();
         waiting[b] = sshd_test_orphans_waiting();
-        held_at_kill[b] = (b == 0u) ? (waiting[b] == 1u)
-                                    : sshd_test_slot_has_shell(s.handle);
+        held_at_kill[b] = sshd_test_slot_has_shell(s.handle) &&
+                          waiting[b] == ((b == 0u) ? 1u : 0u);
         if (up) {
-            up = task_kill(victim, victim_gen) == TASK_KILL_OK;
-            if (b == 0u) {
-                up = up && wait_sleeping("releasing task gone", reaper_gone,
-                                         NULL, TEST_WAIT_S(60)) >= 0;
-            } else {
-                up = up && wait_sleeping("session task gone", login_task_gone,
-                                         &s, TEST_WAIT_S(60)) >= 0;
-            }
+            up = task_kill(rel.task, rel.generation) == TASK_KILL_OK &&
+                 wait_sleeping("task at the boundary gone", rel_task_gone,
+                               NULL, TEST_WAIT_S(60)) >= 0;
         }
         sshd_test_set_release_hook(NULL);
-        uint32_t free_slots = sshd_test_reap();     /* the next look */
+        uint32_t free_slots = sshd_test_reap();     /* a new release task */
         (void)sshd_test_reap();                     /* and one more: no
                                                        second release */
         pool[b][2] = shell_session_pool_in_use();

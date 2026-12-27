@@ -37,6 +37,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "wolf_heap.h"
+
+#include "kill_defer.h"
 #include "pmm.h"
 #include "spinlock.h"
 #include "string.h"
@@ -84,8 +87,9 @@
 
 struct wolf_block {
     uint32_t           magic;     /* WOLF_HEAP_MAGIC when live */
-    uint32_t           is_free;
-    size_t             size;      /* user-visible bytes (excludes header) */
+    uint16_t           is_free;
+    uint16_t           owner;     /* wolf_heap_own_begin()'s, or 0 */
+    size_t             size;     /* user-visible bytes (excludes header) */
     struct wolf_block *prev;
     struct wolf_block *next;
 };
@@ -95,6 +99,20 @@ static struct wolf_block *g_large_head;  /* region for large requests */
 static struct wolf_block *g_head;        /* everything else */
 static bool              g_inited;
 static DEFINE_SPINLOCK(g_lock);
+/* The task that allocates for owner i + 1 now, or 0. A token names one task
+ * for good, so one left by a killed task matches no other. */
+static uint64_t          g_owner_task[WOLF_HEAP_OWNERS];
+
+static uint16_t current_owner_locked(void)
+{
+    const uint64_t self = kill_defer_task_token();
+    for (uint16_t i = 0; self != KILL_DEFER_NO_TASK && i < WOLF_HEAP_OWNERS; i++) {
+        if (g_owner_task[i] == self) {
+            return (uint16_t)(i + 1u);
+        }
+    }
+    return 0;
+}
 
 static bool wolf_heap_init_locked(void)
 {
@@ -156,6 +174,7 @@ static void *alloc_from(struct wolf_block *head, size_t size)
                 b->size       = size;
             }
             b->is_free = 0u;
+            b->owner = current_owner_locked();
             return (void *)((uint8_t *)b + sizeof(struct wolf_block));
         }
         b = b->next;
@@ -271,11 +290,68 @@ void *wolf_heap_alloc(size_t size)
     return p;
 }
 
+size_t wolf_heap_used_for_test(void)
+{
+    size_t used = 0;
+    irq_flags_t flags = spin_lock_irqsave(&g_lock);
+    /* Both regions (#1838): the one for large requests, then the rest. */
+    for (const struct wolf_block *b = g_large_head; b != NULL; b = b->next) {
+        used += b->is_free ? 0u : b->size;
+    }
+    for (const struct wolf_block *b = g_head; b != NULL; b = b->next) {
+        used += b->is_free ? 0u : b->size;
+    }
+    spin_unlock_irqrestore(&g_lock, flags);
+    return used;
+}
+
 void wolf_heap_free(void *p)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_lock);
     free_locked(p);
     spin_unlock_irqrestore(&g_lock, flags);
+}
+
+static void set_owner_task(uint16_t owner, uint64_t token)
+{
+    if (owner == 0u || owner > WOLF_HEAP_OWNERS) return;
+    irq_flags_t flags = spin_lock_irqsave(&g_lock);
+    g_owner_task[owner - 1u] = token;
+    spin_unlock_irqrestore(&g_lock, flags);
+}
+
+void wolf_heap_own_begin(uint16_t owner)
+{
+    set_owner_task(owner, kill_defer_task_token());
+}
+
+void wolf_heap_own_end(uint16_t owner)
+{
+    set_owner_task(owner, 0u);
+}
+
+void wolf_heap_free_owner(uint16_t owner)
+{
+    if (owner == 0u) return;
+    wolf_heap_own_end(owner);
+    for (;;) {
+        irq_flags_t flags = spin_lock_irqsave(&g_lock);
+        /* Both regions (#1838): scrypt's buffer is in the large one. */
+        struct wolf_block *b = g_large_head;
+        while (b != NULL && (b->is_free || b->owner != owner)) {
+            b = b->next;
+        }
+        for (struct wolf_block *s = g_head; b == NULL && s != NULL; s = s->next) {
+            if (!s->is_free && s->owner == owner) b = s;
+        }
+        spin_unlock_irqrestore(&g_lock, flags);
+        if (b == NULL) return;
+        /* Keys, or up to 32 MB of a password hash: wiped without the lock.
+         * The block is live and its owner is gone, so it stays as it is. */
+        void *p = (uint8_t *)b + sizeof(struct wolf_block);
+        secure_zero(p, b->size);
+        wolf_heap_free(p);
+    }
 }
 
 void *wolf_heap_realloc(void *p, size_t size)

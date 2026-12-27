@@ -110,9 +110,9 @@ exists or not. OpenSSH prints
 `Received disconnect from <board-ip> port 2222:12:` (`:7:` for no
 memory), and the login can be tried again; the console line starts with
 `[SSHD] conn <n>: password not checked`. A login that a `kill` ended
-is sent `:11:`. One that `sshd stop` ended sees only its connection
-closed: the stop closes the TCP side first, so the message cannot be
-sent. Every such message is one attempt, and the console says what
+is sent `:11:` and then has its connection reset. One that `sshd stop`
+ended sees only its connection reset: the stop resets it first, so the
+message cannot be sent. Every such message is one attempt, and the console says what
 became of it (`disconnect message sent` or `not sent`); the reasons a
 login can be ended for, with the counter and console line of each, are
 in [How a session ends before login](#how-a-session-ends-before-login).
@@ -136,7 +136,7 @@ the Pi 5 it is on the SD card (#1551).
 | `passwd <name> <new-password>` | Set a user's password; the old one is not asked for. Open sessions are not ended |
 | `deluser <name>` | Remove a user; refuses to remove the last one. Open sessions of that user are not ended (`sshd stop` ends all) |
 | `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
-| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also ends every open SSH session: it closes each one's TCP connection and asks its task to end, and prints `[SSHD] stopped; N session(s) asked to end`; a session's slot is free once its task has finished, so `active=` can still show it for a moment (a session that waits for its client or for its password check's turn looks for the request after each 10 ms sleep, and then needs CPU 0 like any other task; one whose scrypt derivation is running finishes it first, up to one check's time; one in a shell finishes the running command), and a `start` right after a `stop` never reuses a slot whose task still runs. A `start` on the same port within about 2 minutes of a `stop` that closed connections usually fails with `sshd: listen on port 2222 failed` (error -4): lwIP keeps a connection it closed in TIME_WAIT for that long and the listener does not set address reuse (#1900, the same on `main`). In the control run on pi-5-2 (2026-12-27: a stop that closed one open shell session and one connection that had sent nothing; on the `main` build no login was in flight at the stop) a `start` 5 s and 60 s after the stop was refused and one 125 s after it worked, on a `main` build (`02eaf7c81`) and on a build of this change (`7ec06d77f`) alike; over the whole run 8 of 8 starts within 120 s of a stop were refused (6 on the build of this change, 2 on `main`) and 5 of 5 at about 125 s worked (`docs/evidence/sshd-logins-1838/pi-5-2-7ec06d77f-stop-start-times.txt`). On jetson-nano-2 with the same build, 6 of 6 starts within 62 s of three stops were refused and 3 of 3 at about 125 s worked (`jetson-nano-2-7ec06d77f-stop-start-times.txt` there). On build `51755bc76` no early start was tried: the one start on each board, 129 s (jetson-nano-2) and 131 s (pi-5-2) after a stop, worked (`boards-51755bc76-stop-and-restart-times.txt`). In earlier board runs 10 of 13 starts within 120 s were refused; the three that worked came within seconds of a stop, and why those stops left the port free was not established. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed, `pw_not_checked=` once a login's password check could not be done (#1838), and `cancelled=` / `reaped=` once a login was ended before authentication by `stop` or a `kill`, or the slot of a session task that was gone (before or after login) had to be closed for it; a logged-in session whose task was killed gets its slot, shell session and shell I/O object back at the next connection, `status`, `start` or `stop` (#1838; its Lua state is not closed, #1578) |
+| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also disconnects every open SSH session (it resets each connection) and prints `[SSHD] stopped; N session(s) disconnected, each ends when its current command does`. It does not wait for them: each session's task ends as soon as the command it runs returns, and `active=` counts it until then. A session that has not logged in ends at its next look: one that waits for its client or for its password check's turn looks after each 10 ms sleep, and then needs CPU 0 like any other task; one whose scrypt derivation is running finishes it first, up to one check's time (#1838). A `start` right after a `stop` never reuses a slot whose task still runs. `status` counts sessions (`active=`) but does not list them. To end one session, `kill` its task (`sshd-<N>` in `tasks`); `telnetd kick` covers telnet sessions only. `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed, `pw_not_checked=` once a login's password check could not be done (#1838), and `cancelled=` / `reaped=` once a login was ended before authentication by `stop` or a `kill`, or a session whose task was killed (before or after login) had to be released by the release task. A `start` on the same port soon after a `stop`: see [Start after a stop](#start-after-a-stop-1900) |
 | `sshd fingerprint` | The host key's SHA-256 fingerprint |
 | `sshd regenerate-host-key` | Make and save a new host key. Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console. If the key cannot be saved the command fails and sshd keeps the old key; if only the last sync of the rename failed, the card may already hold the new key, so the fingerprint can change at the next boot. The command also returns an error when the new key was saved but its `.pub` file was not |
 
@@ -341,7 +341,7 @@ TCP SYN on 2222  | net_pump (lwIP)   |
    --------->   |  on_accept         |   tcp_accept callback
                 +---------+---------+
                           |
-                          | alloc_conn_locked (g_conns[4])
+                          | conn_open_locked (g_conns[4])
                           | wolfSSH_new(g_ctx)
                           | task_create("sshd-N") → CPU 0, TASK_PRIORITY_IDLE
                           v
@@ -371,9 +371,29 @@ tcp_recv cb     |                   |  (single writer = net_pump)
                             |
                             v
                 +---------+---------+
-                | unbind + destroy + conn_close_locked + task_exit |
-                +---------------------+
+                | unbind + conn_release (io, session, WOLFSSH, slot) |
+                | + task_exit                                        |
+                +----------------------------------------------------+
 ```
+
+Only the session's own task frees its WOLFSSH object and slot (`conn_release`).
+The slot's state says who acts next:
+
+| State | Meaning |
+|---|---|
+| `CONN_FREE` | May be given to a new connection |
+| `CONN_OPEN` | A session runs |
+| `CONN_ENDING` | `sshd stop` asked for the end and aborted the connection. The session's task finds it closed at its next read or write, and releases the slot (#1427) |
+| `CONN_ORPHAN` | The task was killed. The slot went to the release task (`kernel/src/session_reap.c`), which aborts the connection and runs the same `conn_release` (#1802) |
+
+A task killed by force inside a wolfSSH call leaves its object half changed, so
+`wolfSSH_free` cannot walk it. Each block that a session allocates in wolfSSH
+carries the slot's number in `wolf_heap.c`, and the release task wipes and
+frees the session's blocks by that (`wolf_heap_free_owner`).
+
+A session keeps the wolfSSH context it was made from. `sshd
+regenerate-host-key` closes the listener and detaches the current context, and
+the last session made from it frees it.
 
 A connection must finish KEX and password auth within 60 s
 (`SSHD_PREAUTH_TIMEOUT_S` in `sshd.c`; both run inside
@@ -394,7 +414,7 @@ looked for in this order, and each stays true once it is:
 
 | Reason | Is true when |
 |---|---|
-| stop | `sshd stop` (or `sshd regenerate-host-key`, which stops the daemon) marked the session; the stop has also closed its TCP connection |
+| stop | `sshd stop` marked the session's slot `CONN_ENDING`; the stop has also reset its TCP connection (`conn_abort()`, #1918) |
 | kill | a `kill` of the session's task is on record (the task is inside a kill-deferred section, so the kill is a request until the session has cleaned up) |
 | transport | the TCP connection is gone: lwIP reported an error on it (a reset, a keepalive without an answer, the abort `net restart` does), or the client closed its side. Bytes received and not read yet do not change that: before login a client that has closed cannot be answered usefully, and a session that waits for its password check does not read |
 | deadline | 60 s have passed since the session began |
@@ -413,15 +433,28 @@ hook and the callback ask too.
 What happens is decided by the reason alone (`sshd_session_end()`); the
 phase only picks the end of the console line.
 
-| Reason | Counter in `sshd status` | Disconnect message | Console line |
-|---|---|---|---|
-| stop | `cancelled` | reason 11 tried; not sent, since the stop has closed the TCP side | `[SSHD] conn <n>: ended before login: sshd stop, <phase>` |
-| kill | `cancelled` | reason 11 tried; normally sent, the connection is open | `... ended before login: its task was killed, <phase>` |
-| transport | `kex_fail` | none tried | `... ended before login: the connection was lost or closed by the client, <phase>` |
-| deadline | `kex_fail` and `timeouts` | reason 12 tried | `... ended before login: no login before its deadline of 60000 ms, <phase>` |
+| Reason | Counter in `sshd status` | Disconnect message | How the connection ends | Console line |
+|---|---|---|---|---|
+| stop | `cancelled` | reason 11 tried; not sent, since the stop has reset the connection | reset by the stop | `[SSHD] conn <n>: ended before login: sshd stop, <phase>` |
+| kill | `cancelled` | reason 11 tried; normally sent, the connection is open | reset by the session task after the message, as a kill of a logged-in session resets it | `... ended before login: its task was killed, <phase>` |
+| transport | `kex_fail` | none tried | gone already | `... ended before login: the connection was lost or closed by the client, <phase>` |
+| deadline | `kex_fail` and `timeouts` | reason 12 tried | closed | `... ended before login: no login before its deadline of 60000 ms, <phase>` |
+
+A stop and a kill also lose the connection, so more than one reason holds
+then; the order above is what makes the stop or the kill the reason that
+is counted and printed.
+
+The whole phase runs in one kill-deferred section
+(`sshd_session_preauth()`), with the per-call section that every call into
+wolfSSH has (#1918, `shell_io_ssh_wolf_begin()`) nested in it. With the
+per-call sections alone, a kill between two calls would end the task where
+it stands: no counter, no console line, nothing sent. A session task that
+is stopped by force all the same (a kill that waited out its bound) is
+released like a killed logged-in session, by the release task
+([What a session holds](#what-a-session-holds)).
 
 Every disconnect message is best effort: one attempt, no waiting, and the
-connection is closed right after it. A second console line says what
+connection is closed or reset right after it. A second console line says what
 became of the attempt: `[SSHD] conn <n>: disconnect message sent, reason
 <r>` (lwIP took the bytes; not proof that the client read them) or
 `[SSHD] conn <n>: disconnect message (reason <r>) not sent: the
@@ -467,59 +500,76 @@ reason to end:
   SSH). Counter `kex_fail`; sshd sends nothing of its own; console line
   `[SSHD] conn <n>: wolfSSH_accept fatal err=<e> (<name>)`.
 - **The task was killed before the session began.** Counter `cancelled`;
-  nothing is sent; console line `[SSHD] conn <n>: ended before login: its
-  task was killed, before the session began`.
+  nothing is sent, the connection is reset; console line `[SSHD] conn <n>:
+  ended before login: its task was killed, before the session began`.
 
 After login none of this applies: a logged-in session ends when its shell
-does, when its client goes away or at `sshd stop`, and the deadline no
-longer counts.
+does, when its client goes away, at `sshd stop` or at a `kill` of its
+task, and the deadline no longer counts.
 
 ### What a session holds
 
-The rule: everything a session holds can be found from its connection
-slot until it is released, and each release clears the slot's record of
-the thing in the same interrupts-masked section (`g_mod_lock`) as the
-release. A kill takes effect only when the task is switched out, which
-cannot happen inside such a section. So at whatever instant a session
-task dies, each thing is either still on record, and the daemon releases
-it, or released and no longer on record; nothing is released twice and
-nothing is lost. Work that cannot be done with interrupts masked (closing
-an upload file, ending a Lua session watch) is done first, with the
-record still in place, and can be repeated safely by whoever finishes the
-job.
+Who releases what is the design of #1802 and #1918, described above: only
+the session's own task frees its slot (`conn_release()`), and a task that
+was killed, at whatever instant, is replaced by the release task
+(`kernel/src/session_reap.c`), which runs the same `conn_release()`.
+`conn_release()` first closes what the shell session holds (an upload
+file, the Lua state), which can sleep and can be repeated, and then gives
+everything else back in one interrupts-masked section (`g_mod_lock`)
+together with the end of the watch on the task, so nothing is released
+twice. What this change (#1838) adds to the slot is the password copy and
+the login's state; the password queue keeps its own record.
 
-| Held | Recorded in | Released by the task | Released if the task is gone |
+| Held | Recorded in | Released by the task | Released if the task was killed |
 |---|---|---|---|
-| connection slot | `in_use` | `conn_close_locked()` | `conns_reap_locked()`, which calls it |
-| wolfSSH object, and the context it was made from | `ssh`, `ctx` | `conn_close_locked()` | the same |
-| TCP connection | `pcb` | `conn_close_locked()` | the same |
-| received buffer that did not fit the ring yet | `rx_pending` | `conn_close_locked()` | the same |
-| copy of the password being checked | `pw_copy` (in the slot, not on the task's stack) | wiped by the user-auth callback when the check returns, and again by `conn_close_locked()` | wiped by `conn_close_locked()` |
-| place in the password queue | the queue's own entry, with the task's identity | given up when the wait ends | dropped by the queue when it finds the task gone (`kill_defer_task_gone`), before any caller is refused for a full queue |
-| the turn itself (32 MB during a derivation) | the queue's mutex | given back when the derivation returns | cannot happen: the holder of the turn cannot be killed |
-| shell session and shell I/O object (after login) | `sess`, `io`, set together | `conn_shell_detach()`: close first, then release both and clear both in one section | `conns_reap_locked()` moves both to a list of orphans; `sshd_orphans_release()` closes them and releases them the same way |
+| connection slot | `state` (not `CONN_FREE`) | `conn_release()` → `conn_close_locked()` | the release task: `conn_reap_release()` → `conn_release()` (#1918); counted as `reaped` |
+| wolfSSH object, and the context it was made from | `ssh`, `ctx` | `conn_close_locked()` | the same; if the task died inside a wolfSSH call, the object's memory is freed by owner (`wolf_heap_free_owner()`, #1918), in both regions of the wolfssl heap |
+| TCP connection | `pcb` | closed by `conn_close_locked()`; reset first after a stop or a kill request (`conn_abort()`) | reset by `conn_reap_release()` |
+| received buffer that did not fit the ring yet | `rx_pending` | `conn_close_locked()` | `conn_abort()` |
+| copy of the password being checked (#1838) | `pw_copy` (in the slot, not on the task's stack) | wiped by the user-auth callback when the check returns, and again by `conn_close_locked()` | wiped by `conn_close_locked()`, run by the release task |
+| place in the password queue (#1838) | the queue's own entry, with the task's identity | given up when the wait ends | dropped by the queue when it finds the task gone (`kill_defer_task_gone`), before any caller is refused for a full queue |
+| the turn itself (32 MB during a derivation) (#1838) | the queue's mutex | given back when the derivation returns | cannot happen: the holder of the turn cannot be killed |
+| shell session and shell I/O object (after login) | `sess`, `io` | `conn_release()` | the release task's `conn_release()` (#1918); the Lua state is dropped by `shell_session_task_killed()` |
 
-`conns_reap_locked()` and `sshd_orphans_release()` run at every new
-connection and at `sshd status`, `sshd start` and `sshd stop`; a stop
-runs them whether or not a listener is up. A slot closed that way counts
-as `reaped`. One releaser works on the orphan list at a time; if that
-task is itself killed half way, the next one takes over, repeats the
-closing steps and does the release. Not given back: the Lua state of a
-killed logged-in session (#1578) and what a killed task held outside sshd
+The release task is started by `session_reap_poll()`, which `net_poll()`
+and the end of every `kill` call; `sshd stop` marks and resets a killed
+session's slot too and leaves the release to that task. If the release
+task is itself killed half way, a new one repeats the closing steps and
+does the release. Not given back: what a killed task held outside sshd
 (#1500).
 
-Tests: `test_kill_of_queued_session_keeps_nothing` and
+Tests of #1918: `kernel/tests/test_session_end.c`. Tests of what this
+change adds: `test_kill_of_queued_session_keeps_nothing` and
 `test_slot_of_dead_session_task_is_given_back` (the password copy is
-there while the check waits and is zero after the slot is reclaimed, also
-when the task was stopped by force and never ran again),
+there while the check waits and is zero after the slot is released, also
+when the task was stopped by force inside its wait and never ran again),
 `test_release_survives_a_kill_at_each_boundary` (a task killed between
 the closing steps and the release, in a session's own teardown and in the
-orphan release), `test_dead_logged_in_sessions_give_everything_back`
-(also with a stop when no listener is up).
+release task), `test_dead_logged_in_sessions_give_everything_back`
+(every slot held by a killed session, also with a stop when no listener
+is up; then a login on every slot).
+
+### Start after a stop (#1900)
+
+Until #1918 `sshd stop` closed each connection, and lwIP kept a closed
+connection in TIME_WAIT for about 2 minutes; the listener does not set
+address reuse, so a `start` on the same port in that time usually failed
+with `sshd: listen on port 2222 failed` (error -4). Measured on builds
+from before the merge of #1918: on pi-5-2 (2026-12-27) 8 of 8 starts
+within 120 s of a stop were refused (6 on a build of this change,
+`7ec06d77f`, 2 on a `main` build, `02eaf7c81`) and 5 of 5 at about 125 s
+worked (`docs/evidence/sshd-logins-1838/pi-5-2-7ec06d77f-stop-start-times.txt`);
+on jetson-nano-2 6 of 6 starts within 62 s were refused and 3 of 3 at
+about 125 s worked (`jetson-nano-2-7ec06d77f-stop-start-times.txt`
+there). Since #1918 a stop resets the connections instead, which leaves
+nothing in TIME_WAIT. A session that ended by itself shortly before the
+stop (a client that logged out, a login that failed) was still closed,
+not reset, and can hold the port the same way (#1900 stays open for
+that).
 
 Concurrency knobs:
 
-- `g_mod_lock` (module spinlock) — protects `g_conns[]` slot allocation, `g_active` / `g_kex_completed` / `g_kex_failed` / `g_last_kex_err` / `g_last_kex_cpu` / `g_auth_not_checked` counter mutates, and `conn_close_locked`. Idempotent on double-close.
+- `g_mod_lock` (module spinlock) — protects `g_conns[]` slot allocation and state, `g_active` / `g_kex_completed` / `g_kex_failed` / `g_last_kex_err` / `g_last_kex_cpu` / `g_auth_not_checked` counter mutates, and `conn_close_locked`. Idempotent on double-close.
 - per-conn `c->lock` — protects the RX ring (`rx_head` / `rx_tail` / `rx[]` / `peer_closed` / `transport_lost`). `peer_closed` says that the receive stream is over (the client's FIN, or a lost connection); `transport_lost` that the TCP connection is gone for good, so nothing can be sent either. A logged-in session's shell reads what is left in the ring before it sees end of input; a session before login ends on either flag at once.
 - lwIP core lock — `rx_pending`, the received bytes that do not fit the 8 KB ring yet. After a lost segment is sent again, lwIP delivers everything it held behind it as one chain, which can be larger than the ring (#1687). `on_tcp_recv` keeps the rest there, and `wolf_io_recv` refills the ring from it before each read. The receive window is given back only for bytes that reached the ring. While part of a chain waits, a further chain is refused and lwIP offers it again.
 - shell-task pinning to CPU 0 — keeps UART output ordering consistent with the existing console.
@@ -637,6 +687,10 @@ check sshd's listener across `net restart` (#1415).
 The four `test_sshd_rx_*` tests and `test_sshd_close_frees_pending_chain`,
 also in `test_net.c`, lose a segment on a 127.0.0.1 connection to an sshd slot
 and check that the stream arrives whole (#1687).
+The eight `test_ssh_*` tests in `test_session_end.c` kill sessions, stop the
+daemon and change the host key while a session is open, and check that the
+session's task still has what it uses, that all of it is given back, and that
+a client on 127.0.0.1 is disconnected (#1802, #1427).
 The atomic-replace behaviour the passwd and host-key saves rely
 on (`littlefs_rename` over an existing file, no remove first) is
 pinned by `test_rename_replaces_existing_destination` in the default

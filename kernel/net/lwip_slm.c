@@ -40,6 +40,7 @@
 #include "iperf3d.h"
 #include "bulk_xfer.h"
 #include "lua_slm.h"
+#include "session_reap.h"
 #if defined(NET_SSHD)
 #include "ssh/sshd.h"
 #endif
@@ -1462,11 +1463,10 @@ static const struct net_listen_service net_listen_services[] = {
     { "bulk",      bulk_svc_running, bulk_svc_port,
       bulk_xfer_stop, NULL },
 #if defined(NET_SSHD)
-    /* Listener only: the sessions' connections are aborted below, and each
-     * session task then ends its session itself: one in the shell at its
-     * next read or write, one before login at its next look, also while
-     * its password check waits for a turn (sshd.c conn_end_reason,
-     * SSHD_END_TRANSPORT). */
+    /* Listener only: sessions are aborted below and close themselves: one
+     * in the shell at its next read or write, one before login at its
+     * next look, also while its password check waits for a turn (sshd.c
+     * conn_end_reason, SSHD_END_TRANSPORT). */
     { "sshd",      sshd_listening, sshd_listen_port,
       sshd_release_listener, sshd_start },
 #endif
@@ -1913,6 +1913,7 @@ void net_poll(void) {
     }
 
     lua_slm_poll_closed_sessions();
+    session_reap_poll();        /* what killed sessions left (#1802) */
 
     if (!net_initialized) {
         return;

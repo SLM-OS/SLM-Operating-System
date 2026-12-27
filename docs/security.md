@@ -877,11 +877,11 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   check that was still queued is given up at the queue's next look,
   without a derivation, also when bytes from the client were still
   unread. Every disconnect message is best effort: one attempt, with the
-  connection closed right after it. After a kill or at the deadline the
-  TCP connection is still open and the client normally gets it. `sshd
-  stop` has closed the TCP side of every session before the session
-  task wakes, so there the send fails and the client sees its connection
-  closed with no message. The console tells the two apart, after the
+  connection closed (after a kill, reset) right after it. After a kill or
+  at the deadline the TCP connection is still open and the client
+  normally gets it. `sshd stop` has reset the connection of every
+  session before the session task wakes (#1918), so there the send fails
+  and the client sees its connection reset with no message. The console tells the two apart, after the
   attempt: `disconnect message sent, reason 11` or `disconnect message
   (reason 11) not sent: the connection is closed already, or takes no
   data` ("sent" means that lwIP took the bytes, not that the client
@@ -903,27 +903,29 @@ one queue (`kernel/net/ssh/passwd.c`, "One derivation at a time"):
   a full queue of dead places is cleared before a caller is refused. The
   head of the queue confirms that it is still the head, and still within
   its deadline, after it has taken the turn. It also asks once more,
-  with the turn taken, whether it was asked to end or lost its client; if
+  with the turn taken, whether its session must end (a stop, a kill, a lost client); if
   so it gives the turn back and derives nothing
   (`test_cancel_seen_with_the_turn_taken_derives_nothing`).
   An SSH session's task runs key exchange and authentication inside a
   kill-deferred section (`kernel/include/kill_defer.h`): the shell's
   `kill` of it while its check waits becomes a request, the wait ends
   at the waiter's next look (10 ms sleeps), the copy of the password is
-  wiped, a disconnect message is tried and the session's wolfSSH
-  object and connection slot are freed by the task itself. The copy of
+  wiped, a disconnect message is tried, the connection is reset and the
+  session's wolfSSH object and connection slot are freed by the task
+  itself. The copy of
   the password that is checked lives in the connection slot, not on the
   task's stack, and whoever closes the slot wipes it. So a session
   task that is gone without its own cleanup (a raw `task_kill`, or the
-  forced kill after the section's 5 s bound) leaves no password behind
-  once the daemon has closed its slot, at the next connection, `sshd
-  status`, `sshd start` or `sshd stop` (`reaped=` in `sshd status`;
+  forced kill after the section's bound, 30 s once a wolfSSH call has
+  begun) leaves no password behind once the release task of #1918
+  (`kernel/src/session_reap.c`, started from `net_poll()` and at the end
+  of a `kill`) has closed its slot (`reaped=` in `sshd status`;
   `test_slot_of_dead_session_task_is_given_back` reads the bytes before
   and after). Not covered: the copies inside wolfSSH (the decrypted
   packet in the session's input buffer, #1914) and whatever else such a
   task had on its stack (#1500). `sshd stop`
-  closes the listener and the TCP side of every session and asks each
-  session task to end; a task asleep in the wait for its check's turn,
+  closes the listener, resets the connection of every session and marks
+  each session's slot as ending; a task asleep in the wait for its check's turn,
   or waiting for its client's next message, sees the request at its next
   look and is counted as `cancelled`, not as a failed handshake, and it
   frees its own wolfSSH object and slot. A stop that arrives while
