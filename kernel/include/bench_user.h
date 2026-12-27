@@ -37,18 +37,17 @@
 
 /* ---- System call numbers, answered only with USER_BENCH=ON ----
  *
- * Well above SYS_MAX, which does not move. From SYS_UB_HARDENED on, the
- * entry clears the branch history and masks the call number. */
+ * Well above SYS_MAX, which does not move. Every call from EL0, these
+ * included, has its branch history cleared by the vector and its number
+ * masked. Numbers 3, 4 and 6 were the calls without hardening and the null
+ * call with the history loop in the handler; they went when the kernel got
+ * PAN and the loop in the vectors (stage 1 part (a)), and are not answered. */
 #define SYS_UB_BASE             0x100
 #define SYS_UB_NULL             (SYS_UB_BASE + 0)   /* enter and return */
 #define SYS_UB_MARK             (SYS_UB_BASE + 1)   /* (which): time stamp */
 #define SYS_UB_DONE             (SYS_UB_BASE + 2)   /* (status, count): end the task */
-#define SYS_UB_CALL_PLAIN       (SYS_UB_BASE + 3)   /* as CALL, no hardening */
-#define SYS_UB_REPLY_WAIT_PLAIN (SYS_UB_BASE + 4)   /* as REPLY_WAIT, no hardening */
 #define SYS_UB_PROBE            (SYS_UB_BASE + 5)   /* (args_out, last_ret): boot tests only */
-#define SYS_UB_HARDENED         (SYS_UB_BASE + 6)
-#define SYS_UB_NULL_BHB         (SYS_UB_BASE + 6)   /* enter, clear history, return */
-#define SYS_UB_PLANNED          (SYS_UB_BASE + 7)   /* (handle, buf, len): checked copy in */
+#define SYS_UB_PLANNED         (SYS_UB_BASE + 7)   /* (handle, buf, len): checked copy in */
 #define SYS_UB_CALL             (SYS_UB_BASE + 8)   /* (handle, req, len, reply, cap) */
 #define SYS_UB_REPLY_WAIT       (SYS_UB_BASE + 9)   /* (handle, reply, len, req, cap) */
 #define SYS_UB_RECEIVE          (SYS_UB_BASE + 10)  /* (handle, req, cap) */
@@ -114,9 +113,8 @@ void user_bench_server_main(void *arg);
 #include "bench_kernel.h"       /* BENCH_* codes, struct bench_lat_stats */
 
 enum bench_user_variant {
-    BENCH_USER_NULL,            /* today's path */
-    BENCH_USER_NULL_BHB,        /* + branch history and call-number mask */
-    BENCH_USER_PLANNED_16,      /* + handle lookup and 16 bytes copied in */
+    BENCH_USER_NULL,            /* entry (history loop, masked number) and return */
+    BENCH_USER_PLANNED_16,     /* + handle lookup and 16 bytes copied in */
     BENCH_USER_PLANNED_256,     /* the same with 256 bytes */
     BENCH_USER_YIELD,           /* today's SYS_YIELD, nothing else ready */
     BENCH_USER_VARIANTS
@@ -126,7 +124,6 @@ enum bench_user_variant {
 enum bench_user_ipc_mode {
     BENCH_USER_IPC_SEPARATE,    /* `receive` and `reply`: ADR 0019's calls */
     BENCH_USER_IPC_COMBINED,    /* `reply_wait`: both in one call */
-    BENCH_USER_IPC_PLAIN,       /* `reply_wait`, and no call is hardened */
     BENCH_USER_IPC_MODES
 };
 
@@ -176,7 +173,7 @@ struct bench_user_ipc_result {
     uint32_t cpu_server;
     uint32_t bytes;
     enum bench_user_ipc_mode mode;
-    uint32_t bhb_rounds;        /* 0 when not hardened */
+    uint32_t bhb_rounds;        /* branch-history loop rounds of the vectors */
     uint32_t round_trips;       /* timed */
     uint32_t requests;          /* `call`s entered, warm-up included */
     uint32_t server_received;   /* requests the server took */
@@ -278,10 +275,8 @@ extern void (*bench_user_test_on_verdict)(uint64_t total_ns, uint64_t n);
 /* The hardening steps done since the last run began, each counted where it is
  * done. */
 struct bench_user_work {
-    uint64_t rounds;                /* of the branch-history loop */
     uint64_t lookups;               /* handles found good */
-    uint64_t ldtr_in, sttr_out;     /* bytes copied with LDTR, with STTR */
-    uint64_t plain_in, plain_out;   /* bytes the plain calls copied */
+    uint64_t copied_in, copied_out; /* bytes through copy_from_user, copy_to_user */
     uint64_t planned_right;         /* words SYS_UB_PLANNED found right after its copy */
 };
 struct bench_user_work bench_user_work_done(void);

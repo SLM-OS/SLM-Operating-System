@@ -1,0 +1,6 @@
+# serial_send issued 2026-12-27T22:05:46.941Z result recorded 2026-12-27T22:05:47.187Z; arguments {"capture_timeout": 15, "capture_until": "Powering off", "data": "shutdown", "port_name": "pi-5-2"}
+[Captured 4 lines in 0.0s, pattern 'Powering off' matched]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.

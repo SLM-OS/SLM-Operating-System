@@ -1,0 +1,12 @@
+diff --git a/kernel/arch/arm64/vectors.S b/kernel/arch/arm64/vectors.S
+index 0b25acb31..7209e49c9 100644
+--- a/kernel/arch/arm64/vectors.S
++++ b/kernel/arch/arm64/vectors.S
+@@ -544,7 +544,6 @@ el0_sync:
+ el0_irq:
+     DIAG_BUMP_VEC 0x08
+     save_regs
+-    CLEAR_BRANCH_HISTORY
+     LOCKDEP_IRQ_ENTER
+     bl      el1_irq_handler     /* Reuse EL1 IRQ handler (timer preemption) */
+     LOCKDEP_IRQ_EXIT

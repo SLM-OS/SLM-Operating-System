@@ -1,0 +1,14 @@
+diff --git a/kernel/arch/arm64/cpu_security.c b/kernel/arch/arm64/cpu_security.c
+index dc21d9da1..0b43272ea 100644
+--- a/kernel/arch/arm64/cpu_security.c
++++ b/kernel/arch/arm64/cpu_security.c
+@@ -205,7 +205,8 @@ static bool cpu_unfit(uint32_t cpu)
+         csv3 = 0;       /* the value a core without the guarantee reports */
+     }
+ #endif
+-    return csv3 == 0 || cpu_sec[cpu].pan == 0;
++    (void)csv3;
++    return cpu_sec[cpu].pan == 0;
+ }
+ 
+ static bool cpu_counts_as_online(uint32_t cpu)

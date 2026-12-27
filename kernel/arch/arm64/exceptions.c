@@ -19,6 +19,7 @@
 #include "fault_dump.h"
 #include "exec_probe.h"
 #include "arch.h"
+#include "uaccess.h"
 #include <stdint.h>
 
 /* Timer IRQ numbers — Generic Timer PPIs.
@@ -293,6 +294,14 @@ void el1_sync_handler(struct trap_frame *tf)
     __asm__ volatile("mrs %0, far_el1" : "=r"(far));
 
     uint32_t ec = (esr >> 26) & 0x3F;
+
+    /* A fault in one of the unprivileged accesses of copy_from_user() or
+     * copy_to_user(): the caller's pointer was bad. The routine continues at
+     * its fixup address and returns an error (uaccess.h, ADR 0019 3.2). No
+     * other kernel instruction is forgiven a fault. */
+    if (user_copy_fixup(tf, esr, far)) {
+        return;
+    }
 
 #if defined(ENABLE_BOOT_TESTS)
     /* A test's expected fault (exec_probe.h): a permission fault, level 0-3,

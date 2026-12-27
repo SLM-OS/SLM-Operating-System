@@ -1,0 +1,8 @@
+# serial_send issued 2026-12-27T20:16:55.947Z result recorded 2026-12-27T20:16:56.808Z; arguments {"capture_timeout": 10, "capture_until": "slmos>", "data": "kernel status", "port_name": "pi-5-2"}
+[Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227192938, sha 88bae3c0f)
+staged image:   none
+active kernel:  kernel_2712.img (8799296 bytes)
+slmos>
+slmos>

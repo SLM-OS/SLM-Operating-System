@@ -1,0 +1,73 @@
+Board production images: 3b0269c2d against 4be0e7309, code and data sections.
+Made on 2026-12-27 with objcmp.sh (this directory) on the same four build trees as objects-compare.txt.
+
+== jetson: build/kernel-jetson-head against build/kernel-jetson-merged
+3475730bf5769b90af1aad0aa4dd550c16a4919e258dd2d38543a0b7ae6bb322  build/kernel-jetson-head/slmos.bin
+9a0d72c1681804fee05040db2f3387b8e959cde52d9266b7d356602f054c5367  build/kernel-jetson-merged/slmos.bin
+DIFF-DATA ./CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/ai_accel/hailo/hailo_shell.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/sched/task.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/tests/test_scheduler.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/tests/test_scheduler.c.obj
+436 objects compared: code differs in 2, data in 6
+
+== pi5: build/kernel-pi5-head against build/kernel-pi5-merged
+de466122c76f21fd46b981d38e52bb5df97f4b1676cedd76907614843c2ccdb7  build/kernel-pi5-head/slmos.bin
+2e16954ae0e230730f34d4b462e71dc0632c2263bc2187415169874dbac3a865  build/kernel-pi5-merged/slmos.bin
+DIFF-DATA ./CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/ai_accel/hailo/hailo_shell.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/sched/task.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+DIFF-CODE ./CMakeFiles/slmos.elf.dir/kernel/tests/test_scheduler.c.obj
+DIFF-DATA ./CMakeFiles/slmos.elf.dir/kernel/tests/test_scheduler.c.obj
+413 objects compared: code differs in 2, data in 6
+
+-- what differs in the data sections (jetson; objdump -s of .rodata*, .data), first lines per object:
+-- CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+16c16
+<  00b0 32303236 31323236 31313336 33300000  20261226113630..
+---
+>  00b0 32303236 31323237 30333336 33390000  20261227033639..
+18c18
+<  00d0 33623032 36396332 64000000 00000000  3b0269c2d.......
+---
+>  00d0 34626530 65373330 39000000 00000000  4be0e7309.......
+-- CMakeFiles/slmos.elf.dir/kernel/ai_accel/hailo/hailo_shell.c.obj
+478,480c478,480
+<  1db0 33623032 36396332 64636430 34393963  3b0269c2dcd0499c
+<  1dc0 61636563 34346337 38613230 34386639  acec44c78a2048f9
+<  1dd0 36623132 31316135 00000000 00000000  6b1211a5........
+---
+>  1db0 34626530 65373330 39643336 63653632  4be0e7309d36ce62
+>  1dc0 64396465 65623135 32333938 31326666  d9deeb15239812ff
+>  1dd0 36636335 63333538 00000000 00000000  6cc5c358........
+-- CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+170,171c170,171
+<  0a70 31323236 31313336 33302c20 73686120  1226113630, sha 
+<  0a80 33623032 36396332 64290a00 00000000  3b0269c2d)......
+---
+>  0a70 31323237 30333336 33392c20 73686120  1227033639, sha 
+>  0a80 34626530 65373330 39290a00 00000000  4be0e7309)......
+-- CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+12,13c12,13
+<  0050 32363132 32363131 33363330 20283362  261226113630 (3b
+<  0060 30323639 63326429 0a000000 00000000  0269c2d)........
+---
+>  0050 32363132 32373033 33363339 20283462  261227033639 (4b
+>  0060 65306537 33303929 0a000000 00000000  e0e7309)........
+-- CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+15,17c15,17
+<  00c0 32303236 31323236 31313336 33300a63  20261226113630.c
+<  00d0 6f6d6d69 743a2020 33623032 36396332  ommit:  3b0269c2
+<  00e0 640a0000 00000000 636f756e 743a2025  d.......count: %
+---
+>  00c0 32303236 31323237 30333336 33390a63  20261227033639.c
+>  00d0 6f6d6d69 743a2020 34626530 65373330  ommit:  4be0e730
+>  00e0 390a0000 00000000 636f756e 743a2025  9.......count: %
+-- test_scheduler.c.obj: number of differing dump lines (the strings of the removed test_idle_task_daif shift the rest)
+823

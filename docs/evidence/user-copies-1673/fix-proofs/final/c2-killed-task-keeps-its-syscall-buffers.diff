@@ -1,0 +1,16 @@
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 84da555ba..2d941275d 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -1121,9 +1121,8 @@ static int task_destroy_impl(struct task *task, bool check_gen,
+         pmm_free_pages(stack, stack_pages);
+     }
+     for (int i = 0; i < TASK_SYS_BUFS; i++) {
+-        if (sys_buf[i]) {
+-            pmm_free_pages(sys_buf[i], sys_buf_pages[i]);
+-        }
++        (void)sys_buf[i];
++        (void)sys_buf_pages[i];
+     }
+ 
+ #if !defined(PLATFORM_X86_64)

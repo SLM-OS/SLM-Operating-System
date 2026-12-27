@@ -1,0 +1,35 @@
+11740 text symbols in A, 11762 in B; only in A: ['kill_deferring']; only in B: ['bin_xfer_claim', 'bin_xfer_end', 'console_shell_killed', 'console_shell_release', 'littlefs_file_open_recorded', 'lua_msg_subs_drop', 'lua_slm_drop_task_states', 'reap_task', 'reap_task_killed', 'session_reap_cpu0_irqsave', 'session_reap_done', 'session_reap_poll', 'session_reap_post', 'session_reap_release', 'session_reap_unwatch', 'session_reap_watch', 'session_release', 'session_task_killed', 'shell_bin_xfer_release_task', 'shell_io_tcp_abort', 'shell_session_close_resources', 'shell_session_task_killed', 'watched_task_gone']
+5541 symbols at another address; shifts (bytes: symbols): {256: 4124, 3328: 602, 3296: 290, 3648: 233, 2688: 140, 96: 51, 3552: 29, 3424: 5, 112: 3, 3096: 3, 3104: 3, 2552: 3, 3524: 3, 104: 2, 124: 2, 228: 2, 2528: 2, 3656: 2, 3664: 2, 3652: 2, -8: 2, 116: 1, 120: 1, 224: 1, 3092: 1, 3088: 1, 3080: 1, 3404: 1, 3564: 1, 2556: 1, 2560: 1, 2544: 1, 2540: 1, 2532: 1, 3440: 1, 3856: 1, -674656: 1, 3420: 1, 3632: 1, 3660: 1, 3672: 1, 160: 1, 144: 1, -512: 1, -692: 1, 696: 1, 688: 1, -60: 1, -48: 1, -64: 1, -80: 1, -84: 1, -76: 1, 268: 1, 276: 1, 280: 1, 288: 1}
+the first ten that moved, in address order:
+  0xce420 find_command +96
+  0xce500 dispatch_cmd +96
+  0xce5a0 parse_line.constprop.0 +96
+  0xce6b0 session_next_byte +96
+  0xce840 shell_parse_uint +96
+  0xce8a4 shell_resolve_path +96
+  0xcebb0 shell_read_line +96
+  0xceda0 shell_read_command +96
+  0xcf184 shell_session_read_raw +96
+  0xcf2ac shell_session_poll_interrupt +96
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80800 0x80800 same
+  el0_sync: 0x8166c 0x8166c same
+  el0_irq: 0x81820 0x81820 same
+  syscall_dispatch: 0x1104ec 0x1111ec MOVED +3328
+  sys_recv_handler: 0x11022c 0x110f2c MOVED +3328
+  sys_send_handler: 0x110420 0x111120 MOVED +3328
+  sys_yield_handler: 0x110140 0x110e40 MOVED +3328
+  bench_user_syscall: 0x284884 0x284884 same
+  ub_sys_null: 0x282c60 0x282c60 same
+  ub_sys_call: 0x282c80 0x282c80 same
+  ub_sys_reply_wait: 0x2844c0 0x2844c0 same
+  ub_sys_receive: 0x283fe0 0x283fe0 same
+  ub_sys_reply: 0x283b20 0x283b20 same
+  task_block_begin: 0x89048 0x89048 same
+  task_wake_locked: 0x89088 0x89088 same
+  scheduler_wake_task_on: 0x8be80 0x8be80 same
+  switch_to: 0x80328 0x80328 same
+  schedule: 0x8db80 0x8db80 same
+  yield: 0x8ea50 0x8ea50 same
+  bench_context_switch_on: 0xd2e20 0xd38a0 MOVED +2688
+  __text_end: 0x34ee40 0x34ef40 MOVED +256

@@ -33,6 +33,7 @@
 
 #include "pcie.h"
 #include "debug.h"
+#include "vmm.h"            /* QEMU_ECAM_KVA */
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -57,7 +58,9 @@
 static inline volatile uint8_t *cfg_addr(uint8_t bus, uint8_t dev, uint8_t func,
                                          uint16_t offset)
 {
-    uintptr_t addr = QEMU_GPEX_ECAM_BASE
+    /* The kernel's alias of the window, below the user window (vmm.h);
+     * its own address, QEMU_GPEX_ECAM_BASE, is not mapped (#1673). */
+    uintptr_t addr = QEMU_ECAM_KVA
                    | ((uintptr_t)bus  << 20)
                    | ((uintptr_t)dev  << 15)
                    | ((uintptr_t)func << 12)

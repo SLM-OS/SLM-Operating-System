@@ -1,0 +1,785 @@
+# make test-user-copies with ../final/c9-late-l1-fill-returns-an-error-instead-of-panicking.diff applied to 548bac5df (2026-12-27T19:14:03Z)
+Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
+    Finished `release` profile [optimized] target(s) in 0.01s
+Building test kernel...
+cmake --build build/kernel-test-uc-slot-trace
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:917:66: warning: "/*" within comment [-Wcomment]
+  917 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1281:44: warning: "/*" within comment [-Wcomment]
+ 1281 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1398:32: warning: "/*" within comment [-Wcomment]
+ 1398 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+check-ubench-code: PASS (23 functions)
+Creating slmos.bin
+flock: getting lock took 0.000002 seconds
+flock: executing make
+[FILTER] [PASS] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=1 failed=0 ignored=0 us min=9960 avg=9960 max=9960
+[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=10693 avg=10693 max=10693
+[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=4002 avg=4002 max=4002
+[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=815 avg=815 max=815
+[PASS] test-user-copies uc-slot-trace (build/sched-wake-uc-slot-trace.log)
+[uaccess] EL0 thread pointer: report '-k-k-k', expected '-k-k-k', 3 faults fixed, SLOT_TRACE on
+Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
+    Finished `release` profile [optimized] target(s) in 0.01s
+Building test kernel...
+cmake --build build/kernel-test-uc-panic
+-- PD_WITNESS=ON: preempt_disabled[] witness
+-- USER_BENCH=ON: ubench and its bench-only system calls
+-- LOCKDEP=ON: lock-discipline debug checks
+-- WEIGHT_PAGER=ON: slm pager
+-- Embedding mock camera frame from: ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/scripts/fixtures/mock_camera_digit.bin
+-- Embedding operator library: auto-detected ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/scripts/cuda/operator_library/MANIFEST.json (set OPLIB_BLOB to override)
+-- HAILO_FW_BLOB auto-detected: /usr/lib/firmware/hailo/hailo8_fw.4.23.0.bin
+--   Hailo firmware blob: /usr/lib/firmware/hailo/hailo8_fw.4.23.0.bin
+--   AI Scheduler: disabled
+--   Eviction: ENABLED (default=lru, classical + stub ML policies)
+--   Rust lib:   ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/runtime/target/aarch64-unknown-none/release/libslm_runtime.a
+-- 
+-- SLM-OS Build Configuration
+--   Version:    0.1.0
+--   Platform:   QEMU_VIRT
+--   C Compiler: /opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc
+--   Build Type: Release
+-- 
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/build/kernel-test-uc-panic
+In file included from ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1158:
+   28 | &&L_OP_MOVE,
+      | ^~
+   29 | &&L_OP_LOADI,
+      | ^~
+   30 | &&L_OP_LOADF,
+      | ^~
+   31 | &&L_OP_LOADK,
+      | ^~
+   32 | &&L_OP_LOADKX,
+      | ^~
+   33 | &&L_OP_LOADFALSE,
+      | ^~
+   34 | &&L_OP_LFALSESKIP,
+      | ^~
+   35 | &&L_OP_LOADTRUE,
+      | ^~
+   36 | &&L_OP_LOADNIL,
+      | ^~
+   37 | &&L_OP_GETUPVAL,
+      | ^~
+   38 | &&L_OP_SETUPVAL,
+      | ^~
+   39 | &&L_OP_GETTABUP,
+      | ^~
+   40 | &&L_OP_GETTABLE,
+      | ^~
+   41 | &&L_OP_GETI,
+      | ^~
+   42 | &&L_OP_GETFIELD,
+      | ^~
+   43 | &&L_OP_SETTABUP,
+      | ^~
+   44 | &&L_OP_SETTABLE,
+      | ^~
+   45 | &&L_OP_SETI,
+      | ^~
+   46 | &&L_OP_SETFIELD,
+      | ^~
+   47 | &&L_OP_NEWTABLE,
+      | ^~
+   48 | &&L_OP_SELF,
+      | ^~
+   49 | &&L_OP_ADDI,
+      | ^~
+   50 | &&L_OP_ADDK,
+      | ^~
+   51 | &&L_OP_SUBK,
+      | ^~
+   52 | &&L_OP_MULK,
+      | ^~
+   53 | &&L_OP_MODK,
+      | ^~
+   54 | &&L_OP_POWK,
+      | ^~
+   55 | &&L_OP_DIVK,
+      | ^~
+   56 | &&L_OP_IDIVK,
+      | ^~
+   57 | &&L_OP_BANDK,
+      | ^~
+   58 | &&L_OP_BORK,
+      | ^~
+   59 | &&L_OP_BXORK,
+      | ^~
+   60 | &&L_OP_SHRI,
+      | ^~
+   61 | &&L_OP_SHLI,
+      | ^~
+   62 | &&L_OP_ADD,
+      | ^~
+   63 | &&L_OP_SUB,
+      | ^~
+   64 | &&L_OP_MUL,
+      | ^~
+   65 | &&L_OP_MOD,
+      | ^~
+   66 | &&L_OP_POW,
+      | ^~
+   67 | &&L_OP_DIV,
+      | ^~
+   68 | &&L_OP_IDIV,
+      | ^~
+   69 | &&L_OP_BAND,
+      | ^~
+   70 | &&L_OP_BOR,
+      | ^~
+   71 | &&L_OP_BXOR,
+      | ^~
+   72 | &&L_OP_SHL,
+      | ^~
+   73 | &&L_OP_SHR,
+      | ^~
+   74 | &&L_OP_MMBIN,
+      | ^~
+   75 | &&L_OP_MMBINI,
+      | ^~
+   76 | &&L_OP_MMBINK,
+      | ^~
+   77 | &&L_OP_UNM,
+      | ^~
+   78 | &&L_OP_BNOT,
+      | ^~
+   79 | &&L_OP_NOT,
+      | ^~
+   80 | &&L_OP_LEN,
+      | ^~
+   81 | &&L_OP_CONCAT,
+      | ^~
+   82 | &&L_OP_CLOSE,
+      | ^~
+   83 | &&L_OP_TBC,
+      | ^~
+   84 | &&L_OP_JMP,
+      | ^~
+   85 | &&L_OP_EQ,
+      | ^~
+   86 | &&L_OP_LT,
+      | ^~
+   87 | &&L_OP_LE,
+      | ^~
+   88 | &&L_OP_EQK,
+      | ^~
+   89 | &&L_OP_EQI,
+      | ^~
+   90 | &&L_OP_LTI,
+      | ^~
+   91 | &&L_OP_LEI,
+      | ^~
+   92 | &&L_OP_GTI,
+      | ^~
+   93 | &&L_OP_GEI,
+      | ^~
+   94 | &&L_OP_TEST,
+      | ^~
+   95 | &&L_OP_TESTSET,
+      | ^~
+   96 | &&L_OP_CALL,
+      | ^~
+   97 | &&L_OP_TAILCALL,
+      | ^~
+   98 | &&L_OP_RETURN,
+      | ^~
+   99 | &&L_OP_RETURN0,
+      | ^~
+  100 | &&L_OP_RETURN1,
+      | ^~
+  101 | &&L_OP_FORLOOP,
+      | ^~
+  102 | &&L_OP_FORPREP,
+      | ^~
+  103 | &&L_OP_TFORPREP,
+      | ^~
+  104 | &&L_OP_TFORCALL,
+      | ^~
+  105 | &&L_OP_TFORLOOP,
+      | ^~
+  106 | &&L_OP_SETLIST,
+      | ^~
+  107 | &&L_OP_CLOSURE,
+      | ^~
+  108 | &&L_OP_VARARG,
+      | ^~
+  109 | &&L_OP_VARARGPREP,
+      | ^~
+  110 | &&L_OP_EXTRAARG
+      | ^~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1181:5: note: in expansion of macro 'vmdispatch'
+ 1181 |     vmdispatch (GET_OPCODE(i)) {
+      |     ^~~~~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1185:9: note: in expansion of macro 'vmbreak'
+ 1185 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1191:9: note: in expansion of macro 'vmbreak'
+ 1191 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1197:9: note: in expansion of macro 'vmbreak'
+ 1197 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1203:9: note: in expansion of macro 'vmbreak'
+ 1203 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1210:9: note: in expansion of macro 'vmbreak'
+ 1210 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1215:9: note: in expansion of macro 'vmbreak'
+ 1215 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1221:9: note: in expansion of macro 'vmbreak'
+ 1221 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1226:9: note: in expansion of macro 'vmbreak'
+ 1226 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1234:9: note: in expansion of macro 'vmbreak'
+ 1234 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1240:9: note: in expansion of macro 'vmbreak'
+ 1240 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1247:9: note: in expansion of macro 'vmbreak'
+ 1247 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1260:9: note: in expansion of macro 'vmbreak'
+ 1260 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1275:9: note: in expansion of macro 'vmbreak'
+ 1275 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1290:9: note: in expansion of macro 'vmbreak'
+ 1290 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1303:9: note: in expansion of macro 'vmbreak'
+ 1303 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1316:9: note: in expansion of macro 'vmbreak'
+ 1316 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1331:9: note: in expansion of macro 'vmbreak'
+ 1331 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1346:9: note: in expansion of macro 'vmbreak'
+ 1346 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1359:9: note: in expansion of macro 'vmbreak'
+ 1359 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1378:9: note: in expansion of macro 'vmbreak'
+ 1378 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1392:9: note: in expansion of macro 'vmbreak'
+ 1392 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1396:9: note: in expansion of macro 'vmbreak'
+ 1396 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1400:9: note: in expansion of macro 'vmbreak'
+ 1400 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1404:9: note: in expansion of macro 'vmbreak'
+ 1404 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1408:9: note: in expansion of macro 'vmbreak'
+ 1408 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1413:9: note: in expansion of macro 'vmbreak'
+ 1413 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1417:9: note: in expansion of macro 'vmbreak'
+ 1417 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1421:9: note: in expansion of macro 'vmbreak'
+ 1421 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1426:9: note: in expansion of macro 'vmbreak'
+ 1426 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1430:9: note: in expansion of macro 'vmbreak'
+ 1430 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1434:9: note: in expansion of macro 'vmbreak'
+ 1434 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1438:9: note: in expansion of macro 'vmbreak'
+ 1438 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1448:9: note: in expansion of macro 'vmbreak'
+ 1448 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1458:9: note: in expansion of macro 'vmbreak'
+ 1458 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1462:9: note: in expansion of macro 'vmbreak'
+ 1462 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1466:9: note: in expansion of macro 'vmbreak'
+ 1466 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1470:9: note: in expansion of macro 'vmbreak'
+ 1470 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1475:9: note: in expansion of macro 'vmbreak'
+ 1475 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1479:9: note: in expansion of macro 'vmbreak'
+ 1479 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1483:9: note: in expansion of macro 'vmbreak'
+ 1483 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1488:9: note: in expansion of macro 'vmbreak'
+ 1488 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1492:9: note: in expansion of macro 'vmbreak'
+ 1492 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1496:9: note: in expansion of macro 'vmbreak'
+ 1496 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1500:9: note: in expansion of macro 'vmbreak'
+ 1500 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1504:9: note: in expansion of macro 'vmbreak'
+ 1504 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1508:9: note: in expansion of macro 'vmbreak'
+ 1508 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1518:9: note: in expansion of macro 'vmbreak'
+ 1518 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1528:9: note: in expansion of macro 'vmbreak'
+ 1528 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1538:9: note: in expansion of macro 'vmbreak'
+ 1538 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1553:9: note: in expansion of macro 'vmbreak'
+ 1553 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1564:9: note: in expansion of macro 'vmbreak'
+ 1564 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1573:9: note: in expansion of macro 'vmbreak'
+ 1573 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1578:9: note: in expansion of macro 'vmbreak'
+ 1578 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1586:9: note: in expansion of macro 'vmbreak'
+ 1586 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1591:9: note: in expansion of macro 'vmbreak'
+ 1591 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1597:9: note: in expansion of macro 'vmbreak'
+ 1597 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1601:9: note: in expansion of macro 'vmbreak'
+ 1601 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1609:9: note: in expansion of macro 'vmbreak'
+ 1609 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1613:9: note: in expansion of macro 'vmbreak'
+ 1613 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1617:9: note: in expansion of macro 'vmbreak'
+ 1617 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1625:9: note: in expansion of macro 'vmbreak'
+ 1625 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1638:9: note: in expansion of macro 'vmbreak'
+ 1638 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1642:9: note: in expansion of macro 'vmbreak'
+ 1642 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1646:9: note: in expansion of macro 'vmbreak'
+ 1646 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1650:9: note: in expansion of macro 'vmbreak'
+ 1650 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1654:9: note: in expansion of macro 'vmbreak'
+ 1654 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1660:9: note: in expansion of macro 'vmbreak'
+ 1660 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1671:9: note: in expansion of macro 'vmbreak'
+ 1671 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1688:9: note: in expansion of macro 'vmbreak'
+ 1688 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1801:9: note: in expansion of macro 'vmbreak'
+ 1801 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1808:9: note: in expansion of macro 'vmbreak'
+ 1808 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1843:9: note: in expansion of macro 'vmbreak'
+ 1843 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1867:9: note: in expansion of macro 'vmbreak'
+ 1867 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1874:9: note: in expansion of macro 'vmbreak'
+ 1874 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1880:9: note: in expansion of macro 'vmbreak'
+ 1880 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1889:9: note: in expansion of macro 'vmbreak'
+ 1889 |         vmbreak;
+      |         ^~~~~~~
+   12 | #define vmdispatch(x)     goto *disptab[x];
+      |                           ^~~~
+   16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
+      |                                    ^~~~~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/lib/lua/src/lvm.c:1893:9: note: in expansion of macro 'vmbreak'
+ 1893 |         vmbreak;
+      |         ^~~~~~~
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:917:66: warning: "/*" within comment [-Wcomment]
+  917 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1281:44: warning: "/*" within comment [-Wcomment]
+ 1281 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1398:32: warning: "/*" within comment [-Wcomment]
+ 1398 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+check-ubench-code: PASS (23 functions)
+Creating slmos.bin
+flock: getting lock took 0.000003 seconds
+flock: executing make
+[FAIL] test-l1-panic: QEMU ended after the panic: a panic must halt (build/user-copies-l1-panic.log)
+make[1]: *** [Makefile:2556: _user-copies-panic-run] Error 1
+make: *** [Makefile:2545: test-user-copies] Error 2
+# exit status 2
+# console lines of that run (build/sched-wake-uc-slot-trace.log, build/user-copies-l1-panic.log):
+[FILTER] tests=test_late_l1_fill_panics repeat=1 source=build index=3988
+[uaccess] L1-PANIC-TEST: filling empty kernel slot 254 with no hook; the kernel must panic now
+[uaccess] L1-PANIC-TEST: RETURNED -1, slot still empty: there was no panic
+  [ITER 1/1]  [FAIL] test_late_l1_fill_panics (4558 us)
+[FILTER] [FAIL] test_late_l1_fill_panics: runs=1 passed=0 failed=1 ignored=0 us min=4558 avg=4558 max=4558

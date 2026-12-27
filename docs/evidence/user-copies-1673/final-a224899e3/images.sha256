@@ -1,0 +1,10 @@
+# sha256 of the board images built from a224899e3 (2026-12-27 12:44Z to 12:58Z).
+# testA/testB: test kernels with TEST_FILTER (first 16 and last 4 of the 20 tests); ubench: USER_BENCH=ON; head: the default image.
+2f945139ceb51a168ef9ce1045ba9b9bca0f017a8ac8936f11b5e2eca7da09bc  build/r5-jetson-head/slmos.bin
+06cffd8ef4cb3d0c8ab3694f5c4421483f2c0b67c69792642afb70aea6a2b4f5  build/r5-jetson-testA/slmos.bin
+cd648cea568529eef45e588ec42eb9a97df41f96745bd8b895037b5ef76baa92  build/r5-jetson-testB/slmos.bin
+92f9a11dade4218fc4ba371149ccdc4ebb3064f7edbe6905080eb4fc6d266a44  build/r5-jetson-ubench/slmos.bin
+7b9ef1e7655452d5c7518943f59d3bd535b07494373c16779651209e67c547c6  build/r5-pi5-head/slmos.bin
+767aebd69cec456b24746c5aa808f4f4e9351da7340dd59812c70d269857075f  build/r5-pi5-testA/slmos.bin
+e02fd1a5fe7e1e2be7de1c24ddcd95438325dd90f0317cdcc566826b4bae7767  build/r5-pi5-testB/slmos.bin
+344ce58182f8c12cd06c9e42b623595c289f4ebfa22c4b818706e84445b652a8  build/r5-pi5-ubench/slmos.bin

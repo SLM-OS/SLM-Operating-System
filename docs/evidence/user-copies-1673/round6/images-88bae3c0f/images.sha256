@@ -1,0 +1,12 @@
+# sha256 of the board images built from 88bae3c0f (2026-12-27T19:46:46Z); filters in filters.txt
+3acc2d46f7262752d36ff11ea22f339de65ab1d64494e09254f995615d332839  build/r10-jetson-head/slmos.bin
+112dd4c84caa643a8aa28cf79f3b77f2cbce934488a4e24dde0b83c309da18f6  build/r10-pi5-head/slmos.bin
+4a54bdfdcb5e3214ce1e03f84965b3d75a452dfda903d706f79c54f860e657db  build/r10-jetson-testA/slmos.bin
+e344d919fbeb1fc7a38c7c6dff4b924de5199e09dbf587e311b0f05a4ebf8d93  build/r10-jetson-testB/slmos.bin
+8002de78b5b5966a00354edb1d525e920d2a2a19ae21a5ebf6aa2a781ea459f2  build/r10-jetson-testC/slmos.bin
+5ca727fbe216872174df1866c6a800a80a91c4c8bb9f8a9fb900e2b7a2be4190  build/r10-jetson-testD/slmos.bin
+2665b2ab71a2ea5637b7e0666316a66422e5810a534036502257c3b3535c3ca1  build/r10-pi5-testA/slmos.bin
+9ee83f2c873db3e951fafbe4bf2000edbd21148990ee16609d807b7b5034190b  build/r10-pi5-testB/slmos.bin
+c6a488a29e0b00ede2952255afdab6ff453aaabcfb6f6f14a0bb65a2f399c5b3  build/r10-pi5-testC/slmos.bin
+8919a392d8724f7dea9e525996c573b03c423d5e804f9f3aada0cd853c31c935  build/r10-pi5-testD/slmos.bin
+88bae3c0f649870ead01ad7f73e45efde0470525

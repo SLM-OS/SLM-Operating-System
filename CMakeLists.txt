@@ -734,6 +734,8 @@ set(KERNEL_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/arch/arm64/vectors.S>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/arch/arm64/smp_boot.S>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/arch/arm64/user_entry.S>
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/arch/arm64/user_copy.S>
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/arch/arm64/cpu_security.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/arch/arm64/exceptions.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/arch/arm64/pmu.c>
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/arch/arm64/efi_stub.c>
@@ -1147,6 +1149,7 @@ set(KERNEL_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/component.c>
     kernel/src/slm_ffi.c
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/syscall.c>
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/uaccess.c>
 
     # User-mode smoke (#697 PR-4) — single EL0 entry point that
     # logs and exits, used by the `usertest` shell command.
@@ -1392,6 +1395,7 @@ set(TEST_SOURCES
     kernel/tests/test_onnx_files.c
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_model_swap.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_syscall.c>
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_uaccess.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_component.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_vmm.c>
     # Coherency litmus suite + negative controls (#1193). ARM64 only.
@@ -1589,13 +1593,36 @@ if(USER_BENCH)
     # other code. Release builds get no extra flag.
     set_source_files_properties(kernel/src/bench_user.c kernel/src/user_bench.c
         PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Release>>:-O2>")
-    # Fails the build if the measured calls lost a hardening step. slmos.bin is
-    # made after it; an old one must not outlive a failure.
+endif()
+
+# The EL0 smoke programs share the one page of .text.user (the linker scripts
+# assert it). At -O0 the programs of a test kernel are 6,228 bytes, so a Debug
+# test kernel did not link. They are optimised in every build type, like the
+# bench programs above; Release builds get no extra flag. The Debug test-kernel
+# cell of CI's build matrix (scripts/ci/build_matrix.py, QEMU only) links such
+# a kernel.
+if(NOT PLATFORM STREQUAL "X86_64")
+    set_source_files_properties(kernel/src/user_smoke.c
+        PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Release>>:-O2>")
+endif()
+
+# Fails the build of any ARM64 kernel whose system call path lost a hardening
+# step (ADR 0019 stage 1 part (a), #1673): the branch-history loop in the EL0
+# vectors, the masked call number, the LDTR/STTR copies; with USER_BENCH=ON
+# also the steps of the measured calls. slmos.bin is made after it; an old
+# one must not outlive a failure.
+if(NOT PLATFORM STREQUAL "X86_64")
     string(REGEX REPLACE "objcopy" "objdump" USER_BENCH_OBJDUMP "${CMAKE_OBJCOPY}")
+    if(USER_BENCH)
+        set(USER_PATH_CHECK_MODE "")
+    else()
+        set(USER_PATH_CHECK_MODE "--kernel-only")
+    endif()
     add_custom_command(TARGET slmos.elf POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E rm -f slmos.bin
         COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/check-ubench-code.py"
-                --objdump "${USER_BENCH_OBJDUMP}" $<TARGET_FILE:slmos.elf>
+                --objdump "${USER_BENCH_OBJDUMP}" ${USER_PATH_CHECK_MODE}
+                $<TARGET_FILE:slmos.elf>
         VERBATIM)
 endif()
 

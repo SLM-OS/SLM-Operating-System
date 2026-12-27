@@ -1,0 +1,3 @@
+# serial_capture issued 2026-12-27T21:06:08.427Z result recorded 2026-12-27T21:07:12.808Z; arguments {"port_name": "pi-5-2", "tail": 1, "timeout": 90, "until_pattern": "slmos>|PANIC|panic|Unhandled Exception|login:"}
+[Captured 1 lines in 16.2s, pattern 'slmos>|PANIC|panic|Unhandled Exception|login:' matched]
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.255.0

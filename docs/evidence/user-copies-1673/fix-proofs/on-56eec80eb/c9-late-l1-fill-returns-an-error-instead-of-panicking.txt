@@ -1,0 +1,47 @@
+# make test-user-copies with ../final/c9-late-l1-fill-returns-an-error-instead-of-panicking.diff applied to 56eec80eb (2026-12-27T15:57:59Z)
+Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
+    Finished `release` profile [optimized] target(s) in 0.02s
+Building test kernel...
+cmake --build build/kernel-test-uc-slot-trace
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:917:66: warning: "/*" within comment [-Wcomment]
+  917 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1279:44: warning: "/*" within comment [-Wcomment]
+ 1279 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1396:32: warning: "/*" within comment [-Wcomment]
+ 1396 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+check-ubench-code: PASS (23 functions)
+Creating slmos.bin
+flock: getting lock took 0.000002 seconds
+flock: executing make
+[FILTER] [PASS] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=1 failed=0 ignored=0 us min=9971 avg=9971 max=9971
+[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=16562 avg=16562 max=16562
+[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=4295 avg=4295 max=4295
+[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=952 avg=952 max=952
+[PASS] test-user-copies uc-slot-trace (build/sched-wake-uc-slot-trace.log)
+[uaccess] EL0 thread pointer: report '-k-k-k', expected '-k-k-k', 3 faults fixed, SLOT_TRACE on
+Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
+    Finished `release` profile [optimized] target(s) in 0.02s
+Building test kernel...
+cmake --build build/kernel-test-uc-panic
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:917:66: warning: "/*" within comment [-Wcomment]
+  917 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1279:44: warning: "/*" within comment [-Wcomment]
+ 1279 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1396:32: warning: "/*" within comment [-Wcomment]
+ 1396 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+check-ubench-code: PASS (23 functions)
+Creating slmos.bin
+flock: getting lock took 0.000002 seconds
+flock: executing make
+[FAIL] test-l1-panic: QEMU ended after the panic: a panic must halt (build/user-copies-l1-panic.log)
+make[1]: *** [Makefile:2556: _user-copies-panic-run] Error 1
+make: *** [Makefile:2545: test-user-copies] Error 2
+# exit status 2

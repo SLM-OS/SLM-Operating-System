@@ -1,0 +1,204 @@
+# test kernel (TEST_FILTER=test_syscall_recv_stops_at_the_mailbox_end,test_el0_recv_terminates_payload) with s1-sys-recv-scans-to-the-callers-length.diff applied to 548bac5df (2026-12-27T19:09:39Z), booted once in QEMU
+S
+[BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40c48ac0
+
+========================================
+  SLM-OS v0.4.0 build 20261227190940 (548bac5df-dirty)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL1 on QEMU virt
+[INFO] DTB at 0x40c48ac0: read reservations and /chosen
+Platform constants (platform.h, not the device tree):
+  RAM:       0x40000000 - 0x80000000 (1024 MB)
+  UART:      0x9000000 (IRQ 33)
+  GIC dist:  0x8000000
+  GIC cpu:   0x8010000
+  CPUs:      4
+  Timer IRQ: 30
+From the device tree:
+  /memreserve/: none
+  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x40000000 - 0x40341158
+  .data:   0x40900000 - 0x4092a200
+  .bss:    0x40930000 - 0x4297dd10
+  End:     0x42990000
+  RAM window: 0x40000000 - 0x80000000 (1024 MB, platform.h)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x4098f000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x4098a003 (covers VA 0x0)
+  L1[1]: 0x4098b003 (covers VA 0x40000000)
+  L1[255]: 0x60004000000401 (covers VA 0x3fc0000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x40c48000-0x40c4b000 (7976 bytes) is clear of every free block (heap starts 0x42990000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x42990000 - 0x80000000
+  Total pages:     251504 (1006016 KB)
+  Free pages:      251504 (1006016 KB)
+  Used pages:      0 (0 KB)
+  Reserved:        10640 pages (kernel)
+
+  Free list distribution:
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  9 ( 2048 KB): 1 blocks
+    Order 10 ( 4096 KB): 1 blocks
+    Order 12 (16384 KB): 1 blocks
+    Order 14 (65536 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 40 of 32 needed)
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] cpu-security: CPU 0 MIDR 0x414fd0b1 (part 0xd0b r4p1) CSV3=1 CSV2=1 PAN=2 SSBS=1 history 24 rounds
+[INFO] cpu-security: CPU 1 MIDR 0x414fd0b1 (part 0xd0b r4p1) CSV3=1 CSV2=1 PAN=2 SSBS=1 history 24 rounds
+[INFO] cpu-security: CPU 2 MIDR 0x414fd0b1 (part 0xd0b r4p1) CSV3=1 CSV2=1 PAN=2 SSBS=1 history 24 rounds
+[INFO] cpu-security: CPU 3 MIDR 0x414fd0b1 (part 0xd0b r4p1) CSV3=1 CSV2=1 PAN=2 SSBS=1 history 24 rounds
+[INFO] cpu-security: CSV3 read on 4 of 4 CPUs; PAN on (SPAN=0); speculative store bypass off in handlers (DSSBS=0); history loop 24 rounds on entry from EL0; user processes allowed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x42c00000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: qemu-gpex backend, 1 device(s) enumerated
+
+vmm: kernel level-1 table: 37 of 256 slots in use before the first user process
+  kbuf window slots 32-63: filled
+  firmware DTB at 0x40c48ac0 (slot 1): mapped
+  PCIe config window (alias) at 0x3fd0000000 (slot 255): mapped
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_syscall_recv_stops_at_the_mailbox_end,test_el0_recv_terminates_payload repeat=1 source=build index=3988
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [SYSCALL] Task 'el0-recv-own' exiting with code 0
+[el0] recv of "hi" into 8 x 'X': report '0hi.XXXXX'
+[SYSCALL] Task 'el0-recv-own' exiting with code 0
+[el0] recv of "abcdefghij" into 8 x 'X': report '0abcdefg.'
+  [ITER 1/1]  [PASS] test_el0_recv_terminates_payload (25946 us)
+[syscall] recv wrote 1536 bytes past the payload and its NUL
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_syscall.c:1456 - the payload is not NUL-terminated at the mailbox's end
+  [ITER 1/1]  [FAIL] test_syscall_recv_stops_at_the_mailbox_end (3232 us)
+
+[FILTER] Summary
+[FILTER] [FAIL] test_syscall_recv_stops_at_the_mailbox_end: runs=1 passed=0 failed=1 ignored=0 us min=3232 avg=3232 max=3232
+[FILTER] [PASS] test_el0_recv_terminates_payload: runs=1 passed=1 failed=0 ignored=0 us min=25946 avg=25946 max=25946
+
+[PDW] end of run: checks resume=9 exit=9 first-run=7 first-exit=7 owner=32 early-ret=4584
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/7 exit=0/7 first-run=0/2 first-exit=0/2 owner=0/18 early-ret=0/2267
+[PDW]   cpu1: resume=0/1 exit=0/1 first-run=0/2 first-exit=0/2 owner=0/6 early-ret=0/567
+[PDW]   cpu2: resume=0/1 exit=0/1 first-run=0/2 first-exit=0/2 owner=0/6 early-ret=0/1620
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/130
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[FAIL] 1 total failure(s)
+[INFO] Exiting via semihosting...

@@ -48,6 +48,16 @@
  * pathological inputs. */
 #define SYS_MMAP_MAX_LEN_BYTES  (64UL * 1024 * 1024)
 
+/* Longest input and output of one SYS_INFER call, in floats. The kernel
+ * copies both (ADR 0019 section 3.2), so the call needs a bound; the largest
+ * model input in the tree is MNIST's 784 floats. */
+#define SYS_INFER_MAX_FLOATS    65536u
+
+/* Boot-test kernels only (ENABLE_BOOT_TESTS): (ptr) reads one user byte with
+ * a plain load, to show that PAN stops a handler that does so. Above the
+ * `ubench` numbers (0x100..); not answered in any other kernel. */
+#define SYS_TEST_DIRECT_READ    0x200
+
 /* SPSR value for EL0t (EL0, SP_EL0, all interrupts enabled) */
 #define SPSR_EL0T       0x0
 

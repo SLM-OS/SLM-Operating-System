@@ -1,0 +1,21 @@
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/build/r10-pi5-ubench/slmos.elf  :
+section              size       addr
+.text             2951456     524288
+.rodata           5694850    3477504
+.text.user           4096    9175040
+.data              156664    9179136
+.got                   48    9335800
+.got.plt               24    9335848
+.bss             37366784    9371648
+.stack              16384   46738432
+.debug_abbrev       66885          0
+.debug_info        306383          0
+.debug_aranges      29552          0
+.debug_ranges       98496          0
+.debug_str         229428          0
+.debug_line        329402          0
+.debug_frame         1920          0
+.debug_loc          34135          0
+Total            47286507
+
+

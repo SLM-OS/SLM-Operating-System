@@ -1,0 +1,3 @@
+# sha256 of the USER_BENCH=ON images built from 036f55fd0 (clean tree, 2026-12-27T19:51Z to 19:54Z)
+a0780a089ac833132ccc364738e2a3327c1bffd14c9dd68dec37cf94f9fb7df5  build/r10-jetson-ubench/slmos.bin
+6cacafa0e0ede56afe4691e691a321091d75504f9c62010df0739f51e1fe844a  build/r10-pi5-ubench/slmos.bin

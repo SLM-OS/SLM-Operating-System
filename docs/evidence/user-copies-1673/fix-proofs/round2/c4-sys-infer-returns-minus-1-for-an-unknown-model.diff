@@ -1,0 +1,14 @@
+diff --git a/kernel/src/syscall.c b/kernel/src/syscall.c
+index ca8f36fac..6d95089a8 100644
+--- a/kernel/src/syscall.c
++++ b/kernel/src/syscall.c
+@@ -267,6 +267,9 @@ static int64_t sys_infer_handler(struct trap_frame *frame)
+         rc = rust_infer(model_idx, (const float *)in, in_len, (float *)out, out_len);
+         /* rc is the number of floats the model produced. Only those go
+          * back, as before; the rest of the caller's buffer is untouched. */
++        if (rc < 0) {
++            rc = -1;
++        }
+         if (rc >= 0) {
+             const size_t made = (size_t)rc < out_len ? (size_t)rc : out_len;
+             if (copy_to_user(output, out, made * sizeof(float)) != 0) {

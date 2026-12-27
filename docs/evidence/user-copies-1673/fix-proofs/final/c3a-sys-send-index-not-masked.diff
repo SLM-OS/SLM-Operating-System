@@ -1,0 +1,13 @@
+diff --git a/kernel/src/syscall.c b/kernel/src/syscall.c
+index 75fa741ed..c905207ec 100644
+--- a/kernel/src/syscall.c
++++ b/kernel/src/syscall.c
+@@ -149,7 +149,7 @@ static int64_t sys_send_handler(struct trap_frame *frame)
+     /* len - 1 is an index the caller chose: masked after the bounds check
+      * above, like every such index (nospec.h, ADR 0019 section 1). */
+     if (copy_from_user(data, udata, len) != 0 ||
+-        data[array_index_nospec((uint64_t)len - 1u, sizeof(data))] != '\0') {
++        data[len - 1u] != '\0') {
+         return -1;
+     }
+ 

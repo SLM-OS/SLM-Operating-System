@@ -199,6 +199,10 @@ _Static_assert(sizeof(struct cpu_context) == CTX_SIZE, "CTX_SIZE in task_layout.
 /* Task cleanup callback (called when task is destroyed) */
 typedef void (*task_cleanup_t)(void *cleanup_arg);
 
+/* Kernel buffers one system call may hold for its task (struct task,
+ * sys_buf). */
+#define TASK_SYS_BUFS 2
+
 /*
  * Task Control Block (TCB)
  *
@@ -328,6 +332,17 @@ struct task {
      * PTEs from other tasks' without a full TLB flush at swap time.
      * Zero for kernel-mode tasks (kernel ASID is reserved). */
     uint16_t user_asid;
+
+    /* Kernel pages that a system call in progress holds for this task
+     * (SYS_INFER's copies of its two buffers, #1673). The handler records
+     * them here, with interrupts masked from the allocation to the store,
+     * and takes them out again the same way before it frees them, so at any
+     * point where the task can be stopped they are either here or free.
+     * task_destroy() frees what is left: a task killed inside the call, in
+     * whatever way, leaks nothing. Only the task itself writes them while it
+     * lives. */
+    void *sys_buf[TASK_SYS_BUFS];
+    uint32_t sys_buf_pages[TASK_SYS_BUFS];
 
     /* Slot generation counter for work-stealing ABA avoidance (#139).
      *

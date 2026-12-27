@@ -1,0 +1,38 @@
+11778 text symbols in A, 11777 in B; only in A: ['test_syscall_infer_invalid_model']; only in B: []
+6434 symbols at another address; shifts (bytes: symbols): {-96: 6433, -104: 1}
+the first ten that moved, in address order:
+  0x2086a0 touch_syscall.isra.0 -104
+  0x208700 test_syscall_touch_block_whole_generation -96
+  0x208850 test_syscall_numbers_contiguous -96
+  0x208860 test_trap_frame_offsets -96
+  0x208864 test_trap_frame_fp_layout_constants -96
+  0x208868 test_sys_munmap_validation -96
+  0x208a00 test_sys_mmap_allocates_advances_cursor -96
+  0x208c0c test_syscall_recv_null_topic_out -96
+  0x208d00 test_syscall_recv_no_message -96
+  0x208df0 test_syscall_infer_overflow_out_len -96
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80800 0x80800 same
+  el0_sync: 0x8166c 0x8166c same
+  el0_irq: 0x8183c 0x8183c same
+  syscall_dispatch: 0x112080 0x112080 same
+  sys_recv_handler: 0x111ca4 0x111ca4 same
+  sys_send_handler: 0x111de0 0x111de0 same
+  sys_yield_handler: 0x111e80 0x111e80 same
+  copy_from_user: 0x112180 0x112180 same
+  copy_to_user: 0x112204 0x112204 same
+  user_copy_fixup: 0x112304 0x112304 same
+  bench_user_syscall: 0x28614c 0x2860ec MOVED -96
+  ub_sys_null: 0x284e60 0x284e00 MOVED -96
+  ub_sys_call: 0x284e80 0x284e20 MOVED -96
+  ub_sys_reply_wait: 0x285ee0 0x285e80 MOVED -96
+  ub_sys_receive: 0x285d00 0x285ca0 MOVED -96
+  ub_sys_reply: 0x28594c 0x2858ec MOVED -96
+  task_block_begin: 0x89d68 0x89d68 same
+  task_wake_locked: 0x89da8 0x89da8 same
+  scheduler_wake_task_on: 0x8cba0 0x8cba0 same
+  switch_to: 0x80328 0x80328 same
+  schedule: 0x8e8a0 0x8e8a0 same
+  yield: 0x8f770 0x8f770 same
+  bench_context_switch_on: 0xd45c0 0xd45c0 same
+  __text_end: 0x350980 0x350920 MOVED -96

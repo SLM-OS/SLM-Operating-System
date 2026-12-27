@@ -1,0 +1,13 @@
+diff --git a/kernel/src/uaccess.c b/kernel/src/uaccess.c
+index 6868e3990..a89b0fa4b 100644
+--- a/kernel/src/uaccess.c
++++ b/kernel/src/uaccess.c
+@@ -113,7 +113,7 @@ long strncpy_from_user(char *dst, const char *usrc, size_t max)
+ bool user_copy_fixup(struct trap_frame *frame, uint64_t esr, uint64_t far)
+ {
+     /* A data abort taken at the kernel's own level... */
+-    if (((esr >> 26) & 0x3Fu) != 0x25u) {
++    if (((esr >> 26) & 0x3Fu) != 0x25u || true) {
+         return false;
+     }
+     /* ...that the page tables raised: translation (0b0001xx), access flag

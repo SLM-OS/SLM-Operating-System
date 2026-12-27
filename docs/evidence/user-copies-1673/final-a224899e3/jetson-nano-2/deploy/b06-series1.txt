@@ -1,0 +1,14 @@
+2026-12-27T13:35:37Z  # jstage6.sh build/r5-jetson-head/slmos.bin b06-series1
+2026-12-27T13:35:37Z  # image sha256 2f945139ceb51a168ef9ce1045ba9b9bca0f017a8ac8936f11b5e2eca7da09bc
+2026-12-27T13:35:37Z  # waiting for SD Linux (ssh)
+2026-12-27T13:36:03Z  # ssh answers: 1
+2026-12-27T13:36:03Z  # findmnt / ; nvpmodel -q
+2026-12-27T13:36:03Z  /dev/mmcblk0p1
+2026-12-27T13:36:03Z  NV Power Mode: 25W
+2026-12-27T13:36:03Z  1
+2026-12-27T13:36:03Z  # scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.5 build/r5-jetson-head/slmos.bin
+2026-12-27T13:36:06Z  esp: EFI/SLMOS/SESSION.efi sha256=2f945139ceb51a16 (fresh mount, caches dropped)
+2026-12-27T13:36:06Z  esp: fsck clean before and after; drive cache flushed
+2026-12-27T13:36:06Z  BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+2026-12-27T13:36:06Z  # deploy rc=0
+2026-12-27T13:36:15Z  # ping stopped: 1

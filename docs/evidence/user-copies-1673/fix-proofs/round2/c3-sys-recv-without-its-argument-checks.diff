@@ -1,0 +1,17 @@
+diff --git a/kernel/src/syscall.c b/kernel/src/syscall.c
+index ca8f36fac..067cdaa3d 100644
+--- a/kernel/src/syscall.c
++++ b/kernel/src/syscall.c
+@@ -180,11 +180,7 @@ static int64_t sys_recv_handler(struct trap_frame *frame)
+     uint32_t len = (uint32_t)frame->x2;
+     char topic[MSG_ROUTER_TOPIC_LEN] = { 0 };
+ 
+-    if (len == 0 || !buf || !user_range_ok((uint64_t)(uintptr_t)buf, len)) {
+-        return -1;
+-    }
+-    if (!topic_out ||
+-        !user_range_ok((uint64_t)(uintptr_t)topic_out, MSG_ROUTER_TOPIC_LEN)) {
++    if (len == 0) {
+         return -1;
+     }
+ 

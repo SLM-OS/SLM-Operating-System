@@ -1,0 +1,31 @@
+# symmove.py: text symbols of build/r8-jetson-head/slmos.elf (725ddacc1) against build/r10-jetson-head/slmos.elf (88bae3c0f), default Release images
+12169 text symbols in A, 12168 in B; only in A: ['test_syscall_infer_invalid_model']; only in B: []
+6515 symbols at another address; shifts (bytes: symbols): {-96: 6512, 8: 1, 4: 1, -104: 1}
+the first ten that moved, in address order:
+  0x800bbaa8 sys_send_handler +8
+  0x800bbb44 sys_yield_handler +4
+  0x801b8200 touch_syscall.isra.0 -104
+  0x801b8260 test_syscall_touch_block_whole_generation -96
+  0x801b83b0 test_syscall_numbers_contiguous -96
+  0x801b83c0 test_trap_frame_offsets -96
+  0x801b83c4 test_trap_frame_fp_layout_constants -96
+  0x801b83c8 test_sys_munmap_validation -96
+  0x801b8560 test_sys_mmap_allocates_advances_cursor -96
+  0x801b876c test_syscall_recv_null_topic_out -96
+measured paths and their neighbours (address in A, address in B):
+  exception_vectors: 0x80011800 0x80011800 same
+  el0_sync: 0x800124cc 0x800124cc same
+  syscall_dispatch: 0x800bbd40 0x800bbd40 same
+  sys_recv_handler: 0x800bb964 0x800bb964 same
+  sys_send_handler: 0x800bbaa0 0x800bbaa8 MOVED +8
+  sys_yield_handler: 0x800bbb40 0x800bbb44 MOVED +4
+  copy_from_user: 0x800bbe20 0x800bbe20 same
+  copy_to_user: 0x800bbea4 0x800bbea4 same
+  user_copy_fixup: 0x800bbfa4 0x800bbfa4 same
+  task_block_begin: 0x80027608 0x80027608 same
+  scheduler_wake_task_on: 0x8002a440 0x8002a440 same
+  switch_to: 0x800112a8 0x800112a8 same
+  schedule: 0x8002c140 0x8002c140 same
+  bench_context_switch_on: 0x80079140 0x80079140 same
+  bench_ipc_latency_on: 0x80079c70 0x80079c70 same
+  __text_end: 0x80307438 0x803073d8 MOVED -96

@@ -1,0 +1,21 @@
+diff --git a/kernel/arch/arm64/vectors.S b/kernel/arch/arm64/vectors.S
+index 0b25acb31..a73b59299 100644
+--- a/kernel/arch/arm64/vectors.S
++++ b/kernel/arch/arm64/vectors.S
+@@ -415,6 +415,7 @@ el1_sync:
+      * Once SP is known bad it doubles as a scratch register. */
+     msr     tpidr_el1, x0
+     mov     x0, sp
++    msr     tpidr_el0, x0
+     cmp     x0, #0x10, lsl #12
+     b.lo    .Lst_bad_sp
+     lsr     x0, x0, #40
+@@ -422,8 +423,6 @@ el1_sync:
+     mrs     x0, tpidr_el1
+     b       .Lst_sp_ok
+ .Lst_bad_sp:
+-    mov     x0, sp
+-    msr     tpidr_el0, x0
+     mrs     x0, mpidr_el1
+     and     x0, x0, #0xffff
+     mov     sp, x0

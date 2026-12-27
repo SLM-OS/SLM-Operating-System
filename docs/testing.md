@@ -535,7 +535,7 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 
 | Job | Runs | Gates the PR |
 |---|---|---|
-| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel, test kernel and production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701), the x86-64 kexec variants, the "wide" configurations, each build option flipped one at a time | **Yes**, except the cells on the workflow's `ALLOWED_TO_FAIL` list, whose checks are named `<cell> (allowed to fail)` |
+| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel, test kernel and production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701), the QEMU ARM64 test kernel as a Debug build (`test-kernel-Debug`), the x86-64 kexec variants, the "wide" configurations, each build option flipped one at a time | **Yes**, except the cells on the workflow's `ALLOWED_TO_FAIL` list, whose checks are named `<cell> (allowed to fail)` |
 | `summary` | lists every cell's result and new warnings; fails if a cell that is not on the list failed or left no result | **Yes** |
 | `qemu-test-default` | `make test` on QEMU ARM64 with `TEST_TIMEOUT=600`, runtime host tests included | **Yes** |
 | `qemu-test-NET_SSHD=ON` | the same with `NET_SSHD=ON` and `RUNTIME_TEST=OFF` (the SSH suites) | **Yes** |
@@ -1289,7 +1289,14 @@ is in [`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubenc
 
 `BUILD_TYPE=Debug` compiles `bench_user.c` and `user_bench.c` with `-O2` as well:
 without it the EL0 programs outgrow their page, and the figures would be those of
-other code.
+other code. `kernel/src/user_smoke.c`, the EL0 programs of every kernel, is compiled
+with `-O2` in a Debug build for the same reason: with the programs the #1673 tests
+added, a Debug test kernel's `.text.user` was 6,228 bytes and the link stopped at the
+linker scripts' one-page assertion. CI's build cell `qemu-test-kernel-Debug`
+(`scripts/ci/build_matrix.py`) links a QEMU test kernel with `BUILD_TYPE=Debug`, so
+the page limit is checked at `-O0` on every pull request. Pi 5 and Jetson Debug test
+kernels link too, but have no cell: `scripts/check-el0-preempt-hook.py` does not
+accept their unoptimised `el0_irq` (#1920).
 
 `test_suite_bench_user` (`kernel/tests/test_bench_user.c`) runs `ubench` and checks, for
 every line with a figure, what the run made for it did: how many system calls of each
@@ -1301,14 +1308,124 @@ verdict, with which limit, and the verdict just below, at and just above each li
 the refusals of the bench system calls, the timeout paths, the kill of a caller in the middle of a run,
 and that no run leaves a task, page, address-space id or queue behind. It checks no
 latency. The build looks for the hardening steps in the disassembly of every
-`USER_BENCH=ON` image, production ones included (`scripts/check-ubench-code.py`;
-`make check-ubench-code` runs its self-test).
+ARM64 image, production ones included (`scripts/check-ubench-code.py`;
+`make check-ubench-code` runs its self-test): the kernel's own steps in every
+image, the bench handlers' as well in a `USER_BENCH=ON` one
+([below](#user-copies-pan-and-speculation-set-up-1673)).
 Test kernels do not register the `ubench` command, because `help.c` has no
 entry for it; the suite calls it directly.
 
 The EL0 programs share one page with those of `user_smoke.c`; the linker
 scripts fail the build if they outgrow it, because the EL0 stack is mapped
 right after it.
+
+### User copies, PAN and speculation set-up (#1673)
+
+`test_suite_uaccess` (`kernel/tests/test_uaccess.c`, ARM64 only, after
+`test_suite_syscall`) covers stage 1 part (a) of
+[ADR 0019](adr/0019-user-mode-isolation.md); what the code does is in
+[`security.md`](security.md#user-memory-and-speculation). It runs in QEMU and,
+in a board test kernel, on the Pi 5 and the Jetson (`ktest <names>` from the
+shell reruns it).
+
+| Test | What it shows |
+|---|---|
+| `test_nospec_index_mask` | `array_index_nospec()` returns the index below the bound and 0 from the bound up |
+| `test_user_range_ok_bounds` | the range check at both ends of the user window, for length 0 and for a length that wraps |
+| `test_copy_user_copies_every_length` | lengths from 0 to 300 bytes (every one up to 70) at nine alignments arrive whole, in both directions, and nothing beside it is written |
+| `test_copy_user_refuses_ranges_outside_the_window` | NULL, kernel addresses and a range that leaves the window return -1 and copy nothing |
+| `test_copy_user_fault_returns_an_error` | an unmapped page, a read-only page (for a write) and a range that straddles into an unmapped page return -1, and the kernel continues |
+| `test_strncpy_from_user` | the string copy: length, a missing NUL (-2), a fault (-1) |
+| `test_syscalls_refuse_bad_pointers` | every call that takes a pointer, called from kernel context under a user task's address space with NULL, kernel, unmapped, read-only and page-straddling pointers, returns an error; the task is a component with a message waiting, so `SYS_RECV`'s cases reach its argument checks, and the message is still there afterwards |
+| `test_sys_recv_keeps_the_message_when_the_copy_faults` | `SYS_RECV` into a bad buffer fails and the message is still in the queue |
+| `test_direct_user_read_faults_under_pan` | a test-only handler that reads its pointer argument without the copy routines takes a permission fault, which the test catches |
+| `test_el0_bad_pointers_return_errors` | an EL0 program makes the same bad calls through `SVC` and reports each result; its last call still works |
+| `test_el0_copy_fault_keeps_the_thread_pointer` | an EL0 program sets `TPIDR_EL0`, makes three calls whose copy faults and is fixed up (`SYS_LOG`, `SYS_SEND`, the test-only direct read) and finds its value after each. The default test kernel never writes that register on the way in; the `SLOT_TRACE=ON` kernel does, and the first of the two extra runs below runs the test there |
+| `test_sys_infer_copies_its_output` | `SYS_INFER` from EL0 on a model whose output is known: the exact output arrives and the bytes after it are untouched; an unmapped, a read-only and a page-straddling output buffer each return -1 with one fixed-up fault and after the inference has run (counted); the next good call works; a call with good buffers for a model index that is not loaded returns -2 (made from EL0, because the engine's lock sleeps) |
+| `test_sys_infer_killed_caller_leaks_nothing` | an EL0 caller blocked in `SYS_INFER` on the engine lock holds its two kernel buffers on its task; killing it there returns the free-page count to what it was before the task existed |
+| `test_kernel_l1_is_closed_after_the_first_process` | every user table has all kernel level-1 entries; an attempt to fill an empty one afterwards reaches the panic site (the test replaces the panic with a hook; the second extra run below takes the panic itself) |
+| `test_cpu_security_on_every_cpu` | the record each CPU wrote during its own bring-up, copied before the test runs anything: its `CSV3` field, `SCTLR.SPAN` = 0, `DSSBS` = 0, `PSTATE.PAN` = 1 and the loop's round count. A task on each CPU then reads the live registers and `PSTATE.SSBS` = 0 (from the state a fault saves). Nothing in the test runs the set-up again, so a CPU whose bring-up skipped it fails |
+| `test_cpu_setup_clears_store_bypass` | on each CPU a task sets `PSTATE.SSBS`, calls the CPU's set-up and finds the bit clear |
+| `test_no_user_process_when_csv3_is_zero` | first both constructors make a process from valid input (the built-in entry and an embedded ELF). Then, under the board rule, each CPU in turn is made to report `CSV3` = 0 inside the per-CPU decision and both constructors refuse, with the same input; with the switch off they work again. On QEMU's own rule (`CSV3` not required) the same report does not refuse |
+| `test_late_unfit_cpu_stays_offline` | a CPU that reports in after a user process was allowed is admitted only if it is fit; an unfit one is refused, and one that reports in before any process was allowed goes online and makes the next request refuse |
+| `test_no_user_table_after_a_failed_l1_prepare` | after `vmm_kernel_l1_prepare()` has failed (test switch), `vmm_create_user_l1()` and both task constructors refuse; a later complete run allows them again |
+| `test_el0_vectors_clear_the_branch_history` | the code of each of the four EL0 vectors contains the history loop before its first call, and the loop counts the register loaded from `spectre_bhb_rounds` just before it |
+
+`[ERROR]` lines these tests print on purpose: `... refused, a CPU is not fit
+for user processes` (`test_no_user_process_when_csv3_is_zero`,
+`test_late_unfit_cpu_stays_offline`), and `vmm: kernel level-1 table not
+complete ...`, `vmm_create_user_l1: refused ...` and `task_create_user[_elf]:
+vmm_create_user_l1 failed` (`test_no_user_table_after_a_failed_l1_prepare`).
+
+**The two extra runs (`make test-user-copies`, QEMU ARM64).** `make test`
+cannot hold either of them, so this target builds two more test kernels and
+boots each once; CI runs it in the `qemu-test-el0-preempt` job.
+
+1. A `SLOT_TRACE=ON` kernel runs `test_el0_copy_fault_keeps_the_thread_pointer`,
+   `test_el0_bad_pointers_return_errors`, `test_copy_user_fault_returns_an_error`
+   and `test_direct_user_read_faults_under_pan`. With `SLOT_TRACE` the synchronous
+   vector checks the kernel stack pointer on entry and uses `TPIDR_EL0` as its
+   scratch register on the bad-stack path only; the target also requires the
+   line `EL0 thread pointer: ... SLOT_TRACE on`, so a kernel built without the
+   option cannot pass for it.
+2. A kernel filtered to `test_late_l1_fill_panics` fills an empty kernel
+   level-1 slot after the first user process, with no hook.
+   `scripts/test-l1-panic.sh` requires the test's marker line, then the panic
+   `vmm: kernel level-1 slot N filled after the first user process` for the
+   same slot, then 5 s in which QEMU is still running (a panic halts its CPU,
+   it does not exit) and nothing of the test (`L1-PANIC-TEST: RETURNED`, a
+   `[FILTER]` result, a summary) is printed. The test is in the suite's list
+   only when the filter names it, so an unfiltered run never panics.
+
+`test_suite_syscall` makes its pointer arguments from a user task's stack page
+(`sc_user_begin()` in `test_syscall.c`): a kernel address is now refused by
+every call.
+
+**Build check.** `scripts/check-ubench-code.py` reads the disassembly of every
+linked ARM64 image and fails the build (the image is deleted) when one of these
+is missing:
+
+- the branch-history loop before the first call in `el0_sync`, `el0_irq`,
+  `el0_fiq` and `el0_serror`;
+- a masked index in `syscall_dispatch`, `sys_send_handler`, `sys_recv_handler`
+  and `sys_log_handler`, and in `copy_from_user()`, `copy_to_user()` and
+  `strncpy_from_user()` (the address). A masked index is the whole sequence:
+  `cmp`, `sbc <mask>, xzr, xzr` (printed as `ngc`), `csdb`, and an `and` that
+  takes the mask before the register is written again. A `csdb` outside such
+  a sequence is itself a failure;
+- the calls from the three wrappers to `__user_copy_in`, `__user_copy_out`
+  and `__user_strncpy_in`;
+- in those routines, word and byte accesses counted apart: at least 5 `LDTR`
+  and one `LDTRB` in `__user_copy_in` and no ordinary load, at least 5 `STTR`
+  and one `STTRB` in `__user_copy_out` and no ordinary store, an `LDTRB` and
+  no ordinary load in `__user_strncpy_in`;
+- for the two Rust entry points that take an index from a process, a masked
+  index in the entry point or in a function of the indexing module at most 6
+  calls away: `rust_infer` in `loader::registry`, `rust_model_touch` in
+  `mm::model_mem`.
+
+An unoptimised kernel (`BUILD_TYPE=Debug`, which CI builds for QEMU and Pi 5)
+has the same steps in another shape, and the check follows it: the mask is
+stored to a stack slot after the `csdb` and loaded again for the `and`, so the
+mask is followed through that slot; and the helpers are not inlined, so a call
+of a function with `nospec` in its name that holds a complete sequence (and
+no `csdb` outside one) counts as a masked index of the caller. The Rust mask
+is 3 and 2 calls from its entry point in an optimised kernel, 5 and 3 in an
+unoptimised one.
+
+A `USER_BENCH=ON` image gets the same check for the bench dispatcher and
+handlers. Its self-test (`scripts/tests/test-check-ubench-code.sh`,
+`make check-ubench-code`) takes each part out of a copy of a disassembly in
+turn and expects the refusal: each instruction of the mask sequence, its use,
+a mask register that is overwritten first, a byte access turned into an
+ordinary one while the word accesses stay, each wrapper's call, the string
+copy, and a Rust mask in another module or too far away. What the check
+cannot see (whether the masked value is the one that indexes, whether every
+index on a Rust path is masked) is listed at the top of the script.
+
+**Each test fails without its change.** The runs with the change taken out,
+one group at a time, are in
+[`evidence/user-copies-1673/`](evidence/user-copies-1673/README.md).
 
 ### PD_WITNESS (preempt_disabled[] Protocol Checks, #1287)
 

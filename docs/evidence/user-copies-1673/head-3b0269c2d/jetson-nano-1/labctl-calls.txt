@@ -1,0 +1,168 @@
+2026-12-26T11:52:05.294Z  record_change {"category": "boot", "description": "Session deploys (scripts/jetson-uefi-deploy.sh --session --no-reboot): \\EFI\\SLMOS\\SESSION.efi written (images of 3b0269c2d, replaced per boot), Boot0003 \"SLM-OS Session\" created (not in BootOrder), BootNext set before each cold boot. BootOrder and SLMOS.efi untouched.", "revert_hint": "scripts/jetson-uefi-deploy.sh --session-clear 192.168.4.100"} -> {"status": "recorded", "sbc_name": "jetson-nano-1", "change": {"id": 548, "claim_id": 1214, "category": "boot", "description": "Session deploys (scripts/jetson-uefi-deploy.sh --session --no-reboot): \\EFI\\SLMOS\\SESSION.efi written (images
+2026-12-26T11:52:10.168Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T11:53:08.676Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T11:53:43.542Z  serial_capture {"timeout": 240, "until_pattern": "All test suites passed|total failure|slmos>|System halted"} -> <persisted-output>
+2026-12-26T11:54:23.745Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-26T11:55:32.288Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T11:56:33.204Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T11:57:07.752Z  serial_capture {"timeout": 180, "until_pattern": "slmos>"} -> [Captured 869 lines in 30.1s, pattern 'slmos>' matched]
+2026-12-26T11:57:15.094Z  serial_send {"data": "kernel status", "capture_until": "slmos>"} -> Sent 15 bytes
+2026-12-26T11:57:24.961Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T11:57:28.575Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T11:57:33.037Z  serial_send {"data": "ubench", "capture_until": "slmos>", "capture_timeout": 120} -> [Captured 42 lines in 0.5s, pattern 'slmos>' matched]
+2026-12-26T11:57:36.996Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T11:57:43.413Z  serial_capture_start {"path": "/var/lib/labctl/output/adr0019-1a-r2/jetson-console.raw", "max_minutes": 180} -> {"capture_id": "cap-8252c857", "status": "running", "connected": true, "port_name": "jetson-nano-1", "sbc_name": "jetson-nano-1", "path": "/var/lib/labctl/output/adr0019-1a-r2/jetson-console.raw", "bytes": 0, "started_at": "2026-12-26T11:57
+2026-12-26T11:58:10.177Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-26T11:59:16.776Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T12:00:17.186Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T12:00:51.774Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 32.4s, pattern 'slmos>' matched]
+2026-12-26T12:00:56.965Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:00:58.042Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:00:59.679Z  serial_send {"data": "ubench", "capture_until": "slmos>", "capture_timeout": 120} -> [Captured 42 lines in 0.5s, pattern 'slmos>' matched]
+2026-12-26T12:01:00.796Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:01:22.584Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-26T12:02:31.594Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T12:03:46.468Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T12:04:21.082Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 32.4s, pattern 'slmos>' matched]
+2026-12-26T12:04:23.748Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:04:25.162Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:04:26.867Z  serial_send {"data": "ubench", "capture_until": "slmos>", "capture_timeout": 120} -> [Captured 42 lines in 0.6s, pattern 'slmos>' matched]
+2026-12-26T12:04:27.698Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:04:51.551Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-26T12:05:57.238Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T12:06:57.822Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T12:07:32.358Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 32.4s, pattern 'slmos>' matched]
+2026-12-26T12:09:10.323Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.3s, pattern 'slmos>' matched]
+2026-12-26T12:09:11.558Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:09:12.711Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:09:13.951Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:09:15.078Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:09:41.075Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-26T12:10:50.336Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T12:11:48.496Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T12:12:22.959Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.1s, pattern 'slmos>' matched]
+2026-12-26T12:12:25.915Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:12:27.343Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:12:28.551Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:12:29.775Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:12:31.158Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:12:50.000Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-26T12:13:57.490Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T12:14:55.259Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T12:15:29.781Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.1s, pattern 'slmos>' matched]
+2026-12-26T12:15:32.723Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:15:34.078Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:15:35.294Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:15:36.576Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:15:37.908Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-26T12:15:56.379Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-26T12:17:00.947Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T12:17:58.562Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T12:18:33.151Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.2s, pattern 'slmos>' matched]
+2026-12-26T12:18:36.020Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:18:56.081Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-26T12:20:03.413Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T12:21:02.760Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T12:21:37.362Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.1s, pattern 'slmos>' matched]
+2026-12-26T12:21:40.607Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:21:58.039Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-26T12:23:03.678Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-26T12:24:01.515Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-26T12:24:36.067Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.2s, pattern 'slmos>' matched]
+2026-12-26T12:24:39.350Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-26T12:24:58.102Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:19:31.501Z  bindings_list {} -> [
+2026-12-27T02:19:34.885Z  claim_sbc {"hold": "session", "custody_id": "adr0019-stage1a", "reason": "ADR 0019 stage 1a (#1673): 10-cold-boot series of the PR head, resumed after an interrupted session"} -> {"status": "claimed", "sbc_name": "jetson-nano-1", "claim": {"agent_name": "claude-code-adr0019-1a", "session_kind": "mcp-stdio", "reason": "ADR 0019 stage 1a (#1673): 10-cold-boot series of the PR head, resumed after an interrupted session
+2026-12-27T02:19:39.397Z  serial_capture_start {"path": "/var/lib/labctl/output/adr0019-1a-r2/jetson-console-series.raw", "max_minutes": 180} -> {"capture_id": "cap-6f891b7c", "status": "running", "connected": true, "port_name": "jetson-nano-1", "sbc_name": "jetson-nano-1", "path": "/var/lib/labctl/output/adr0019-1a-r2/jetson-console-series.raw", "bytes": 0, "started_at": "2026-12-2
+2026-12-27T02:19:47.362Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:20:45.271Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:21:19.840Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.1s, pattern 'slmos>' matched]
+2026-12-27T02:21:22.990Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:21:24.263Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:21:25.518Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:21:26.720Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:21:28.073Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:21:46.738Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:23:26.777Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:23:27.772Z  record_change {"category": "boot", "description": "Session deploys with scripts/jetson-uefi-deploy.sh --session --no-reboot: EFI/SLMOS/SESSION.efi on the NVMe ESP (PR head 3b0269c2d, sha256 3475730bf5769b90...), Boot0003 \"SLM-OS Session\", BootNext set before each cold boot. BootOrder and SLMOS.efi not changed. Carried over from this task's claim of 2026-12-26, which expired without a statement.", "revert_hint -> {"status": "recorded", "sbc_name": "jetson-nano-1", "change": {"id": 552, "claim_id": 1215, "category": "boot", "description": "Session deploys with scripts/jetson-uefi-deploy.sh --session --no-reboot: EFI/SLMOS/SESSION.efi on the NVMe ESP 
+2026-12-27T02:24:20.073Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:24:54.593Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.1s, pattern 'slmos>' matched]
+2026-12-27T02:24:58.300Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:24:59.630Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:25:01.264Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.3s, pattern 'slmos>' matched]
+2026-12-27T02:25:02.088Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:25:03.409Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:25:22.327Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:26:27.465Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:27:25.094Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:27:59.669Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.2s, pattern 'slmos>' matched]
+2026-12-27T02:28:02.887Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:28:04.252Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:28:05.465Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:28:06.736Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:28:08.192Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:28:26.393Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:29:37.425Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:30:32.440Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:31:06.925Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.1s, pattern 'slmos>' matched]
+2026-12-27T02:31:10.019Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:31:29.004Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:32:35.570Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:33:33.522Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:34:08.156Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.2s, pattern 'slmos>' matched]
+2026-12-27T02:34:11.231Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:34:30.081Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:35:33.550Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:36:31.589Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:37:06.186Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.2s, pattern 'slmos>' matched]
+2026-12-27T02:37:09.127Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:37:28.880Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:38:34.256Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:39:32.187Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:40:06.845Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.3s, pattern 'slmos>' matched]
+2026-12-27T02:40:09.911Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:40:28.554Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:41:33.910Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:42:31.512Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:43:06.095Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.2s, pattern 'slmos>' matched]
+2026-12-27T02:43:09.341Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:43:28.292Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:44:34.208Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:45:33.396Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:46:07.840Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 33.8s, pattern 'slmos>' matched]
+2026-12-27T02:46:11.135Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:46:30.390Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:47:40.311Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:48:37.825Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:49:12.324Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.1s, pattern 'slmos>' matched]
+2026-12-27T02:49:16.231Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:49:36.094Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:50:43.396Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:51:39.394Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:52:13.763Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 33.9s, pattern 'slmos>' matched]
+2026-12-27T02:52:18.086Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:52:19.525Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:52:20.766Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:52:22.165Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:52:23.523Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:52:43.446Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:53:50.833Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:54:49.604Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:55:24.032Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.0s, pattern 'slmos>' matched]
+2026-12-27T02:55:29.072Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:55:30.172Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:55:31.495Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:55:32.843Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:55:34.194Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:55:52.826Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T02:56:58.162Z  power_off {} -> Power OFF: jetson-nano-1
+2026-12-27T02:57:56.839Z  power_on {} -> Power ON: jetson-nano-1
+2026-12-27T02:58:31.314Z  serial_capture {"timeout": 180, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 34.1s, pattern 'slmos>' matched]
+2026-12-27T02:58:35.527Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 5 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T02:58:36.894Z  serial_send {"data": "clocks fixed", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:58:38.175Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:58:39.440Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:58:40.927Z  serial_send {"data": "clocks", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 16 lines in 0.1s, pattern 'slmos>' matched]
+2026-12-27T02:58:59.934Z  power_cycle {} -> Power cycled: jetson-nano-1 (delay: 15.0s)
+2026-12-27T03:00:09.076Z  record_change {"category": "boot", "description": "Reverted change 552: scripts/jetson-uefi-deploy.sh --session-clear removed EFI/SLMOS/SESSION.efi and Boot0003 \"SLM-OS Session\"; no BootNext. --check afterwards equals the state found (SLMOS.efi 8930304 2344cca7bd49a259, BootOrder 0002,0001,0008,0007,000A,0009,0000,000B,000C, Boot000D SLM-OS NVMe)."} -> {"status": "recorded", "sbc_name": "jetson-nano-1", "change": {"id": 557, "claim_id": 1215, "category": "boot", "description": "Reverted change 552: scripts/jetson-uefi-deploy.sh --session-clear removed EFI/SLMOS/SESSION.efi and Boot0003 \"
+2026-12-27T03:00:14.543Z  release_sbc {"summary": "ADR 0019 stage 1a (#1673), PR head 3b0269c2d. 2026-12-26 (claim that expired without a statement when the session was cut off): 1 test-kernel cold boot, 3 ubench cold boots, 6 cold boots of an interrupted series (not counted). 2026-12-27: 10 cold boots of the head image (10/10 reached slmos>, no [ERROR] line), then 3 cold boots of main ac0ead9d3 for bench context. Every boot was scrip -> {"status": "released", "sbc_name": "jetson-nano-1", "statement": {"summary": "ADR 0019 stage 1a (#1673), PR head 3b0269c2d. 2026-12-26 (claim that expired without a statement when the session was cut off): 1 test-kernel cold boot, 3 ubench 

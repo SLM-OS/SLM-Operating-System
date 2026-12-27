@@ -44,7 +44,7 @@ which still lists several items that have shipped since, is archived at
 
 ## Isolation and security
 
-- ☐🎫 User/kernel privilege separation: copy-from-user, PAN on, faults that end the task instead of halting the CPU — #29
+- ☐🎫 User/kernel privilege separation: the kernel out of the user tables, processes and handles (ADR 0019) — #29. Checked user copies and PAN are in (#1673, stage 1 part (a))
 - ⏸️🎫 Component sandboxing: per-component address spaces and capabilities — #30
 - ☐🎫 Replace the GPL wolfSSH and wolfCrypt with an MIT/BSD-compatible SSH and crypto stack — #1258
 - ⏸️🎫 Secure boot chain on Jetson — #31

@@ -1,0 +1,85 @@
+Board production images: 3b0269c2d (boot-tested) against 4be0e7309 (3b0269c2d + docs commit 597b99bb7 + origin/main e6f928ae5).
+Made with scratch script objcmp.sh: for every object file of the two build trees,
+aarch64-none-elf-objdump -d -r --no-show-raw-insn, compared by sha256.
+
+== jetson: build/kernel-jetson-head against build/kernel-jetson-merged
+3475730bf5769b90af1aad0aa4dd550c16a4919e258dd2d38543a0b7ae6bb322  build/kernel-jetson-head/slmos.bin
+9a0d72c1681804fee05040db2f3387b8e959cde52d9266b7d356602f054c5367  build/kernel-jetson-merged/slmos.bin
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/sched/task.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/tests/test_scheduler.c.obj
+436 objects compared, 2 differ
+-- functions whose name or size differs in slmos.elf (nm -S, text symbols; < 3b0269c2d, > 4be0e7309):
+7804d7803
+< test_idle_task_daif 0000000000000060
+9584c9583
+< test_suite_scheduler 0000000000000dfc
+---
+> test_suite_scheduler 0000000000000de8
+-- task.c.obj, every differing instruction:
+<      85c:	mov	w2, #0x21a                 	// #538
+>      85c:	mov	w2, #0x217                 	// #535
+<      8a8:	mov	w2, #0x20f                 	// #527
+>      8a8:	mov	w2, #0x20c                 	// #524
+<      98c:	mov	w2, #0x1f4                 	// #500
+>      98c:	mov	w2, #0x1f1                 	// #497
+<      9a8:	mov	w2, #0x1fb                 	// #507
+>      9a8:	mov	w2, #0x1f8                 	// #504
+<      9c4:	mov	w2, #0x201                 	// #513
+>      9c4:	mov	w2, #0x1fe                 	// #510
+<      9f0:	mov	w2, #0x230                 	// #560
+>      9f0:	mov	w2, #0x22d                 	// #557
+<      a14:	mov	w2, #0x228                 	// #552
+>      a14:	mov	w2, #0x225                 	// #549
+<      b2c:	mov	w2, #0x27c                 	// #636
+>      b2c:	mov	w2, #0x279                 	// #633
+<      b4c:	mov	w2, #0x275                 	// #629
+>      b4c:	mov	w2, #0x272                 	// #626
+<      b68:	mov	w2, #0x282                 	// #642
+>      b68:	mov	w2, #0x27f                 	// #639
+<      b9c:	mov	w2, #0x28a                 	// #650
+>      b9c:	mov	w2, #0x287                 	// #647
+<      bcc:	mov	w2, #0x29e                 	// #670
+>      bcc:	mov	w2, #0x29b                 	// #667
+<      c0c:	mov	w2, #0x296                 	// #662
+>      c0c:	mov	w2, #0x293                 	// #659
+
+== pi5: build/kernel-pi5-head against build/kernel-pi5-merged
+de466122c76f21fd46b981d38e52bb5df97f4b1676cedd76907614843c2ccdb7  build/kernel-pi5-head/slmos.bin
+2e16954ae0e230730f34d4b462e71dc0632c2263bc2187415169874dbac3a865  build/kernel-pi5-merged/slmos.bin
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/sched/task.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/tests/test_scheduler.c.obj
+413 objects compared, 2 differ
+-- functions whose name or size differs in slmos.elf (nm -S, text symbols; < 3b0269c2d, > 4be0e7309):
+7490d7489
+< test_idle_task_daif 0000000000000060
+9214c9213
+< test_suite_scheduler 0000000000000dfc
+---
+> test_suite_scheduler 0000000000000de8
+-- task.c.obj, every differing instruction:
+<      85c:	mov	w2, #0x21a                 	// #538
+>      85c:	mov	w2, #0x217                 	// #535
+<      8a8:	mov	w2, #0x20f                 	// #527
+>      8a8:	mov	w2, #0x20c                 	// #524
+<      98c:	mov	w2, #0x1f4                 	// #500
+>      98c:	mov	w2, #0x1f1                 	// #497
+<      9a8:	mov	w2, #0x1fb                 	// #507
+>      9a8:	mov	w2, #0x1f8                 	// #504
+<      9c4:	mov	w2, #0x201                 	// #513
+>      9c4:	mov	w2, #0x1fe                 	// #510
+<      9f0:	mov	w2, #0x230                 	// #560
+>      9f0:	mov	w2, #0x22d                 	// #557
+<      a14:	mov	w2, #0x228                 	// #552
+>      a14:	mov	w2, #0x225                 	// #549
+<      b2c:	mov	w2, #0x27c                 	// #636
+>      b2c:	mov	w2, #0x279                 	// #633
+<      b4c:	mov	w2, #0x275                 	// #629
+>      b4c:	mov	w2, #0x272                 	// #626
+<      b68:	mov	w2, #0x282                 	// #642
+>      b68:	mov	w2, #0x27f                 	// #639
+<      b9c:	mov	w2, #0x28a                 	// #650
+>      b9c:	mov	w2, #0x287                 	// #647
+<      bcc:	mov	w2, #0x29e                 	// #670
+>      bcc:	mov	w2, #0x29b                 	// #667
+<      c0c:	mov	w2, #0x296                 	// #662
+>      c0c:	mov	w2, #0x293                 	// #659

@@ -1,0 +1,13 @@
+diff --git a/scripts/check-ubench-code.py b/scripts/check-ubench-code.py
+index 160d0b484..9826fb168 100755
+--- a/scripts/check-ubench-code.py
++++ b/scripts/check-ubench-code.py
+@@ -189,7 +189,7 @@ def masks(insns):
+                     regs.discard(ops[0])
+                 if not regs and not slots:
+                     break
+-        if used:
++        if True:
+             complete += 1
+         else:
+             stray += 1

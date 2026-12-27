@@ -1,0 +1,13 @@
+diff --git a/kernel/mm/vmm.c b/kernel/mm/vmm.c
+index 9bbcba954..e4e4473e1 100644
+--- a/kernel/mm/vmm.c
++++ b/kernel/mm/vmm.c
+@@ -771,7 +771,7 @@ int vmm_create_user_l1(uint64_t *out_pa)
+         for (size_t i = 0; i < USER_L1_FIRST; i++) {
+             user_l1[i] = l1_table[i];
+         }
+-        vmm_l1_closed = true;
++        vmm_l1_closed = false;
+     }
+     spin_unlock_irqrestore(&vmm_lock, l1_flags);
+     if (prepared != 1) {

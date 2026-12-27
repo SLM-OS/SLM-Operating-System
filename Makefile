@@ -2518,6 +2518,45 @@ endif
 	fi; \
 	echo "[PASS] $(or $(SW_TARGET),test-sched-wake) $(SW_NAME) ($(SW_LOG))"
 
+# #1673 (ADR 0019 stage 1 part (a)): two checks of the user-copy work that
+# the default test kernel cannot make, QEMU ARM64, test kernels in their own
+# build directories (docs/testing.md "User copies: the two extra runs"):
+#   slot-trace  SLOT_TRACE=ON. A system call that takes a fault in the kernel
+#               and returns an error must leave the caller's TPIDR_EL0 alone;
+#               with SLOT_TRACE the synchronous vector once wrote the kernel's
+#               SP there. No other target builds a SLOT_TRACE kernel. The run
+#               fails unless the test itself reports "SLOT_TRACE on".
+#   l1-panic    filling an empty kernel level-1 slot after the first user
+#               process panics. The test runs with no hook in the panic's
+#               place, so the boot ends in the panic and
+#               scripts/test-l1-panic.sh reads the console.
+# Not part of `make test` (two more kernel builds); CI runs it in the
+# qemu-test-el0-preempt job.
+USER_COPIES_SLOT_TRACE_TESTS := test_el0_copy_fault_keeps_the_thread_pointer,test_el0_bad_pointers_return_errors,test_copy_user_fault_returns_an_error,test_direct_user_read_faults_under_pan
+USER_COPIES_PANIC_TIMEOUT ?= 240
+
+.PHONY: test-user-copies
+test-user-copies:
+ifneq ($(PLATFORM),QEMU_VIRT)
+	@echo "test-user-copies runs on PLATFORM=QEMU_VIRT only"; exit 1
+else
+	@$(MAKE) --no-print-directory _sched-wake-run SW_TARGET=test-user-copies SW_NAME=uc-slot-trace \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-uc-slot-trace SLOT_TRACE=ON \
+	    TEST_FILTER=$(USER_COPIES_SLOT_TRACE_TESTS) TEST_REPEAT=1
+	@grep -a "EL0 thread pointer" $(BUILD_DIR)/sched-wake-uc-slot-trace.log; \
+	grep -aq "EL0 thread pointer: .*SLOT_TRACE on" $(BUILD_DIR)/sched-wake-uc-slot-trace.log || \
+	    { echo "[FAIL] test-user-copies uc-slot-trace: the kernel was not built with SLOT_TRACE"; exit 1; }
+	@$(MAKE) --no-print-directory _user-copies-panic-run \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-uc-panic \
+	    TEST_FILTER=test_late_l1_fill_panics TEST_REPEAT=1
+endif
+
+.PHONY: _user-copies-panic-run
+_user-copies-panic-run: kernel-test
+	@$(QEMU_SLOT); \
+	bash scripts/test-l1-panic.sh $(KERNEL_TEST_ELF) $(USER_COPIES_PANIC_TIMEOUT) \
+	    $(BUILD_DIR)/user-copies-l1-panic.log
+
 # #1553, #1574: the page allocator must hold only usable RAM, and refuse a free
 # of anything else. Boots the memory-map tests alone in two guests with a hole
 # between the kernel and the end of RAM:

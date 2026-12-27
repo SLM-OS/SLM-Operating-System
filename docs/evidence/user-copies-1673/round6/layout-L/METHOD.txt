@@ -1,0 +1,61 @@
+Layout test for #1673 (PR #1903), 2026-12-27: how images L and L2 were made
+==========================================================================
+
+Raw record only. No conclusion is drawn here.
+
+Images (sha256 in images.sha256)
+  R   build/r7-pi5-ubench/slmos.bin    the USER_BENCH=ON Pi 5 image of 56eec80eb measured in round 5
+  H   build/r10-pi5-ubench/slmos.bin   the USER_BENCH=ON Pi 5 image of 036f55fd0
+  L   H's finished objects linked again with one padding object (96 bytes)
+  L2  H's finished objects linked again with one padding object (2048 bytes) at another place
+
+L and L2 were not compiled. H's finished build directory (build/r10-pi5-ubench)
+was copied to a scratch directory outside the repository (a plain directory,
+not a git worktree; no make ran in it and no `make test` was queued or running
+in the worktree). The only new objects are the two padding objects.
+
+Check of the method: running H's own link command
+(CMakeFiles/slmos.elf.dir/link.txt, kept here as link-H.txt) unchanged in the
+copy, then `aarch64-none-elf-objcopy -O binary slmos.elf slmos.bin`, gave an
+image with H's sha256 (6cacafa0...), bit for bit.
+
+Padding objects
+  pad96.S    .text, .balign 32, global label layout_test_pad_1673, .space 96
+  pad2048.S  the same with .space 2048
+  Assembled with `aarch64-none-elf-gcc -c -mcpu=cortex-a76`. The bytes are
+  zeros; nothing branches to the label, so they are never executed.
+
+L   link-L.txt  = link-H.txt with ../pad96.o added just before
+    CMakeFiles/slmos.elf.dir/kernel/src/bench_user.c.obj. Nothing else differs.
+L2  link-L2.txt = link-H.txt with ../pad2048.o added just before
+    CMakeFiles/slmos.elf.dir/kernel/src/syscall.c.obj. Nothing else differs.
+Each was followed by the same objcopy.
+
+What moved (nm of the text symbols: nm-R.txt, nm-H.txt, nm-L.txt, nm-L2.txt)
+  H to L   symbols-moved-H-to-L.txt: 5141 text symbols moved by +96 bytes, all
+           after the padding (bench_user.c and everything linked after it,
+           msg_router included); no other symbol moved. One symbol added, the
+           padding label.
+  H to L2  symbols-moved-H-to-L2.txt: 633 text symbols moved by +2048 bytes
+           (syscall.c and what follows it, up to an alignment gap before
+           bench_user.c); bench_user.c and everything after it are at H's
+           addresses.
+  R to L   symbols-moved-R-to-L.txt, for reference.
+  R to H   ../ubench-036f55fd0/symbols-moved-ubench-pi5.txt (committed earlier).
+
+Instructions
+  objcmp-H-vs-relink.txt: scripts' object compare (disassembly with
+  relocations of every object) between build/r10-pi5-ubench and the copy used
+  for the relink: 423 objects compared, 0 differ. L and L2 are linked from H's
+  object files themselves; the linker resolves branch and address fields to
+  the moved addresses, as in any link.
+
+Banner
+  L and L2 print H's build stamp and sha (036f55fd0), because that string is
+  in H's objects. On the board they are told apart by `sdwire_hash` of
+  kernel_2712.img before each boot (../pi-5-2/session3-R-H-L/labctl-calls.txt).
+
+A refused command: one shell command in the scratch copy included a removal
+of the old slmos.elf and slmos.bin before the relink; the removal was refused
+by the session's safety check. The link and objcopy were then run without the
+removal (they overwrite both files). Nothing in the repository was involved.

@@ -1,0 +1,13 @@
+diff --git a/kernel/mm/vmm.c b/kernel/mm/vmm.c
+index 9bbcba954..6047be44b 100644
+--- a/kernel/mm/vmm.c
++++ b/kernel/mm/vmm.c
+@@ -766,7 +766,7 @@ int vmm_create_user_l1(uint64_t *out_pa)
+      * and in it, or refused afterwards (vmm_ensure_kernel_l2_table
+      * panics; ADR 0019 section 1, #1673). */
+     irq_flags_t l1_flags = spin_lock_irqsave(&vmm_lock);
+-    const int prepared = vmm_l1_prepared;
++    const int prepared = 1;
+     if (prepared == 1) {
+         for (size_t i = 0; i < USER_L1_FIRST; i++) {
+             user_l1[i] = l1_table[i];

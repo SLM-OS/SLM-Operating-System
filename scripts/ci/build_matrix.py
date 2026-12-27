@@ -217,6 +217,11 @@ def cells():
     for p in PLATFORMS:
         add(p, "kernel", "default", note="baseline for new-warning comparison")
         add(p, "kernel-test", "test-kernel", note="ENABLE_BOOT_TESTS=ON, build only")
+        if p == "QEMU_VIRT":
+            # #1673: at -O0 the EL0 smoke programs of a test kernel outgrew the
+            # one page of .text.user and the kernel did not link; no cell built it.
+            add(p, "kernel-test", "test-kernel-Debug", "BUILD_TYPE=Debug",
+                note="ENABLE_BOOT_TESTS=ON at -O0, build only: the EL0 programs must fit .text.user")
         add(p, "wide", "wide", note="check-braces wide configuration (TIDY_WIDE_* from the Makefile)")
         add(p, "kernel", "debug-checks", "LOCKDEP=ON PD_WITNESS=ON",
             note="production kernel with the checks that only test kernels have on by default (#1701)")

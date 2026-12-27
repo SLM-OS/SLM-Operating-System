@@ -1,0 +1,1 @@
+{"test_id": "bt-9bd9aa27", "sbc_name": "pi-5-2", "run": 1, "passed": true, "elapsed_seconds": 15.9, "started_at": "2026-12-27T03:10:47.097728Z", "ended_at": "2026-12-27T03:11:12.749485Z", "last_line": "slmos> [INFO] DHCP bound on eth0: IP=192.168.4.97 GW=192.168.4.1 Mask=255.255.25", "error": "", "cycle_failed": false, "board_may_be_off": false, "console_gaps": 0}

@@ -1,0 +1,12 @@
+diff --git a/kernel/arch/arm64/cpu_security.c b/kernel/arch/arm64/cpu_security.c
+index dc21d9da1..c79679f57 100644
+--- a/kernel/arch/arm64/cpu_security.c
++++ b/kernel/arch/arm64/cpu_security.c
+@@ -129,7 +129,6 @@ void cpu_security_init_this_cpu(uint32_t cpu)
+          * then inherits (nothing in SLM-OS sets the bit). The exception
+          * return synchronises by itself, so Cortex-A76 erratum 3324349
+          * (MSR SSBS does not) is not met. */
+-        pstate_set_ssbs(false, pan != 0);
+     }
+ 
+     if (cpu < MAX_CPUS) {

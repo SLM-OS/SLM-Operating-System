@@ -1,0 +1,138 @@
+Which kernel code each `ubench` row runs, and which objects differ between R and H
+==================================================================================
+
+Read from the source at 036f55fd0 (H) and from the objects of the two
+USER_BENCH=ON Pi 5 builds, R = 56eec80eb (build/r7-pi5-ubench) and
+H = 036f55fd0 (build/r10-pi5-ubench). Measurement record only: no conclusion
+about the stop rule.
+
+1. Paths
+--------
+
+Every row enters and leaves the kernel the same way:
+  exception_vectors -> el0_sync (vectors.S, with the branch-history loop)
+  -> syscall_dispatch (kernel/src/syscall.c). The bench's call numbers are at
+  or above SYS_MAX, so syscall_dispatch takes its `sysno >= SYS_MAX` branch and
+  calls bench_user_syscall (kernel/src/bench_user.c), which calls the ub_sys_*
+  handler. SYS_YIELD goes through syscall_table to sys_yield_handler.
+
+System-call rows (one task, CPU 1):
+  null                       SYS_UB_NULL: ub_sys_null
+  + handle, 16/256 bytes in  SYS_UB_PLANNED: ub_sys_planned -> ub_handle_get,
+                             ub_len_ok, ub_copy_in -> copy_from_user
+  SYS_YIELD, none ready      sys_yield_handler -> yield -> schedule (no switch)
+
+Round-trip rows (client and server tasks; "1cpu" = both on CPU 1, "2cpu" =
+client CPU 1, server CPU 2). The bench has its own calls; no msg_router
+function and neither sys_send_handler nor sys_recv_handler runs on these rows.
+  client, every row          SYS_UB_CALL: ub_sys_call -> ub_handle_get,
+                             user_range_ok, ub_copy_in -> copy_from_user,
+                             msg_send(ch->req), msg_recv(ch->rep),
+                             ub_copy_out -> copy_to_user
+  server, "receive + reply"  SYS_UB_RECEIVE: ub_sys_receive -> ub_server_channel
+                             (ub_handle_get), user_range_ok, ub_take_request ->
+                             msg_recv(ch->req), ub_copy_out -> copy_to_user;
+                             then SYS_UB_REPLY: ub_sys_reply -> ub_send_reply ->
+                             ub_copy_in -> copy_from_user, msg_send(ch->rep).
+                             Three system calls a trip.
+  server, "reply_wait"       SYS_UB_REPLY_WAIT: ub_sys_reply_wait: the same
+                             steps in one call. Two system calls a trip.
+  IPC (kernel/ipc/ipc.c)     msg_send -> msg_send_priority; msg_recv; both take
+                             the queue spinlock (irqsave), copy with ipc_memcpy,
+                             block in block_on_queue (task_block_begin, yield ->
+                             schedule -> switch_to) and wake the other side in
+                             wake_one (task_wake_locked, scheduler_wake_task).
+  2cpu rows                  the same calls; the wake crosses CPUs
+                             (smp_notify_cpu, the reschedule interrupt and the
+                             idle loop on the other CPU).
+
+2. Objects whose instructions differ between R and H
+----------------------------------------------------
+
+Method: objcmp.sh on the two build trees (disassembly with relocations of every
+object). The full list is ../ubench-036f55fd0/objcmp-ubench-pi5.txt (committed
+in 539f2a226). 13 objects differ and 2 are new. Grouped by cause:
+
+a) The merge of #1918 from main (7d639d1b8), which R does not have:
+     kernel/src/lua_slm.c            kernel/src/shell_io_tcp.c
+     kernel/fs/littlefs_slm.c        kernel/src/shell_session.c
+     kernel/net/lwip_slm.c           kernel/src/tcp_shell_server.c
+     kernel/src/kill_defer.c         kernel/tests/test_net.c
+     kernel/src/shell.c              kernel/tests/test_shell_history.c
+     kernel/src/shell_fs.c
+   new objects: kernel/src/session_reap.c, kernel/tests/test_session_end.c
+   (The sshd files #1918 also changed are not in this image: NET_SSHD is off.)
+   None of these is called on a measured path. kill_defer.c: the `ubench`
+   shell command calls kill_defer_enter/_exit/_requested around a run, not
+   inside a timed call; #1918 changed task_kill_deferring_wait only.
+
+b) Round-2 fix S1 (the sys_recv_handler clamp):
+     kernel/src/syscall.c. funcdiff-syscall-R-vs-H.txt: 3 functions differ, 9
+     are the same (syscall_dispatch among them). sys_recv_handler has the
+     change (88 -> 90 lines of disassembly); sys_send_handler and
+     sys_yield_handler differ only in where they start (+8 and +4 bytes) and in
+     padding. sys_recv_handler is not called on any `ubench` row;
+     sys_yield_handler is the SYS_YIELD row's handler, with the same
+     instructions 4 bytes further on.
+
+c) Other round-2 fixes (C fixes): no further object's instructions differ;
+   they reach the image only as test code (d).
+
+d) Test code built into the image:
+     kernel/tests/test_syscall.c (round 2; one function fewer:
+     test_syscall_infer_invalid_model), plus (a)'s test_net.c,
+     test_shell_history.c and test_session_end.c.
+
+Same in R and H, function by function: bench_user.c (20 functions,
+funcdiff-bench_user-R-vs-H.txt), ipc.c (18, funcdiff-ipc-R-vs-H.txt), and every
+other object, the scheduler, vectors.S and the user copies included.
+
+3. Where the code sits (text symbol addresses, symbols-moved-*.txt)
+-------------------------------------------------------------------
+
+  R -> H   exception_vectors, el0_sync, switch_to, schedule, msg_send, msg_recv
+           and the task_* functions: same addresses. syscall.c's functions
+           +3328 bytes (syscall_dispatch 0x111380 -> 0x112080, copy_from_user
+           0x111480 -> 0x112180). bench_user.c's (ub_sys_*, bench_user_syscall)
+           +4000. __text_end +4256.
+  R -> M   syscall.c's functions +3328, bench_user.c's +4096, __text_end +4352:
+           the move came with #1918.
+  M -> H'  everything after test_syscall.c -96 (the removed test function);
+           sys_send_handler +8, sys_yield_handler +4.
+  H' -> S  sys_send_handler -8 and sys_yield_handler -4 only.
+  H -> H'  no text symbol of the kernel proper moved; the 11 symbols of
+           .text.user sit 520192 bytes lower (section 4).
+
+4. The images of session 4 and how each differs from H
+------------------------------------------------------
+
+  R   56eec80eb, round 5's build (this worktree, build/r7-pi5-ubench)
+  H   036f55fd0, the round-2 head's build (this worktree, build/r10-pi5-ubench)
+  M   725ddacc1: the branch with #1918 merged, before the round-2 fixes. Built
+      from a clean scratch worktree. Against H' the objects that differ are
+      syscall.c and test_syscall.c (objcmp-M-vs-Hp.txt). Against R, syscall.c
+      has 12 functions the same and 0 different (funcdiff-syscall-R-vs-M.txt).
+  S   036f55fd0 with only the S1 clamp reverted (S-revert.diff), scratch
+      worktree; the tree was not clean, so the banner reads 036f55fd0-dirty.
+      Against H' the objects that differ are syscall.c, and kernel_cmd.c and
+      vfs.c, which carry the build stamp (objcmp-Hp-vs-S.txt). Its syscall.c
+      equals M's (funcdiff-syscall-M-vs-S.txt: 12 the same, 0 differ).
+      Step 1 shows the clamp is not on a measured path; S was built and booted
+      all the same, because the clamp moves sys_yield_handler by 4 bytes and
+      the layout session showed that position alone moves rows.
+  H'  036f55fd0 built in the scratch worktree: the control for M and S, which
+      could not be built in this worktree's build tree. objcmp.sh reports 158
+      objects different from H (objcmp-H-vs-Hp.txt): the source path of the
+      worktree is in every __FILE__ string and its relocations. Function by
+      function syscall.c is the same (funcdiff-syscall-H-vs-Hp.txt).
+
+  A second difference between the two worktrees' builds, not traced to its
+  cause: .rodata is 518368 bytes smaller in every scratch-worktree image
+  (size-H.txt, size-Hp.txt; no sized read-only symbol differs). The images are
+  8291392 bytes against 8811584. .text is the same size at the same address,
+  so no kernel function moves, but everything linked after .rodata sits
+  520192 bytes (127 pages) lower in M, S and H': .text.user (the EL0 bench
+  programs user_bench_client_main, user_bench_server_main and
+  user_bench_syscall_main, which run on every row), .data, .bss and the
+  stacks. Offsets inside a page are the same. So M and S compare with H', and
+  H' against H shows what this difference alone does.

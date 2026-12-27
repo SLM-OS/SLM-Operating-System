@@ -60,7 +60,8 @@ page. On ARM64 the linker script (`kernel/kernel.ld`,
            │  RAM, 1 GB: kernel image, then heap │
 0x80000000 └─────────────────────────────────────┘
 
-0x4010000000  PCIe ECAM, 256 MB
+0x4010000000  PCIe ECAM, 256 MB (physical; the kernel maps it at
+              0x3FD0000000, QEMU_ECAM_KVA, below the user window: #1673)
 ```
 
 `make run` and `make test` start QEMU with `QEMU_MEMORY` (1 GB) of RAM,

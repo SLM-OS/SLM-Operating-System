@@ -1,0 +1,14 @@
+DIFF ./CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/fs/littlefs_slm.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/net/lwip_slm.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/kill_defer.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/shell.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/shell_fs.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/shell_io_tcp.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/shell_session.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/src/tcp_shell_server.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/tests/test_net.c.obj
+DIFF ./CMakeFiles/slmos.elf.dir/kernel/tests/test_shell_history.c.obj
+ONLY-IN-B ./CMakeFiles/slmos.elf.dir/kernel/src/session_reap.c.obj
+ONLY-IN-B ./CMakeFiles/slmos.elf.dir/kernel/tests/test_session_end.c.obj
+417 objects compared, 11 differ

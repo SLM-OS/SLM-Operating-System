@@ -1,0 +1,109 @@
+2026-12-27T03:00:21.221Z  claim_sbc {"duration_minutes": 60, "custody_id": "adr0019-stage1a", "reason": "ADR 0019 stage 1a (#1673): test kernel, ubench, bench context and 10-cold-boot series of PR head 3b0269c2d"} -> {"status": "claimed", "sbc_name": "pi-5-2", "claim": {"agent_name": "claude-code-adr0019-1a", "session_kind": "mcp-stdio", "reason": "ADR 0019 stage 1a (#1673): test kernel, ubench, bench context and 10-cold-boot series of PR head 3b0269c2d
+2026-12-27T03:00:29.067Z  sdwire_info {} -> {"sbc_name": "pi-5-2", "claim_advisory": [], "device_total_bytes": 31267487744, "disklabel_type": "msdos", "partitions": [{"num": 1, "start_mib": 1.0, "end_mib": 7630.0, "size_mib": 7629.0, "type": "fat32", "label": "SLMOS", "flags": [], "p
+2026-12-27T03:00:33.790Z  sdwire_ls {"partition": 1} -> {"sbc_name": "pi-5-2", "partition": 1, "path": "/", "claim_advisory": [], "entries": [{"path": "/bootcode.bin", "name": "bootcode.bin", "relative_path": "bootcode.bin", "type": "file", "size": 52624, "mtime": "2026-03-29T21:11:12Z", "mode":
+2026-12-27T03:00:40.393Z  sdwire_hash {"partition": 1, "path": "kernel_2712.img"} -> {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "
+2026-12-27T03:00:47.264Z  sdwire_hash {"partition": 1, "path": "config.txt"} -> {"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt", "claim_advisory": [], "algorithm": "sha256", "digest": "b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0
+2026-12-27T03:00:52.954Z  serial_capture_start {"path": "/var/lib/labctl/output/adr0019-1a-r2/pi5-console.raw", "max_minutes": 180} -> {"capture_id": "cap-915bad85", "status": "running", "connected": true, "port_name": "pi-5-2", "sbc_name": "pi-5-2", "path": "/var/lib/labctl/output/adr0019-1a-r2/pi5-console.raw", "bytes": 0, "started_at": "2026-12-27T03:00:52.630240Z", "en
+2026-12-27T03:01:07.259Z  sdwire_update {"partition": 1, "copies": ["~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/slmos-adr0019-1a-pi5-test.bin:kernel_2712.img.new"], "renames": ["kernel_2712.img:kernel_2712.img.a19", "kernel_2712.img.new:kernel_2712.img"]} -> Partition 1: Copied: kernel_2712.img.new; Renamed: kernel_2712.img -> kernel_2712.img.a19, kernel_2712.img.new -> kernel_2712.img
+2026-12-27T03:01:07.437Z  record_change {"category": "storage", "description": "p1: the board's kernel_2712.img (sha256 26495c0b...9090) renamed to kernel_2712.img.a19; kernel_2712.img replaced in turn by images of PR head 3b0269c2d (test kernel e7d40259..., ubench c1e2fa60..., production de466122...) and of main ac0ead9d3 (3821c39d...). Nothing else on the card changed; kernel_2712.img.prev not touched.", "revert_hint": "sdwire_update  -> {"status": "recorded", "sbc_name": "pi-5-2", "change": {"id": 559, "claim_id": 1219, "category": "storage", "description": "p1: the board's kernel_2712.img (sha256 26495c0b...9090) renamed to kernel_2712.img.a19; kernel_2712.img replaced in
+2026-12-27T03:01:13.767Z  sdwire_hash {"partition": 1, "path": "kernel_2712.img"} -> {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "e7d4025959acfdc42b46e1961552e9c23191c2daec30bc963b9d35906fb1b2d0", "size": 10529000, "mtime": "2026-12-27T03:00:46Z", 
+2026-12-27T03:01:15.396Z  power_on {} -> Power ON: pi-5-2
+2026-12-27T03:01:28.973Z  serial_capture {"timeout": 600, "until_pattern": "All test suites passed|TESTS FAILED|PANIC|tests failed", "tail": 6} -> [Captured 6 lines in 13.5s, pattern 'All test suites passed|TESTS FAILED|PANIC|tests failed' matched]
+2026-12-27T03:01:48.821Z  sdwire_update {"partition": 1, "copies": ["~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/slmos-adr0019-1a-pi5-ubench.bin:kernel_2712.img"]} -> Partition 1: Copied: kernel_2712.img
+2026-12-27T03:01:57.195Z  sdwire_hash {"partition": 1, "path": "kernel_2712.img"} -> {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "c1e2fa60ab96068ac4fac2a315d4b817798094ab4be65683684c2c22c07993bd", "size": 8744040, "mtime": "2026-12-27T03:00:46Z", "
+2026-12-27T03:02:18.893Z  power_on {} -> Power ON: pi-5-2
+2026-12-27T03:02:35.028Z  serial_capture {"timeout": 120, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 16.0s, pattern 'slmos>' matched]
+2026-12-27T03:02:39.544Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:02:41.452Z  serial_send {"data": "ubench", "capture_until": "slmos>", "capture_timeout": 120} -> [Captured 42 lines in 0.8s, pattern 'slmos>' matched]
+2026-12-27T03:02:49.552Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:02:55.612Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:03:44.685Z  power_on {} -> Power ON: pi-5-2
+2026-12-27T03:04:01.892Z  serial_capture {"timeout": 120, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 17.1s, pattern 'slmos>' matched]
+2026-12-27T03:04:06.192Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:04:08.228Z  serial_send {"data": "ubench", "capture_until": "slmos>", "capture_timeout": 120} -> [Captured 42 lines in 0.8s, pattern 'slmos>' matched]
+2026-12-27T03:04:16.346Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:04:19.931Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:05:08.742Z  power_on {} -> Power ON: pi-5-2
+2026-12-27T03:05:25.387Z  serial_capture {"timeout": 120, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 16.5s, pattern 'slmos>' matched]
+2026-12-27T03:05:32.673Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:05:34.615Z  serial_send {"data": "ubench", "capture_until": "slmos>", "capture_timeout": 120} -> [Captured 42 lines in 0.7s, pattern 'slmos>' matched]
+2026-12-27T03:05:42.785Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:05:53.851Z  sdwire_update {"partition": 1, "copies": ["~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/slmos-adr0019-1a-pi5-main.bin:kernel_2712.img"]} -> Partition 1: Copied: kernel_2712.img
+2026-12-27T03:06:00.192Z  sdwire_hash {"partition": 1, "path": "kernel_2712.img"} -> {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "3821c39d48f8da7554661ae647632caeb11d996d3a5946f152290d7d7ecc4f81", "size": 8744032, "mtime": "2026-12-27T03:00:46Z", "
+2026-12-27T03:06:32.620Z  power_on {} -> Power ON: pi-5-2
+2026-12-27T03:06:49.704Z  serial_capture {"timeout": 120, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 16.9s, pattern 'slmos>' matched]
+2026-12-27T03:06:53.910Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:06:55.116Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:06:56.383Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:07:05.175Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:07:08.544Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:07:57.017Z  power_on {} -> Power ON: pi-5-2
+2026-12-27T03:08:13.607Z  serial_capture {"timeout": 120, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 16.4s, pattern 'slmos>' matched]
+2026-12-27T03:08:16.296Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:08:17.591Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:08:18.819Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:08:27.486Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:08:30.584Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:09:20.945Z  power_on {} -> Power ON: pi-5-2
+2026-12-27T03:09:36.848Z  serial_capture {"timeout": 120, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 15.6s, pattern 'slmos>' matched]
+2026-12-27T03:09:39.773Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:09:41.226Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.3s, pattern 'slmos>' matched]
+2026-12-27T03:09:42.246Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:09:51.091Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:10:03.450Z  sdwire_update {"partition": 1, "copies": ["~/projects/CS-496-Capstone-SLM-Operating-System/build/kernel/slmos-adr0019-1a-pi5-head.bin:kernel_2712.img"]} -> Partition 1: Copied: kernel_2712.img
+2026-12-27T03:10:09.851Z  sdwire_hash {"partition": 1, "path": "kernel_2712.img"} -> {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "de466122c76f21fd46b981d38e52bb5df97f4b1676cedd76907614843c2ccdb7", "size": 8735848, "mtime": "2026-12-27T03:00:46Z", "
+2026-12-27T03:11:12.801Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-01"} -> Boot Test Results: pi-5-2
+2026-12-27T03:11:16.482Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:11:17.738Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:11:18.942Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:11:27.749Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:11:29.488Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:12:45.053Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-02"} -> Boot Test Results: pi-5-2
+2026-12-27T03:12:48.232Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:12:49.500Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:12:50.798Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:12:59.514Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:13:01.642Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:14:16.976Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-03"} -> Boot Test Results: pi-5-2
+2026-12-27T03:14:19.812Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:14:20.967Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 30} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:14:22.267Z  serial_send {"data": "bench context", "capture_until": "slmos>", "capture_timeout": 31} -> [Captured 12 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:14:31.036Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:14:33.045Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:15:47.509Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-04"} -> Boot Test Results: pi-5-2
+2026-12-27T03:15:50.576Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:15:59.342Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:16:00.910Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:17:15.830Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-05"} -> Boot Test Results: pi-5-2
+2026-12-27T03:17:18.596Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:17:27.281Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:17:29.131Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:18:42.850Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-06"} -> Boot Test Results: pi-5-2
+2026-12-27T03:18:45.629Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:18:54.236Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:18:55.983Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:20:10.950Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-07"} -> Boot Test Results: pi-5-2
+2026-12-27T03:20:13.779Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:20:22.527Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:20:23.939Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:21:38.614Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-08"} -> Boot Test Results: pi-5-2
+2026-12-27T03:21:41.623Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:21:50.397Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:21:52.409Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:23:06.667Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-09"} -> Boot Test Results: pi-5-2
+2026-12-27T03:23:09.288Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:23:18.014Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:23:19.692Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:24:36.298Z  boot_test {"expect_pattern": "slmos>", "runs": 1, "timeout": 90, "output_dir": "/var/lib/labctl/output/adr0019-1a-r2/pi5-series/boot-10"} -> Boot Test Results: pi-5-2
+2026-12-27T03:24:39.237Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:24:48.022Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:24:55.063Z  sdwire_update {"partition": 1, "renames": ["kernel_2712.img:kernel_2712.img.a19del", "kernel_2712.img.a19:kernel_2712.img"], "deletes": ["kernel_2712.img.a19del"]} -> Partition 1: Renamed: kernel_2712.img -> kernel_2712.img.a19del, kernel_2712.img.a19 -> kernel_2712.img; Deleted: kernel_2712.img.a19del
+2026-12-27T03:25:01.499Z  sdwire_hash {"partition": 1, "path": "kernel_2712.img"} -> {"sbc_name": "pi-5-2", "partition": 1, "path": "kernel_2712.img", "claim_advisory": [], "algorithm": "sha256", "digest": "26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090", "size": 8309360, "mtime": "2026-12-17T14:56:36Z", "
+2026-12-27T03:25:06.146Z  sdwire_hash {"partition": 1, "path": "config.txt"} -> {"sbc_name": "pi-5-2", "partition": 1, "path": "config.txt", "claim_advisory": [], "algorithm": "sha256", "digest": "b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4", "size": 666, "mtime": "2026-12-08T12:49:24Z", "mode": "0
+2026-12-27T03:25:52.309Z  power_on {} -> Power ON: pi-5-2
+2026-12-27T03:26:08.937Z  serial_capture {"timeout": 120, "until_pattern": "slmos>", "tail": 3} -> [Captured 3 lines in 16.5s, pattern 'slmos>' matched]
+2026-12-27T03:26:11.976Z  serial_send {"data": "kernel status", "capture_until": "slmos>", "capture_timeout": 20} -> [Captured 6 lines in 0.0s, pattern 'slmos>' matched]
+2026-12-27T03:26:20.723Z  serial_send {"data": "shutdown", "capture_timeout": 8} -> [Captured 4 lines in 8.0s, timeout]
+2026-12-27T03:26:23.999Z  power_off {} -> Power OFF: pi-5-2
+2026-12-27T03:26:24.334Z  record_change {"category": "storage", "description": "Reverted change 559: p1 kernel_2712.img is the board's own kernel again (renamed back from kernel_2712.img.a19, sha256 26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090, sdwire_hash after the restore); the test image and the .a19 name are gone. Booted once to slmos> afterwards."} -> {"status": "recorded", "sbc_name": "pi-5-2", "change": {"id": 575, "claim_id": 1219, "category": "storage", "description": "Reverted change 559: p1 kernel_2712.img is the board's own kernel again (renamed back from kernel_2712.img.a19, sha2
+2026-12-27T03:26:31.162Z  release_sbc {"summary": "ADR 0019 stage 1a (#1673), PR head 3b0269c2d, 2026-12-27: 1 cold boot of the test kernel (14/14 tests passed), 3 cold boots of the USER_BENCH image (ubench), 3 cold boots of main ac0ead9d3 (bench context), 10 cold boots of the production image (boot_test runs=1 each, 10/10 to slmos>, only the known pcie1 link-training [ERROR], #1622). p1 kernel_2712.img was swapped for those images wi -> {"status": "released", "sbc_name": "pi-5-2", "statement": {"summary": "ADR 0019 stage 1a (#1673), PR head 3b0269c2d, 2026-12-27: 1 cold boot of the test kernel (14/14 tests passed), 3 cold boots of the USER_BENCH image (ubench), 3 cold boot

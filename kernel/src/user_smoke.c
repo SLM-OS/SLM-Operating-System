@@ -198,6 +198,168 @@ void user_abi_fault_main(void *arg)
     sys_exit(0);
 }
 
+/* A system call with any number and pointers, for the bad-pointer program. */
+SLMOS_USER_SYSCALL_INLINE int64_t user_abi_raw(uint64_t nr, uint64_t a0, uint64_t a1,
+                                               uint64_t a2, uint64_t a3, uint64_t a4)
+{
+    register uint64_t x0 __asm__("x0") = a0;
+    register uint64_t x1 __asm__("x1") = a1;
+    register uint64_t x2 __asm__("x2") = a2;
+    register uint64_t x3 __asm__("x3") = a3;
+    register uint64_t x4 __asm__("x4") = a4;
+    register uint64_t x8 __asm__("x8") = nr;
+    __asm__ volatile("svc #0" : "+r"(x0)
+                     : "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x8) : "memory");
+    return (int64_t)x0;
+}
+
+/*
+ * Every system call that takes a pointer, called from EL0 with a pointer the
+ * kernel must refuse (#1673, kernel/tests/test_uaccess.c). `arg` is a kernel
+ * address. Reports one character per call, in the order of
+ * USER_ABI_BADPTR_WANT: '-' for a negative result, '0' for 0, '+' for
+ * anything else. The program reaching its report at all shows that neither
+ * it nor the kernel was stopped.
+ */
+void user_abi_badptr_main(void *arg) USER_SMOKE_SECTION;
+void user_abi_badptr_main(void *arg)
+{
+    const uint64_t kernel = (uint64_t)(uintptr_t)arg;
+    const uint64_t unmapped = USER_ABI_UNMAPPED_VA;
+    const uint64_t topic = (uint64_t)(uintptr_t)user_abi_topic;     /* read-only */
+    volatile char ok[8];
+    volatile char out[USER_ABI_REPORT_LEN];
+    for (int i = 0; i < 8; i++) {
+        ok[i] = (i == 7) ? '\0' : (i == 6) ? '\n' : 'a';
+    }
+    const uint64_t good = (uint64_t)(uintptr_t)ok;
+    /* The last bytes of the stack page: the page after it is not mapped. */
+    const uint64_t straddle = USER_ABI_STACK_END - 2u;
+    int n = 0;
+    /* One statement per call, not a table: a table would be copied from the
+     * kernel's .rodata, which EL0 cannot read. */
+#define BADPTR_CALL(nr, a0, a1, a2, a3, a4) do { \
+        const int64_t r_ = user_abi_raw((nr), (a0), (a1), (a2), (a3), (a4)); \
+        out[n++] = (r_ < 0) ? '-' : (r_ == 0) ? '0' : '+'; \
+    } while (0)
+    BADPTR_CALL(SYS_LOG, 0, 4, 0, 0, 0);                    /* NULL */
+    BADPTR_CALL(SYS_LOG, kernel, 4, 0, 0, 0);               /* kernel address */
+    BADPTR_CALL(SYS_LOG, unmapped, 4, 0, 0, 0);             /* not mapped */
+    BADPTR_CALL(SYS_LOG, straddle, 4, 0, 0, 0);             /* runs off its page */
+    BADPTR_CALL(SYS_SEND, 0, good, 8, 0, 0);                /* topic NULL */
+    BADPTR_CALL(SYS_SEND, topic, unmapped, 8, 0, 0);        /* data not mapped */
+    BADPTR_CALL(SYS_SEND, topic, kernel, 8, 0, 0);          /* data in the kernel */
+    BADPTR_CALL(SYS_RECV, topic, good, 8, 0, 0);            /* topic_out read-only */
+    BADPTR_CALL(SYS_RECV, good, kernel, 8, 0, 0);           /* buffer in the kernel */
+    BADPTR_CALL(SYS_INFER, 0, unmapped, 1, good, 1);        /* input not mapped */
+    BADPTR_CALL(SYS_INFER, 0, good, 1, kernel, 1);          /* output in the kernel */
+    BADPTR_CALL(SYS_INFER, 0, good, 1, topic, 1);           /* output read-only */
+    BADPTR_CALL(SYS_TEST_DIRECT_READ, good, 0, 0, 0, 0);    /* a handler without the copy */
+    BADPTR_CALL(SYS_LOG, good, 7, 0, 0, 0);                 /* valid, after all of them */
+#undef BADPTR_CALL
+    out[n] = '\0';
+    (void)sys_send(user_abi_topic, (const char *)out, USER_ABI_BADPTR_CALLS + 1u);
+    sys_exit(0);
+}
+
+/*
+ * The thread pointer across a system call whose user copy faults (#1673).
+ * Sets TPIDR_EL0, makes three calls that each take a fault in the kernel
+ * which the kernel recovers from (a copy in from an address that is not
+ * mapped, twice, and the careless test handler's plain load, which PAN
+ * stops), and reads the register after each. Reports, per call, the result
+ * as the bad-pointer program does and then 'k' if TPIDR_EL0 kept its value
+ * or 'c' if it changed. With SLOT_TRACE=ON the kernel's synchronous vector
+ * once wrote its stack pointer there on every such fault.
+ */
+void user_abi_tls_fault_main(void *arg) USER_SMOKE_SECTION;
+void user_abi_tls_fault_main(void *arg)
+{
+    (void)arg;
+    const uint64_t unmapped = USER_ABI_UNMAPPED_VA;
+    const uint64_t topic = (uint64_t)(uintptr_t)user_abi_topic;
+    volatile char ok[8];
+    volatile char out[USER_ABI_REPORT_LEN];
+    for (int i = 0; i < 8; i++) {
+        ok[i] = (i == 7) ? '\0' : 'a';
+    }
+    const uint64_t good = (uint64_t)(uintptr_t)ok;
+    int n = 0;
+#define TLS_CALL(k, nr, a0, a1, a2) do { \
+        const uint64_t tls_ = USER_ABI_TLS_VALUE + (uint64_t)(k); \
+        uint64_t got_; \
+        __asm__ volatile("msr tpidr_el0, %0" :: "r"(tls_)); \
+        const int64_t r_ = user_abi_raw((nr), (a0), (a1), (a2), 0, 0); \
+        __asm__ volatile("mrs %0, tpidr_el0" : "=r"(got_)); \
+        out[n++] = (r_ < 0) ? '-' : (r_ == 0) ? '0' : '+'; \
+        out[n++] = (got_ == tls_) ? 'k' : 'c'; \
+    } while (0)
+    TLS_CALL(1, SYS_LOG, unmapped, 4, 0);               /* copy in faults */
+    TLS_CALL(2, SYS_SEND, topic, unmapped, 8);          /* copy in faults */
+    TLS_CALL(3, SYS_TEST_DIRECT_READ, good, 0, 0);      /* PAN fault */
+#undef TLS_CALL
+    out[n] = '\0';
+    (void)sys_send(user_abi_topic, (const char *)out, USER_ABI_TLS_FAULTS * 2u + 1u);
+    sys_exit(0);
+}
+
+/*
+ * SYS_INFER's copy out, with a model that works (#1673). `arg` is the index
+ * of a model that returns its one input float unchanged (the test loads
+ * it). The floats are handled as bit patterns: EL0 programs here use no FP
+ * register. Reports, in the order of USER_ABI_INFER_WANT:
+ *   - a good call with room for four floats: '+' if it returned 1, 'v' if
+ *     the first float is the input's value, 'u' if the other three are as
+ *     they were ('!' for each that is wrong);
+ *   - three calls whose output is in the user window and cannot be written
+ *     (not mapped, read-only, running off the end of its page into a page
+ *     that is not mapped): the result as the bad-pointer program reports it;
+ *   - the good call again;
+ *   - a call with good buffers for a model index that is never loaded: 'm'
+ *     if it returned -2, the engine's error.
+ * The page for the third comes from sys_mmap(): the page after a fresh
+ * one-page mapping is not mapped.
+ */
+void user_abi_infer_main(void *arg) USER_SMOKE_SECTION;
+void user_abi_infer_main(void *arg)
+{
+    const uint32_t model = (uint32_t)(uintptr_t)arg;
+    const uint64_t topic = (uint64_t)(uintptr_t)user_abi_topic;     /* read-only */
+    volatile uint32_t in[1];
+    volatile uint32_t res[4];
+    volatile char out[USER_ABI_REPORT_LEN];
+    int n = 0;
+    in[0] = USER_ABI_INFER_VALUE;
+    char *page = (char *)sys_mmap((void *)0, 4096, PROT_READ | PROT_WRITE, 0);
+    const uint64_t straddle = (uint64_t)(uintptr_t)page + 4096u - 2u;
+
+    for (int round = 0; round < 2; round++) {
+        for (int i = 0; i < 4; i++) {
+            res[i] = USER_ABI_INFER_FILL;
+        }
+        int r = sys_infer(model, (const void *)in, 1u, (void *)res, 4u);
+        out[n++] = (r == 1) ? '+' : (r < 0) ? '-' : '!';
+        out[n++] = (res[0] == USER_ABI_INFER_VALUE) ? 'v' : '!';
+        out[n++] = (res[1] == USER_ABI_INFER_FILL && res[2] == USER_ABI_INFER_FILL &&
+                    res[3] == USER_ABI_INFER_FILL) ? 'u' : '!';
+        if (round == 0) {
+            r = sys_infer(model, (const void *)in, 1u, (void *)USER_ABI_UNMAPPED_VA, 4u);
+            out[n++] = (r < 0) ? '-' : '!';
+            r = sys_infer(model, (const void *)in, 1u, (void *)topic, 4u);
+            out[n++] = (r < 0) ? '-' : '!';
+            r = sys_infer(model, (const void *)in, 1u, (void *)straddle, 4u);
+            out[n++] = ((intptr_t)page != -1 && r < 0) ? '-' : '!';
+        }
+    }
+    {
+        const int r = sys_infer(USER_ABI_INFER_NO_MODEL, (const void *)in, 1u, (void *)res, 4u);
+        out[n++] = (r == -2) ? 'm' : '!';
+    }
+    out[n] = '\0';
+    (void)sys_send(user_abi_topic, (const char *)out, USER_ABI_INFER_REPORT);
+    sys_exit(0);
+}
+
 /*
  * One sys_recv() into a buffer filled with 'X'. Reports '0' or '-' for the
  * return value, then the buffer, with '.' for a NUL.

@@ -1,0 +1,13 @@
+diff --git a/scripts/check-ubench-code.py b/scripts/check-ubench-code.py
+index 160d0b484..065f67db5 100755
+--- a/scripts/check-ubench-code.py
++++ b/scripts/check-ubench-code.py
+@@ -179,7 +179,7 @@ def masks(insns):
+                     used = True
+                     break
+                 if m2 == 'str' and slot:
+-                    if ops[0] in regs:
++                    if False:
+                         slots.add(slot.group(1))
+                     else:
+                         slots.discard(slot.group(1))

@@ -1,0 +1,12 @@
+diff --git a/runtime/src/mm/model_mem.rs b/runtime/src/mm/model_mem.rs
+index 9ced34053..ef2a6294b 100644
+--- a/runtime/src/mm/model_mem.rs
++++ b/runtime/src/mm/model_mem.rs
+@@ -441,7 +441,6 @@ impl MemoryPool {
+         if idx >= self.block_count {
+             return Err(AllocError::InvalidHandle);
+         }
+-        let idx = crate::nospec::index_nospec(idx, self.block_count);
+         let block = &mut self.blocks[idx];
+         if block.state == BlockState::Free {
+             return Err(AllocError::InvalidHandle);

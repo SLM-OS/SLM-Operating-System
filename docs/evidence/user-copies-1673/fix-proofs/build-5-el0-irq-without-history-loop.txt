@@ -1,0 +1,41 @@
+Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
+    Finished `release` profile [optimized] target(s) in 0.01s
+Building test kernel...
+cmake --build build/kernel-test
+[  0%] Built target kprintf_float
+[  0%] Generating build_info.h
+[  0%] Built target generate_build_info
+[  0%] Built target slm_kernels_header
+[  0%] Building C object CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:924:66: warning: "/*" within comment [-Wcomment]
+  924 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1286:44: warning: "/*" within comment [-Wcomment]
+ 1286 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/src/lua_slm.c:1403:32: warning: "/*" within comment [-Wcomment]
+ 1403 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+[  0%] Linking C static library liblua.a
+[  8%] Built target lua
+[  8%] Built target slm_shell
+[  9%] Built target slm_runner
+[ 10%] Built target nanopb
+[ 10%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/arch/arm64/vectors.S.obj
+[ 10%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+[ 11%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+[ 11%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+[ 11%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/uaccess.c.obj
+[ 12%] Linking C executable slmos.elf
+check-ubench-code: el0_irq: the branch-history loop (b, subs, b.ne, dsb nsh, isb) is not there before the first call
+check-ubench-code: FAIL: a hardening step of the system call path is missing, and the figures of `ubench` would not be those of the calls ADR 0019 plans
+gmake[4]: *** [CMakeFiles/slmos.elf.dir/build.make:6321: slmos.elf] Error 1
+gmake[4]: *** Deleting file 'slmos.elf'
+gmake[3]: *** [CMakeFiles/Makefile2:102: CMakeFiles/slmos.elf.dir/all] Error 2
+gmake[2]: *** [Makefile:91: all] Error 2
+make[1]: *** [Makefile:1949: _kernel-test-build] Error 2
+flock: getting lock took 0.000003 seconds
+flock: executing make
+make: *** [Makefile:1942: kernel-test] Error 2
+rc=2
