@@ -5,7 +5,7 @@ Recorded 2026-12-26 and 2026-12-27 for the pull request of branch
 addresses by `<mac>` (`scripts/check-evidence-scrub.py --fix`; the bare
 12-digit MACs of the UEFI boot menu were replaced before the copy).
 
-## Round 4: tests on a live system (`fix-proofs/round-4-merged/`, `gates/round-4-merged/`, `round-4/`), 2026-12-27
+## Round 4: tests on a live system (`fix-proofs/round-4-merged/`, `gates/round-4-merged/`, `gates/round-4-final/`, `round-4/`), 2026-12-27
 
 Review round 3 found six defects (C1 to C6), all in test code that `ktest`
 can run on a board in use. Round 4 does not fix them one by one: it makes
@@ -514,7 +514,7 @@ are random per board and masked (`<masked>`, `<masked-wrong>`).
 What the runs do not show: a boot series (one boot per board), the
 host-key read retry (QEMU only, `docs/ssh.md`), and `ktest` on a board.
 `whoami` prints `ssh` in the telnet session too, as in the round-3
-captures; that was not looked into.
+captures: #1917, not part of this change.
 
 Things that did not go to plan, all declared in the release statements
 where they changed the board:
@@ -533,6 +533,46 @@ where they changed the board:
   `adduser` call for pi-5-2 was prepared with jetson-nano-2's value and
   dropped at labctl's confirmation step, before anything was sent; a new
   random value was made for pi-5-2.
+
+### Gate runs on the final head (`gates/round-4-final/`)
+
+On `c066d00c6` (the board evidence above and the lab documents; no file
+under `kernel/`, `runtime/` or `scripts/` differs from `ad1b7c7cf`), from a
+clean tree, one after the other. Each log starts with the commit, the
+output of `git status --porcelain` (empty) and the command; the banners
+read `c066d00c6`. The commit that adds these logs and this section adds
+nothing else, and the gates were not run again on it.
+
+| Gate | Result | Files |
+|---|---|---|
+| `bash -lc 'make test'` | exit 0 | `make-test.log`, `make-test.test-output.log` |
+| `bash -lc 'make test NET_SSHD=ON'` | **exit 0 on the third try**; the first two tries failed, one test each | `make-test-NET_SSHD.log`, `.test-output.log` (third try); `make-test-NET_SSHD.first-try-failure.*`, `make-test-NET_SSHD.second-try-failure.*` |
+| `bash -lc 'make check-braces'` | exit 0, 0 violations | `check-braces.log` |
+| `bash -lc 'make test-sshd-jitter-only'` | exit 0, `PASS` | `test-sshd-jitter-only.log` |
+
+In the passing `NET_SSHD=ON` run the three suites of this change report
+`Tests: 16 Passed: 16` (`test_passwd`), `38 of 38` (`test_sshd`) and
+`27 of 27` (`test_sshd_hostkey_retry`), none ignored.
+
+**The two failed tries.** Same commit and clean tree in all three headers;
+nothing was changed between them.
+
+| Try | Failed test | Output | Issue |
+|---|---|---|---|
+| 1 | `test_kill_races_the_prompt_start` (`test_prompt_kill.c:1190`) | `the kill did not end the task`, in the second of 24 racing rounds; 22 of 23 tests of the suite pass | #1925 |
+| 2 | `test_reposition_only_moves_queued_task` (`test_scheduler.c:6852`) | CPU 0's `ready_count` read 2 where the test expects 1 | #1926 |
+
+Both are race tests of `main` in code this branch does not touch
+(`git diff origin/main` is empty for `test_prompt_kill.c`,
+`test_scheduler.c` and `kernel/sched/`). Each passed in the other two
+tries, in the default `make test` of this run, in the `NET_SSHD=ON` gate on
+`ad1b7c7cf` (the same kernel sources) and in CI's `qemu-test-NET_SSHD=ON`
+on `ad1b7c7cf`, `a00b457dd` and `c066d00c6`. The development host was
+loaded by other sessions' builds and QEMU runs during the tries (load
+average 3 to 6). What is not shown: the cause of either failure. Neither
+was forced or reproduced; "a flake under host load" is the reading the
+facts above support, not a finding. A gate that passes on the third try
+is a weaker result than one that passes at once, and is reported as such.
 
 ## Round 1 fix-proofs (`fix-proofs/`)
 
