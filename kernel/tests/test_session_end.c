@@ -45,6 +45,7 @@
 #include "../include/tcp_shell_server.h"
 #include "../include/uart.h"
 #include "arch/sys_arch.h"
+#include "lwip/priv/tcp_priv.h"  /* tcp_active_pcbs */
 #include "lwip/tcp.h"
 #include "shell_internal.h"
 #if defined(NET_SSHD)
@@ -214,6 +215,7 @@ static struct se_client {
     volatile bool connected;
     volatile bool ended;        /* by the server: a FIN or a reset */
     volatile bool hold;        /* takes no more: the window closes */
+    volatile uint32_t total;    /* bytes that arrived */
     volatile size_t len;
     char out[1536];             /* start of what arrived, NUL as '.' */
 } cl;
@@ -249,6 +251,7 @@ static err_t se_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err)
             cl.len = cl.len + 1;
         }
     }
+    cl.total = cl.total + p->tot_len;
     if (!cl.hold) {
         tcp_recved(pcb, p->tot_len);
     }
@@ -325,7 +328,7 @@ static uint32_t se_server_room(void)
     for (struct tcp_pcb *p = tcp_active_pcbs; p != NULL; p = p->next) {
         if (cl.pcb != NULL && p->local_port == SE_PORT &&
             p->remote_port == cl.pcb->local_port) {
-            room = tcp_sndbuf(p);
+            room = p->snd_buf;      /* tcp_sndbuf() stops at 65535 */
         }
     }
     lwip_core_unlock(lev);
@@ -334,7 +337,8 @@ static uint32_t se_server_room(void)
 
 struct se_stall {
     uint32_t room;
-    uint32_t same;      /* polls in a row that saw this room */
+    uint32_t total;
+    uint32_t same;      /* polls in a row that saw these two */
 };
 
 /* The server cannot send on: the client's window is full, and then its own
@@ -344,8 +348,10 @@ static bool se_stalled(void *ctx)
     struct se_stall *s = ctx;
     se_step();
     const uint32_t room = se_server_room();
-    s->same = room == s->room ? s->same + 1u : 0u;
+    /* The buffer alone can look full while data still flows. */
+    s->same = room == s->room && cl.total == s->total ? s->same + 1u : 0u;
     s->room = room;
+    s->total = cl.total;
     return room < TCP_SND_BUF / 16u && s->same >= 50u;
 }
 
@@ -353,6 +359,7 @@ static void se_telnet_end(void)
 {
     se_close();
     tcp_shell_server_stop();
+    shell_io_tcp_test_set_write_timeout_ms(0);
     if (se_guard) {
         lua_slm_close(se_guard);
         se_guard = NULL;
@@ -372,6 +379,10 @@ static void se_telnet_kills(const char *name, const char *const lines[][2],
     TEST_ASSERT_TRUE_MESSAGE(se_find_task("shell-tcp") == NULL,
                              "a telnet session is open");
     TEST_ASSERT_EQUAL_INT(0, tcp_shell_server_start(SE_PORT));
+    if (hold_last) {
+        /* The kill must come before the blocked write gives up. */
+        shell_io_tcp_test_set_write_timeout_ms(60000);
+    }
     se_guard = lua_slm_newstate();
     TEST_ASSERT_NOT_NULL(se_guard);
 
@@ -385,9 +396,11 @@ static void se_telnet_kills(const char *name, const char *const lines[][2],
             ok = se_say(lines[k][0], lines[k][1]);
         }
         if (ok && hold_last) {
-            struct se_stall st = { 0u, 0u };
+            struct se_stall st = { 0u, 0u, 0u };
             ok = test_wait_until("full send buffer", se_stalled, &st,
                                  TEST_WAIT_S(10)) >= 0;
+            uart_printf("  session-end stall: arrived=%u room=%u\n",
+                        st.total, st.room);
         }
         ready += ok ? 1u : 0u;
         killed += se_kill("shell-tcp") ? 1u : 0u;
