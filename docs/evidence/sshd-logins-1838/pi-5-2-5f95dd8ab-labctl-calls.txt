@@ -306,10 +306,10 @@ Type 'help' for available commands.
 
 slmos>
 
-=== serial_send({"port_name": "pi-5-2", "data": "adduser tester t1838-Wm6cLp3yKd", "capture_until": "slmos>", "capture_timeout": 30})
+=== serial_send({"port_name": "pi-5-2", "data": "adduser tester <password masked>", "capture_until": "slmos>", "capture_timeout": 30})
     sent 2026-12-27T04:16:59.486Z, answered 2026-12-27T04:17:01.023Z
 [Captured 4 lines in 0.6s, pattern 'slmos>' matched]
-adduser tester t1838-Wm6cLp3yKd
+adduser tester <password masked>
 adduser tester: ok
 slmos>
 slmos>

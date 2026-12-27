@@ -1,9 +1,23 @@
 # SSH password checks one at a time (#1838): raw evidence
 
 Recorded 2026-12-26 and 2026-12-27 (UTC). MAC addresses and home paths are
-scrubbed (`scripts/check-evidence-scrub.py --fix`); the test passwords are
-throwaways (a Jetson user lives on a RAM disk, a Pi 5 one is removed after
-the run).
+scrubbed (`scripts/check-evidence-scrub.py --fix`).
+
+**Test passwords.** Nine `labctl-calls` files of the board runs
+(jetson-nano-1 on `f75cff84b`, `5f95dd8ab`, `67fd09a2b`, `efff0b638` and
+`ed2d90a3a`; pi-5-2 on the last four) were committed with the
+`adduser tester <password>` call and its console echo in clear text, 18
+occurrences. They are masked in the files now (`<password masked>`); the
+commits before that still hold them, because history is not rewritten.
+Those nine passwords are burnt and must not be used again. Each was a
+random throwaway for one boot of a test user `tester`: on jetson-nano-1
+the user lived on a RAM disk that ended with the boot, and on pi-5-2 the
+`passwd` file was removed from the card's store before the shutdown of
+the same run. No other form of them (hex, base64, command lines, the
+`bytes_hex` plans of confirmation calls, which the call records leave
+out) is in this directory; the QEMU consoles were masked by the test
+script before they were copied. Later runs use new random passwords,
+masked before any commit.
 
 The directory holds three generations of files:
 

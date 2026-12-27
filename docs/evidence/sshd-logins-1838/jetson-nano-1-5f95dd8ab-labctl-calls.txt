@@ -125,10 +125,10 @@ boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partit
 slmos>
 slmos>
 
-=== serial_send({"port_name": "jetson-nano-1", "data": "adduser tester t1838-Rz8dJf5sNq", "capture_until": "slmos>", "capture_timeout": 30})
+=== serial_send({"port_name": "jetson-nano-1", "data": "adduser tester <password masked>", "capture_until": "slmos>", "capture_timeout": 30})
     sent 2026-12-27T04:28:47.339Z, answered 2026-12-27T04:28:48.929Z
 [Captured 4 lines in 0.8s, pattern 'slmos>' matched]
-adduser tester t1838-Rz8dJf5sNq
+adduser tester <password masked>
 adduser tester: ok
 slmos>
 slmos>
