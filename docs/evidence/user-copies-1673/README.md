@@ -122,6 +122,66 @@ The production images print the same lines on every boot of the two series below
 
 ## Fix-proofs
 
+**Final round** ([`fix-proofs/final/`](fix-proofs/final/)). One revert per proof. Each
+has two files: `<name>.diff`, the revert as `git diff` printed it, and `<name>.txt`,
+the capture of the check that fails with only that revert in the tree. The first line
+of a capture names the commit the revert was applied to. The reverts were made with the
+tree at `9161ae846` (c10a at `597fd934f`); after `origin/main` (`dd5f61f2b`, #1894) was
+merged in, all 23 diff files were checked against the merged head with
+`git apply --check` (all apply), and the six proofs whose code the merge or a later
+commit touched were run again: c3c and c4 on `59c4802e2`, c2, c6, c9 and p1b on
+`0d1c1c15d`. Their diff files are the ones made at `9161ae846`; the same lines were
+reverted again. Every revert was undone afterwards (`git diff` empty).
+
+How a proof was run: QEMU proofs build a test kernel with a `TEST_FILTER` of 11 or 13
+tests of the suite (the filter holds 16 names at most) and boot it once; "build" proofs
+stop at `check-ubench-code`, which runs when the kernel is linked; c1 and c9 run
+`make test-user-copies`; c10a and c10b run the checker's self-test
+(`scripts/tests/test-check-ubench-code.sh`).
+
+| Proof | Finding or property | Revert (file) | What fails |
+|---|---|---|---|
+| c1 | C1: thread pointer after a fault in the kernel | `vectors.S`: the `SLOT_TRACE` write of SP to `TPIDR_EL0` back before the stack check | `test_el0_copy_fault_keeps_the_thread_pointer` in the `SLOT_TRACE=ON` run: report `-c-c-c`, expected `-k-k-k` |
+| c2 | C2: buffers of a killed `SYS_INFER` caller | `task.c`: `task_destroy` does not free `sys_buf[]` | `test_sys_infer_killed_caller_leaks_nothing`: 143533 free pages before, 143531 after the kill |
+| c3a | C3: `SYS_SEND` index | `syscall.c`: no mask before `data[len - 1]` | build: `sys_send_handler: the masked index ... is not there` |
+| c3b | C3: model index in Rust | `registry.rs`: no `index_nospec` in `with_entry` | build: `rust_infer: no masked index ... loader8registry` |
+| c3c | C3: block id in Rust | `model_mem.rs`: no `index_nospec` in `slot_mut` | build: `rust_model_touch: no masked index ... model_mem` |
+| c4 | C4: failed level-1 preparation | `vmm.c`: `vmm_create_user_l1` ignores `vmm_l1_prepared` | `test_no_user_table_after_a_failed_l1_prepare`: "a user table was made from an incomplete kernel table" |
+| c5 | C5: late CPU | `cpu_security.c`: `cpu_security_go_online` always says yes | `test_late_unfit_cpu_stays_offline`: "an unfit CPU that reports late would go online and run user tasks" |
+| c6 | C6: set-up on every CPU | `smp.c`: no `cpu_security_init_this_cpu()` in `secondary_init` | `test_cpu_security_on_every_cpu` ("a CPU did not read its CSV3"), and the two EL0 tests whose program ran on such a CPU: its direct-read call succeeded (`+` in the reports) |
+| c7 | C7: CSV3 in the decision | `cpu_security.c`: CSV3 left out of the per-CPU rule | `test_no_user_process_when_csv3_is_zero` ("the rule allowed user processes with CSV3 = 0"), `test_late_unfit_cpu_stays_offline` |
+| c8 | C8: `SYS_INFER` output copy | `syscall.c`: the result of the output `copy_to_user` is ignored | `test_sys_infer_copies_its_output`: report `+vu!!!+vu`, expected `+vu---+vu` |
+| c9 | C9: the panic itself | `vmm.c`: `ERROR` and `return -1` in the panic's place | `make test-user-copies`: `[FAIL] test-l1-panic`, console `L1-PANIC-TEST: RETURNED -1 ... there was no panic` |
+| c10a | C10: whole mask sequence | checker: a `csdb` alone counts as a mask | self-test: `csdb-and-ret was not flagged` |
+| c10b | C10: word and byte accesses | checker: `ldtr`/`ldtrb` counted together, no plain-load rule | self-test: `plain-byte-in was not flagged` |
+| p1a | PAN | `cpu_security.c`: SPAN set, PAN cleared | `test_cpu_security_on_every_cpu` ("SCTLR.SPAN is set"), `test_el0_bad_pointers_return_errors` |
+| p1b | closed level-1 table | `vmm.c`: `vmm_l1_closed` stays false | `test_kernel_l1_is_closed_after_the_first_process` |
+| p1c | index mask | `nospec.h`: `array_index_nospec()` returns the index | build: 22 `check-ubench-code` lines (no masked index in the copies and handlers) |
+| p2b | `SYS_RECV` keeps the message | `syscall.c`: acknowledges when its copy fails | `test_sys_recv_keeps_the_message_when_the_copy_faults` |
+| p2c | copy length | `uaccess.c`: `copy_from_user()` copies the length rounded down to 8 | six tests, `test_copy_user_copies_every_length` first |
+| p2d | `strncpy_from_user` | `uaccess.c`: returns the limit for a missing NUL | `test_strncpy_from_user`, `test_syscalls_refuse_bad_pointers` |
+| p4 | range check | `uaccess.c`: `user_range_ok()` returns true | `test_user_range_ok_bounds` and `test_copy_user_refuses_ranges_outside_the_window` fail by assertion; only these two tests are in the run, and the kernel takes an instruction abort after them |
+| p5 | history loop on `el0_irq` | `vectors.S`: `CLEAR_BRANCH_HISTORY` removed from `el0_irq` | build: `check-ubench-code` |
+| p6 | fixup | `uaccess.c`: `user_copy_fixup()` returns false | two tests pass, then a translation fault in the copy routine in the third; the kernel halts |
+| p7 | store bypass off for running code | `cpu_security.c`: no `pstate_set_ssbs(false, ...)` | `test_cpu_setup_clears_store_bypass` ("the CPU's set-up left speculative store bypass allowed") |
+
+Three things the captures show that the table does not:
+
+- p1a: `test_direct_user_read_faults_under_pan` still passes. `pstate_set_ssbs()`
+  returns through an exception return whose saved state has PAN set, so the task that
+  runs the test has PAN on although the CPU's set-up cleared it. The per-CPU test
+  catches the revert.
+- p7: `test_cpu_security_on_every_cpu` passes on QEMU with the call removed; the test
+  added for it, `test_cpu_setup_clears_store_bypass`, fails.
+- c2, first repeat: with p1b's revert in the tree `test_sys_infer_killed_caller_leaks_nothing`
+  failed too, on a page count read before an earlier test's task was reaped (143464
+  before, 143533 after). That was a fault of the test, fixed in `0d1c1c15d` (the count
+  is read once it has settled); c2, c6 and p1b were run again after it, and the c6
+  capture made at `9161ae846`, which showed the same extra failure, was replaced.
+
+**Earlier rounds.** The runs below were made before the review; each took a group of
+changes out at once, which is why the final round repeats them one at a time.
+
 Each run takes one group of changes out of the tree and runs the 14 tests in QEMU
 (`make test RUNTIME_TEST=OFF TEST_TIMEOUT=60 TEST_FILTER=<the 14 tests>`). Runs 1 to 5
 were made at `5e54e4e39`, run 6 at `3d8770440`, run 7 on the tree that became

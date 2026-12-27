@@ -1,9 +1,9 @@
-# test kernel (TEST_FILTER=test_nospec_index_mask,test_user_range_ok_bounds,test_copy_user_copies_every_length,test_copy_user_refuses_ranges_outside_the_window,test_copy_user_fault_returns_an_error,test_strncpy_from_user,test_syscalls_refuse_bad_pointers,test_sys_recv_keeps_the_message_when_the_copy_faults,test_direct_user_read_faults_under_pan,test_el0_bad_pointers_return_errors,test_kernel_l1_is_closed_after_the_first_process,test_cpu_security_on_every_cpu,test_cpu_setup_clears_store_bypass) with p1b-kernel-l1-table-not-closed.diff applied to 9161ae846, booted once in QEMU
+# test kernel (TEST_FILTER=test_el0_bad_pointers_return_errors,test_el0_copy_fault_keeps_the_thread_pointer,test_sys_infer_copies_its_output,test_sys_infer_killed_caller_leaks_nothing,test_kernel_l1_is_closed_after_the_first_process,test_cpu_security_on_every_cpu,test_cpu_setup_clears_store_bypass,test_no_user_process_when_csv3_is_zero,test_late_unfit_cpu_stays_offline,test_no_user_table_after_a_failed_l1_prepare,test_el0_vectors_clear_the_branch_history) with p1b-kernel-l1-table-not-closed.diff applied to 0d1c1c15d, booted once in QEMU
 S
 [BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B, 7976 B used, copied to 0x40c275d0
 
 ========================================
-  SLM-OS v0.4.0 build 20261227060832 (9161ae846-dirty)
+  SLM-OS v0.4.0 build 20261227070821 (0d1c1c15d-dirty)
   Small Language Model Operating System
 ========================================
 
@@ -23,10 +23,10 @@ Device Tree Info:
   Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
 
 Memory Layout:
-  .text:   0x40000000 - 0x40326ac8
+  .text:   0x40000000 - 0x40327f58
   .data:   0x408e0000 - 0x40909200
-  .bss:    0x40910000 - 0x4295bc10
-  End:     0x42960000
+  .bss:    0x40910000 - 0x4295dc10
+  End:     0x42970000
   RAM:     0x40000000 - 0x80000000 (1024 MB)
 
 [INFO] Initializing VMM...
@@ -52,18 +52,18 @@ VMM Validation Tests:
 
 [INFO] VMM tests passed
 
-[INFO] PMM: DTB at 0x40c27000-0x40c2a000 (7976 bytes) is clear of every free block (heap starts 0x42960000)
+[INFO] PMM: DTB at 0x40c27000-0x40c2a000 (7976 bytes) is clear of every free block (heap starts 0x42970000)
 [INFO] PMM initialized (buddy allocator)
 
 PMM Statistics (Buddy Allocator):
-  Heap range:      0x42960000 - 0x80000000
-  Total pages:     251552 (1006208 KB)
-  Free pages:      251552 (1006208 KB)
+  Heap range:      0x42970000 - 0x80000000
+  Total pages:     251536 (1006144 KB)
+  Free pages:      251536 (1006144 KB)
   Used pages:      0 (0 KB)
-  Reserved:        10592 pages (kernel)
+  Reserved:        10608 pages (kernel)
 
   Free list distribution:
-    Order  5 (  128 KB): 1 blocks
+    Order  4 (   64 KB): 1 blocks
     Order  7 (  512 KB): 1 blocks
     Order  9 ( 2048 KB): 1 blocks
     Order 10 ( 4096 KB): 1 blocks
@@ -166,30 +166,27 @@ vmm: kernel level-1 table: 37 of 256 slots in use before the first user process
 #    SLM-OS Test Suite (Unity)        #
 ########################################
 
-[FILTER] tests=test_nospec_index_mask,test_user_range_ok_bounds,test_copy_user_copies_every_length,test_copy_user_refuses_ranges_outside_the_window,test_copy_user_fault_returns_an_error,test_strncpy_from_user,test_syscalls_refuse_bad_pointers,test_sys_recv_keeps_the_message_when_the_copy_faults,test_direct_user_read_faults_under_pan,test_el0_bad_pointers_return_errors,test_kernel_l1_is_closed_after_the_first_process,test_cpu_security_on_every_cpu,test_cpu_setup_clears_store_bypass repeat=1 source=build index=3864
-  [ITER 1/1]  [PASS] test_nospec_index_mask (1576 us)
-  [ITER 1/1]  [PASS] test_user_range_ok_bounds (742 us)
-  [ITER 1/1]  [PASS] test_copy_user_copies_every_length (38291 us)
-  [ITER 1/1]  [PASS] test_copy_user_refuses_ranges_outside_the_window (1226 us)
-  [ITER 1/1]  [PASS] test_copy_user_fault_returns_an_error (1919 us)
-  [ITER 1/1]  [PASS] test_strncpy_from_user (1832 us)
-hello
-hello
-  [ITER 1/1]  [PASS] test_syscalls_refuse_bad_pointers (5613 us)
-  [ITER 1/1]  [PASS] test_sys_recv_keeps_the_message_when_the_copy_faults (5438 us)
-  [ITER 1/1]  [PASS] test_direct_user_read_faults_under_pan (1278 us)
-Lua 5.4 scaariaaaa
-pting initialized
+[FILTER] tests=test_el0_bad_pointers_return_errors,test_el0_copy_fault_keeps_the_thread_pointer,test_sys_infer_copies_its_output,test_sys_infer_killed_caller_leaks_nothing,test_kernel_l1_is_closed_after_the_first_process,test_cpu_security_on_every_cpu,test_cpu_setup_clears_store_bypass,test_no_user_process_when_csv3_is_zero,test_late_unfit_cpu_stays_offline,test_no_user_table_after_a_failed_l1_prepare,test_el0_vectors_clear_the_branch_history repeat=1 source=build index=3870
+Lua 5.4 scripting initialized
 
 SLM-OS Debug Shell
 Type 'help' for available commands.
 
-slmos> [SYSCALL] Task 'el0-badptr' exiting with code 0
+slmos> aaaaaa
+[SYSCALL] Task 'el0-badptr' exiting with code 0
 [uaccess] EL0 bad pointers: report '-------------0', expected '-------------0'
-  [ITER 1/1]  [PASS] test_el0_bad_pointers_return_errors (12526 us)
-    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_uaccess.c:908 - vmm_kernel_l1_closed()
-  [ITER 1/1]  [FAIL] test_kernel_l1_is_closed_after_the_first_process (1439 us)
-[INFO] Task 'ua_cpu' (id=16) exiting
+  [ITER 1/1]  [PASS] test_el0_bad_pointers_return_errors (17889 us)
+[SYSCALL] Task 'el0-tls' exiting with code 0
+[uaccess] EL0 thread pointer: report '-k-k-k', expected '-k-k-k', 3 faults fixed, SLOT_TRACE off
+  [ITER 1/1]  [PASS] test_el0_copy_fault_keeps_the_thread_pointer (9227 us)
+[SYSCALL] Task 'el0-infer' exiting with code 0
+[uaccess] EL0 SYS_INFER: report '+vu---+vu', expected '+vu---+vu'; 3 faults fixed, last ESR 0x96000047 FAR 0x4000101000; 5 inferences, 0 errors
+  [ITER 1/1]  [PASS] test_sys_infer_copies_its_output (20367 us)
+[uaccess] SYS_INFER caller killed in the engine lock's wait: 2 buffer pages held, free pages 143533 before, 143463 while blocked, 143533 after the kill (task_kill 0)
+  [ITER 1/1]  [PASS] test_sys_infer_killed_caller_leaks_nothing (120636 us)
+    FAILED at ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/tests/test_uaccess.c:927 - vmm_kernel_l1_closed()
+  [ITER 1/1]  [FAIL] test_kernel_l1_is_closed_after_the_first_process (987 us)
+[INFO] Task 'ua_cpu' (id=13) exiting
 [uaccess] CPU 0: MIDR 0x414fd0b1 CSV3=1 CSV2=1 PAN=2 SSBS=1, SCTLR.SPAN=0 SCTLR.DSSBS=0 PSTATE.PAN=1, 24 rounds
 [uaccess] CPU 0: PSTATE.SSBS in a task 0, PSTATE.PAN 1
 [uaccess] CPU 1: MIDR 0x414fd0b1 CSV3=1 CSV2=1 PAN=2 SSBS=1, SCTLR.SPAN=0 SCTLR.DSSBS=0 PSTATE.PAN=1, 24 rounds
@@ -198,36 +195,62 @@ slmos> [SYSCALL] Task 'el0-badptr' exiting with code 0
 [uaccess] CPU 2: PSTATE.SSBS in a task 0, PSTATE.PAN 1
 [uaccess] CPU 3: MIDR 0x414fd0b1 CSV3=1 CSV2=1 PAN=2 SSBS=1, SCTLR.SPAN=0 SCTLR.DSSBS=0 PSTATE.PAN=1, 24 rounds
 [uaccess] CPU 3: PSTATE.SSBS in a task 0, PSTATE.PAN 1
-  [ITER 1/1]  [PASS] test_cpu_security_on_every_cpu (5028 us)
-[INFO] Task 'ua_cpu' (id=20) exiting
+  [ITER 1/1]  [PASS] test_cpu_security_on_every_cpu (3594 us)
+[INFO] Task 'ua_cpu' (id=17) exiting
 [uaccess] CPU 0: PSTATE.SSBS in a task 0, after a firmware that allows bypass 1, after the CPU's set-up 0
 [uaccess] CPU 1: PSTATE.SSBS in a task 0, after a firmware that allows bypass 1, after the CPU's set-up 0
 [uaccess] CPU 2: PSTATE.SSBS in a task 0, after a firmware that allows bypass 1, after the CPU's set-up 0
 [uaccess] CPU 3: PSTATE.SSBS in a task 0, after a firmware that allows bypass 1, after the CPU's set-up 0
-  [ITER 1/1]  [PASS] test_cpu_setup_clears_store_bypass (3472 us)
+  [ITER 1/1]  [PASS] test_cpu_setup_clears_store_bypass (1968 us)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:501: task_create_user: refused, a CPU is not fit for user processes (cpu-security)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:630: task_create_user_elf: refused, a CPU is not fit for user processes (cpu-security)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:501: task_create_user: refused, a CPU is not fit for user processes (cpu-security)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:630: task_create_user_elf: refused, a CPU is not fit for user processes (cpu-security)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:501: task_create_user: refused, a CPU is not fit for user processes (cpu-security)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:630: task_create_user_elf: refused, a CPU is not fit for user processes (cpu-security)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:501: task_create_user: refused, a CPU is not fit for user processes (cpu-security)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:630: task_create_user_elf: refused, a CPU is not fit for user processes (cpu-security)
+  [ITER 1/1]  [PASS] test_no_user_process_when_csv3_is_zero (5114 us)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:501: task_create_user: refused, a CPU is not fit for user processes (cpu-security)
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:630: task_create_user_elf: refused, a CPU is not fit for user processes (cpu-security)
+  [ITER 1/1]  [PASS] test_late_unfit_cpu_stays_offline (1971 us)
+vmm: kernel level-1 table: 37 of 256 slots in use before the first user process
+  kbuf window slots 32-63: filled
+  firmware DTB at 0x40c275d0 (slot 1): mapped
+  PCIe config window (alias) at 0x3fd0000000 (slot 255): mapped
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/mm/vmm.c:905: vmm: kernel level-1 table not complete (1 kbuf slots failed, 0 late mappings missing); user processes are refused
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/mm/vmm.c:783: vmm_create_user_l1: refused, the kernel level-1 table is not complete
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/mm/vmm.c:783: vmm_create_user_l1: refused, the kernel level-1 table is not complete
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:508: task_create_user: vmm_create_user_l1 failed
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/mm/vmm.c:783: vmm_create_user_l1: refused, the kernel level-1 table is not complete
+[ERROR] ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-93663699-3add9ababedc590a/kernel/sched/task.c:637: task_create_user_elf: vmm_create_user_l1 failed
+vmm: kernel level-1 table: 37 of 256 slots in use before the first user process
+  kbuf window slots 32-63: filled
+  firmware DTB at 0x40c275d0 (slot 1): mapped
+  PCIe config window (alias) at 0x3fd0000000 (slot 255): mapped
+  [ITER 1/1]  [PASS] test_no_user_table_after_a_failed_l1_prepare (4226 us)
+  [ITER 1/1]  [PASS] test_el0_vectors_clear_the_branch_history (492 us)
 
 [FILTER] Summary
-[FILTER] [PASS] test_nospec_index_mask: runs=1 passed=1 failed=0 ignored=0 us min=1576 avg=1576 max=1576
-[FILTER] [PASS] test_user_range_ok_bounds: runs=1 passed=1 failed=0 ignored=0 us min=742 avg=742 max=742
-[FILTER] [PASS] test_copy_user_copies_every_length: runs=1 passed=1 failed=0 ignored=0 us min=38291 avg=38291 max=38291
-[FILTER] [PASS] test_copy_user_refuses_ranges_outside_the_window: runs=1 passed=1 failed=0 ignored=0 us min=1226 avg=1226 max=1226
-[FILTER] [PASS] test_copy_user_fault_returns_an_error: runs=1 passed=1 failed=0 ignored=0 us min=1919 avg=1919 max=1919
-[FILTER] [PASS] test_strncpy_from_user: runs=1 passed=1 failed=0 ignored=0 us min=1832 avg=1832 max=1832
-[FILTER] [PASS] test_syscalls_refuse_bad_pointers: runs=1 passed=1 failed=0 ignored=0 us min=5613 avg=5613 max=5613
-[FILTER] [PASS] test_sys_recv_keeps_the_message_when_the_copy_faults: runs=1 passed=1 failed=0 ignored=0 us min=5438 avg=5438 max=5438
-[FILTER] [PASS] test_direct_user_read_faults_under_pan: runs=1 passed=1 failed=0 ignored=0 us min=1278 avg=1278 max=1278
-[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=12526 avg=12526 max=12526
-[FILTER] [FAIL] test_kernel_l1_is_closed_after_the_first_process: runs=1 passed=0 failed=1 ignored=0 us min=1439 avg=1439 max=1439
-[FILTER] [PASS] test_cpu_security_on_every_cpu: runs=1 passed=1 failed=0 ignored=0 us min=5028 avg=5028 max=5028
-[FILTER] [PASS] test_cpu_setup_clears_store_bypass: runs=1 passed=1 failed=0 ignored=0 us min=3472 avg=3472 max=3472
+[FILTER] [PASS] test_el0_bad_pointers_return_errors: runs=1 passed=1 failed=0 ignored=0 us min=17889 avg=17889 max=17889
+[FILTER] [PASS] test_el0_copy_fault_keeps_the_thread_pointer: runs=1 passed=1 failed=0 ignored=0 us min=9227 avg=9227 max=9227
+[FILTER] [PASS] test_sys_infer_copies_its_output: runs=1 passed=1 failed=0 ignored=0 us min=20367 avg=20367 max=20367
+[FILTER] [PASS] test_sys_infer_killed_caller_leaks_nothing: runs=1 passed=1 failed=0 ignored=0 us min=120636 avg=120636 max=120636
+[FILTER] [FAIL] test_kernel_l1_is_closed_after_the_first_process: runs=1 passed=0 failed=1 ignored=0 us min=987 avg=987 max=987
+[FILTER] [PASS] test_cpu_security_on_every_cpu: runs=1 passed=1 failed=0 ignored=0 us min=3594 avg=3594 max=3594
+[FILTER] [PASS] test_cpu_setup_clears_store_bypass: runs=1 passed=1 failed=0 ignored=0 us min=1968 avg=1968 max=1968
+[FILTER] [PASS] test_no_user_process_when_csv3_is_zero: runs=1 passed=1 failed=0 ignored=0 us min=5114 avg=5114 max=5114
+[FILTER] [PASS] test_late_unfit_cpu_stays_offline: runs=1 passed=1 failed=0 ignored=0 us min=1971 avg=1971 max=1971
+[FILTER] [PASS] test_no_user_table_after_a_failed_l1_prepare: runs=1 passed=1 failed=0 ignored=0 us min=4226 avg=4226 max=4226
+[FILTER] [PASS] test_el0_vectors_clear_the_branch_history: runs=1 passed=1 failed=0 ignored=0 us min=492 avg=492 max=492
 
-[PDW] end of run: checks resume=12 exit=12 first-run=14 first-exit=14 owner=52 early-ret=1928
+[PDW] end of run: checks resume=139 exit=139 first-run=19 first-exit=19 owner=316 early-ret=13424
 [PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
 [PDW] end of run: owner violations by site: none
-[PDW]   cpu0: resume=0/5 exit=0/5 first-run=0/4 first-exit=0/4 owner=0/18 early-ret=0/846
-[PDW]   cpu1: resume=0/3 exit=0/3 first-run=0/4 first-exit=0/4 owner=0/14 early-ret=0/626
-[PDW]   cpu2: resume=0/2 exit=0/2 first-run=0/3 first-exit=0/3 owner=0/10 early-ret=0/228
-[PDW]   cpu3: resume=0/2 exit=0/2 first-run=0/3 first-exit=0/3 owner=0/10 early-ret=0/228
+[PDW]   cpu0: resume=0/76 exit=0/76 first-run=0/5 first-exit=0/5 owner=0/162 early-ret=0/8966
+[PDW]   cpu1: resume=0/22 exit=0/22 first-run=0/5 first-exit=0/5 owner=0/54 early-ret=0/799
+[PDW]   cpu2: resume=0/20 exit=0/20 first-run=0/5 first-exit=0/5 owner=0/50 early-ret=0/1413
+[PDW]   cpu3: resume=0/21 exit=0/21 first-run=0/4 first-exit=0/4 owner=0/50 early-ret=0/2246
 [PDW] [PASS] no unexpected witness report
 LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
 
