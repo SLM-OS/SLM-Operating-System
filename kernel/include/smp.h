@@ -61,7 +61,8 @@
  *   STARTING    told to start; it has not reported in yet
  *   ONLINE      runs, or is about to run, its queue
  *   FAULTED     stopped by a fatal fault; its tasks are not settled yet. On
- *               platforms that only halt it, it stays like this
+ *               platforms that only halt it, and after a fault inside its
+ *               dump (fault_dump_nested_halt), it stays like this
  *   RESTARTING  started again, but it waits in secondary_init() until the
  *               supervisor has settled the tasks of its last life
  *   RETIRED     off for the rest of the boot

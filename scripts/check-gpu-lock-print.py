@@ -180,8 +180,9 @@ PRINTS = frozenset((
 
 # The walk does not descend into these.
 STOP = frozenset((
-    "panic",                      # crash report, serialized by fault_dump
+    "panic", "panic_in_dump",     # crash report, serialized by fault_dump
     "fault_dump_begin", "fault_dump_end", "fault_dump_putc",
+    "fault_dump_nested_halt",
 ))
 
 KEYWORDS = frozenset((

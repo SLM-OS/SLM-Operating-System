@@ -89,7 +89,8 @@ static void print_memory_info(void)
     uart_printf("  .data:   %p - %p\n", &__data_start, &__data_end);
     uart_printf("  .bss:    %p - %p\n", &__bss_start, &__bss_end);
     uart_printf("  End:     %p\n", &__kernel_end);
-    uart_printf("  RAM:     %p - %p (%u MB)\n",
+    /* The window this build supports, not the RAM found on the machine. */
+    uart_printf("  RAM window: %p - %p (%u MB, platform.h)\n",
                 (void *)RAM_BASE,
                 (void *)(RAM_BASE + RAM_SIZE),
                 RAM_SIZE / (1024 * 1024));
@@ -285,11 +286,10 @@ void kernel_main(void *dtb)
     }
 #endif
 
-    /* Parse Device Tree (must be done early, before using platform values) */
-    fdt_info_t fdt_info = {0};
-    int dtb_ret = dtb_parse(dtb, &fdt_info);
-
-    /* Results stored globally, accessible via dtb_get_info() */
+    /* Read memory reservations and /chosen from the device tree. Must run
+     * before the MMU is enabled and before pmm_init, which carves out the
+     * reservations and the blob itself. */
+    int dtb_ret = dtb_parse(dtb);
 
 #if defined(PLATFORM_RASPI5)
     /*
@@ -384,8 +384,8 @@ void kernel_main(void *dtb)
 
     /* Show DTB parsing results */
     if (dtb_ret == FDT_OK) {
-        INFO("DTB parsed successfully at %p", dtb);
-        dtb_print_info(&fdt_info);
+        INFO("DTB at %p: read reservations and /chosen", dtb);
+        dtb_print_info();
 
 #if defined(ENABLE_NETWORKING)
         /* Seed the lwIP RNG with firmware-supplied entropy from
@@ -407,7 +407,8 @@ void kernel_main(void *dtb)
         }
 #endif
     } else {
-        WARN("DTB parsing failed (code=%d), using platform defaults", dtb_ret);
+        WARN("No device tree read (code=%d): no reservations, seeds or "
+             "boot arguments from one", dtb_ret);
     }
 
 #if defined(ENABLE_NETWORKING)

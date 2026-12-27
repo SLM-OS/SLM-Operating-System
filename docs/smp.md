@@ -48,8 +48,8 @@ between the two:
 No arithmetic on the affinity fields replaces the lookup: folding Aff0 and
 Aff1 together gives Jetson CPUs 4 and 5 the ids 2 and 3 (fixed in PR #647,
 pinned by `kernel/tests/test_mpidr_lookup.c`). `init_cpu_map()` fills the map
-and takes the CPU count from the device tree when it has one, else from
-`CPU_MAX` in `platform.h`.
+for `CPU_MAX` CPUs, the constant in `platform.h`; the device tree is not
+asked (#1867).
 
 A task can be moved to another CPU whenever interrupts are unmasked, so an id
 read by a task is only current while interrupts are masked or the task is
