@@ -31,7 +31,9 @@
 #                           the firmware then publishes the DTB in the
 #                           EFI configuration table, as Jetson's does).
 #   QEMU_MEM=512M           guest RAM (default 1G).
-#   MODEL_FILES="a b"       files to put in \\slmos\\models on the ESP.
+#   MODEL_FILES=$'a\nb'     files to put in \\slmos\\models on the ESP, one
+#                           path per line (a path may hold spaces and
+#                           quotes, not a newline).
 #   ESP_HOOK=path           run with the ESP image as $1 once it's built.
 #   BLKDEBUG_CONF=path      blkdebug rules for the disk, for injected I/O
 #                           errors. The hook can write this file.
@@ -41,8 +43,9 @@
 #                           offers EFI_RNG_PROTOCOL (VirtioRngDxe) and
 #                           the stub hands a seed to rng_init (#1308).
 #                           Unset: no RNG device, no protocol.
-#   SSH_FILES="a b"         files to put in \\slmos\\ssh on the ESP (sshd's
-#                           host key and user file, #1400).
+#   SSH_FILES=$'a\nb'       files to put in \\slmos\\ssh on the ESP (sshd's
+#                           host key and user file, #1400), one path per
+#                           line, as for MODEL_FILES.
 #   QEMU_SSH_FWD=port       add a virtio-net device on QEMU's user network
 #                           with 127.0.0.1:<port> forwarded to the guest's
 #                           port 2222 (sshd's default port).
@@ -126,18 +129,27 @@ with open(path, "r+b") as f:
 PY
 fi
 mcopy -i "$ESP" "$BOOT_IMG" ::/EFI/BOOT/BOOTAA64.EFI
+# The file lists hold one path per line and are never word-split: a path
+# with a space or a quote in it is one file (#1400 review C7). A file that
+# is named and missing stops the run instead of booting without it.
+esp_put_list() {  # esp_put_list <ESP directory> <list>
+    local dir="$1" f
+    local -a files
+    mapfile -t files <<<"$2"
+    for f in "${files[@]}"; do
+        [ -n "$f" ] || continue
+        [ -f "$f" ] || { echo "qemu-uefi-boot: missing $f" >&2; exit 2; }
+        mcopy -i "$ESP" "$f" "::$dir/$(basename -- "$f")"
+    done
+}
 if [ -n "${MODEL_FILES:-}" ]; then
     mmd -i "$ESP" ::/slmos ::/slmos/models
-    for f in $MODEL_FILES; do
-        mcopy -i "$ESP" "$f" "::/slmos/models/$(basename "$f")"
-    done
+    esp_put_list /slmos/models "$MODEL_FILES"
 fi
 if [ -n "${SSH_FILES:-}" ]; then
     [ -n "${MODEL_FILES:-}" ] || mmd -i "$ESP" ::/slmos
     mmd -i "$ESP" ::/slmos/ssh
-    for f in $SSH_FILES; do
-        mcopy -i "$ESP" "$f" "::/slmos/ssh/$(basename "$f")"
-    done
+    esp_put_list /slmos/ssh "$SSH_FILES"
 fi
 if [ -n "${ESP_HOOK:-}" ]; then
     "$ESP_HOOK" "$ESP"

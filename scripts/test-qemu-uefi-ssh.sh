@@ -47,7 +47,10 @@
 # scripts/qemu-uefi-boot.sh needs.
 #
 # The run works in a new directory it makes itself under <parent-dir>
-# (default build/qemu-uefi-ssh), named run.XXXXXX. Nothing else is ever
+# (default build/qemu-uefi-ssh), named "run it's.XXXXXX": the space and
+# the apostrophe are there on purpose, so every run passes such a path
+# through this script, its hook and scripts/qemu-uefi-boot.sh's file lists
+# (#1400 review C7). Nothing else is ever
 # deleted: a directory left by an earlier run stays. On PASS the run's own
 # directory is removed, unless KEEP_WORK=1; on a failure it is kept and
 # its path printed.
@@ -65,7 +68,7 @@ for tool in sshpass ssh ssh-keyscan ssh-keygen; do
 done
 
 mkdir -p "$PARENT"
-WORK=$(mktemp -d "$PARENT/run.XXXXXX")
+WORK=$(mktemp -d "$PARENT/run it's.XXXXXX")
 passed=0
 finish() {
     if [ "$passed" = 1 ] && [ "${KEEP_WORK:-}" != 1 ]; then rm -rf "$WORK"
@@ -181,7 +184,8 @@ run_case() {  # run_case <case> <client commands> [ENV=value ...]
     local name="$1" client="$2"; shift 2
     local port; port=$(free_port)
     mkdir -p "$WORK/$name"
-    { echo '#!/usr/bin/env bash'; echo ". '$WORK/client.sh'"; echo "$client"; echo exit 0; } > "$WORK/$name/hook.sh"
+    # %q: the path is quoted for the shell that reads the hook, whatever it holds.
+    { echo '#!/usr/bin/env bash'; printf '. %q\n' "$WORK/client.sh"; echo "$client"; echo exit 0; } > "$WORK/$name/hook.sh"
     chmod +x "$WORK/$name/hook.sh"
     env OUT_DIR="$WORK/$name" CASE_DIR="$WORK/$name" SSH_PORT="$port" QEMU_RNG=on QEMU_SSH_FWD="$port" \
         HOST_HOOK="$WORK/$name/hook.sh" "$@" bash "$BOOT" "$IMG" "$TIMEOUT" "slmos>"
@@ -191,7 +195,9 @@ run_case() {  # run_case <case> <client commands> [ENV=value ...]
         ! grep -a -q -F -e "$HASH" -e "$SEED_HEX" -e '$scrypt$' "$f" || fail "$name: key or hash material in $f"
     done
 }
-GOOD="$S/host_ed25519_key $S/passwd"
+# SSH_FILES is one path per line (scripts/qemu-uefi-boot.sh).
+pair() { printf '%s\n%s' "$1/host_ed25519_key" "$1/passwd"; }
+GOOD=$(pair "$S")
 
 # --- good-1: delivered and used, relocated the way Jetson's firmware forces.
 run_case good-1 'keyscan; login tester "$PW" ok.out; login tester wrong-pw wrong.out; login nobody "$PW" nobody.out' \
@@ -278,7 +284,7 @@ flipbit "$WORK/damaged-files/host_ed25519_key" 70
 ! cmp -s "$S/host_ed25519_key" "$WORK/damaged-files/host_ed25519_key" || fail "damaged: the key file was not changed"
 head -c 100 "$S/passwd" > "$WORK/damaged-files/passwd"
 run_case damaged 'keyscan' \
-    SSH_FILES="$WORK/damaged-files/host_ed25519_key $WORK/damaged-files/passwd" \
+    SSH_FILES="$(pair "$WORK/damaged-files")" \
     SHELL_CMDS="sshd status|sshd start|sshd status|deluser tester|sshd regenerate-host-key|sshd start|sshd status"
 require damaged "\[SSHD\] host key: .*host_ed25519_key on the boot partition REFUSED: SHA-256 mismatch \(damaged\)\. Not replaced and not used"
 require damaged "\[SSHD\] users: .*passwd on the boot partition REFUSED: its header length and its size disagree \(truncated or extended\)\. Not replaced and not used"
@@ -298,7 +304,7 @@ mkdir -p "$WORK/big-files"
 { cat "$S/host_ed25519_key"; printf 'x'; } > "$WORK/big-files/host_ed25519_key"
 { cat "$S/passwd"; head -c 8192 /dev/zero; } > "$WORK/big-files/passwd"
 run_case oversized 'true' \
-    SSH_FILES="$WORK/big-files/host_ed25519_key $WORK/big-files/passwd" SHELL_CMDS="sshd status"
+    SSH_FILES="$(pair "$WORK/big-files")" SHELL_CMDS="sshd status"
 require oversized "\[slmos\] ssh host key: ! larger than 112 bytes, refused"
 require oversized "\[slmos\] ssh user file: ! larger than [0-9]+ bytes, refused"
 require oversized "\[SSHD\] host key: .*REFUSED"
@@ -313,7 +319,7 @@ cp "$S/host_ed25519_key" "$S/passwd" "$WORK/badusers-files/"
 flipbit "$WORK/badusers-files/passwd" $(( $(stat -c %s "$S/passwd") - 20 ))
 ! cmp -s "$S/passwd" "$WORK/badusers-files/passwd" || fail "bad-users: the user file was not changed"
 run_case bad-users 'keyscan; login tester "$PW" tester.out' PW="$PW" \
-    SSH_FILES="$WORK/badusers-files/host_ed25519_key $WORK/badusers-files/passwd" SHELL_CMDS="sshd status"
+    SSH_FILES="$(pair "$WORK/badusers-files")" SHELL_CMDS="sshd status"
 require bad-users "\[SSHD\] host key: from the boot partition"
 require bad-users "\[SSHD\] users: .*REFUSED: .*SHA-256"
 require bad-users "\[SSHD\] autostart: listening on port"

@@ -1194,7 +1194,8 @@ test-qemu-uefi:
 # relocation and in place), absent, damaged, truncated, oversized and with a
 # bad user file (scripts/test-qemu-uefi-ssh.sh, 8 boots); an OpenSSH client
 # on the host checks the fingerprint and logs in. The script first checks its
-# own login checks, and works in a new run.XXXXXX directory under
+# own login checks, and works in a new "run it's.XXXXXX" directory (a space
+# and an apostrophe in the name on purpose, #1400 review C7) under
 # $(BUILD_DIR)/qemu-uefi-ssh, kept when a case fails. Part of
 # `make test-qemu-uefi`; needs sshpass besides what that target needs. Not in
 # CI, like test-qemu-uefi (no AAVMF there).
