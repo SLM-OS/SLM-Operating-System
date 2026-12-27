@@ -6,7 +6,7 @@
  *   sshd                          -> status (alias of `sshd status`)
  *   sshd status                   -> running state, port, KEX counters
  *   sshd start [port]             -> bring up the listener; default port 2222
- *   sshd stop                     -> tear down the listener + open sessions
+ *   sshd stop                     -> close the listener, end open sessions
  *   sshd fingerprint              -> SHA-256 of the host public key
  *   sshd regenerate-host-key      -> remove + recreate the host keypair
  *

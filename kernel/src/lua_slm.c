@@ -809,21 +809,13 @@ static int l_model_unpin(lua_State *L) {
 
 /**
  * slm.model_preload(name) - Preload a model in a background task (#64)
- * Currently only "mnist" is supported for async preload.
- * Returns 0 on success (preload started), -1 on error.
+ * As the shell's `model preload`: "mnist" is the built-in model, anything else
+ * a path.
+ * Returns 0 on success (loading or loaded), -1 on error.
  */
 static int l_model_preload(lua_State *L) {
     if (!L) return 0;
-    const char *name = luaL_checkstring(L, 1);
-
-    /* Delegate to shell_execute which drives the preload_task_entry
-     * background task. This reuses the shell's preload infrastructure
-     * without duplicating the task-spawn logic. */
-    char cmd[64];
-    extern int uart_snprintf(char *buf, size_t size, const char *fmt, ...);
-    uart_snprintf(cmd, sizeof(cmd), "model preload %s", name);
-    int rc = shell_execute(cmd);
-    lua_pushinteger(L, rc);
+    lua_pushinteger(L, model_preload_cmd(luaL_checkstring(L, 1)));
     return 1;
 }
 
@@ -940,10 +932,11 @@ struct lua_state_slot {
     uint8_t draining;                   /* lua_msg_drain is running (#1697) */
     uint8_t closing;                    /* lua_slm_close is running (#1695) */
     struct lua_task_ctx *ctx;           /* Lua task owning the state, or NULL */
+    uint64_t owner;                     /* the task that made it, as a token */
     /* The task that runs this state for a remote session, or NULL (#1695),
      * and that session's io, or NULL once the session is over. Written under
-     * lua_state_slots_lock. A fix of #1578 (a session task killed inside
-     * `lua`) must clear both. */
+     * lua_state_slots_lock. lua_slm_drop_task_states() clears both for a
+     * killed session task before it frees the state's memory. */
     const struct task *session_task;
     struct shell_io *session_io;
     uint64_t closed_at;                 /* session seen closed; 0 = it is open */
@@ -1009,6 +1002,7 @@ static struct lua_state_slot *lua_state_slot_alloc(struct lua_task_ctx *ctx)
             slot->draining = 0;         /* set if killed in a callback */
             slot->closing = 0;
             slot->ctx = ctx;
+            slot->owner = kill_defer_task_token();
             slot->session_task = NULL;
             slot->session_io = NULL;
             slot->closed_at = 0;
@@ -2446,6 +2440,31 @@ static void lua_task_release(void *arg)
     __atomic_store_n(&ctx->active, 0, __ATOMIC_RELEASE);
 }
 
+/* As lua_task_release(), for the states of a shell session's task. */
+void lua_slm_drop_task_states(uint64_t token)
+{
+    if (token == 0 || token == KILL_DEFER_NO_TASK) {
+        return;
+    }
+    for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
+        struct lua_state_slot *slot = &lua_state_slots[i];
+        irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
+        const bool mine = slot->active && !slot->ctx && slot->owner == token;
+        if (mine) {
+            /* First: lua_slm_poll_closed_sessions() may run beside this. */
+            lua_session_watch_locked(slot, NULL, NULL);
+            slot->L = NULL;
+        }
+        spin_unlock_irqrestore(&lua_state_slots_lock, flags);
+        if (mine) {
+            lua_msg_subs_drop(slot->component_idx);
+            msg_router_unsubscribe_all(slot->component_idx);
+            (void)lua_heap_free_owner(lua_state_slot_owner(slot));
+            lua_state_slot_release(slot);
+        }
+    }
+}
+
 static void lua_task_entry(void *arg)
 {
     struct lua_task_ctx *ctx = (struct lua_task_ctx *)arg;
@@ -3604,6 +3623,17 @@ static int l_model_bench(lua_State *L) {
     return 1;
 }
 
+/* The optional model name in argument `arg`, or NULL. A name longer than the
+ * registry keeps (127 characters) is a Lua error, not a shorter name. Call it
+ * before allocating anything: an error does not return. */
+static const char *model_name_opt(lua_State *L, int arg)
+{
+    size_t len = 0;
+    const char *name = luaL_optlstring(L, arg, NULL, &len);
+    luaL_argcheck(L, len < VFS_MAX_PATH, arg, "model name too long (at most 127 characters)");
+    return name;
+}
+
 /**
  * slm.model_load(path [, name]) - Load an ONNX model from the VFS.
  *
@@ -3623,6 +3653,7 @@ static int l_model_bench(lua_State *L) {
 static int l_model_load(lua_State *L) {
     if (!L) return 0;
     const char *path = luaL_checkstring(L, 1);
+    const char *name = model_name_opt(L, 2);
 
     char resolved[VFS_MAX_PATH];
     if (shell_resolve_path(path, resolved, sizeof(resolved)) < 0) {
@@ -3653,8 +3684,7 @@ static int l_model_load(lua_State *L) {
     /* Derive model name: explicit arg 2 wins; otherwise use the
      * last path component, extension stripped (matches shell's
      * `model load` behavior). */
-    char derived[32];
-    const char *name = luaL_optstring(L, 2, NULL);
+    char derived[VFS_MAX_PATH];
     if (!name) {
         const char *base = resolved;
         for (const char *p = resolved; *p; p++) {
@@ -3663,7 +3693,7 @@ static int l_model_load(lua_State *L) {
             }
         }
         size_t n = 0;
-        for (const char *p = base; *p && *p != '.' && n < 31; p++) {
+        for (const char *p = base; *p && *p != '.'; p++) {      /* fits: part of `resolved` */
             derived[n++] = *p;
         }
         derived[n] = '\0';
@@ -3716,6 +3746,7 @@ static int l_model_swap(lua_State *L) {
     }
     uint32_t idx = (uint32_t)raw_idx;
     const char *path = luaL_checkstring(L, 2);
+    const char *name = model_name_opt(L, 3);
 
     char resolved[VFS_MAX_PATH];
     if (shell_resolve_path(path, resolved, sizeof(resolved)) < 0) {
@@ -3743,8 +3774,7 @@ static int l_model_swap(lua_State *L) {
         return 1;
     }
 
-    char derived[32];
-    const char *name = luaL_optstring(L, 3, NULL);
+    char derived[VFS_MAX_PATH];
     if (!name) {
         const char *base = resolved;
         for (const char *p = resolved; *p; p++) {
@@ -3753,7 +3783,7 @@ static int l_model_swap(lua_State *L) {
             }
         }
         size_t n = 0;
-        for (const char *p = base; *p && *p != '.' && n < 31; p++) {
+        for (const char *p = base; *p && *p != '.'; p++) {      /* fits: part of `resolved` */
             derived[n++] = *p;
         }
         derived[n] = '\0';

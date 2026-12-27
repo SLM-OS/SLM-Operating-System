@@ -1022,6 +1022,7 @@ set(KERNEL_SOURCES
     kernel/src/shell_io.c
     kernel/src/shell_io_uart.c
     kernel/src/shell_session.c
+    kernel/src/session_reap.c
     kernel/src/shell_sys.c
     # bench context/irq/ipc/shared measurement core (#1394); timer.c and
     # timer_x86.c call its tick hook, so every build needs it
@@ -1034,6 +1035,8 @@ set(KERNEL_SOURCES
     kernel/src/shell_clocks.c
     kernel/src/shell_exec.c
     kernel/src/kill_defer.c
+    kernel/src/bg_task.c
+    kernel/src/model_preload.c
     kernel/src/cpu_par.c
     kernel/src/input_wait.c
     kernel/src/shell_component.c
@@ -1272,6 +1275,7 @@ set(TEST_SOURCES
     kernel/tests/test_lua_task_kill.c
     kernel/tests/test_cpu_boost.c
     kernel/tests/test_prompt_kill.c
+    kernel/tests/test_kill_latch.c
     kernel/tests/test_cpu_par.c
     kernel/tests/test_input_wait.c
     kernel/tests/test_model_engine.c
@@ -1404,6 +1408,8 @@ set(TEST_SOURCES
     kernel/tests/test_el0_preempt.c
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_http.c>
+    # A killed or stopped telnet or SSH session (#1802, #1578, #1427).
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_session_end.c>
     # Carrier contract between NIC drivers and the net layer (#25).
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_link.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_require.c>

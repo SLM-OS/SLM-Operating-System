@@ -114,6 +114,7 @@
 #include "arch.h"
 #include "cacheline.h"
 #include "debug.h"
+#include "fault_dump.h"
 #include "kill_defer.h"
 #include "race_points_s3.h"
 #include "sched.h"
@@ -204,6 +205,8 @@ static struct {
  * running. */
 static uint32_t lost_cpus;
 static par_id_t lost_task[MAX_CPUS];
+/* The same from cpu_par_cpu_lost_unread(): slot number + 1, no generation. */
+static uint32_t lost_slot[MAX_CPUS];
 
 static uint32_t wait_mode;      /* enum cpu_par_wait */
 static bool spawn_failing;      /* owner only: warn when it starts */
@@ -270,13 +273,20 @@ static void hold_at(uint32_t point)
 
 /* ---- Tasks ---- */
 
-static par_id_t id_of(const struct task *t)
+/* Slot number + 1, or 0. Does not read the slot. */
+static uint32_t slot_of(const struct task *t)
 {
     const struct task *base = task_slot(0);
     if (t == NULL || base == NULL || t < base || t >= base + MAX_TASKS) {
         return 0;
     }
-    return ((uint64_t)t->generation << 32) | (uint32_t)(t - base + 1);
+    return (uint32_t)(t - base + 1);
+}
+
+static par_id_t id_of(const struct task *t)
+{
+    const uint32_t slot = slot_of(t);
+    return slot == 0 ? 0 : ((uint64_t)t->generation << 32) | slot;
 }
 
 static struct task *task_of(par_id_t id)
@@ -310,6 +320,17 @@ static bool task_never_runs(par_id_t id)
             if (__atomic_load_n(&lost_task[c], __ATOMIC_ACQUIRE) == id) {
                 return true;
             }
+            /* No generation was recorded, and none is needed: the slot is
+             * not reused while this names it. schedule() sets on_cpu before
+             * it makes a task current. Only the CPU's next switch clears it,
+             * which never comes, or sched_settle_dead_cpu(), and
+             * cpu_par_cpu_settling() comes before that. Until then
+             * task_destroy refuses the slot. (assigned_cpu proves nothing
+             * here: a wake can queue the task elsewhere before its CPU has
+             * switched out.) */
+            if (__atomic_load_n(&lost_slot[c], __ATOMIC_ACQUIRE) == (uint32_t)id) {
+                return true;
+            }
         }
     }
     return false;
@@ -335,7 +356,17 @@ static bool worker_never_runs(uint32_t cpu)
 void cpu_par_cpu_lost(void)
 {
     const uint32_t cpu = cpu_id();
+#if defined(FAULT_DUMP_SELFTEST)
+    fault_dump_selftest_slot_read(cpu);
+#endif
     __atomic_store_n(&lost_task[cpu], id_of(task_current()), __ATOMIC_RELEASE);
+    __atomic_fetch_or(&lost_cpus, 1u << cpu, __ATOMIC_ACQ_REL);
+}
+
+void cpu_par_cpu_lost_unread(void)
+{
+    const uint32_t cpu = cpu_id();
+    __atomic_store_n(&lost_slot[cpu], slot_of(task_current_on_cpu(cpu)), __ATOMIC_RELEASE);
     __atomic_fetch_or(&lost_cpus, 1u << cpu, __ATOMIC_ACQ_REL);
 }
 
@@ -343,6 +374,16 @@ void cpu_par_cpu_back(uint32_t cpu)
 {
     __atomic_fetch_and(&lost_cpus, ~(1u << cpu), __ATOMIC_ACQ_REL);
     __atomic_store_n(&lost_task[cpu], 0u, __ATOMIC_RELEASE);
+}
+
+void cpu_par_cpu_settling(uint32_t cpu)
+{
+    /* lost_slot has no generation, so it must be gone before the slot can be
+     * reused. Until the task is ended an owner just waits. A CPU that halted
+     * inside its dump is not off and gets here only if PSCI wrongly says that
+     * it is. The stores that let go of the slot are releases, so whoever sees
+     * a new task there sees this too. */
+    __atomic_store_n(&lost_slot[cpu], 0u, __ATOMIC_RELEASE);
 }
 
 /* ---- A lane's part of the loop ---- */
@@ -931,6 +972,11 @@ bool cpu_par_held_for_test(void)
 bool cpu_par_asleep_for_test(uint32_t cpu)
 {
     return __atomic_load_n(&workers[cpu].asleep, __ATOMIC_ACQUIRE) != 0;
+}
+
+bool cpu_par_never_runs_for_test(const struct task *t)
+{
+    return task_never_runs(id_of(t));
 }
 
 size_t cpu_par_percpu_layout(const struct percpu_layout_ent **tab)

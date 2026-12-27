@@ -423,6 +423,9 @@ static int harness_run_suites(void)
     /* A killed prompt gives back its gate, session, registry lock and heap
      * (#1636). */
     RUN_SUITE(test_suite_prompt_kill);
+    /* A killed preload, diagnostic or echo task leaves no slot or flag taken
+     * (#1869, #1871). */
+    RUN_SUITE(test_suite_kill_latch);
     /* A shell reader with no input lets its CPU idle (#1543). */
     RUN_SUITE(test_suite_input_wait);
     /* The loops of a decode step on several CPUs (#1170). Leaves the worker
@@ -448,6 +451,9 @@ static int harness_run_suites(void)
     /* #1347: the suite's network requirement (a DHCP bind on one
      * interface, a loopback TCP round trip); named skips only. */
     RUN_SUITE(test_suite_net_require);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_SUITE(test_suite_session_end);  /* killed / stopped remote sessions */
+#endif
     RUN_SUITE(test_suite_net_http);
     RUN_SUITE(test_suite_net_link);  /* #25 carrier contract; after test_net */
     RUN_SUITE(test_suite_netif_multi);  /* #25 eth0 + usb0; before test_cdc_ecm */

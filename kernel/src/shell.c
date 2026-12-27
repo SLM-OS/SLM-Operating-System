@@ -119,7 +119,7 @@ const shell_cmd_t builtin_commands[] = {
     /* --- System info --- */
     {"canary",    cmd_canary,    "Check task stack canaries (#601 Bug B diagnostic)",  false, SHELL_CAT_SYSINFO},
     {"cpu",       cmd_cpu,       "Show CPU status",                                    false, SHELL_CAT_SYSINFO},
-    {"dtb",       cmd_dtb,       "Show device tree info",                              false, SHELL_CAT_SYSINFO},
+    {"dtb",       cmd_dtb,       "Show device tree data and platform constants",        false, SHELL_CAT_SYSINFO},
     {"ipc",       cmd_ipc,       "Show IPC statistics",                                false, SHELL_CAT_SYSINFO},
     {"mem",       cmd_mem,       "Show memory statistics",                             false, SHELL_CAT_SYSINFO},
     {"rng",       cmd_rng,       "Crypto RNG (rng [status|stats|selftest|read <n>])",  false, SHELL_CAT_SYSINFO},
@@ -1317,6 +1317,22 @@ void shell_run(void)
     }
 }
 
+/* The console shell's task was killed: give back what it held (#1578). The
+ * console session itself stays; nothing restarts the shell. */
+static void console_shell_release(struct session_reap *node)
+{
+    (void)node;
+    shell_session_close_resources(shell_session_console());
+    session_reap_done();
+}
+
+static void console_shell_killed(struct session_reap *node)
+{
+    shell_session_task_killed(shell_session_console());
+    node->release = console_shell_release;
+    session_reap_post(node);
+}
+
 /*
  * Shell task entry point.
  */
@@ -1334,7 +1350,8 @@ static void shell_task_entry(void *arg)
     shell_run();
 
     /* If shell_run() returns, the session closed — normally unreachable
-     * for the console session. */
+     * for the console session. The task stays watched, so its end releases
+     * what the session still holds. */
     shell_session_unbind(task_current());
     task_exit();
 }
@@ -1355,6 +1372,7 @@ void shell_start(void)
 
     /* Pin to CPU 0 for consistent behavior */
     task_set_affinity(t, 0);
+    session_reap_watch(&shell_session_console()->reap, t, console_shell_killed);
 
     /* Add to scheduler */
     scheduler_add_task(t);

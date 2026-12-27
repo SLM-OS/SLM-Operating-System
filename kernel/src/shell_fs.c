@@ -16,6 +16,8 @@
 #include "string.h"
 #include "timer.h"
 #include "debug.h"
+#include "kill_defer.h"
+#include "spinlock.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -58,11 +60,12 @@ static int report_close_error(const char *cmd, const char *path, int err)
  * "fd is held" signal; test that one everywhere, not `fd`).
  * Used by `xput begin` (reset before re-init), `xput abort`
  * (explicit teardown), `xput finish` (post-validation cleanup),
- * and `shell_xput_session_close_for` (session-free defensive
- * cleanup called from shell_session_free when the session is
- * being torn down — covers the case where a session task exits
- * mid-upload without going through abort/finish, so the LFS file
- * handle doesn't leak into the LFS_SLM_MAX_FILES = 4 pool).
+ * and `shell_xput_session_close_for` (called when the session is
+ * torn down, by its own task or, after a kill, by the release task
+ * of session_reap.h — covers an upload that ends without
+ * abort/finish, so the LFS file handle doesn't leak into the
+ * LFS_SLM_MAX_FILES = 4 pool). A kill can come between the close and the
+ * clearing: the second close finds a stale handle and does nothing.
  * Returns the result of the close; only `xput finish` promises that the file
  * is saved, so only it looks at it. */
 static int xput_close_fd(struct shell_xput_session *xput)
@@ -76,6 +79,22 @@ static int xput_close_fd(struct shell_xput_session *xput)
         xput->fd = -1;
     }
     return err;
+}
+
+/* Open a file for an upload or download and record the handle where the
+ * release after a kill looks for it (#1802). The mount comes first: a kill can
+ * end this task as soon as the open is done, and a release that finds a mount
+ * with handle -1 has nothing to close. Returns the handle or an error. */
+static int open_recorded(struct lfs_mount *mnt, const char *path, int flags,
+                         struct lfs_mount **rec_mnt, int *rec_fd)
+{
+    *rec_fd = -1;
+    *rec_mnt = mnt;
+    const int fd = littlefs_file_open_recorded(mnt, path, flags, rec_fd);
+    if (fd < 0) {
+        *rec_mnt = NULL;
+    }
+    return fd;
 }
 
 static void xput_session_reset(void)
@@ -723,21 +742,20 @@ int cmd_xput(int argc, char *argv[])
          * 4 such teardowns. Holding a single fd for the upload's
          * lifetime collapses both windows. */
         xput_session_reset();
-        fd = littlefs_file_open(mnt, subpath, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+        xput = xput_session_current();
+        fd = open_recorded(mnt, subpath, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC,
+                           &xput->mnt, &xput->fd);
         if (fd < 0) {
             shell_printf("xput begin: %s: Failed to open file\r\n", resolved);
             return -1;
         }
 
-        xput = xput_session_current();
         xput->active = true;
         strncpy(xput->path, resolved, sizeof(xput->path) - 1);
         xput->path[sizeof(xput->path) - 1] = '\0';
         xput->expected_size = size;
         xput->received_size = 0;
         xput->checksum = 0x811C9DC5u;
-        xput->fd = fd;
-        xput->mnt = mnt;
         shell_printf("XPUT ok begin path=%s size=%lu\r\n",
                      xput->path,
                      (unsigned long)xput->expected_size);
@@ -808,7 +826,8 @@ int cmd_xput(int argc, char *argv[])
         }
 
         xput_session_reset();
-        fd = littlefs_file_open(mnt, subpath, LFS_O_RDWR);
+        xput = xput_session_current();
+        fd = open_recorded(mnt, subpath, LFS_O_RDWR, &xput->mnt, &xput->fd);
         if (fd < 0) {
             shell_printf("xput resume: %s: Failed to open file\r\n",
                          resolved);
@@ -825,7 +844,7 @@ int cmd_xput(int argc, char *argv[])
                 int got = littlefs_file_read(mnt, fd, scratch,
                                              (size_t)want);
                 if (got != (int)want) {
-                    littlefs_file_close(mnt, fd);
+                    (void)xput_close_fd(xput);
                     shell_printf("xput resume: %s: read failed at %lu\r\n",
                                  resolved,
                                  (unsigned long)(info.size - left));
@@ -838,20 +857,17 @@ int cmd_xput(int argc, char *argv[])
         }
 
         if (littlefs_file_seek(mnt, fd, 0, LFS_SEEK_END) < 0) {
-            littlefs_file_close(mnt, fd);
+            (void)xput_close_fd(xput);
             shell_printf("xput resume: %s: seek failed\r\n", resolved);
             return -1;
         }
 
-        xput = xput_session_current();
         xput->active = true;
         strncpy(xput->path, resolved, sizeof(xput->path) - 1);
         xput->path[sizeof(xput->path) - 1] = '\0';
         xput->expected_size = size;
         xput->received_size = info.size;
         xput->checksum = checksum;
-        xput->fd = fd;
-        xput->mnt = mnt;
         shell_printf("XPUT ok resume path=%s size=%lu received=%lu "
                      "checksum=%lu\r\n",
                      xput->path,
@@ -1044,6 +1060,70 @@ int cmd_xput(int argc, char *argv[])
  * sessions: cmd_xput_bin lets one upload run at a time. */
 static uint8_t xput_bin_buf[131072];
 
+/* The one transfer that may run in a direction, for all sessions. It names
+ * its task, so that a kill of that task can end it (#1802); before, the
+ * direction stayed busy until a reboot. */
+struct bin_xfer {
+    bool              active;
+    uint64_t          owner;    /* kill_defer_task_token() */
+    int               fd;
+    struct lfs_mount *mnt;      /* NULL: no file open */
+};
+static struct bin_xfer xput_bin_xfer;
+static struct bin_xfer xget_bin_xfer;
+static DEFINE_SPINLOCK(bin_xfer_lock);  /* `active` and `owner` */
+
+/* false: another transfer runs. */
+static bool bin_xfer_claim(struct bin_xfer *x)
+{
+    irq_flags_t flags = spin_lock_irqsave(&bin_xfer_lock);
+    const bool ok = !x->active;
+    if (ok) {
+        x->active = true;
+        x->owner = kill_defer_task_token();
+        x->mnt = NULL;
+        x->fd = -1;
+    }
+    spin_unlock_irqrestore(&bin_xfer_lock, flags);
+    return ok;
+}
+
+/* Close the transfer's file, if one is open. Returns the close's result. */
+static int bin_xfer_close(struct bin_xfer *x)
+{
+    int err = 0;
+    if (x->mnt) {
+        err = littlefs_file_close(x->mnt, x->fd);
+        x->mnt = NULL;
+    }
+    return err;
+}
+
+static void bin_xfer_end(struct bin_xfer *x)
+{
+    (void)bin_xfer_close(x);
+    irq_flags_t flags = spin_lock_irqsave(&bin_xfer_lock);
+    x->owner = 0;
+    x->active = false;
+    spin_unlock_irqrestore(&bin_xfer_lock, flags);
+}
+
+void shell_bin_xfer_release_task(uint64_t token)
+{
+    struct bin_xfer *const all[] = { &xput_bin_xfer, &xget_bin_xfer };
+    if (token == 0 || token == KILL_DEFER_NO_TASK) {
+        return;
+    }
+    for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
+        irq_flags_t flags = spin_lock_irqsave(&bin_xfer_lock);
+        const bool mine = all[i]->active && all[i]->owner == token;
+        spin_unlock_irqrestore(&bin_xfer_lock, flags);
+        if (mine) {     /* and stays so: its task is gone, or is this one */
+            bin_xfer_end(all[i]);
+        }
+    }
+}
+
 /* Open the partial copy `tmp` positioned at its end, if it is `have` bytes
  * long and they have this checksum. Otherwise, or if it cannot be read,
  * returns false with nothing open. */
@@ -1054,7 +1134,8 @@ static bool xput_bin_open_partial(struct lfs_mount *mnt, const char *tmp,
     if (littlefs_stat_path(mnt, tmp, &info) != LFS_ERR_OK || info.size != have) {
         return false;
     }
-    const int fd = littlefs_file_open(mnt, tmp, LFS_O_RDWR);
+    const int fd = open_recorded(mnt, tmp, LFS_O_RDWR,
+                                 &xput_bin_xfer.mnt, &xput_bin_xfer.fd);
     if (fd < 0) {
         return false;
     }
@@ -1070,7 +1151,7 @@ static bool xput_bin_open_partial(struct lfs_mount *mnt, const char *tmp,
         left -= want;
     }
     if (left > 0 || sum != checksum) {
-        (void)littlefs_file_close(mnt, fd);
+        (void)bin_xfer_close(&xput_bin_xfer);
         return false;
     }
     *fd_out = fd;
@@ -1122,7 +1203,8 @@ static int xput_bin_receive(const char *resolved, uint32_t total,
         /* Removed, not truncated: LittleFS gives the blocks of a truncated
          * file back only when it is closed. */
         (void)littlefs_remove(mnt, tmp);
-        fd = littlefs_file_open(mnt, tmp, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+        fd = open_recorded(mnt, tmp, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC,
+                           &xput_bin_xfer.mnt, &xput_bin_xfer.fd);
         if (fd < 0) {
             /* An open that fails after its create was committed leaves the
              * empty file behind. */
@@ -1217,7 +1299,7 @@ static int xput_bin_receive(const char *resolved, uint32_t total,
         received += got;
     }
 
-    const int closed = littlefs_file_close(mnt, fd);
+    const int closed = bin_xfer_close(&xput_bin_xfer);
     if (!reason && write_failed) {
         reason = "write";
     }
@@ -1273,18 +1355,16 @@ int cmd_xput_bin(int argc, char *argv[])
     /* Single-flight guard: two concurrent uploads would interleave their
      * bytes in xput_bin_buf and corrupt both files silently, and two of the
      * same path would share the partial copy. A second caller fails fast
-     * with `reason=busy`. Atomic test-and-set so the guard holds even if
+     * with `reason=busy`. Claimed under a lock so the guard holds even if
      * shell tasks ever migrate off CPU 0 or move to a preemptive policy.
      * Taken before any LFS work so a busy reject is cheap and doesn't
      * disturb the in-flight uploader's state. */
-    static bool xput_bin_active = false;
-
-    if (__atomic_exchange_n(&xput_bin_active, true, __ATOMIC_ACQ_REL)) {
+    if (!bin_xfer_claim(&xput_bin_xfer)) {
         shell_puts("XPUT-BIN err received=0 reason=busy\r\n");
         return -1;
     }
     const int rc = xput_bin_receive(resolved, total, have, checksum);
-    __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
+    bin_xfer_end(&xput_bin_xfer);
     return rc;
 }
 
@@ -1356,8 +1436,7 @@ int cmd_xget_bin(int argc, char *argv[])
 
     /* Single-flight guard. Mirrors xput-bin's pattern; serializes
      * the shared static bin_buf below. */
-    static bool xget_bin_active = false;
-    if (__atomic_exchange_n(&xget_bin_active, true, __ATOMIC_ACQ_REL)) {
+    if (!bin_xfer_claim(&xget_bin_xfer)) {
         shell_puts("XGET-BIN err sent=0 reason=busy\r\n");
         return -1;
     }
@@ -1387,7 +1466,8 @@ int cmd_xget_bin(int argc, char *argv[])
         goto fail;
     }
 
-    fd = littlefs_file_open(mnt, subpath, LFS_O_RDONLY);
+    fd = open_recorded(mnt, subpath, LFS_O_RDONLY,
+                       &xget_bin_xfer.mnt, &xget_bin_xfer.fd);
     if (fd < 0) {
         shell_printf("xget-bin: %s: failed to open\r\n", resolved);
         goto fail;
@@ -1420,10 +1500,7 @@ int cmd_xget_bin(int argc, char *argv[])
     rc = 0;
 
 fail:
-    if (fd >= 0 && mnt) {
-        littlefs_file_close(mnt, fd);
-    }
-    __atomic_store_n(&xget_bin_active, false, __ATOMIC_RELEASE);
+    bin_xfer_end(&xget_bin_xfer);
     return rc;
 }
 

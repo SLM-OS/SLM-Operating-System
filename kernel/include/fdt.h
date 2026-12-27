@@ -8,18 +8,12 @@
  * just add themselves — no platform-specific plumbing needed.
  *
  * Relationship to `kernel/include/dtb.h`:
- *   dtb.h owns the *high-level* `fdt_info_t` struct populated once
- *   at boot with RAM / UART / GIC / timer / CPU counts — extracted
- *   with a bespoke walker.
+ *   dtb.h finds and checks the boot blob and reads a closed set from it
+ *   once at boot: memory reservations and /chosen (the latter through
+ *   this API).
  *   fdt.h is the *general-purpose* lookup: any property on any node
- *   from any consumer, at any time after `dtb_parse` has run.
- *
- * The two live side-by-side because the boot-time extractor is a
- * closed set (small, predictable, runs before drivers) while the
- * general lookup is for ad-hoc queries drivers make at init time
- * (e.g. MACB reading `local-mac-address`). Both operate on the same
- * flattened tree but answer different questions; neither owns the
- * other.
+ *   from any consumer, at any time after `dtb_parse` has run (e.g. MACB
+ *   reading `local-mac-address`).
  *
  * Endianness: the FDT format stores all multi-byte integers big-
  * endian. Property *values* are returned as raw big-endian bytes —
