@@ -343,7 +343,9 @@ seeding fix (every direct `-kernel` boot was jitter-only), and a Jetson
 whose key was made before EFI_RNG seeding (#1308). Clients then see a
 changed host-key fingerprint and must accept the new one.
 
-Tests: the test kernel's `test_suite_rng` covers the classification (the
+Tests: the test kernel's `test_suite_rng` (run in every ARM64 test kernel,
+with or without `NET_SSHD`; compiled but not run on x86-64) covers the
+classification (the
 seeded platforms; all-zero `kaslr-seed` only, all-zero `rng-seed` plus a
 real `kaslr-seed`, a short seed and an all-zero EFI_RNG seed all
 jitter-only; a real 32 B seed seeded), `rng_seed_credit()`, the TRNG
@@ -717,13 +719,22 @@ telnet shell could create an SSH account or reset any password.
 - **Names.** `adduser` and `passwd` refuse a name that is empty, starts with
   `#`, or contains `:` or a control character, with `bad user name`
   (structural review 2, NET-7); such a name used to be written and reported
-  as `ok`, and could never log in.
+  as `ok`. An empty name, one that starts with `#` and one with a `:` could
+  then never log in. A name with another control character inside it (a
+  tab, an escape) was read back as a user and could log in; it is refused
+  now all the same, and a line of that kind left in an older file still
+  works until `deluser` removes it ([`ssh.md`](ssh.md#user-management-on-the-console-only)).
 
 `ktest` (boot-test kernels) runs its tests in the task that typed it, and
 tests bind and unbind that task. It gives the caller back exactly the
 binding it had, no binding included, so a telnet session that runs `ktest`
 is not the console afterwards and the console still is
-(`test_ktest_keeps_*` in `kernel/tests/test_shell_session.c`).
+(`test_ktest_keeps_*` in `kernel/tests/test_shell_session.c`). One test run
+goes at a time: a `ktest` typed while another run is in progress (some tests
+release the shell mutation lock while they wait) prints `ktest: busy` and
+changes nothing (`test_ktest_refuses_second_run`). The test suites are also
+linked into production images, which have no `ktest` command and never call
+them (#1777).
 
 Tests: `test_user_mgmt_*` in `kernel/tests/test_sshd.c` and
 `test_bad_names_are_refused_and_not_written` in `kernel/tests/test_passwd.c`
@@ -758,7 +769,9 @@ and says why on the console, and `sshd regenerate-host-key` makes a new key
 when the operator chooses to. At boot a failed read is tried 3 times, 200 ms
 apart, before sshd stays down (#1719 item 1,
 [`ssh.md`](ssh.md#host-key-read-at-boot)); a key of the wrong size and the
-jitter-only refusal are not retried. Before #1609 a failed read made sshd generate and
+jitter-only refusal are not retried, and autostart makes no further attempt
+once someone has run `sshd start` or `sshd stop`, or the network has gone
+down, during a wait. Before #1609 a failed read made sshd generate and
 save a new key, a fingerprint change that clients could not tell apart from an
 impostor. `/mnt/files/etc/passwd` follows the same rule: a change to the user
 list made after a failed read no longer replaces the file with one user, and a
@@ -841,4 +854,4 @@ clients.
 
 ---
 
-*Last updated: 26 December 2026*
+*Last updated: 27 December 2026*

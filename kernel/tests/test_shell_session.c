@@ -14,6 +14,7 @@
 
 #include "unity.h"
 #include "test_harness.h"
+#include "test_filter.h"
 #include "../include/shell.h"
 #include "../include/shell_session.h"
 #include "../include/shell_io.h"
@@ -1297,10 +1298,42 @@ static void test_ktest_keeps_console_binding(void)
     TEST_ASSERT_TRUE_MESSAGE(on_console, "the console lost its binding");
 }
 
+/* A `ktest` typed while a test run is in progress (this one: the boot run,
+ * or the `ktest` that runs this test) is refused as busy, and the filter
+ * and its statistics are as they were. Without the guard the second run
+ * replaced both, and Unity's state, under the first: the SSH-session
+ * refusal test gives up the shell mutation lock while it waits, so that
+ * lock does not keep a second session's `ktest` out. */
+static void test_ktest_refuses_second_run(void)
+{
+    static char a0[] = "ktest", a1[] = "test_ktest_keeps_console_binding";
+    static test_filter_t filter_before;
+    static test_filter_stats_t stats_before[TEST_FILTER_MAX_NAMES];
+    char *argv[] = { a0, a1 };
+    memcpy(&filter_before, &g_test_filter, sizeof(filter_before));
+    memcpy(stats_before, g_test_filter_stats, sizeof(stats_before));
+    const bool busy = test_harness_run_busy();
+
+    const int rc = test_harness_ktest(2, argv);
+
+    const bool busy_after = test_harness_run_busy();
+    const bool filter_same =
+        memcmp(&filter_before, &g_test_filter, sizeof(filter_before)) == 0;
+    const bool stats_same =
+        memcmp(stats_before, g_test_filter_stats, sizeof(stats_before)) == 0;
+
+    TEST_ASSERT_TRUE_MESSAGE(busy, "no run is marked in progress while a test runs");
+    TEST_ASSERT_EQUAL_INT(TEST_HARNESS_KTEST_BUSY, rc);
+    TEST_ASSERT_TRUE_MESSAGE(busy_after, "the refused ktest ended the first run's guard");
+    TEST_ASSERT_TRUE_MESSAGE(filter_same, "the refused ktest changed the test filter");
+    TEST_ASSERT_TRUE_MESSAGE(stats_same, "the refused ktest changed the filter statistics");
+}
+
 int test_suite_shell_session(void)
 {
     UNITY_BEGIN();
 
+    RUN_TEST(test_ktest_refuses_second_run);
     RUN_TEST(test_ktest_keeps_network_session_binding);
     RUN_TEST(test_ktest_keeps_unbound_task_unbound);
     RUN_TEST(test_ktest_keeps_console_binding);

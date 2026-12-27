@@ -2672,3 +2672,9 @@ int net_str_to_ip(const char *str, uint32_t *addr) {
 bool net_is_up(void) {
     return net_initialized && any_link_up();
 }
+
+/* Between a net_init that returned 0 and the next net_shutdown, with or
+ * without carrier: the state in which a listener can be created. */
+bool net_is_initialized(void) {
+    return net_initialized;
+}

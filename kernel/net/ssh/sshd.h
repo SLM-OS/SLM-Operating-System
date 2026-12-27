@@ -65,6 +65,12 @@ int sshd_start(uint16_t port);
 /* Stop accepting new connections + tear down any open sessions. */
 int sshd_stop(void);
 
+/* A counter that changes on every call of sshd_start() or sshd_stop(),
+ * successful or not. Two equal readings mean neither ran in between.
+ * Used by autostart's host-key retry, which reads it under the shell
+ * mutation lock. */
+uint32_t sshd_lifecycle_generation(void);
+
 /* Close the listen pcb and forget it, leaving open sessions alone.
  * Called by net_shutdown (#1415) under the lwIP core lock: sshd owns
  * its listen pcb, so sshd closes it and clears g_listen_pcb before the

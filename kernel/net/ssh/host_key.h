@@ -54,9 +54,10 @@ enum host_key_result {
     HOST_KEY_E_ENTROPY       = -7,   /* a new key was needed, and the boot's
                                         entropy is jitter-only (#1648):
                                         nothing generated, nothing written */
-    HOST_KEY_E_DAMAGED       = -8,   /* file present and read, but not
-                                        HOST_KEY_RAW_BUF_LEN bytes (#1609):
-                                        reading it again gives the same */
+    HOST_KEY_E_DAMAGED       = -8,   /* file present, and its size (asked for,
+                                        the bytes are not read) is not
+                                        HOST_KEY_RAW_BUF_LEN (#1609): asking
+                                        again gives the same */
 };
 
 /*

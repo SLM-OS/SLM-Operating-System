@@ -653,9 +653,12 @@ static int rebuild_and_persist(const char *target,
  * `name:hash` line per user: an empty name is a malformed line, a line that
  * starts with '#' is a comment, a ':' ends the name early, and a control
  * character (a line feed above all) ends or splits the line. adduser and
- * passwd wrote such a line and reported ok, and the account could never
- * log in. The length is checked by the callers (PASSWD_E_BAD_ARG, before
- * the copy into the entry).
+ * passwd wrote such a line and reported ok; with an empty name, a leading
+ * '#', a ':' or a line end the account could never log in. A name with
+ * another control character inside it (a tab) was read back as a user and
+ * could log in; it is refused too, as a name the console does not show as
+ * it is stored. The length is checked by the callers (PASSWD_E_BAD_ARG,
+ * before the copy into the entry).
  */
 static bool username_storable(const char *username)
 {

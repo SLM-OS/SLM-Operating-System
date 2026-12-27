@@ -23,9 +23,13 @@
  *
  * The suite needs /mnt/files, a network stack that comes up and a stopped
  * sshd. Where one of them is missing (a board without a NIC or without
- * carrier, an sshd someone started with `sshd start` before `ktest`; a
- * test kernel runs no autostart) its tests are skipped by name, and it only
- * shuts the stack down if it brought it up. Directories it had to make
+ * carrier, an sshd someone started with `sshd start` before `ktest` or one
+ * that net_init() starts again after a `net stop`, an open SSH session; a
+ * test kernel runs no autostart) its tests are skipped by name. When the
+ * suite ends it shuts the stack down only if the fixture initialised it.
+ * Three tests take the stack down and up again in between, whoever
+ * initialised it; they are skipped while a telnet session is open
+ * (net_cycle_would_cut_someone_off()). Directories the suite had to make
  * (/etc, /etc/ssh) stay. The copies it keeps of the key are wiped when
  * each test ends.
  */
@@ -48,6 +52,7 @@
 #include "../net/ssh/sshd_autostart.h"
 #include "../net/ssh/sshd_autostart_test.h"
 #include "lfs.h"
+#include "../include/shell_io_tcp.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -56,7 +61,17 @@
 #define PUB_FILE     "/etc/ssh/host_ed25519_key.pub"
 #define CONF_FILE    "/etc/sshd.conf"
 #define RETRY_PORT   2397u
+#define OTHER_PORT   2398u
 #define NEVER        UINT32_MAX
+
+/* What another session does during a wait between two attempts. */
+enum rt_act {
+    RT_ACT_NONE,
+    RT_ACT_SSHD_STOP,           /* `sshd stop` */
+    RT_ACT_SSHD_START_OTHER,    /* `sshd start <another port>` */
+    RT_ACT_NET_DOWN,            /* `net stop` */
+    RT_ACT_NET_RESTART,         /* `net restart` that works */
+};
 
 /* A file as the test found it: `len` bytes, or absent. */
 struct kept_file {
@@ -82,6 +97,9 @@ static struct {
     uint32_t bad_key_reads;     /* the first N of them are changed ... */
     int      bad_key_result;    /* ... to this, or to one byte short if 0 */
     bool     net_started;       /* this suite brought the network up */
+    uint32_t act_at_wait;       /* during this wait, someone else acts; NEVER */
+    enum rt_act act;            /* what they do */
+    int      act_rc;
     const char *skip;           /* why the test cannot run here */
     struct kept_file key, pub, conf;
 } rt = {
@@ -118,6 +136,24 @@ static void rt_wait(uint32_t ms)
     }
     if (rt.waits == rt.heal_at_wait) {
         rt.failing = false;
+    }
+    if (rt.waits == rt.act_at_wait && rt.act != RT_ACT_NONE) {
+        /* Under the shell mutation lock, as the command a telnet session
+         * types during the wait runs. */
+        const bool locked = shell_mutation_lock();
+        if (rt.act == RT_ACT_SSHD_STOP) {
+            rt.act_rc = sshd_stop();
+        } else if (rt.act == RT_ACT_SSHD_START_OTHER) {
+            rt.act_rc = sshd_start(OTHER_PORT);
+        } else if (rt.act == RT_ACT_NET_RESTART) {
+            rt.act_rc = net_shutdown();
+            if (rt.act_rc == 0) {
+                rt.act_rc = net_init();
+            }
+        } else {
+            rt.act_rc = net_shutdown();
+        }
+        shell_mutation_unlock(locked);
     }
 }
 
@@ -176,6 +212,21 @@ static bool put_back(struct lfs_mount *files, const struct kept_file *f)
     return littlefs_put_file(files, f->path, f->data, (size_t)f->len) == 0;
 }
 
+/* Why a failed net_init() makes the suite's tests skip, or NULL when it
+ * makes them fail. As test_net_init_live (#1347): a skip only without a NIC
+ * driver (a platform or a build that has none) or without carrier; any
+ * other failure with a driver registered is a failure. */
+static const char *rt_net_init_skip(int rc, bool have_driver)
+{
+    if (!have_driver) {
+        return "no NIC driver on this platform";
+    }
+    if (rc == NET_E_LINK_DOWN) {
+        return "NIC present, no link at init: no carrier (cable or switch port)";
+    }
+    return NULL;
+}
+
 /* The mount, or NULL: then the test failed, or rt.skip says why it cannot
  * run here. Nothing is changed before every check has passed. */
 static struct lfs_mount *rt_begin(void)
@@ -198,23 +249,38 @@ static struct lfs_mount *rt_begin(void)
         rt.skip = "sshd is running; the suite needs it stopped (`sshd stop` first)";
         return NULL;
     }
-    /* sshd_start() needs the stack, as autostart brings it up first. */
-    if (!net_is_up()) {
+    /* sshd_start() needs the stack, as autostart brings it up first. Only a
+     * stack that is not initialised is brought up, and only that one is
+     * shut down again when the suite ends: net_is_up() also asks for
+     * carrier, so it cannot tell whose stack this is. */
+    if (!net_is_initialized()) {
         const int rc = net_init();
         if (rc != 0) {
-            /* As test_net_init_live (#1347): a skip only without a NIC
-             * driver or without carrier. */
-            if (net_get_driver() == NULL && net_get_driver_class(NET_IF_ETH) == NULL &&
-                net_get_driver_class(NET_IF_USB) == NULL) {
-                rt.skip = "no NIC driver on this platform";
-            } else if (rc == NET_E_LINK_DOWN) {
-                rt.skip = "NIC present, no link at init: no carrier (cable or switch port)";
-            } else {
+            const bool have_driver = net_get_driver() != NULL ||
+                                     net_get_driver_class(NET_IF_ETH) != NULL ||
+                                     net_get_driver_class(NET_IF_USB) != NULL;
+            rt.skip = rt_net_init_skip(rc, have_driver);
+            if (rt.skip == NULL) {
                 unity_fail(__FILE__, __LINE__, "net_init failed with a NIC driver registered");
             }
             return NULL;
         }
         rt.net_started = true;
+        /* net_init() starts again every listener the last net_shutdown()
+         * stopped (`sshd start`, `net stop`, then `ktest`): that sshd is
+         * the operator's. It keeps its key and is not stopped here; the
+         * suite's end shuts the stack down again, which records its port
+         * for the next net_init() as before. */
+        sshd_get_stats(&st);
+        if (st.running) {
+            rt.skip = "net_init brought back an sshd that `net stop` had stopped; "
+                      "the suite needs it stopped (`sshd stop` first)";
+            return NULL;
+        }
+    }
+    if (st.active != 0u) {
+        rt.skip = "an SSH session is still open; the suite needs none";
+        return NULL;
     }
     if (keep_file(files, &rt.key) != 0 || keep_file(files, &rt.pub) != 0 ||
         keep_file(files, &rt.conf) != 0) {
@@ -240,6 +306,9 @@ static struct lfs_mount *rt_begin(void)
     rt.key_reads = 0;
     rt.bad_key_reads = 0;
     rt.bad_key_result = 0;
+    rt.act_at_wait = NEVER;
+    rt.act = RT_ACT_NONE;
+    rt.act_rc = 0;
     dev->ops = &rt.ops;
     sshd_autostart_test_set_retry_sleep(rt_wait);
     sshd_autostart_test_set_attempt_hook(rt_attempt);
@@ -259,12 +328,14 @@ static struct lfs_mount *rt_begin(void)
 struct rt_ended {
     bool running;               /* sshd was running */
     bool restored;              /* the three files are as they were */
+    bool net_back;              /* a network the test took down is up again */
+    uint16_t port;              /* the port sshd listened on, if running */
 };
 
 /* Ends the faults and puts everything back. Call before any assertion. */
 static struct rt_ended rt_end(void)
 {
-    struct rt_ended e = { false, true };
+    struct rt_ended e = { false, true, true, 0 };
     rt.failing = false;
     sshd_autostart_test_set_retry_sleep(NULL);
     sshd_autostart_test_set_attempt_hook(NULL);
@@ -278,9 +349,18 @@ static struct rt_ended rt_end(void)
     struct sshd_stats st;
     sshd_get_stats(&st);
     e.running = st.running;
+    e.port = st.running ? st.port : 0;
     if (st.running) {
         (void)sshd_stop();
     }
+    /* A test that took the network down during a wait brings it up again
+     * (sshd is stopped, so nothing of it is recorded for a restore). */
+    if ((rt.act == RT_ACT_NET_DOWN || rt.act == RT_ACT_NET_RESTART) &&
+        !net_is_initialized()) {
+        e.net_back = net_init() == 0;
+    }
+    rt.act = RT_ACT_NONE;
+    rt.act_at_wait = NEVER;
     if (rt.files) {
         const bool key = put_back(rt.files, &rt.key);
         const bool pub = put_back(rt.files, &rt.pub);
@@ -363,6 +443,7 @@ static bool run_failing(uint32_t heal_at_wait, struct outcome *o)
     const struct rt_ended e = rt_end();
     o->running = e.running;
     o->restored = e.restored;
+    secure_zero(key, sizeof(key));
     if (!have_key) {
         unity_fail(__FILE__, __LINE__, "no stored host key to start from");
         return false;
@@ -800,76 +881,432 @@ static void test_autostart_entry_reads_stored_key_without_waiting(void)
     TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
 }
 
-/* The fixture itself: a test that replaces the key and its .pub file, and
- * one that damages the key, leave both files with the bytes they had. */
-static void test_retry_fixture_puts_key_and_pub_back(void)
+/* Leave the network as the suite found it: down again only if a test of
+ * this suite brought it up (whether or not it has carrier now). */
+static void rt_suite_net_end(void)
 {
-    static struct kept_file found_key = { .path = KEY_FILE }, found_pub = { .path = PUB_FILE };
+    if (rt.net_started) {
+        if (net_is_initialized()) {
+            (void)net_shutdown();
+        }
+        rt.net_started = false;
+    }
+}
+
+static bool same_file(const struct kept_file *a, const struct kept_file *b)
+{
+    return a->len == b->len && (a->len < 0 || memcmp(a->data, b->data, (size_t)a->len) == 0);
+}
+
+/* One use of the fixture by a test that replaces the key (and so writes a
+ * .pub), then damages the key and overwrites sshd.conf. */
+struct fixture_round {
+    bool began, restored, pub_made, wiped;
+    int  kept0, regen, put, conf_put, kept1;
+    int  key0_len, pub0_len, conf0_len, pub1_len;
+    bool key_back, pub_back, conf_back;
+};
+
+static void fixture_round_run(struct lfs_mount *files, bool run, struct fixture_round *r)
+{
     static struct kept_file key0 = { .path = KEY_FILE }, pub0 = { .path = PUB_FILE };
+    static struct kept_file conf0 = { .path = CONF_FILE };
     static struct kept_file key1 = { .path = KEY_FILE }, pub1 = { .path = PUB_FILE };
+    static struct kept_file conf1 = { .path = CONF_FILE }, mid = { .path = PUB_FILE };
     static const char junk[] = "0123456789";
     uint8_t made[HOST_KEY_RAW_BUF_LEN];
+    memset(r, 0, sizeof(*r));
+    r->kept0 = r->regen = r->put = r->conf_put = r->kept1 = -1;
+    if (!run) {
+        return;
+    }
+    r->kept0 = keep_file(files, &key0) + keep_file(files, &pub0) + keep_file(files, &conf0);
+    r->began = rt_begin() != NULL;
+    if (r->began) {
+        r->regen = host_key_regenerate(made);
+        r->pub_made = keep_file(files, &mid) == 0 && mid.len > 0;
+        r->put = littlefs_put_file(files, KEY_FILE, junk, sizeof(junk) - 1);
+        r->conf_put = littlefs_put_file(files, CONF_FILE, junk, sizeof(junk) - 1);
+        r->restored = rt_end().restored;
+        /* The fixture's own copy of the private key is gone. */
+        r->wiped = rt.key.len == -1;
+        for (size_t i = 0; i < sizeof(rt.key.data); i++) {
+            if (rt.key.data[i] != 0u) {
+                r->wiped = false;
+            }
+        }
+        r->kept1 = keep_file(files, &key1) + keep_file(files, &pub1) + keep_file(files, &conf1);
+    }
+    r->key0_len = key0.len;
+    r->pub0_len = pub0.len;
+    r->conf0_len = conf0.len;
+    r->pub1_len = pub1.len;
+    r->key_back = r->kept1 == 0 && key0.len > 0 && same_file(&key0, &key1);
+    r->pub_back = r->kept1 == 0 && same_file(&pub0, &pub1);
+    r->conf_back = r->kept1 == 0 && same_file(&conf0, &conf1);
+    /* A board's real private key was in these. */
+    secure_zero(key0.data, sizeof(key0.data));
+    secure_zero(key1.data, sizeof(key1.data));
+    secure_zero(made, sizeof(made));
+}
+
+/* The fixture itself: a test that replaces the key and its .pub file,
+ * damages the key and overwrites sshd.conf leaves all three with the bytes
+ * they had, and a key that had no .pub file has none afterwards. */
+static void test_retry_fixture_puts_key_pub_and_conf_back(void)
+{
+    static struct kept_file found_key = { .path = KEY_FILE }, found_pub = { .path = PUB_FILE };
+    static struct kept_file found_conf = { .path = CONF_FILE };
+    static const char pub_seed[] = "ssh-ed25519 AAAAfixture slmos-fixture\n";
+    static const char conf_seed[] = "enabled=false\nport=2399\n";
+    uint8_t made[HOST_KEY_RAW_BUF_LEN];
+    struct fixture_round with_pub, no_pub;
     struct lfs_mount *files = rt_begin();
     if (!files) {
         RT_SKIP_OR_FAILED();
     }
     (void)rt_end();                 /* the suite can run here; nothing changed */
 
-    /* A key and a .pub for the fixture to keep, whatever the mount holds
-     * (nothing, on a fresh RAM disk); what it holds is put back at the end. */
-    const int found = keep_file(files, &found_key) + keep_file(files, &found_pub);
+    /* A key, a .pub and an sshd.conf for the fixture to keep, whatever the
+     * mount holds (nothing, on a fresh RAM disk); what it holds is put
+     * back at the end. */
+    const int found = keep_file(files, &found_key) + keep_file(files, &found_pub) +
+                      keep_file(files, &found_conf);
     const bool have_key = found == 0 && stored_key(made);
-    const int kept0 = keep_file(files, &key0) + keep_file(files, &pub0);
-
-    int regen = -1, put = -1, unpub = -1, kept1 = -1;
-    struct rt_ended e = { false, false };
-    const bool began = have_key && rt_begin() != NULL;
-    if (began) {
-        regen = host_key_regenerate(made);
-        put = littlefs_put_file(files, KEY_FILE, junk, sizeof(junk) - 1);
+    (void)littlefs_mkdir(files, "/etc");
+    const bool seeded = have_key &&
+        littlefs_put_file(files, PUB_FILE, pub_seed, sizeof(pub_seed) - 1) == 0 &&
+        littlefs_put_file(files, CONF_FILE, conf_seed, sizeof(conf_seed) - 1) == 0;
+    int unpub = -1;
+    fixture_round_run(files, seeded, &with_pub);
+    /* A private key without its companion .pub file: a test that makes a
+     * .pub (a regenerate does) must leave none. */
+    if (seeded) {
         unpub = littlefs_remove(files, PUB_FILE);
-        e = rt_end();
-        kept1 = keep_file(files, &key1) + keep_file(files, &pub1);
     }
+    fixture_round_run(files, seeded && unpub == 0, &no_pub);
+
+    bool as_found = true;
+    if (found == 0) {
+        const bool k = put_back(files, &found_key);
+        const bool p = put_back(files, &found_pub);
+        const bool c = put_back(files, &found_conf);
+        as_found = k && p && c;
+    }
+    sshd_invalidate_hostkey();
+    /* A board's real private key was in these. */
+    secure_zero(found_key.data, sizeof(found_key.data));
+    secure_zero(made, sizeof(made));
+
+    TEST_ASSERT_EQUAL_INT(0, found);
+    TEST_ASSERT_TRUE(have_key);
+    TEST_ASSERT_TRUE(seeded);
+    TEST_ASSERT_TRUE(as_found);
+
+    TEST_ASSERT_TRUE(with_pub.began);
+    TEST_ASSERT_EQUAL_INT(0, with_pub.kept0);
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, with_pub.regen);
+    TEST_ASSERT_EQUAL_INT(0, with_pub.put);
+    TEST_ASSERT_EQUAL_INT(0, with_pub.conf_put);
+    TEST_ASSERT_TRUE(with_pub.restored);
+    TEST_ASSERT_EQUAL_INT(0, with_pub.kept1);
+    TEST_ASSERT_EQUAL_INT((int)HOST_KEY_RAW_BUF_LEN, with_pub.key0_len);
+    TEST_ASSERT_EQUAL_INT((int)sizeof(pub_seed) - 1, with_pub.pub0_len);
+    TEST_ASSERT_EQUAL_INT((int)sizeof(conf_seed) - 1, with_pub.conf0_len);
+    TEST_ASSERT_TRUE_MESSAGE(with_pub.key_back, "the key file was not put back");
+    TEST_ASSERT_TRUE_MESSAGE(with_pub.pub_back, "the .pub file was not put back");
+    TEST_ASSERT_TRUE_MESSAGE(with_pub.conf_back, "sshd.conf was not put back");
+    TEST_ASSERT_TRUE_MESSAGE(with_pub.wiped,
+                             "the fixture still holds a copy of the private key");
+
+    TEST_ASSERT_EQUAL_INT(0, unpub);
+    TEST_ASSERT_TRUE(no_pub.began);
+    TEST_ASSERT_EQUAL_INT(0, no_pub.kept0);
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, no_pub.regen);
+    TEST_ASSERT_TRUE(no_pub.restored);
+    TEST_ASSERT_EQUAL_INT(0, no_pub.kept1);
+    TEST_ASSERT_EQUAL_INT(-1, no_pub.pub0_len);
+    TEST_ASSERT_TRUE_MESSAGE(no_pub.pub_made, "the round made no .pub file to take away");
+    TEST_ASSERT_TRUE_MESSAGE(no_pub.pub1_len == -1, "a .pub file was left behind");
+    TEST_ASSERT_TRUE_MESSAGE(no_pub.key_back, "the key file was not put back");
+    TEST_ASSERT_TRUE_MESSAGE(no_pub.conf_back, "sshd.conf was not put back");
+}
+
+/* A failed net_init() is a skip without a NIC driver, whatever the code,
+ * and with a driver only when the code says there is no carrier. */
+static void test_retry_fixture_skips_only_without_nic_or_carrier(void)
+{
+    TEST_ASSERT_NOT_NULL_MESSAGE(rt_net_init_skip(NET_E_LINK_DOWN, false),
+                                 "no NIC driver must be a skip");
+    TEST_ASSERT_NOT_NULL_MESSAGE(rt_net_init_skip(-1, false),
+                                 "no NIC driver must be a skip, whatever net_init returned");
+    TEST_ASSERT_NOT_NULL_MESSAGE(rt_net_init_skip(NET_E_LINK_DOWN, true),
+                                 "a NIC without carrier must be a skip");
+    TEST_ASSERT_TRUE_MESSAGE(rt_net_init_skip(-1, true) == NULL,
+                             "a failed init of a NIC that is there must fail the test");
+    TEST_ASSERT_TRUE(rt_net_init_skip(NET_E_LINK_DOWN, false) !=
+                     rt_net_init_skip(NET_E_LINK_DOWN, true));
+}
+
+/* The suite's end leaves up a network that the fixture did not initialise
+ * (the boot run's stack, or the operator's). */
+static void test_retry_suite_end_keeps_network_it_did_not_start(void)
+{
+    struct lfs_mount *files = rt_begin();
+    if (!files) {
+        RT_SKIP_OR_FAILED();
+    }
+    (void)rt_end();
+    const bool owned = rt.net_started;
+    const bool up_before = net_is_initialized();
+    rt.net_started = false;             /* somebody else's stack */
+    rt_suite_net_end();
+    const bool kept = net_is_initialized();
+    rt.net_started = owned;
+
+    TEST_ASSERT_TRUE(up_before);
+    TEST_ASSERT_TRUE_MESSAGE(kept, "the suite shut down a network it had not initialised");
+}
+
+/* Three tests take the network down and bring it up again, whoever
+ * initialised it (as test_net_shutdown_* in test_net.c do). net_shutdown()
+ * aborts every TCP connection, so on a board they would cut off the telnet
+ * session that typed `ktest`, or someone else's: with a telnet session
+ * open they are skipped by name. (SSH sessions make the whole suite skip,
+ * and the boot run has no session.) Other connections are not looked for:
+ * a telemetry client or an iperf3 transfer is cut off, and a `bulk listen`
+ * that is armed is dropped. */
+static const char *net_cycle_would_cut_someone_off(void)
+{
+    return (shell_io_tcp_active_count() != 0u)
+               ? "a telnet session is open and this test restarts the network; "
+                 "run it from the serial console with no telnet session open"
+               : NULL;
+}
+
+/* What a command typed in another session during a wait leaves behind. */
+struct lifecycle_outcome {
+    bool     have_key;
+    int      rc, act_rc;
+    uint32_t attempts, waits;
+    bool     running, restored, net_back, net_down_at_end;
+    uint16_t port;
+};
+
+/* The key cannot be read until the `at_wait`th wait; during that wait the
+ * device recovers and another session runs `act`. Without the checks the
+ * next attempt would then start sshd on RETRY_PORT. */
+static bool run_lifecycle(enum rt_act act, uint32_t at_wait, struct lifecycle_outcome *o)
+{
+    uint8_t key[HOST_KEY_RAW_BUF_LEN];
+    struct lfs_mount *files = rt_begin();
+    if (!files) {
+        return false;
+    }
+    if (act == RT_ACT_NET_DOWN || act == RT_ACT_NET_RESTART) {
+        rt.skip = net_cycle_would_cut_someone_off();
+        if (rt.skip != NULL) {
+            (void)rt_end();
+            return false;
+        }
+    }
+    o->have_key = stored_key(key);
+    sshd_invalidate_hostkey();
+    rt.heal_at_wait = at_wait;
+    rt.act_at_wait = at_wait;
+    rt.act = act;
+    rt.failing = true;
+    o->rc = sshd_autostart_test_start(RETRY_PORT, &o->attempts);
+    rt.failing = false;
+    o->act_rc = rt.act_rc;
+    o->waits = rt.waits;
+    o->net_down_at_end = !net_is_initialized();
+    const struct rt_ended e = rt_end();
+    o->running = e.running;
+    o->port = e.port;
+    o->restored = e.restored;
+    o->net_back = e.net_back;
+    secure_zero(key, sizeof(key));
+    return true;
+}
+
+/* A `net restart` that works during a wait changes nothing for autostart:
+ * the stack is up again and nobody started or stopped sshd, so the next
+ * attempt runs and sshd listens on autostart's port. */
+static void test_autostart_keeps_trying_after_net_restart_during_wait(void)
+{
+    struct lifecycle_outcome o;
+    if (!run_lifecycle(RT_ACT_NET_RESTART, 1, &o)) {
+        RT_SKIP_OR_FAILED();
+    }
+    TEST_ASSERT_TRUE(o.have_key);
+    TEST_ASSERT_TRUE_MESSAGE(o.act_rc == 0, "the restart during the wait failed");
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, o.rc);
+    TEST_ASSERT_EQUAL_UINT32(2, o.attempts);
+    TEST_ASSERT_EQUAL_UINT32(1, o.waits);
+    TEST_ASSERT_TRUE_MESSAGE(o.running, "sshd is not running after the retry");
+    TEST_ASSERT_EQUAL_UINT32(RETRY_PORT, o.port);
+    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+}
+
+/* `sshd stop` during the first wait stays a stop: autostart gives way
+ * instead of starting sshd again 200 ms later. */
+static void test_autostart_gives_way_to_stop_during_first_wait(void)
+{
+    struct lifecycle_outcome o;
+    if (!run_lifecycle(RT_ACT_SSHD_STOP, 1, &o)) {
+        RT_SKIP_OR_FAILED();
+    }
+    TEST_ASSERT_TRUE(o.have_key);
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, o.act_rc);
+    TEST_ASSERT_EQUAL_INT(SSHD_AUTOSTART_E_SUPERSEDED, o.rc);
+    TEST_ASSERT_EQUAL_UINT32(1, o.attempts);
+    TEST_ASSERT_EQUAL_UINT32(1, o.waits);
+    TEST_ASSERT_FALSE_MESSAGE(o.running, "autostart undid the `sshd stop`");
+    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+}
+
+/* The same during the second wait: two attempts, no third. */
+static void test_autostart_gives_way_to_stop_during_second_wait(void)
+{
+    struct lifecycle_outcome o;
+    if (!run_lifecycle(RT_ACT_SSHD_STOP, 2, &o)) {
+        RT_SKIP_OR_FAILED();
+    }
+    TEST_ASSERT_TRUE(o.have_key);
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, o.act_rc);
+    TEST_ASSERT_EQUAL_INT(SSHD_AUTOSTART_E_SUPERSEDED, o.rc);
+    TEST_ASSERT_EQUAL_UINT32(2, o.attempts);
+    TEST_ASSERT_EQUAL_UINT32(2, o.waits);
+    TEST_ASSERT_FALSE_MESSAGE(o.running, "autostart undid the `sshd stop`");
+    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+}
+
+/* `sshd start <another port>` during a wait: sshd stays on that port and
+ * autostart makes no further attempt. */
+static void test_autostart_gives_way_to_start_on_another_port(void)
+{
+    struct lifecycle_outcome o;
+    if (!run_lifecycle(RT_ACT_SSHD_START_OTHER, 1, &o)) {
+        RT_SKIP_OR_FAILED();
+    }
+    TEST_ASSERT_TRUE(o.have_key);
+    TEST_ASSERT_TRUE_MESSAGE(o.act_rc == SSHD_OK, "the start typed during the wait failed");
+    TEST_ASSERT_EQUAL_INT(SSHD_AUTOSTART_E_SUPERSEDED, o.rc);
+    TEST_ASSERT_EQUAL_UINT32(1, o.attempts);
+    TEST_ASSERT_EQUAL_UINT32(1, o.waits);
+    TEST_ASSERT_TRUE_MESSAGE(o.running, "the sshd started during the wait is gone");
+    TEST_ASSERT_EQUAL_UINT32(OTHER_PORT, o.port);
+    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+}
+
+/* `net stop` during a wait: no listener is made on a stack that is down. */
+static void test_autostart_stops_when_network_goes_down_during_wait(void)
+{
+    struct lifecycle_outcome o;
+    if (!run_lifecycle(RT_ACT_NET_DOWN, 1, &o)) {
+        RT_SKIP_OR_FAILED();
+    }
+    TEST_ASSERT_TRUE(o.have_key);
+    TEST_ASSERT_EQUAL_INT(0, o.act_rc);
+    TEST_ASSERT_EQUAL_INT(SSHD_AUTOSTART_E_NET_DOWN, o.rc);
+    TEST_ASSERT_EQUAL_UINT32(1, o.attempts);
+    TEST_ASSERT_EQUAL_UINT32(1, o.waits);
+    TEST_ASSERT_TRUE_MESSAGE(o.net_down_at_end, "the network came back by itself");
+    TEST_ASSERT_FALSE_MESSAGE(o.running, "sshd listens on a network that is down");
+    TEST_ASSERT_TRUE_MESSAGE(o.net_back, "the test could not bring the network back");
+    TEST_ASSERT_TRUE_MESSAGE(o.restored, "the files were not put back");
+}
+
+/* An sshd that `net stop` stopped is the operator's: net_init() starts it
+ * again, so a fixture that brings the network up must look again before it
+ * touches anything. It keeps the daemon and its key, skips, and the suite's
+ * end shuts down the stack it brought up, which leaves the listener
+ * recorded for the next net_init() as it was. */
+static void test_retry_fixture_leaves_listener_net_init_restores(void)
+{
+    static struct kept_file found_key = { .path = KEY_FILE }, found_pub = { .path = PUB_FILE };
+    uint8_t key[HOST_KEY_RAW_BUF_LEN];
+    struct lfs_mount *files = rt_begin();
+    if (!files) {
+        RT_SKIP_OR_FAILED();
+    }
+    (void)rt_end();
+    rt.skip = net_cycle_would_cut_someone_off();
+    if (rt.skip != NULL) {
+        RT_SKIP_OR_FAILED();
+    }
+    const bool owned_before = rt.net_started;
+    const int found = keep_file(files, &found_key) + keep_file(files, &found_pub);
+
+    const bool locked = shell_mutation_lock();
+    const bool have_key = found == 0 && stored_key(key);
+    sshd_invalidate_hostkey();
+    /* The operator: `sshd start`, then `net stop`. */
+    const int started = have_key ? sshd_start(OTHER_PORT) : -1;
+    const bool served = serves(key);
+    const int down = net_shutdown();
+    const bool stopped_by_net = !sshd_listening() && !net_is_initialized();
+    rt.net_started = false;
+
+    /* `ktest`: the fixture brings the network up. */
+    const bool began = rt_begin() != NULL;
+    const bool skipped = !began && rt.skip != NULL;
+    if (began) {
+        (void)rt_end();
+    }
+    const bool listening = sshd_listening();
+    const uint16_t port = sshd_listen_port();
+    const bool key_kept = serves(key);
+    const bool owns_net = rt.net_started;
+    rt_suite_net_end();
+    const bool down_again = !net_is_initialized();
+    const bool closed_again = !sshd_listening();
+
+    /* The operator's `net start`: the listener is still recorded. */
+    const int up = net_init();
+    const bool back = sshd_listening() && sshd_listen_port() == OTHER_PORT;
+    (void)sshd_stop();
+    sshd_invalidate_hostkey();
+    rt.net_started = owned_before;
+    rt.skip = NULL;
     bool as_found = true;
     if (found == 0) {
         const bool k = put_back(files, &found_key);
         const bool p = put_back(files, &found_pub);
         as_found = k && p;
     }
-    sshd_invalidate_hostkey();
-    const int key0_len = key0.len, pub0_len = pub0.len;
-    const bool key_back = key0_len > 0 && key1.len == key0_len &&
-                          memcmp(key1.data, key0.data, (size_t)key0_len) == 0;
-    const bool pub_back = pub0_len > 0 && pub1.len == pub0_len &&
-                          memcmp(pub1.data, pub0.data, (size_t)pub0_len) == 0;
-    /* A board's real private key was in these. */
-    memset(found_key.data, 0, sizeof(found_key.data));
-    memset(key0.data, 0, sizeof(key0.data));
-    memset(key1.data, 0, sizeof(key1.data));
-    memset(made, 0, sizeof(made));
+    shell_mutation_unlock(locked);
+    secure_zero(found_key.data, sizeof(found_key.data));
+    secure_zero(key, sizeof(key));
 
     TEST_ASSERT_EQUAL_INT(0, found);
     TEST_ASSERT_TRUE(have_key);
-    TEST_ASSERT_TRUE(began);
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, started);
+    TEST_ASSERT_TRUE(served);
+    TEST_ASSERT_EQUAL_INT(0, down);
+    TEST_ASSERT_TRUE(stopped_by_net);
+    TEST_ASSERT_FALSE_MESSAGE(began, "the fixture ran over the restored sshd");
+    TEST_ASSERT_TRUE_MESSAGE(skipped, "the fixture gave no skip reason");
+    TEST_ASSERT_TRUE_MESSAGE(listening, "the restored sshd was stopped");
+    TEST_ASSERT_EQUAL_UINT32(OTHER_PORT, port);
+    TEST_ASSERT_TRUE_MESSAGE(key_kept, "the restored sshd lost its host key");
+    TEST_ASSERT_TRUE_MESSAGE(owns_net, "the fixture did not record that it brought the network up");
+    TEST_ASSERT_TRUE_MESSAGE(down_again, "the suite left up a network it brought up");
+    TEST_ASSERT_TRUE(closed_again);
+    TEST_ASSERT_EQUAL_INT(0, up);
+    TEST_ASSERT_TRUE_MESSAGE(back, "the listener was not recorded for the next net_init");
     TEST_ASSERT_TRUE(as_found);
-    TEST_ASSERT_EQUAL_INT(0, kept0);
-    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, regen);
-    TEST_ASSERT_EQUAL_INT(0, put);
-    TEST_ASSERT_EQUAL_INT(0, unpub);
-    TEST_ASSERT_TRUE(e.restored);
-    TEST_ASSERT_EQUAL_INT(0, kept1);
-    TEST_ASSERT_EQUAL_INT((int)HOST_KEY_RAW_BUF_LEN, key0_len);
-    TEST_ASSERT_TRUE_MESSAGE(key_back, "the key file was not put back");
-    TEST_ASSERT_TRUE_MESSAGE(pub0_len > 0, "there was no .pub file to start from");
-    TEST_ASSERT_TRUE_MESSAGE(pub_back, "the .pub file was not put back");
 }
 
 int test_suite_sshd_hostkey_retry(void)
 {
     UnityBegin("sshd autostart: host-key read retry (#1719)");
 
-    RUN_TEST(test_retry_fixture_puts_key_and_pub_back);
+    RUN_TEST(test_retry_fixture_puts_key_pub_and_conf_back);
+    RUN_TEST(test_retry_fixture_leaves_listener_net_init_restores);
+    RUN_TEST(test_retry_fixture_skips_only_without_nic_or_carrier);
+    RUN_TEST(test_retry_suite_end_keeps_network_it_did_not_start);
     RUN_TEST(test_host_key_damaged_and_unreadable_have_own_codes);
     RUN_TEST(test_host_key_short_read_is_a_read_failure);
     RUN_TEST(test_host_key_wrong_size_is_damaged_without_a_read);
@@ -884,15 +1321,13 @@ int test_suite_sshd_hostkey_retry(void)
     RUN_TEST(test_autostart_attempt_holds_shell_lock_wait_does_not);
     RUN_TEST(test_autostart_entry_retries_key_read_then_listens);
     RUN_TEST(test_autostart_entry_reads_stored_key_without_waiting);
+    RUN_TEST(test_autostart_gives_way_to_stop_during_first_wait);
+    RUN_TEST(test_autostart_gives_way_to_stop_during_second_wait);
+    RUN_TEST(test_autostart_gives_way_to_start_on_another_port);
+    RUN_TEST(test_autostart_stops_when_network_goes_down_during_wait);
+    RUN_TEST(test_autostart_keeps_trying_after_net_restart_during_wait);
 
-    /* Leave the network as the suite found it: down again only if a test
-     * of this suite brought it up. */
-    if (rt.net_started) {
-        if (net_is_up()) {
-            (void)net_shutdown();
-        }
-        rt.net_started = false;
-    }
+    rt_suite_net_end();
     return UnityEnd();
 }
 

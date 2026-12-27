@@ -108,6 +108,11 @@ struct sshd_conn {
 
     /* Stats */
     uint32_t         session_id;
+
+    /* Taken by a test hook (sshd_test_take_slot), not by the listener.
+     * sshd_test_release_all_slots() frees only such slots, so a test run
+     * from `ktest` while sshd serves clients leaves their slots alone. */
+    bool             test_owned;
 };
 
 /* ---------------------------------------------------------------- */
@@ -132,6 +137,23 @@ static volatile uint32_t   g_kex_timeouts;
 static volatile uint32_t   g_active;
 static volatile int        g_last_kex_err;
 static volatile uint32_t   g_last_kex_cpu;
+
+/* Counts the calls of sshd_start() and sshd_stop(), whatever they return.
+ * Autostart's host-key retry (sshd_autostart.c) reads it after each of its
+ * own attempts and again before the next one: a change in between means
+ * someone started or stopped sshd during the wait, and the retry gives way
+ * instead of undoing that. */
+static uint32_t            g_lifecycle_gen;
+
+uint32_t sshd_lifecycle_generation(void)
+{
+    return __atomic_load_n(&g_lifecycle_gen, __ATOMIC_ACQUIRE);
+}
+
+static void lifecycle_changed(void)
+{
+    (void)__atomic_add_fetch(&g_lifecycle_gen, 1u, __ATOMIC_RELEASE);
+}
 
 /* ---------------------------------------------------------------- */
 /* User authentication callback                                      */
@@ -412,6 +434,7 @@ static void conn_close_locked(struct sshd_conn *c)
         c->rx_pending = NULL;
     }
     c->in_use = false;
+    c->test_owned = false;
     if (g_active > 0) g_active--;
 }
 
@@ -691,6 +714,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     c->peer_closed = false;
     c->rx_pending  = NULL;
     c->session_id  = ++g_accepted;
+    c->test_owned  = false;
     c->lock        = (spinlock_t)SPINLOCK_INIT;
     g_active++;
     spin_unlock_irqrestore(&g_mod_lock, flags);
@@ -733,6 +757,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
 
 int sshd_start(uint16_t port)
 {
+    lifecycle_changed();
     /* #1648: no sshd on a jitter-only boot, whoever asks (autostart,
      * `sshd start`, net restart). Loading an existing host key needs no
      * random bytes, but every session's curve25519 KEX key and the
@@ -740,7 +765,8 @@ int sshd_start(uint16_t port)
      * rng_get_bytes: on such a boot an attacker who can guess the timer
      * samples could recover the session keys, and the password sent
      * inside the session. Checked first, so the refusal never depends on
-     * the daemon's state. */
+     * the daemon's state. (The lifecycle counter moves on every call, a
+     * refused one included.) */
     if (!rng_require_seeded_boot("sshd start")) {
         return SSHD_E_ENTROPY;
     }
@@ -876,6 +902,7 @@ int sshd_start(uint16_t port)
 
 int sshd_stop(void)
 {
+    lifecycle_changed();        /* also when nothing listens: see the counter */
     if (!g_listen_pcb) return SSHD_OK;
 
     sshd_release_listener();
@@ -957,6 +984,7 @@ void *sshd_test_take_slot(void)
         c->peer_closed = false;
         c->rx_pending  = NULL;
         c->session_id  = 0;
+        c->test_owned  = true;
         c->lock        = (spinlock_t)SPINLOCK_INIT;
     }
     spin_unlock_irqrestore(&g_mod_lock, flags);
@@ -969,8 +997,34 @@ void sshd_test_release_slot(void *handle)
     if (!c) return;
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     c->in_use = false;
+    c->test_owned = false;
     spin_unlock_irqrestore(&g_mod_lock, flags);
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only: a slot taken the way on_accept() takes one for a
+ * client (in use, not test-owned), without a pcb or a wolfSSH object, so a
+ * test can check that the fixtures leave a client's slot alone. Released
+ * with sshd_test_release_slot(). */
+void *sshd_test_take_client_slot(void)
+{
+    void *handle = sshd_test_take_slot();
+    if (handle != NULL) {
+        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+        ((struct sshd_conn *)handle)->test_owned = false;
+        spin_unlock_irqrestore(&g_mod_lock, flags);
+    }
+    return handle;
+}
+
+bool sshd_test_slot_in_use(void *handle)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    const bool in_use = ((struct sshd_conn *)handle)->in_use;
+    spin_unlock_irqrestore(&g_mod_lock, flags);
+    return in_use;
+}
+#endif
 
 struct shell_io *sshd_test_io_create(void *handle)
 {
@@ -1079,16 +1133,21 @@ uint32_t sshd_test_session_window(void *handle)
     return ((struct sshd_conn *)handle)->ssh->channelList->peerWindowSz;
 }
 
-/* Defensive reset: drop the `in_use` flag on every slot. Tests call
- * this at their start so a prior test that longjmp'd out of Unity's
- * assertion path (leaking slots) doesn't cascade into "no slots
- * available" failures on the next test. The real listener must NOT
- * be running when this is called — caller responsibility. */
+/* Defensive reset: free every slot a test hook took. Tests call this at
+ * their start so a prior test that longjmp'd out of Unity's assertion path
+ * (leaking slots) doesn't cascade into "no slots available" failures on
+ * the next test. A slot the listener gave to a client is not test-owned
+ * and stays as it is: `ktest` can run these tests while sshd serves
+ * clients, and clearing `in_use` on a live connection would hand its slot
+ * to the next taker (#1518 review). */
 void sshd_test_release_all_slots(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     for (size_t i = 0; i < SSHD_MAX_SESSIONS; i++) {
-        g_conns[i].in_use = false;
+        if (g_conns[i].in_use && g_conns[i].test_owned) {
+            g_conns[i].in_use = false;
+            g_conns[i].test_owned = false;
+        }
     }
     spin_unlock_irqrestore(&g_mod_lock, flags);
 }

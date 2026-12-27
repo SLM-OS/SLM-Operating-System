@@ -22,10 +22,20 @@
 void    *sshd_test_take_slot(void);
 void     sshd_test_release_slot(void *handle);
 
-/* Drop the `in_use` flag on every slot. Defensive reset called at the
- * start of each test that takes slots; tolerates earlier tests that
- * longjmp'd out of an assertion without releasing what they held. */
+/* Free every slot a test hook took (sshd_test_take_slot). Defensive reset
+ * called at the start of each test that takes slots; tolerates earlier
+ * tests that longjmp'd out of an assertion without releasing what they
+ * held. A slot the listener gave to a client is left alone. */
 void     sshd_test_release_all_slots(void);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only. A slot taken as the listener takes one for a client:
+ * in use, and not freed by sshd_test_release_all_slots(). Release it with
+ * sshd_test_release_slot(). */
+void    *sshd_test_take_client_slot(void);
+/* True while the slot is taken. */
+bool     sshd_test_slot_in_use(void *handle);
+#endif
 
 /* Direct access to the per-conn RX ring. */
 size_t   sshd_test_ring_push(void *handle, const void *src, size_t n);

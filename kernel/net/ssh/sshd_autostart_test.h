@@ -43,12 +43,13 @@ bool sshd_autostart_test_parse_bool(const char *s);
 void sshd_autostart_test_parse_config(struct sshd_autostart_cfg_view *cfg,
                                       char *buf, size_t len);
 
+#if defined(ENABLE_BOOT_TESTS)
 /* Autostart's start step (#1719): sshd_start(port), tried again after a
  * failed read of the stored host key, up to 3 attempts. Returns sshd_start's
- * last result and, in `attempts`, how many times it was called. */
+ * last result (or SSHD_AUTOSTART_E_SUPERSEDED / _NET_DOWN, sshd_autostart.h)
+ * and, in `attempts`, how many times sshd_start was called. */
 int  sshd_autostart_test_start(uint16_t port, uint32_t *attempts);
 
-#if defined(ENABLE_BOOT_TESTS)
 /* Replaces the wait between two attempts (called with its length in ms), so
  * a test can count the waits and end a fault during one. NULL restores the
  * real sleep. */
@@ -58,8 +59,17 @@ void sshd_autostart_test_set_retry_sleep(void (*fn)(uint32_t ms));
  * shell mutation lock and before sshd_start(). NULL clears it. */
 void sshd_autostart_test_set_attempt_hook(void (*fn)(void));
 #else
-/* Production kernels compile the test files too, but have neither hook:
- * autostart there calls sleep_ms() directly. */
+/* Production kernels compile the test files too, but have none of the
+ * three: autostart there calls sleep_ms() directly, and nothing but
+ * sshd_autostart() runs its start step. */
+static inline int sshd_autostart_test_start(uint16_t port, uint32_t *attempts)
+{
+    (void)port;
+    if (attempts != NULL) {
+        *attempts = 0;
+    }
+    return -1;
+}
 static inline void sshd_autostart_test_set_retry_sleep(void (*fn)(uint32_t ms))
 {
     (void)fn;

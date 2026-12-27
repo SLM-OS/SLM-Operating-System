@@ -21,4 +21,15 @@
 
 void sshd_autostart(void);
 
+/* Two ways autostart's start step ends without calling sshd_start() again,
+ * besides sshd_start()'s own codes (sshd.h). Both mean "not started by
+ * autostart", and neither is an error of sshd:
+ *   SUPERSEDED: sshd_start() or sshd_stop() ran during a wait between two
+ *               attempts (`sshd start`, `sshd stop`, `sshd
+ *               regenerate-host-key`, a network restart that brought a
+ *               listener back). What that call left stands.
+ *   NET_DOWN:   the network was shut down during a wait and is still down. */
+#define SSHD_AUTOSTART_E_SUPERSEDED  (-100)
+#define SSHD_AUTOSTART_E_NET_DOWN    (-101)
+
 #endif /* SSHD_AUTOSTART_H */

@@ -397,8 +397,9 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
                         "(`sshd regenerate-host-key` makes a new key)\r\n",
                         HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS,
                         (unsigned)HOST_KEY_RAW_BUF_LEN);
-            /* Its own code: the file was read, so reading it again
-             * changes nothing and the caller must not retry (#1719). */
+            /* Its own code: the size query worked and gave another size
+             * (the bytes are not read), so asking again changes nothing
+             * and the caller must not retry (#1719). */
             return HOST_KEY_E_DAMAGED;
         } else {
             uart_printf("[SSHD] host key: cannot read %s%s (%d); not replacing it "

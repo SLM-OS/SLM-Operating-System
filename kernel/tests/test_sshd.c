@@ -1145,6 +1145,49 @@ static void um_commands_registered(void)
  * from a task without one, and under `ktest` the task is the caller's. */
 static struct shell_session *um_was_bound;
 
+/* The password file as a test found it: `len` bytes, or absent. Under
+ * `ktest` on a board this is the board's real file, with its accounts. */
+struct um_kept {
+    int     len;                /* -1: no such file */
+    uint8_t data[8192];
+};
+static struct um_kept um_found;
+static bool um_have_found;
+
+/* 0, or -1 when the file cannot be kept whole (unreadable, or larger than
+ * the buffer); then nothing may be changed. */
+static int um_keep(struct lfs_mount *m, struct um_kept *k)
+{
+    k->len = -1;
+    int fd = littlefs_file_open(m, UM_FILE, LFS_O_RDONLY);
+    if (fd == LFS_ERR_NOENT) {
+        return 0;
+    }
+    if (fd < 0) {
+        return -1;
+    }
+    const int size = littlefs_file_size(m, fd);
+    int n = -1;
+    if (size >= 0 && (size_t)size <= sizeof(k->data)) {
+        n = littlefs_file_read(m, fd, k->data, sizeof(k->data));
+    }
+    (void)littlefs_file_close(m, fd);
+    if (n != size) {
+        return -1;
+    }
+    k->len = n;
+    return 0;
+}
+
+static bool um_put_back(struct lfs_mount *m, const struct um_kept *k)
+{
+    if (k->len < 0) {
+        const int rc = littlefs_remove(m, UM_FILE);
+        return rc == 0 || rc == LFS_ERR_NOENT;
+    }
+    return littlefs_put_file(m, UM_FILE, k->data, (size_t)k->len) == 0;
+}
+
 static void um_end(struct lfs_mount *m);
 
 static struct lfs_mount *um_begin(void)
@@ -1156,6 +1199,13 @@ static struct lfs_mount *um_begin(void)
         unity_fail(__FILE__, __LINE__, "/mnt/files is not mounted");
         return NULL;
     }
+    /* Before anything is changed: the file as it is, to put back. */
+    if (um_keep(m, &um_found) != 0) {
+        unity_fail(__FILE__, __LINE__, "the password file could not be kept "
+                   "(unreadable or over 8 KB); nothing was changed");
+        return NULL;
+    }
+    um_have_found = true;
 #if defined(ENABLE_BOOT_TESTS)
     passwd_test_log2_n = 10;    /* a hash at the real cost takes ~10 s here */
 #endif
@@ -1182,9 +1232,21 @@ static int um_read(struct lfs_mount *m, char *buf, size_t cap)
     return n;
 }
 
+/* Ends every test that um_begin() started, on every exit, a failed setup
+ * included: the password file holds the bytes it held before (or is absent
+ * again), and the copy of its hashes is wiped. */
 static void um_end(struct lfs_mount *m)
 {
-    (void)littlefs_remove(m, UM_FILE);
+    bool back = true;
+    if (um_have_found) {
+        back = um_put_back(m, &um_found);
+        um_have_found = false;
+    }
+    memset(um_found.data, 0, sizeof(um_found.data));
+    um_found.len = -1;
+    if (!back) {
+        unity_fail(__FILE__, __LINE__, "the password file was not put back");
+    }
     shell_session_rebind(task_current(), um_was_bound);
     um_was_bound = NULL;
 #if defined(ENABLE_BOOT_TESTS)
@@ -1457,6 +1519,112 @@ static void test_user_mgmt_bad_names_refused(void)
     TEST_ASSERT_EQUAL_INT(PASSWD_OK, carol_login);
 }
 
+/* The user-management fixture itself: a password file with accounts in it
+ * before a test holds the same bytes after it, and a mount without the file
+ * has none afterwards. (um_begin() removed the file and um_end() removed it
+ * again: run with `ktest` on a board, the tests deleted its accounts.) */
+static void test_user_mgmt_fixture_puts_password_file_back(void)
+{
+    static const char accounts[] =
+        "# two accounts and a comment, as a board might hold\n"
+        "carol:10:8:1:c2FsdHNhbHRzYWx0c2FsdA==:aGFzaGhhc2hoYXNoaGFzaGhhc2g=\n"
+        "dave:10:8:1:c2FsdHNhbHRzYWx0c2FsdA==:aGFzaGhhc2hoYXNoaGFzaGhhc2g=";
+    static struct um_kept real, after_seeded, after_absent;
+    struct verb_cap cap;
+    const char *sub = NULL;
+    struct lfs_mount *m = (struct lfs_mount *)vfs_get_mount_ctx("/mnt/files", &sub);
+    if (!m) {
+        TEST_FAIL_MESSAGE("/mnt/files is not mounted");
+        return;
+    }
+    if (um_keep(m, &real) != 0) {
+        TEST_FAIL_MESSAGE("the password file could not be kept; nothing was changed");
+        return;
+    }
+    (void)littlefs_mkdir(m, "/etc");
+
+    /* Accounts present beforehand; the test in between changes the file. */
+    const int seeded = littlefs_put_file(m, UM_FILE, accounts, sizeof(accounts) - 1u);
+    int changed_rc = -1, kept_seeded = -1;
+    struct lfs_mount *began = (seeded == 0) ? um_begin() : NULL;
+    if (began) {
+        changed_rc = run_on_console(NULL, 0, NULL, um_lines[0], &cap);
+        um_end(began);
+        kept_seeded = um_keep(m, &after_seeded);
+    }
+
+    /* No file beforehand: none afterwards. */
+    const int removed = littlefs_remove(m, UM_FILE);
+    int kept_absent = -1;
+    struct lfs_mount *began2 = um_begin();
+    if (began2) {
+        um_end(began2);
+        kept_absent = um_keep(m, &after_absent);
+    }
+
+    const bool real_back = um_put_back(m, &real);
+    const bool same = after_seeded.len == (int)(sizeof(accounts) - 1u) &&
+                      memcmp(after_seeded.data, accounts, sizeof(accounts) - 1u) == 0;
+    const int absent_len = after_absent.len;
+    memset(real.data, 0, sizeof(real.data));    /* a board's real hashes */
+
+    TEST_ASSERT_TRUE_MESSAGE(real_back, "the password file found here was not put back");
+    TEST_ASSERT_EQUAL_INT(0, seeded);
+    TEST_ASSERT_TRUE(began != NULL);
+    TEST_ASSERT_TRUE_MESSAGE(changed_rc == PASSWD_OK,
+                             "the test in between did not change the file");
+    TEST_ASSERT_EQUAL_INT(0, kept_seeded);
+    TEST_ASSERT_TRUE_MESSAGE(same, "the accounts present before the test are gone or changed");
+    TEST_ASSERT_TRUE(removed == 0 || removed == LFS_ERR_NOENT);
+    TEST_ASSERT_TRUE(began2 != NULL);
+    TEST_ASSERT_EQUAL_INT(0, kept_absent);
+    TEST_ASSERT_TRUE_MESSAGE(absent_len == -1, "a password file was left behind");
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+/* A client's connection slot survives the fixtures of this file. `ktest`
+ * can run these tests while sshd serves clients; sw_start() began with
+ * sshd_test_release_all_slots(), which cleared `in_use` on every slot, a
+ * live client's included, and then took the first free one: the client's.
+ * The slot here is taken as the listener takes one (in use, not
+ * test-owned) and holds bytes the client sent. */
+static void test_session_fixture_leaves_client_slot(void)
+{
+    static const uint8_t sent[] = "bytes a client sent";
+    uint8_t got[sizeof(sent)];
+    void *client = sshd_test_take_client_slot();
+    if (client == NULL) {
+        TEST_IGNORE_MESSAGE("every sshd slot is in use; none to stand in for a client");
+    }
+    const size_t pushed = sshd_test_ring_push(client, sent, sizeof(sent));
+
+    sshd_test_release_all_slots();
+    const bool after_reset = sshd_test_slot_in_use(client);
+    /* The fixture the SSH-session refusal tests run. */
+    sw.command = NULL;
+    const bool started = sw_start(1u << 20, false, false);
+    const bool own_slot = started && sw.slot != client;
+    bool ended = false;
+    if (started) {
+        ended = sw_done_within(2000u);
+        sw_finish();
+    }
+    const bool after_fixture = sshd_test_slot_in_use(client);
+    memset(got, 0, sizeof(got));
+    const size_t popped = sshd_test_ring_pop(client, got, sizeof(got));
+    const bool bytes_same = popped == sizeof(sent) && memcmp(got, sent, sizeof(sent)) == 0;
+    sshd_test_release_slot(client);
+
+    TEST_ASSERT_EQUAL_UINT32(sizeof(sent), pushed);
+    TEST_ASSERT_TRUE_MESSAGE(after_reset, "the slot reset freed a client's slot");
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_TRUE(ended);
+    TEST_ASSERT_TRUE_MESSAGE(own_slot, "the fixture took the client's slot for itself");
+    TEST_ASSERT_TRUE_MESSAGE(after_fixture, "the client's slot was freed by the fixture");
+    TEST_ASSERT_TRUE_MESSAGE(bytes_same, "the client's received bytes were lost");
+}
+#endif
+
 int test_suite_sshd(void)
 {
     UnityBegin("sshd (public API + RX ring)");
@@ -1495,6 +1663,10 @@ int test_suite_sshd(void)
     RUN_TEST(test_user_mgmt_runs_on_console);
     RUN_TEST(test_user_mgmt_runs_on_live_console_binding);
     RUN_TEST(test_user_mgmt_bad_names_refused);
+    RUN_TEST(test_user_mgmt_fixture_puts_password_file_back);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_TEST(test_session_fixture_leaves_client_slot);
+#endif
 
     return UnityEnd();
 }

@@ -705,7 +705,48 @@ static int harness_run_filtered(void)
     return total_failures;
 }
 
+/*
+ * One test run at a time. The filter, its statistics and Unity's state are
+ * globals, and a test may give up the shell mutation lock while it waits
+ * (the SSH-session refusal test does), so that lock does not keep a second
+ * `ktest`, typed in another session, from replacing them under the first.
+ * The boot run and every `ktest` take this guard for their whole length; a
+ * `ktest` that finds it taken is refused as busy and changes nothing. It
+ * never blocks: a waiter would hold the mutation lock the run may need.
+ * A run whose task is killed part-way keeps the guard until the next boot,
+ * and every later `ktest` answers busy: the globals are then in an unknown
+ * state anyway.
+ */
+static uint32_t g_run_busy;
+
+static bool harness_run_begin(void)
+{
+    uint32_t expected = 0;
+    return __atomic_compare_exchange_n(&g_run_busy, &expected, 1u, false,
+                                       __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+}
+
+static void harness_run_end(void)
+{
+    __atomic_store_n(&g_run_busy, 0u, __ATOMIC_RELEASE);
+}
+
+bool test_harness_run_busy(void)
+{
+    return __atomic_load_n(&g_run_busy, __ATOMIC_ACQUIRE) != 0u;
+}
+
+static int harness_run_all_guarded(void);
+
 int test_harness_run_all(void)
+{
+    (void)harness_run_begin();      /* the first run of the boot */
+    const int failures = harness_run_all_guarded();
+    harness_run_end();
+    return failures;
+}
+
+static int harness_run_all_guarded(void)
 {
     int rc = harness_filter_from_boot();
 #if defined(FAULT_DUMP_SELFTEST) && !defined(PLATFORM_X86_64)
@@ -751,12 +792,19 @@ static int cmd_ktest(int argc, char *argv[])
         harness_print_filter_error("ktest", rc);
         return 1;
     }
+    /* Nothing global is touched before the guard is held. */
+    if (!harness_run_begin()) {
+        /* To the session that typed it, which may be a telnet one. */
+        shell_printf("ktest: busy: another test run is in progress\r\n");
+        return TEST_HARNESS_KTEST_BUSY;
+    }
     f.active = true;
     f.source = "shell";
     g_test_filter = f;
     int failures = test_harness_run_keeping_session(harness_run_filtered);
     failures += harness_pd_witness_gate("end of ktest");
     g_test_filter.active = false;
+    harness_run_end();
     uart_puts("\n[FILTER] ");
     if (failures == 0) {
         uart_puts("[PASS] ktest\n");
@@ -764,6 +812,11 @@ static int cmd_ktest(int argc, char *argv[])
         uart_printf("[FAIL] ktest: %d failure(s)\n", failures);
     }
     return failures == 0 ? 0 : 1;
+}
+
+int test_harness_ktest(int argc, char *argv[])
+{
+    return cmd_ktest(argc, argv);
 }
 
 static const shell_cmd_t ktest_cmd = {

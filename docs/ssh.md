@@ -226,11 +226,13 @@ use at that moment. Before, one failed read left sshd down until someone ran
 | At autostart | Attempts | Result |
 |---|---|---|
 | The key loads | 1 | sshd starts |
-| No key file | 1 | A new key is made and saved, sshd starts (as before) |
+| No key file | 1 | A new key is made and sshd starts (as before). The key is saved to `/mnt/files`; without that mount, or when the save fails, sshd uses the new key until the next boot, which makes another (`[SSHD] host key: ephemeral (no /mnt/files mount)` or `persist failed`) |
 | The read fails once or twice, then works | 2 or 3 | sshd starts with the stored key; the console prints `[SSHD] autostart: host key read on attempt N` |
 | The read fails 3 times | 3 | sshd stays down: `[SSHD] autostart: not started: the host key could not be read in 3 attempts (-7); the key file is unchanged, ...` |
 | The key file is not 64 bytes (damaged) | 1 | sshd stays down, `sshd_start failed (-3)`; reading it again would give the same. The size alone decides this, and only when the size query worked: the bytes of such a file are not read |
-| The key file is 64 bytes and the read returns an error or fewer bytes | as a failed read | A read failure, tried again like the row above: nothing says the file is damaged |
+| The key file is 64 bytes and the read returns an error or fewer bytes | up to 3 | A read failure, tried again as in the two "the read fails" rows: nothing says the file is damaged |
+| During a wait someone runs `sshd start` or `sshd stop` | 1 or 2 | Autostart gives way and makes no further attempt: `[SSHD] autostart: gave way after N attempt(s): ...`. sshd stays as that command left it (stopped, or listening on the port it named) |
+| The network goes down before an attempt (`net stop`, a failed `net restart`) | 0, 1 or 2 | No further attempt: `[SSHD] autostart: not started: the network went down while autostart waited ...`. No listener is made on a stack that is down |
 | Jitter-only boot entropy (#1648) | 0 or 1 | Refused, never retried: waiting adds no seed. Autostart checks it before the first attempt; if the class drops while a new key is made, that attempt is the only one |
 
 Only that one failure is retried, by its own codes: `HOST_KEY_E_LOAD` (the
@@ -249,16 +251,30 @@ Those commands run under the shell mutation lock, and each autostart attempt
 never run at once; the lock is released before each wait. The other side of
 that: autostart waits for a `mutates` command that a telnet session is
 running at that moment, so the 400 ms above is the retry's own share, and the
-console prompt can come later than that. An attempt that
-follows such a command sees its result: sshd already listening on the same
-port counts as started, on another port autostart reports
-`sshd_start failed (-2)`, and a key regenerated in between is the key that
-loads. Two callers of `net_init()` are outside that lock and are tracked in
+console prompt can come later than that.
+
+A later attempt does not undo what was typed during the wait before it.
+`sshd_start()` and `sshd_stop()` each advance a counter
+(`sshd_lifecycle_generation()`); before its second and third attempt, under
+the lock, autostart compares the counter with its value after its own last
+attempt and ends if it moved, so an `sshd stop` stays a stop and an
+`sshd start <port>` stays on that port. Under the same lock, before every
+attempt (the first too: the lock is free between autostart's `net_init()`
+and its first attempt), it checks that the network is still initialised
+(`net_is_initialized()`), and ends if not; a `net restart` that worked is
+not a reason to stop.
+`sshd regenerate-host-key` stops the listener through `sshd_stop()`, so
+autostart gives way to it as well; `sshd start` then loads the new key.
+
+The lock orders autostart and the shell commands that take it, and nothing
+else. Two callers of `net_init()` are outside it and are tracked in
 #1893: Lua's `slm.telnetd_start()` and `slm.telemetryd_start()` from the
 non-admin `lua` command, and `iperf3d_autostart()` in an image built with
 `NET_IPERF3D_AUTOSTART`. `net_init()` restarts the listeners that `net down`
-stopped, sshd among them, so these can start sshd without the lock. The production image has no trace of the two
-test hooks of this path (the replaced wait and the attempt hook): they are
+stopped, sshd among them, so these can start sshd without the lock (that
+start advances the counter, so a waiting autostart still gives way to it).
+The production image has none of the test entry points of this path (the
+replaced wait, the attempt hook and `sshd_autostart_test_start()`): they are
 compiled in test kernels only (`ENABLE_BOOT_TESTS`). The
 other items of #1719 (the `cp` temp-file cases and two smaller ones) are not
 done.
@@ -542,14 +558,14 @@ host-key fingerprint.
 | Test | Suite size | Scope |
 |---|---|---|
 | `kernel/tests/test_rng.c` | 19 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test; boot entropy class (all-zero and short seeds jitter-only, the 32 B threshold, TRNG failure demotion), the refusal lines and the forced jitter-only class (#1648) |
-| `kernel/tests/test_sshd.c` | 32 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355); `adduser`, `passwd` and `deluser` are refused in a network session, in a session with sshd's own I/O and in a task without a session, change nothing there, and work on the console session (once with a pool session standing in for the console so that the replies can be read, once with the task bound to the live console session); the sshd-I/O case also passes with the shell mutation lock held by the test's task, as under `ktest`; both verbs refuse the three bad name forms and take a valid name (#1518, NET-7) |
+| `kernel/tests/test_sshd.c` | 34 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355); `adduser`, `passwd` and `deluser` are refused in a network session, in a session with sshd's own I/O and in a task without a session, change nothing there, and work on the console session (once with a pool session standing in for the console so that the replies can be read, once with the task bound to the live console session); the sshd-I/O case also passes with the shell mutation lock held by the test's task, as under `ktest`; both verbs refuse the three bad name forms and take a valid name (#1518, NET-7). The user-management tests keep the password file they find and put it back byte for byte, and the session tests free only the connection slots they took themselves, so accounts and a client's connection survive a `ktest` run on a board (each checked by its own test) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
 | `kernel/tests/test_passwd.c` | 11 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour; `passwd_adduser` and `passwd_set` refuse a name that is empty, starts with `#` or has a `:` or a control character, and write nothing (NET-7) |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
-| `kernel/tests/test_sshd_hostkey_retry.c` | 15 cases | Autostart's start step with the block device under `/mnt/files` failing every read (#1719): the read works after one or two failed attempts and sshd starts with the stored key; three failures leave sshd down after 3 attempts and 2 waits of 200 ms; a missing key, a damaged key and both entropy refusals get one attempt and no wait; the key file is never replaced. A 64-byte key whose read comes back short is a read failure and is retried; a key of the wrong size is damaged without its bytes being read. Each attempt holds the shell mutation lock and each wait does not. `sshd_autostart()` itself, enabled by `sshd.conf`, listens with the stored key after two failed reads (two waits) and after none. The fixture puts the key, its `.pub` and `sshd.conf` back byte for byte (checked by its own test); the tests are skipped by name without a NIC driver, without carrier or with sshd already running. Runs after the network suites, since it starts sshd |
+| `kernel/tests/test_sshd_hostkey_retry.c` | 23 cases | Autostart's start step with the block device under `/mnt/files` failing every read (#1719): the read works after one or two failed attempts and sshd starts with the stored key; three failures leave sshd down after 3 attempts and 2 waits of 200 ms; a missing key, a damaged key and both entropy refusals get one attempt and no wait; the key file is never replaced. A 64-byte key whose read comes back short is a read failure and is retried; a key of the wrong size is damaged without its bytes being read. Each attempt holds the shell mutation lock and each wait does not. `sshd_autostart()` itself, enabled by `sshd.conf`, listens with the stored key after two failed reads (two waits) and after none. An `sshd stop` typed during the first or the second wait stays a stop, an `sshd start` on another port during a wait keeps that port, a network taken down during a wait gets no listener, and after a `net restart` that works during a wait autostart goes on and listens (the wait hook runs the command, as a telnet session would). The fixture puts the key, its `.pub` and `sshd.conf` back byte for byte, leaves no `.pub` where the key had none and wipes its own copy of the private key (checked by its own test); when the suite ends it shuts down a network stack only if the fixture initialised it (its own test), a failed `net_init()` is a skip only without a NIC driver or without carrier (its own test), and the fixture leaves alone an sshd that `net_init()` restores (a listener `net stop` had stopped), key included (its own test). Three tests (network down, network restart, restored listener) take the stack down and up again whoever initialised it, which aborts every TCP connection: they are skipped by name while a telnet session is open, so a telnet session that types `ktest` is not cut off (a telemetry client or an iperf3 transfer is; run them from the serial console). All tests are skipped by name with sshd running or an SSH session open, and, where the fixture has to bring the network up itself, without a NIC driver or without carrier. Runs after the network suites, since it starts sshd |
 
-114 cases. They are built only with `NET_SSHD=ON`: run them with
+124 cases. All but `test_rng.c` (run in every ARM64 test kernel; compiled but not run on x86-64) are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
 CMake; the suite takes longer than the default one, since real scrypt is slow under
 TCG, and has the same 600 s limit). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and
@@ -634,4 +650,4 @@ removed in ADR 0018) and `pi-5-2`:
 
 ---
 
-*Last updated: 26 December 2026*
+*Last updated: 27 December 2026*

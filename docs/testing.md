@@ -797,6 +797,28 @@ index makes the run enter every suite (slower, still correct) and says so.
 Suite code outside `RUN_TEST` (setup lines, `migrate_spin_cleanup()` at the
 end of the scheduler suite) runs once per pass in the selected suites.
 
+**One run at a time.** The harness holds a single-run guard from the start
+of a run (the boot run, or one `ktest`) to its end. Some tests release the
+shell mutation lock while they wait, so a second session can get as far as
+typing `ktest` during a run: it prints `ktest: busy: another test run is in
+progress`, returns an error and touches neither the filter, the statistics
+nor Unity's state (`test_ktest_refuses_second_run`).
+
+**Test code in production images.** The files under `kernel/tests/` are
+compiled and linked into production kernels as well as test kernels, and
+nothing removes the unused functions (#1777). A production kernel never
+calls them: the boot run (`kernel/src/main.c`) and
+`test_harness_register_shell()`, which registers `ktest`
+(`kernel/src/shell.c`), are called only under `ENABLE_BOOT_TESTS`, so a
+production shell has no `ktest` command. Code that a production path does
+consult (a replaced wait, a hook pointer, an entry point that starts a
+service) must itself be compiled under `ENABLE_BOOT_TESTS`;
+`sshd_autostart_test_start()` and the hooks of `sshd_autostart.c` and
+`host_key.c` are. One older hook is not yet:
+`shell_io_ssh_test_set_locked_write_limit_ms()`
+(`kernel/net/ssh/shell_io_ssh.c`) sets a limit that the production write
+path reads; nothing in a production image calls it (noted on #1777).
+
 **How each hardware boot path passes it.** Jetson cannot pass a command
 line without changing the board: its only boot path, UEFI-direct, boots
 `SLMOS.efi` with the firmware's device tree. Use the build-time filter
@@ -1581,4 +1603,4 @@ prints a fault dump ([Fault Dumps](#fault-dumps)).
 
 ---
 
-*Last updated: 23 December 2026*
+*Last updated: 27 December 2026*

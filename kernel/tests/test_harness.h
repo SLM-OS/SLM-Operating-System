@@ -9,6 +9,8 @@
 
 #include "unity.h"
 
+#include <stdbool.h>
+
 /*
  * Initialize the test harness.
  * Must be called before running any tests.
@@ -25,6 +27,15 @@ int test_harness_run_all(void);
  * binding afterwards exactly as it was before (no binding included). What
  * `ktest` runs its tests through (#1518). */
 int test_harness_run_keeping_session(int (*run)(void));
+
+/* One run at a time: true while the boot run or a `ktest` is in progress.
+ * A `ktest` typed meanwhile returns TEST_HARNESS_KTEST_BUSY and leaves the
+ * filter, its statistics and Unity's state alone. */
+#define TEST_HARNESS_KTEST_BUSY 2
+bool test_harness_run_busy(void);
+
+/* The `ktest` command's handler, for the test of that refusal. */
+int test_harness_ktest(int argc, char *argv[]);
 
 /* ============================================================================
  * Test Suite Declarations
