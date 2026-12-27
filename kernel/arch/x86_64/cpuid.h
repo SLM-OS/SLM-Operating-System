@@ -20,6 +20,7 @@
 
 #if defined(PLATFORM_X86_64)
 
+#include <stdbool.h>
 #include <stdint.h>
 
 static inline void x86_cpuid(uint32_t leaf,
@@ -29,6 +30,15 @@ static inline void x86_cpuid(uint32_t leaf,
     __asm__ volatile("cpuid"
                      : "=a"(*eax), "=b"(*ebx), "=c"(*ecx), "=d"(*edx)
                      : "a"(leaf), "c"(0));
+}
+
+/* CPUID.01H:ECX[31] is 0 on every real CPU; hypervisors set it, and so does
+ * QEMU's emulation (TCG). */
+static inline bool x86_in_virtual_machine(void)
+{
+    uint32_t eax, ebx, ecx, edx;
+    x86_cpuid(1, &eax, &ebx, &ecx, &edx);
+    return (ecx & (1u << 31)) != 0;
 }
 
 #endif  /* PLATFORM_X86_64 */
