@@ -1,0 +1,14 @@
+# sha256 of the board images of this round. head = 35c9c2625, main = 02eaf7c81, arm3 = 8b0175b8a
+# (35c9c2625 with arm3-no-kernel-ssbs-clear.diff applied; a local commit, never pushed).
+# testA/testB: test kernels with TEST_FILTER (first 16 and last 4 of the 20 tests); ubench: USER_BENCH=ON.
+b482b331076689b836f114ea511cfa57dd3b857887be071f7faf87cd63582ce2  build/r3-jetson-arm3/slmos.bin
+35e31ab5974017cd92edafb910dedf868d9cfbae6e124bf94b9957d289b8cad1  build/r3-jetson-head/slmos.bin
+307e18bc17e6c0e409a85692742f061707a3787f0c7bcb53cfd939b667082951  build/r3-jetson-main/slmos.bin
+94913fa84111729b26167b289d11d1079dff65fdc95d5e45bc7de6112e8e3778  build/r3-jetson-testA/slmos.bin
+f3e14bb76ebbe708da589d534620723d01119750c1887571dc6dfebb1d407f4f  build/r3-jetson-testB/slmos.bin
+6f48f9cf9d8305eff8a35d3d571bbb61acf7640e51efdd7e5e633b6db1e0cfc3  build/r3-jetson-ubench/slmos.bin
+b42749a09164731ffe226ca769f4033e7a4435cc8424d52f9b47b382a59f0291  build/r3-pi5-head/slmos.bin
+1d8d497fdcc821d2585f0e9c802fe23561dca37118452fb7b0509ec90c718289  build/r3-pi5-main/slmos.bin
+f8d15a23d581cab1dcdc2f09e68d1971811339e9d0b61f808cb870bc235ee396  build/r3-pi5-testA/slmos.bin
+3e19b2e2f76078a8c090471ce3ee825b2671753367f2e1795a2486f513f27541  build/r3-pi5-testB/slmos.bin
+617749e80847ce4e096b62bc28ccbc0e801560cf71965909eb545960a2a78218  build/r3-pi5-ubench/slmos.bin
