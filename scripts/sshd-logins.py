@@ -423,12 +423,21 @@ def self_test():
         a.__dict__.update(kw)
         return a
 
-    def stand_in(right_seconds, wrong):
+    def stand_in(right_seconds, wrong, raise_late=False):
+        # raise_late: the guesses are denied as in a good run, and one
+        # raises while the last timed login is still open, so that a failed
+        # thread is the only thing wrong with the run.
+        state = {"right": 0, "late": False}
+
         def fn(args, password, tmp, tag, timeout):
             if password == args.password:
+                state["right"] += 1
                 time.sleep(0.05)
+                if raise_late and state["right"] == 2 * args.timed:
+                    state["late"] = True
+                    time.sleep(0.2)
                 return ("ok", right_seconds, "")
-            if wrong == "raise":
+            if wrong == "raise" or state["late"]:
                 raise RuntimeError("stand-in failure")
             time.sleep(0.01)
             return (wrong, 0.01, "")
@@ -442,6 +451,13 @@ def self_test():
         slow_alone = run_guess(args_for(), None, stand_in(61.0, "denied"))
         thread_fails = run_guess(args_for(), None, stand_in(1.0, "raise"))
         not_checked = run_guess(args_for(), None, stand_in(1.0, "other"))
+    late_out = io.StringIO()
+    with contextlib.redirect_stdout(late_out):
+        late_raise = run_guess(args_for(), None,
+                               stand_in(1.0, "denied", raise_late=True))
+    late_why = [ln for ln in late_out.getvalue().splitlines()
+                if ln.startswith("guess: ")]
+    with contextlib.redirect_stdout(quiet):
         rounds_ok = run_rounds(args_for(), None, stand_in(1.0, "denied"))
         rounds_slow = run_rounds(args_for(), None, stand_in(61.0, "denied"))
 
@@ -452,6 +468,10 @@ def self_test():
     check("run_guess: a login alone reported as 61 s fails", not slow_alone)
     check("run_guess: a guessing thread that raises fails", not thread_fails)
     check("run_guess: guesses that are never denied fail", not not_checked)
+    check("run_guess: a guessing thread that raises late fails, and for "
+          "that reason alone",
+          not late_raise and len(late_why) >= 1 and
+          all("thread failed" in ln for ln in late_why))
     check("run_rounds: logins within the limit pass", rounds_ok)
     check("run_rounds: logins reported as 61 s fail", not rounds_slow)
     check("run_rounds: a login thread that raises fails", not rounds_fail)
