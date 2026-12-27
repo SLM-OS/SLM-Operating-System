@@ -373,6 +373,7 @@ mod tests {
         let idx = registered(b"fsm-name", ComponentState::Loaded, 0);
         let mut twin = ComponentInfo::new();
         twin.set_name(b"fsm-name");
+        twin.state = ComponentState::Loaded;
         assert!(register(twin.clone()).is_err());
         unregister(idx).unwrap();
         let again = register(twin).expect("the name is free again");
