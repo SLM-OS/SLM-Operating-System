@@ -4,13 +4,13 @@
  * Platform-specific hardware addresses and configuration.
  * Select platform at build time via CMake or Makefile.
  *
- * NOTE: DTB parsing (kernel/src/dtb.c) runs at boot, but the defines
- * below remain authoritative for RAM/UART/GIC/timer addresses: no
- * driver or MM code reads those from the DTB. What the DTB does supply:
- * the CPU count (kernel/sched/smp.c), memory reservations
+ * NOTE: the defines below are the only source of the RAM window, UART,
+ * GIC, timer and (on ARM64) CPU count (#1867); nothing looks for them in
+ * the device tree. What the DTB does supply: memory reservations
  * (dtb_get_memreserves in pmm.c), /chosen entropy and bootargs (rng.c,
  * main.c), and properties a few drivers read from the raw blob
- * (macb.c MAC address, xhci.c).
+ * (macb.c MAC address, xhci.c). x86-64 has no DTB: its RAM end comes from
+ * the boot loader's memory map and its CPU count from the ACPI MADT.
  */
 
 #ifndef PLATFORM_H
@@ -59,7 +59,7 @@
 #define TIMER_IRQ           30              /* PPI 14 — NS Phys Timer (CNTP_*_EL0) */
 
 /* CPU configuration */
-#define CPU_MAX             4               /* QEMU default */
+#define CPU_MAX             4               /* the Makefile's -smp; not read from QEMU */
 
 #endif /* PLATFORM_QEMU_VIRT */
 

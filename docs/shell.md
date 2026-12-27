@@ -196,7 +196,7 @@ empty again after one
 | `cpu` | All | Per-CPU state (`online`, `offline`, `retired`); on Jetson also the clock each core asks for and the speed measured |
 | `cpu ndiv <9-135>` | Jetson | Diagnostic: set every core's clock multiplier (MHz = 12.8 × NDIV) and switch to manual [clock mode](#clocks-jetson). Lasts until `clocks auto`, `clocks fixed` or a reboot |
 | `cpu resurrect <n>` | Pi 5 | Restart a secondary CPU that stopped. A supervisor does this on its own (`kernel/sched/cpu_supervisor.c`). Not one that is `retired`: it died three times within an hour, or with a scheduler lock held ([smp.md](smp.md)) |
-| `dtb` | All | Device tree values in use |
+| `dtb` | All | What was read from the device tree, and the `platform.h` constants in use, each labelled with its source |
 | `ipc` | All | Message queue and shared buffer counters |
 | `mem [buddy [order] \| heapmax-reset]` | All | Page allocator and Rust heap; `buddy` shows the free lists, `heapmax-reset` clears the longest recorded heap-lock hold (recorded in `HEAP_STATS=ON` and test images only) |
 | `rng [status \| stats \| selftest \| read [n]]` | All | Random number generator state, self-test, or up to 1024 bytes |
@@ -365,7 +365,7 @@ model. `list`, `info`, `unload` and `swap` manage loaded models.
 | `model profile <on\|off\|reset\|show>` | Time per operator |
 | `model use-gpu <name\|idx> <on\|off>` | Allow the GPU for this model. `gpu use inference on` is needed too |
 | `model pin`, `model unpin` | Protect a model from eviction, or stop protecting it |
-| `model preload`, `preload-wait`, `preload-status` | Background load |
+| `model preload`, `preload-wait`, `preload-status` | Background load, up to four at once. A preloaded file is known by its absolute path. `preload-status` lists each slot's model. `kill` of a `preload_<slot>` task waits until its load stops, then the slot shows `failed` (`its task was killed`) and the model can be loaded again; a load that was past its last check ends as if there had been no `kill`, and one that outlasts the wait ends later (the `kill` says that it is pending). A finished slot is taken for a later load when no slot is free, the oldest first |
 | `model stats`, `pools`, `gpu`, `engines`, `meta <name>` | State |
 | `model launch <name>` | Start a component that serves the model |
 

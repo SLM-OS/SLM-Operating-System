@@ -16,6 +16,8 @@
  */
 
 #include "component.h"
+#include "kill_defer.h"
+#include "model_preload.h"
 #include "task.h"
 #include "sched.h"
 #include "slm_ffi.h"
@@ -60,6 +62,24 @@ struct component_task_ctx {
     int component_idx;
     uint32_t task_id;
 };
+
+/* The token (kill_defer.h) of the task that serves the echo mailbox, 0 for
+ * none. The task clears it when it stops listening; a killed one is told by
+ * its token (#1871). */
+static uint64_t echo_task;
+
+static bool echo_serves(uint64_t token)
+{
+    return token != 0u && __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE) == token &&
+           !kill_defer_task_gone(token);
+}
+
+/* The echo task `self` stops listening. Leaves a later one's mark alone. */
+static void echo_stop_serving(uint64_t self)
+{
+    __atomic_compare_exchange_n(&echo_task, &self, 0u, false, __ATOMIC_RELEASE,
+                                __ATOMIC_RELAXED);
+}
 
 extern void msg_router_unsubscribe_all(int component_idx);
 
@@ -157,53 +177,195 @@ static void counter_service_entry(void *arg)
  * Demonstrates inter-component communication.
  * ============================================================================ */
 
-/* Simple shared mailbox for echo service (avoids IPC queue complexity).
+/* Simple shared mailbox for echo service (avoids IPC queue complexity): one
+ * message, for one echo task.
  *
- * Cross-CPU synchronisation is provided by the __atomic_*(ready, ack)
- * accesses below — the data[] field is written before the
- * __ATOMIC_RELEASE store on `ready`, and the receiver sees a
- * consistent buffer via the __ATOMIC_ACQUIRE load. The `volatile`
- * qualifiers below are NOT load-bearing for ordering (the atomics
- * are); they are kept solely as visual cues that this struct is
- * touched from multiple contexts. */
+ *   ECHO_EMPTY --sender--> ECHO_WAITS --echo task--> ECHO_PRINTS --echo task-->
+ *   ECHO_ANSWERED --sender--> ECHO_EMPTY
+ *
+ * A sender can take its message back only from ECHO_WAITS, so nothing is
+ * printed after its sender gave up. The next message has to wait until the
+ * sender of the last one has seen the answer (or is gone), so no answer is
+ * lost. A message whose echo task is gone may be replaced: its sender then
+ * finds another number. All of it under echo_lock. */
+enum echo_state { ECHO_EMPTY = 0, ECHO_WAITS, ECHO_PRINTS, ECHO_ANSWERED };
+
+static DEFINE_SPINLOCK(echo_lock);
 static struct {
-    volatile uint32_t ready;       /* atomic: 1 = message available */
-    volatile uint32_t ack;         /* atomic: 1 = message consumed */
+    enum echo_state state;
+    uint64_t receiver;      /* token of the echo task it is for */
+    uint64_t sender;        /* token of the task that sent it */
+    uint64_t number;        /* of this message; never 0 for one put in */
+    uint32_t count;         /* messages printed since boot */
     char data[64];
 } echo_mailbox;
 
-/* Echo service running flag */
-static volatile int echo_running;
+/* The echo task `self` takes the message that waits for it, to print it: its
+ * number, or 0 if none waits. */
+static uint64_t echo_take(uint64_t self, char data[sizeof(echo_mailbox.data)])
+{
+    uint64_t number = 0;
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    if (echo_mailbox.state == ECHO_WAITS && echo_mailbox.receiver == self) {
+        number = echo_mailbox.number;
+        echo_mailbox.state = ECHO_PRINTS;
+        for (size_t i = 0; i < sizeof(echo_mailbox.data); i++) {
+            data[i] = echo_mailbox.data[i];
+        }
+    }
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return number;
+}
+
+/* The echo task has printed message `number`. */
+static void echo_answer(uint64_t number)
+{
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    echo_mailbox.count++;
+    if (echo_mailbox.state == ECHO_PRINTS && echo_mailbox.number == number) {
+        echo_mailbox.state = ECHO_ANSWERED;
+    }
+    spin_unlock_irqrestore(&echo_lock, flags);
+}
+
+/* Put `message` in for the echo task that runs now: 1, with the message's
+ * number. 0 if the mailbox is in use, -1 if no echo task runs. */
+static int echo_put(const char *message, uint64_t *number)
+{
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    const uint64_t to = __atomic_load_n(&echo_task, __ATOMIC_ACQUIRE);
+    int rc = -1;
+    if (echo_serves(to)) {
+        bool in_use = false;
+        switch (echo_mailbox.state) {
+        case ECHO_EMPTY:
+            break;
+        case ECHO_WAITS:
+        case ECHO_PRINTS:
+            in_use = echo_serves(echo_mailbox.receiver);
+            break;
+        case ECHO_ANSWERED:
+            in_use = !kill_defer_task_gone(echo_mailbox.sender);
+            break;
+        }
+        rc = in_use ? 0 : 1;
+    }
+    if (rc == 1) {
+        size_t len = 0;
+        while (message[len] && len < sizeof(echo_mailbox.data) - 1u) {
+            echo_mailbox.data[len] = message[len];
+            len++;
+        }
+        echo_mailbox.data[len] = '\0';
+        echo_mailbox.receiver = to;
+        echo_mailbox.sender = kill_defer_task_token();
+        echo_mailbox.state = ECHO_WAITS;
+        *number = ++echo_mailbox.number;
+    }
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return rc;
+}
+
+/* What became of the caller's message `number`: 1 printed, 0 nothing yet, -1
+ * its echo task ended first, and with `give_up` -2: it still waited and was
+ * taken back. Except for 0 the caller is done with the mailbox. */
+static int echo_result(uint64_t number, bool give_up)
+{
+    int rc = -1;
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    if (echo_mailbox.number == number) {
+        if (echo_mailbox.state == ECHO_ANSWERED) {
+            rc = 1;
+        } else if (echo_serves(echo_mailbox.receiver)) {
+            rc = give_up && echo_mailbox.state == ECHO_WAITS ? -2 : 0;
+        }
+        if (rc != 0) {
+            echo_mailbox.state = ECHO_EMPTY;
+        }
+    }
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return rc;
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+bool component_echo_unread_for_test(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    const bool unread = echo_mailbox.state == ECHO_WAITS && echo_serves(echo_mailbox.receiver);
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return unread;
+}
+
+uint32_t component_echo_count_for_test(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&echo_lock);
+    const uint32_t count = echo_mailbox.count;
+    spin_unlock_irqrestore(&echo_lock, flags);
+    return count;
+}
+
+static void (*echo_hook)(enum component_echo_point);        /* __atomic access only */
+
+void component_echo_hook_for_test(void (*hook)(enum component_echo_point))
+{
+    __atomic_store_n(&echo_hook, hook, __ATOMIC_RELEASE);
+}
+
+static void echo_test_point(enum component_echo_point at)
+{
+    void (*hook)(enum component_echo_point) = __atomic_load_n(&echo_hook, __ATOMIC_ACQUIRE);
+    if (hook) {
+        hook(at);
+    }
+}
+#endif
+
+/* Print the message that waits for the echo task `self`, if there is one:
+ * 1, or 0. -1 if the task is being killed. A kill waits until the message is
+ * printed and answered, so its sender is told what happened. */
+static int echo_serve(uint64_t self, int msg_num)
+{
+    char data[sizeof(echo_mailbox.data)];
+    if (!kill_defer_enter_unforced()) {
+        return -1;
+    }
+    const uint64_t number = echo_take(self, data);
+    if (number != 0u) {
+#if defined(ENABLE_BOOT_TESTS)
+        echo_test_point(COMPONENT_ECHO_PRINTS);
+#endif
+        uart_printf("[echo] Received: \"%s\" (msg #%d)\n", data, msg_num);
+        echo_answer(number);
+    }
+    kill_defer_exit_unforced();
+    return number != 0u ? 1 : 0;
+}
 
 static void echo_service_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
     extern void sleep_ms(uint32_t ms);
+    const uint64_t self = kill_defer_task_token();
 
     if (component_set_own_state((uint32_t)comp_idx, COMPONENT_RUNNING) != 0) {
-        echo_running = 0;       /* set by the start */
+        echo_stop_serving(self);        /* set by the start */
         return;
     }
-    echo_running = 1;
     uart_printf("[echo] Started (component %d), listening for messages...\n", comp_idx);
 
     int msgs_received = 0;
-    int idle_polls = 0;
 
     /* Poll shared mailbox for messages using yield() instead of sleep_ms().
      * Use hardware counter for time-based timeout (60 seconds). */
     uint64_t _hw_start = hw_timeout_start();
     while (!hw_timeout_expired(_hw_start, 60) && component_keep_running((uint32_t)comp_idx)) {
-        if (__atomic_load_n(&echo_mailbox.ready, __ATOMIC_ACQUIRE)) {
-            echo_mailbox.data[63] = '\0';
+        const int served = echo_serve(self, msgs_received + 1);
+        if (served < 0) {
+            return;             /* being killed; echo_serves() tells by the token */
+        }
+        if (served > 0) {
             msgs_received++;
-            idle_polls = 0;
-            uart_printf("[echo] Received: \"%s\" (msg #%d)\n",
-                        (const char *)echo_mailbox.data, msgs_received);
-            __atomic_store_n(&echo_mailbox.ready, 0, __ATOMIC_RELEASE);
-            __atomic_store_n(&echo_mailbox.ack, 1, __ATOMIC_RELEASE);
         } else {
-            idle_polls++;
             yield();
         }
     }
@@ -214,7 +376,7 @@ static void echo_service_entry(void *arg)
 
     uart_printf("[echo] Done (%d messages)\n", msgs_received);
     component_set_own_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
-    echo_running = 0;
+    echo_stop_serving(self);
 }
 
 /* ============================================================================
@@ -757,6 +919,33 @@ static int spawn_claimed(const struct builtin_component *bc, const char *name)
         component_unregister((uint32_t)existing);
     }
 
+    /* Preload model if component manifest declares one. Before the component
+     * is registered: this can sleep, and an entry without a task could be
+     * unregistered and its slot reused meanwhile.
+     *
+     * #64: loaded here, in this task, unless it is loaded already or a `model
+     * preload` of it is under way (then this waits for it). For the built-in
+     * MNIST (26 KB, <1 ms) a background task has no measurable benefit; a
+     * script can preload a larger model before component_run. */
+    if (bc->model_name) {
+        const int model_idx = model_load_now(bc->model_name, 2000);
+        if (model_idx == MODEL_PRELOAD_WAIT_TIMEOUT || model_idx == MODEL_PRELOAD_WAIT_BUSY) {
+            /* A load of its own would make a second copy (#1869), and without
+             * the model the component would end at once. */
+            uart_printf("[WARN] Model '%s' is not loaded yet: %s not started, "
+                        "try again once `model preload-status` shows no load\n",
+                        bc->model_name, bc->name);
+            return -1;
+        }
+        if (model_idx < 0) {
+            uart_printf("[WARN] Model '%s' did not load: %s not started\n",
+                        bc->model_name, bc->name);
+            return -1;
+        }
+        uart_printf("[component] Model '%s' ready (idx %d) for %s\n",
+                    bc->model_name, model_idx, bc->name);
+    }
+
     /* Register in component system */
     int comp_idx = component_register(bc->name, bc->version, bc->type, bc->priority);
     if (comp_idx < 0) {
@@ -767,54 +956,6 @@ static int spawn_claimed(const struct builtin_component *bc, const char *name)
     if (component_transition((uint32_t)comp_idx, 0u, COMPONENT_INITIALIZING) != 0) {
         uart_printf("Component '%s' was unregistered while it started\n", name);
         return -1;
-    }
-
-    /* Preload model if component manifest declares one.
-     *
-     * #64: check if the model is already loaded first. If not, load it
-     * synchronously — the async preload path (`model preload <name>`)
-     * can be used by Lua scripts or shell commands to pre-warm the
-     * registry before component_run so this load is a no-op. For the
-     * built-in MNIST (26 KB, <1 ms), synchronous loading is fast enough
-     * that deferring to a background task adds complexity without
-     * measurable benefit. True async is available via the shell/Lua
-     * `model preload` command for future large models. */
-    if (bc->model_name) {
-        int model_idx = rust_model_find(bc->model_name);
-        if (model_idx < 0) {
-            /* #64: check if an async preload is in-flight for this
-             * model before falling back to synchronous loading. If a
-             * Lua script or shell command already kicked off `model
-             * preload <name>`, waiting is cheaper than re-loading. */
-            extern int model_preload_wait(const char *name, uint32_t timeout_ms);
-            int wait_idx = model_preload_wait(bc->model_name, 2000);
-            if (wait_idx >= 0) {
-                model_idx = wait_idx;
-                uart_printf("[component] Model '%s' ready via async preload "
-                            "(idx %d) for %s\n",
-                            bc->model_name, model_idx, bc->name);
-            } else {
-                /* Not in-flight — fall back to synchronous load. */
-                const char *mn = bc->model_name;
-                bool is_mnist = (mn[0]=='m' && mn[1]=='n' && mn[2]=='i' &&
-                                 mn[3]=='s' && mn[4]=='t' && mn[5]=='\0');
-                if (is_mnist) {
-                    model_idx = rust_model_load_builtin_mnist();
-                }
-                if (model_idx >= 0) {
-                    uart_printf("[component] Preloaded model '%s' (idx %d) "
-                                "for %s\n",
-                                bc->model_name, model_idx, bc->name);
-                } else {
-                    uart_printf("[WARN] Failed to preload model '%s' for %s\n",
-                                bc->model_name, bc->name);
-                }
-            }
-        } else {
-            uart_printf("[component] Model '%s' already loaded (idx %d) "
-                        "for %s\n",
-                        bc->model_name, model_idx, bc->name);
-        }
     }
 
     /* The cleanup ctx is heap-allocated per task so each task carries its own
@@ -865,14 +1006,10 @@ static int spawn_claimed(const struct builtin_component *bc, const char *name)
 #endif
     swap_state_bind(bc, task_id);
 
-    /* Pre-initialize echo service state (before task starts). Use atomics
-     * so the new task sees `echo_running == 1` via an acquire pairing with
-     * the release store below, and so any later `__atomic_load_n(&ready)`
-     * on the sender side is guaranteed to observe the zero init. */
+    /* Before the task starts. A message for an earlier echo task stays in the
+     * mailbox, where it counts for nothing. */
     if (bc->entry == echo_service_entry) {
-        __atomic_store_n(&echo_mailbox.ready, 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&echo_mailbox.ack, 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&echo_running, 1, __ATOMIC_RELEASE);
+        __atomic_store_n(&echo_task, kill_defer_token_of(task), __ATOMIC_RELEASE);
     }
     if (bc->entry == digit_classifier_entry) {
         __atomic_store_n(&digit_classifier_exit_requested, 0u, __ATOMIC_RELEASE);
@@ -979,45 +1116,44 @@ int component_stop(const char *name)
  */
 int component_send_echo(const char *message)
 {
-    if (!echo_running) {
-        uart_printf("Echo service not running\n");
-        return -1;
-    }
-
-    /* Copy message to shared mailbox with plain stores. Ordering against
-     * the consumer is established by the explicit release fence below,
-     * which makes every preceding store (data bytes + ack=0) globally
-     * visible before the relaxed ready=1 store. `volatile` alone does
-     * not provide this guarantee under the C memory model. */
-    size_t len = 0;
-    while (message[len] && len < 63) {
-        echo_mailbox.data[len] = message[len];
-        len++;
-    }
-    echo_mailbox.data[len] = '\0';
-
-    /* Clear the stale ack before arming ready. Relaxed is fine — the fence
-     * below covers ordering. */
-    __atomic_store_n(&echo_mailbox.ack, 0, __ATOMIC_RELAXED);
-
-    /* Publish: release fence + relaxed store on ready. Paired with the
-     * consumer's `__atomic_load_n(&ready, __ATOMIC_ACQUIRE)` in
-     * echo_service_entry. */
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    __atomic_store_n(&echo_mailbox.ready, 1, __ATOMIC_RELAXED);
-
-    /* Both shell and echo are IDLE priority — yield() round-robins between them */
+    uint64_t number = 0;
+    int put = 0;
+#if defined(ENABLE_BOOT_TESTS)
+    echo_test_point(COMPONENT_ECHO_LOOKS);
+#endif
     uint64_t send_start = hw_timeout_start();
-    while (!hw_timeout_expired(send_start, 5)) {
-        if (__atomic_load_n(&echo_mailbox.ack, __ATOMIC_ACQUIRE)) {
+    for (;;) {
+        /* Late, a message that is being printed is still waited for. */
+        const bool late = hw_timeout_expired(send_start, 5);
+        if (put == 0 && !late) {
+            put = echo_put(message, &number);
+#if defined(ENABLE_BOOT_TESTS)
+            if (put > 0) {
+                echo_test_point(COMPONENT_ECHO_SENT);
+            }
+#endif
+        }
+        if (put < 0) {
+            uart_printf("Echo service not running\n");
+            return -1;
+        }
+        const int result = put > 0 ? echo_result(number, late) : late ? -2 : 0;
+        if (result > 0) {
             uart_printf("Message delivered to echo service\n");
             return 0;
         }
-        yield();
+        if (result == -2) {
+            uart_printf("Echo service did not acknowledge (5s timeout)\n");
+            return -1;
+        }
+        if (result < 0) {
+            uart_printf("Echo service ended before it printed the message\n");
+            return -1;
+        }
+        /* Not yield(): that would keep the echo task (IDLE) off this CPU if
+         * the sender's priority is higher. */
+        task_sleep_ms(1);
     }
-
-    uart_printf("Echo service did not acknowledge (5s timeout)\n");
-    return -1;
 }
 
 /*

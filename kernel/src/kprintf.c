@@ -22,6 +22,7 @@
 #include "string.h"
 #include "fault_dump.h"
 #include "lockdep_gpu_uart.h"
+#include "smp.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -33,6 +34,24 @@
  * length, and an ordinary printer stops waiting for it once the dump's
  * holder has printed nothing for FAULT_DUMP_STALL_MS. */
 static DEFINE_SPINLOCK(uart_lock);
+/* The CPU that holds it (id + 1), 0 for none. Written by the holder only,
+ * with IRQs masked, so a CPU always reads its own id or another value. */
+static volatile uint32_t uart_lock_owner;
+
+static inline bool uart_lock_try(void)
+{
+    if (!spin_trylock(&uart_lock)) {
+        return false;
+    }
+    uart_lock_owner = cpu_id() + 1u;
+    return true;
+}
+
+static inline void uart_lock_drop(void)
+{
+    uart_lock_owner = 0;
+    spin_unlock(&uart_lock);
+}
 
 static irq_flags_t uart_lock_ordinary(bool *held);
 
@@ -43,7 +62,7 @@ static irq_flags_t uart_lock_ordinary(bool *held);
 #define UART_UNLOCK_IRQRESTORE() \
     do { \
         if (_uart_held) { \
-            spin_unlock(&uart_lock); \
+            uart_lock_drop(); \
         } \
         irq_restore(_uart_flags); \
     } while (0)
@@ -61,17 +80,23 @@ static inline void kputc(char c)
 
 /* Hold the UART lock for the length of a fault dump. IRQs are already
  * masked. Gives up after wait_ticks of the counter (or if the counter
- * stops moving), so a holder that faulted cannot block the dump. */
+ * stops moving), so a holder that faulted cannot block the dump.
+ * uart_lock_release_mine() gives the lock back when the dump ends, also
+ * when this CPU had it from the print that faulted: the CPU halts next, so
+ * that print never does. */
 bool uart_lock_try_hold(uint64_t wait_ticks, uint64_t (*now)(void));
-void uart_lock_hold_release(void);
+void uart_lock_release_mine(void);
 
 bool uart_lock_try_hold(uint64_t wait_ticks, uint64_t (*now)(void))
 {
+    if (uart_lock_owner == cpu_id() + 1u) {
+        return true;    /* this CPU faulted while printing */
+    }
     const uint64_t t0 = now();
     uint64_t last = t0;
     uint32_t frozen = 0;
     for (;;) {
-        if (spin_trylock(&uart_lock)) {
+        if (uart_lock_try()) {
             return true;
         }
         const uint64_t t = now();
@@ -89,9 +114,11 @@ bool uart_lock_try_hold(uint64_t wait_ticks, uint64_t (*now)(void))
     }
 }
 
-void uart_lock_hold_release(void)
+void uart_lock_release_mine(void)
 {
-    spin_unlock(&uart_lock);
+    if (uart_lock_owner == cpu_id() + 1u) {
+        uart_lock_drop();
+    }
 }
 
 /* Test hook: is the UART lock held right now (by anyone)? */
@@ -126,7 +153,7 @@ static irq_flags_t uart_lock_ordinary(bool *held)
                 return flags;
             }
         }
-        if (spin_trylock(&uart_lock)) {
+        if (uart_lock_try()) {
             *held = true;
             return flags;
         }

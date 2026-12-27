@@ -40,6 +40,7 @@
 
 #include "config.h"
 #include "debug.h"
+#include "pi_mutex.h"
 #include "slm_ffi.h"
 #include "string.h"
 #include "task.h"
@@ -68,7 +69,12 @@ static struct {
     uint32_t depth;
     uint32_t bound_ms;          /* kill_defer_set_bound_ms(); 0: the default */
     uint8_t outer_mutexes;      /* pi_mutexes held when the section opened */
+    uint32_t unforced;          /* depth of kill_defer_enter_unforced(); own use */
 } kd_section[MAX_TASKS];
+
+/* Held by the slot's task while `unforced` is not 0: task_kill() refuses a
+ * task that holds a pi_mutex. Nobody waits for one. */
+static pi_mutex_t kd_no_force[MAX_TASKS];
 
 static uint32_t kd_wait_ms = KILL_DEFER_WAIT_MS;
 
@@ -76,6 +82,7 @@ static uint32_t kd_wait_ms = KILL_DEFER_WAIT_MS;
 static bool kd_hold_claim;
 static bool kd_claim_held;
 static bool kd_ignore_bounds;
+static void (*kd_gone_hook)(void);
 #endif
 
 static inline uint64_t kd_make(uint32_t gen, uint32_t bits)
@@ -112,7 +119,14 @@ static uint64_t kd_request(uint32_t gen, uint32_t bits, uint32_t by)
 }
 
 /* TERMINATED (or being reclaimed) and off its CPU. TERMINATED alone is not
- * enough: the task runs on until its next schedule(). */
+ * enough: the task runs on until its next schedule().
+ *
+ * To ask whether a task of a given generation is gone, call this first and
+ * compare the generation after it. The slot can be reclaimed and reused at any
+ * time: the generation changes before the next task's state is stored, so a
+ * reader that sees the next task's state also sees its generation. The other
+ * way round, it could take the old generation and the new state for a task
+ * that lives. */
 static bool kd_stopped(const struct task *t)
 {
     const task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
@@ -128,9 +142,9 @@ static bool kd_requester_gone(uint64_t w)
     if (t == NULL) {
         return true;
     }
-    return (__atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) & KD_BY_GEN_MASK) !=
-               by >> KD_BY_IDX_BITS ||
-           kd_stopped(t);
+    return kd_stopped(t) ||
+           (__atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) & KD_BY_GEN_MASK) !=
+               by >> KD_BY_IDX_BITS;
 }
 
 /* A claim nobody will act on, on a task that lives. */
@@ -144,14 +158,18 @@ static bool kd_claim_is_dead(uint64_t w, const struct task *target)
     return st != TASK_TERMINATED && st != TASK_DESTROYED;
 }
 
-uint64_t kill_defer_task_token(void)
+uint64_t kill_defer_token_of(const struct task *t)
 {
-    const struct task *self = task_current();
     uint32_t i;
-    if (!kd_index(self, &i)) {
+    if (!kd_index(t, &i)) {
         return KILL_DEFER_NO_TASK;
     }
-    return ((uint64_t)self->generation << 32) | (i + 1u);
+    return ((uint64_t)t->generation << 32) | (i + 1u);
+}
+
+uint64_t kill_defer_task_token(void)
+{
+    return kill_defer_token_of(task_current());
 }
 
 uint64_t kill_defer_task_token_of(const struct task *t, uint32_t generation)
@@ -170,9 +188,19 @@ bool kill_defer_task_gone(uint64_t token)
         return false;
     }
     const struct task *t = task_slot(slot - 1u);
-    return t != NULL &&
-           (__atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) != (uint32_t)(token >> 32) ||
-            kd_stopped(t));
+    if (t == NULL) {
+        return false;
+    }
+    if (kd_stopped(t)) {
+        return true;
+    }
+#if defined(ENABLE_BOOT_TESTS)
+    void (*hook)(void) = __atomic_exchange_n(&kd_gone_hook, NULL, __ATOMIC_ACQ_REL);
+    if (hook) {
+        hook();
+    }
+#endif
+    return __atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) != (uint32_t)(token >> 32);
 }
 
 bool kill_defer_enter(void)
@@ -201,7 +229,32 @@ bool kill_defer_enter(void)
                                           __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
     kd_section[i].gen = gen;
     kd_section[i].depth = 1u;
+    kd_section[i].unforced = 0u;
     return true;
+}
+
+bool kill_defer_enter_unforced(void)
+{
+    if (!kill_defer_enter()) {
+        return false;
+    }
+    uint32_t i;
+    if (kd_index(task_current(), &i) && kd_section[i].unforced++ == 0u) {
+        /* A task stopped by scheduler_terminate_task() can have left it
+         * locked to the next one in its slot. */
+        pi_mutex_init(&kd_no_force[i]);
+        pi_mutex_lock(&kd_no_force[i]);
+    }
+    return true;
+}
+
+void kill_defer_exit_unforced(void)
+{
+    uint32_t i;
+    if (kd_index(task_current(), &i) && --kd_section[i].unforced == 0u) {
+        pi_mutex_unlock(&kd_no_force[i]);
+    }
+    kill_defer_exit();
 }
 
 void kill_defer_set_bound_ms(uint32_t ms)
@@ -428,6 +481,11 @@ int task_kill_deferring(struct task *t, uint32_t generation)
 }
 
 #if defined(ENABLE_BOOT_TESTS)
+void kill_defer_gone_hook_for_test(void (*hook)(void))
+{
+    __atomic_store_n(&kd_gone_hook, hook, __ATOMIC_RELEASE);
+}
+
 void kill_defer_set_wait_ms_for_test(uint32_t ms)
 {
     __atomic_store_n(&kd_wait_ms, ms != 0u ? ms : KILL_DEFER_WAIT_MS, __ATOMIC_RELAXED);
