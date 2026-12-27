@@ -143,7 +143,8 @@ container: attach, breakpoint on `kernel_main`, continue). A crash address from
 a fault dump maps to a source line with
 `aarch64-none-elf-addr2line -e build/kernel/slmos.elf <address>`. For x86-64,
 `make debug PLATFORM=X86_64` and
-`gdb-multiarch build/kernel/slmos.elf -ex 'target remote :1234'`.
+`gdb-multiarch build/kernel/slmos.elf -ex 'target remote :1234'`
+(with `X86_ACCEL=kvm`, `hbreak kernel_main` instead of `b`).
 
 ---
 
