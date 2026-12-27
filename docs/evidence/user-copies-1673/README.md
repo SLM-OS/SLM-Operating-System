@@ -131,7 +131,9 @@ merged in, all 23 diff files were checked against the merged head with
 `git apply --check` (all apply), and the six proofs whose code the merge or a later
 commit touched were run again: c3c and c4 on `59c4802e2`, c2, c6, c9 and p1b on
 `0d1c1c15d`. Their diff files are the ones made at `9161ae846`; the same lines were
-reverted again. Every revert was undone afterwards (`git diff` empty).
+reverted again. The checker changed once more in `e432fbb35` (c10c), so c10a and c10b
+were made again on it, diff files included. Every revert was undone afterwards
+(`git diff` empty).
 
 How a proof was run: QEMU proofs build a test kernel with a `TEST_FILTER` of 11 or 13
 tests of the suite (the filter holds 16 names at most) and boot it once; "build" proofs
@@ -154,6 +156,7 @@ stop at `check-ubench-code`, which runs when the kernel is linked; c1 and c9 run
 | c9 | C9: the panic itself | `vmm.c`: `ERROR` and `return -1` in the panic's place | `make test-user-copies`: `[FAIL] test-l1-panic`, console `L1-PANIC-TEST: RETURNED -1 ... there was no panic` |
 | c10a | C10: whole mask sequence | checker: a `csdb` alone counts as a mask | self-test: `csdb-and-ret was not flagged` |
 | c10b | C10: word and byte accesses | checker: `ldtr`/`ldtrb` counted together, no plain-load rule | self-test: `plain-byte-in was not flagged` |
+| c10c | the check on an unoptimised kernel (found by CI on `afb2e0a85`: both `BUILD_TYPE=Debug` jobs failed at the check written for C10) | checker: a mask stored to the stack is not followed | self-test: `the unoptimised good image was rejected` |
 | p1a | PAN | `cpu_security.c`: SPAN set, PAN cleared | `test_cpu_security_on_every_cpu` ("SCTLR.SPAN is set"), `test_el0_bad_pointers_return_errors` |
 | p1b | closed level-1 table | `vmm.c`: `vmm_l1_closed` stays false | `test_kernel_l1_is_closed_after_the_first_process` |
 | p1c | index mask | `nospec.h`: `array_index_nospec()` returns the index | build: 22 `check-ubench-code` lines (no masked index in the copies and handlers) |

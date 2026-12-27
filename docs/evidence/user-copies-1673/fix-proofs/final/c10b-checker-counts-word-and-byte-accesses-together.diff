@@ -1,8 +1,8 @@
 diff --git a/scripts/check-ubench-code.py b/scripts/check-ubench-code.py
-index 7554adcf8..e8d864e75 100755
+index 160d0b484..795b64984 100755
 --- a/scripts/check-ubench-code.py
 +++ b/scripts/check-ubench-code.py
-@@ -272,9 +272,9 @@ def main():
+@@ -312,9 +312,9 @@ def main():
          found = (calls_of(insns, 'copy_from_user'), calls_of(insns, 'copy_to_user'),
                   complete,
                   sum(m == 'ldtr' for _, m, _ in insns),
@@ -14,7 +14,7 @@ index 7554adcf8..e8d864e75 100755
          for label, n, least in zip(WHAT, found, want):
              if n < least or (least == 0 and n != 0):
                  errors.append(f'{name}: {n} {label}, expected '
-@@ -282,7 +282,7 @@ def main():
+@@ -322,7 +322,7 @@ def main():
          callee = CALLS.get(name)
          if callee and calls_of(insns, callee) == 0:
              errors.append(f'{name}: no call of {callee}')
