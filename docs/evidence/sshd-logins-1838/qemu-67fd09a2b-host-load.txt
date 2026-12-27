@@ -1,0 +1,14 @@
+head 67fd09a2b85117bcd6e828f73f5cdb87fe82c877 0 uncommitted; start 2026-12-27T05:57:39Z
+ 21:57:39 up 35 days,  7:03, 12 users,  load average: 13.91, 9.88, 7.95
+1901511 /bin/sh -c TEST_CONCURRENCY='2'; . ./scripts/qemu-slot.sh; \ systemd-run --user --
+1901516 /usr/bin/timeout 600 qemu-system-x86_64 -machine q35 -cpu max -smp cores=4 -m 1G -
+1901517 qemu-system-x86_64 -machine q35 -cpu max -smp cores=4 -m 1G -nographic -device vir
+06:02:39 5.68 7.27 7.35 qemu=1
+06:07:39 7.27 6.98 7.16 qemu=2
+06:12:39 8.55 7.51 7.30 qemu=2
+06:17:39 8.66 7.70 7.37 qemu=2
+06:22:39 5.84 6.47 6.93 qemu=3
+06:27:39 8.79 8.33 7.70 qemu=2
+06:32:39 12.19 10.27 8.61 qemu=2
+make test-sshd-logins rc=0 end 2026-12-27T06:32:51Z
+ 22:32:51 up 35 days,  7:38, 12 users,  load average: 11.54, 10.19, 8.61

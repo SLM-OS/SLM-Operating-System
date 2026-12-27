@@ -1,0 +1,3 @@
+/dev/mmcblk0p1
+NV Power Mode: 25W
+1

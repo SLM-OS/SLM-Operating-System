@@ -32,7 +32,7 @@
 # A password check at N=2^15 takes 7.8 to 14.5 s under TCG on the development
 # host (on the boards: 0.2 to 0.4 s on a Jetson Orin Nano, 0.5 to 0.6 s on a
 # Pi 5), so four logins at once need most of sshd's 60 s login
-# deadline: the slowest of four took 33.7 to 55.7 s in the recorded run, and
+# deadline: the slowest of four took 30.7 to 57.4 s in the recorded runs, and
 # a busier host can push one past 60 s, which fails the run (docs/testing.md
 # "Simultaneous SSH logins"). The default run takes about an hour. QEMU runs under the systemd-run
 # memory/CPU guard `make test` uses (CLAUDE.md "QEMU safeguards") when a
