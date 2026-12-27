@@ -148,8 +148,11 @@ the commit on every boot.
   - Round 5: one claim, 14:40:30 to 15:45. Custody showed three other holders since
     round 3; the board matched the last fingerprint. 17 SLM-OS boots: two that do not
     count (next item), then test kernels A and B, 3 `ubench` and the 10 of the series.
-    The wait between `power_off` and `power_on` was a 48 s capture again; 46 to 53 s
-    passed between the two calls' results on the 15 counted boots. The prompt came
+    The wait between `power_off` and `power_on` was a 48 s capture again; 49.6 to
+    53.6 s passed from the `power_off` result to the `power_on` call on the 15 counted
+    boots, by the call log's times (the strict lower bound, from the result of
+    `power_off` to the start of the wait's end, is 48.1 s; an earlier version of this
+    file said "46 to 53 s", which the log does not support). The prompt came
     33.6 to 33.8 s after `power_on` on the series boots. `nvpmodel -q` read `25W` at
     each of the 17 stagings and in `check-before.txt` and `check-after.txt`: 19
     readings. The two check files are equal (14:40:36 and 15:44:56) and equal to
@@ -373,10 +376,12 @@ arm 3 3 (files `b06` to `b14`, in that order).
 
 What it shows: the three arms overlap. The head is 0.2 ns under `main`, and arm 3 is
 0.8 ns under the head, with every arm's range inside 160 to 166 ns. Round 2's +2.2 ns
-is not reproduced with interleaved boots, so this measurement shows no cost of
-turning speculative store bypass off for kernel code and no cost of the branch at
-all, at a resolution of about 1 ns (the tool prints whole nanoseconds; the largest
-difference between two runs of one arm is 6 ns, in `main`). Round 2 had run all
+is not reproduced with interleaved boots. What 6 runs on 3 boots per arm support: the
+difference between the head and `main` is −0.2 ns, with a 95 % interval of roughly
+±2 to ±3 ns (the tool prints whole nanoseconds, and the largest difference between
+two runs of one arm is 6 ns, in `main`). So the arms are not told apart, and a cost
+of 2 to 3 ns, of turning speculative store bypass off for kernel code or of the
+branch as a whole, is not excluded by this measurement. Round 2 had run all
 branch boots first and all `main` boots after them, with the first run after `clocks
 fixed` reading high on each branch boot; that order is the likeliest source of its
 difference, and it is not shown. The design is unchanged.
@@ -410,7 +415,10 @@ in round 5 ([`b06-series1.txt`](final-56eec80eb/jetson-nano-1/boots/b06-series1.
 | jetson-nano-1 | 3, `35c9c2625` | 10 of 10 | 11:27 to 12:16: the head's three boots of the comparison above (`b07`, `b10`, `b13`) and seven more (`b15` to `b21`), each staged, powered off, at least 48 s off, powered on; `kernel status` on each |
 | pi-5-2 | 3, `35c9c2625` | 10 of 10 | 12:24 to 12:33: the head's three boots of the pair above, then `boot_test` 3 + 3 + 1 |
 
-Every boot reached `slmos>` and `kernel status` gave the round's commit. The Jetson
+Every boot reached `slmos>`. On the Jetsons `kernel status` ran on every boot and gave
+the round's commit. On pi-5-2 it ran on boot 1 and after boot 10; boots 2 to 9 are
+identified by the banner's sha in each `boot_test` run file and by the hash of the
+kernel on the card, taken before boot 1. The Jetson
 boots print `Boot-mode : Coldboot`, bring up 5 of 5 secondary CPUs and print no
 `[ERROR]` line. The Pi 5 boots bring up 3 of 3 secondary CPUs and print one `[ERROR]`
 line each, `pcie1: link training timeout`, which is on the deploy skill's known-errors
@@ -453,8 +461,8 @@ the ledger row).
 ### After `main` moved again: `725ddacc1`
 
 At the fetch after that commit (16:24:35) `origin/main` had moved to `7d639d1b8`
-(#1918, "Sessions: release everything after a kill"), 23 minutes after the Pi 5's
-series ended. It was merged in as `725ddacc1`. What #1918 changes: 34 files, among them
+(#1918, "Sessions: release everything after a kill"); #1918 landed 16 minutes after
+the Pi 5's series ended (an earlier version of this file said 23). It was merged in as `725ddacc1`. What #1918 changes: 34 files, among them
 code that is in the default board images (`kernel/src/shell.c`, `shell_fs.c`,
 `shell_session.c`, `tcp_shell_server.c`, `lua_slm.c`, the new `session_reap.c`, four
 lines in `kill_defer.c`, `kernel/net/lwip_slm.c`, `kernel/fs/littlefs_slm.c`), the SSH
@@ -477,7 +485,20 @@ before and after each series. One cold boot per board is the rule the owner gave
 interrupt, scheduler or SMP code. **Whether that rule applies here, or the set is owed
 again, is the owner's decision.** Between `56eec80eb` and `725ddacc1` this pull
 request's own code is unchanged. The fix-proofs and the host checks other than
-`make test` were not repeated on `725ddacc1` either.
+`make test` were not repeated on `725ddacc1` either. (The orchestrator ruled in review
+round 2 that one cold boot per board on the merged head was sufficient.)
+
+**Two custody records are wrong and cannot be rewritten** (labctl keeps them as
+written), so they are corrected here:
+
+- pi-5-2, the release after the `725ddacc1` boot: its statement does not declare that
+  the boot's `shutdown` wrote `slmstore/files.lfs` on the card (it saves `/mnt/files`).
+  The round-5 change record on the same board (16:01:01) did declare that write. The file was not read
+  or hashed in either claim.
+- jetson-nano-1, round 5, change record 734 (`record_change` at 14:40:46): it names the
+  head `31a8f602d`. The images of that claim's counted boots were built from
+  `56eec80eb`; `31a8f602d` was the head of the two boots that do not count (the
+  `-dirty` images, above). The record was written before the mistake was noticed.
 
 ### An earlier boot explained: round 2, series boot 1
 
@@ -627,7 +648,12 @@ and the time. Every proof fails the way the table below says: the same tests or 
 check, on the code the boards of round 5 ran. The numbers in the captures differ from
 the table's where the code moved (page counts in c2, the count of `check-ubench-code`
 lines). After the last proof `git status` showed no change under `kernel/`, `runtime/`,
-`scripts/` or the `Makefile`.
+`scripts/` or the `Makefile`. The c1 and c9 captures of that directory hold the output
+of `make test-user-copies` only (`[FILTER] [FAIL] test_el0_copy_fault_keeps_the_thread_pointer`;
+`[FAIL] test-l1-panic`): the console lines the table quotes for them (`-c-c-c`,
+`L1-PANIC-TEST: RETURNED -1`) are in the captures of `fix-proofs/final/`, and again,
+with the console's lines appended, in the round-6 captures
+([`fix-proofs/round2/`](fix-proofs/round2/), below).
 
 How a proof was run: QEMU proofs build a test kernel with a `TEST_FILTER` of 11 or 13
 tests of the suite (the filter holds 16 names at most) and boot it once; "build" proofs

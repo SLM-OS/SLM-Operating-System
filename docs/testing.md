@@ -1289,7 +1289,14 @@ is in [`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubenc
 
 `BUILD_TYPE=Debug` compiles `bench_user.c` and `user_bench.c` with `-O2` as well:
 without it the EL0 programs outgrow their page, and the figures would be those of
-other code.
+other code. `kernel/src/user_smoke.c`, the EL0 programs of every kernel, is compiled
+with `-O2` in a Debug build for the same reason: with the programs the #1673 tests
+added, a Debug test kernel's `.text.user` was 6,228 bytes and the link stopped at the
+linker scripts' one-page assertion. CI's build cell `qemu-test-kernel-Debug`
+(`scripts/ci/build_matrix.py`) links a QEMU test kernel with `BUILD_TYPE=Debug`, so
+the page limit is checked at `-O0` on every pull request. Pi 5 and Jetson Debug test
+kernels link too, but have no cell: `scripts/check-el0-preempt-hook.py` does not
+accept their unoptimised `el0_irq` (#1920).
 
 `test_suite_bench_user` (`kernel/tests/test_bench_user.c`) runs `ubench` and checks, for
 every line with a figure, what the run made for it did: how many system calls of each
