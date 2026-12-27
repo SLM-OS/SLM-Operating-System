@@ -1,0 +1,13 @@
+diff --git a/scripts/check-ubench-code.py b/scripts/check-ubench-code.py
+index 7554adcf8..2e8055b06 100755
+--- a/scripts/check-ubench-code.py
++++ b/scripts/check-ubench-code.py
+@@ -166,7 +166,7 @@ def masks(insns):
+                     break
+                 if ops and ops[0] == mask and not READS_FIRST.match(m2):
+                     break
+-        if used:
++        if True:
+             complete += 1
+         else:
+             stray += 1

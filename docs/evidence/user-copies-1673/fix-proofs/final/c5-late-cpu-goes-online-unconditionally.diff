@@ -1,0 +1,14 @@
+diff --git a/kernel/arch/arm64/cpu_security.c b/kernel/arch/arm64/cpu_security.c
+index dc21d9da1..2baa84fa1 100644
+--- a/kernel/arch/arm64/cpu_security.c
++++ b/kernel/arch/arm64/cpu_security.c
+@@ -236,7 +236,8 @@ static bool users_fit_locked(void)
+  * out. Before that it may come up; its being online then refuses them. */
+ static bool cpu_may_go_online_locked(uint32_t cpu)
+ {
+-    return !(users_admitted && policy_strict() && cpu < MAX_CPUS && cpu_unfit(cpu));
++    (void)cpu;
++    return true;
+ }
+ 
+ bool cpu_security_user_allowed(void)

@@ -1,0 +1,12 @@
+diff --git a/kernel/sched/smp.c b/kernel/sched/smp.c
+index e7afeb2b1..74cad8060 100644
+--- a/kernel/sched/smp.c
++++ b/kernel/sched/smp.c
+@@ -511,7 +511,6 @@ void secondary_init(uint32_t logical_cpu_id)
+ #if !defined(PLATFORM_X86_64)
+     /* PAN on, SPAN and DSSBS off, CSV3 read (#1673, cpu_security.h). Before
+      * this CPU reports itself online, so it never runs a task without. */
+-    cpu_security_init_this_cpu(logical_cpu_id);
+ #endif
+ 
+     /* #137: confirm the trampoline's MPIDR fold produces this CPU's

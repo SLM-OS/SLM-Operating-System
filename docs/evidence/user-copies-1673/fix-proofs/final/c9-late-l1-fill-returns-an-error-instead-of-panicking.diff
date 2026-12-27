@@ -1,0 +1,16 @@
+diff --git a/kernel/mm/vmm.c b/kernel/mm/vmm.c
+index 9bbcba954..3d45374ea 100644
+--- a/kernel/mm/vmm.c
++++ b/kernel/mm/vmm.c
+@@ -580,9 +580,10 @@ int vmm_ensure_kernel_l2_table(uint64_t virt)
+             return -1;
+         }
+ #endif
+-        panic("vmm: kernel level-1 slot %lu filled after the first user process "
++        ERROR("vmm: kernel level-1 slot %lu filled after the first user process "
+               "(VA 0x%lx); user tables made before would not have it",
+               (unsigned long)l1_idx, (unsigned long)virt);
++        return -1;
+     }
+ 
+     /* Allocate + zero a new L2 table, install it as a TABLE

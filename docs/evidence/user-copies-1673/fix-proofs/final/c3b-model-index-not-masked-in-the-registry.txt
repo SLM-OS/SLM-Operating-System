@@ -1,0 +1,12 @@
+# make kernel-test (TEST_FILTER=test_nospec_index_mask,test_user_range_ok_bounds,test_copy_user_copies_every_length,test_copy_user_refuses_ranges_outside_the_window,test_copy_user_fault_returns_an_error,test_strncpy_from_user,test_syscalls_refuse_bad_pointers,test_sys_recv_keeps_the_message_when_the_copy_faults,test_direct_user_read_faults_under_pan,test_el0_bad_pointers_return_errors,test_kernel_l1_is_closed_after_the_first_process,test_cpu_security_on_every_cpu,test_cpu_setup_clears_store_bypass) with c3b-model-index-not-masked-in-the-registry.diff applied to 9161ae846: the build fails
+check-ubench-code: rust_infer: no masked index (cmp; sbc/ngc; csdb; and) in it or in a loader8registry function within 4 calls
+check-ubench-code: FAIL: a hardening step of the system call path is missing, and the figures of `ubench` would not be those of the calls ADR 0019 plans
+gmake[4]: *** [CMakeFiles/slmos.elf.dir/build.make:6378: slmos.elf] Error 1
+gmake[4]: *** Deleting file 'slmos.elf'
+gmake[3]: *** [CMakeFiles/Makefile2:102: CMakeFiles/slmos.elf.dir/all] Error 2
+gmake[2]: *** [Makefile:91: all] Error 2
+make[1]: *** [Makefile:1977: _kernel-test-build] Error 2
+flock: getting lock took 0.000002 seconds
+flock: executing make
+make: *** [Makefile:1970: kernel-test] Error 2
+# exit status 2

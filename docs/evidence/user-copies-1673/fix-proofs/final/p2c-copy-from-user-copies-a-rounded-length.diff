@@ -1,0 +1,13 @@
+diff --git a/kernel/src/uaccess.c b/kernel/src/uaccess.c
+index 6868e3990..ea0f645cf 100644
+--- a/kernel/src/uaccess.c
++++ b/kernel/src/uaccess.c
+@@ -73,7 +73,7 @@ int copy_from_user(void *dst, const void *usrc, size_t len)
+     if (len == 0) {
+         return 0;
+     }
+-    return __user_copy_in(dst, user_va_nospec(va, len), len) == 0 ? 0 : -1;
++    return __user_copy_in(dst, user_va_nospec(va, len), len & ~(size_t)7) == 0 ? 0 : -1;
+ }
+ 
+ int copy_to_user(void *udst, const void *src, size_t len)

@@ -1,0 +1,22 @@
+diff --git a/kernel/arch/arm64/cpu_security.c b/kernel/arch/arm64/cpu_security.c
+index dc21d9da1..86acae300 100644
+--- a/kernel/arch/arm64/cpu_security.c
++++ b/kernel/arch/arm64/cpu_security.c
+@@ -111,7 +111,7 @@ void cpu_security_init_this_cpu(uint32_t cpu)
+      * without the feature, where writing them back changes nothing. */
+     __asm__ volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
+     if (pan) {
+-        sctlr &= ~SCTLR_SPAN;
++        sctlr |= SCTLR_SPAN;
+     }
+     if (ssbs) {
+         sctlr &= ~SCTLR_DSSBS;
+@@ -121,7 +121,7 @@ void cpu_security_init_this_cpu(uint32_t cpu)
+     if (pan) {
+         /* The code that is running took no exception, so it sets its own
+          * PAN. From here on a kernel access to user memory faults. */
+-        __asm__ volatile("msr pan, #1" ::: "memory");
++        __asm__ volatile("msr pan, #0" ::: "memory");
+     }
+     if (ssbs) {
+         /* Handlers get SSBS = 0 from DSSBS above; this clears it for the

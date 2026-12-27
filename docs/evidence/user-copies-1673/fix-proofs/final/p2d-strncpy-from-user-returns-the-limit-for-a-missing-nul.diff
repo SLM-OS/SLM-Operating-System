@@ -1,0 +1,13 @@
+diff --git a/kernel/src/uaccess.c b/kernel/src/uaccess.c
+index 6868e3990..d5ef07b57 100644
+--- a/kernel/src/uaccess.c
++++ b/kernel/src/uaccess.c
+@@ -107,7 +107,7 @@ long strncpy_from_user(char *dst, const char *usrc, size_t max)
+         UA_COUNT(range_refused);    /* it ran into the end of the window */
+         return -1;
+     }
+-    return n;
++    return n == -2 ? (long)max : n;
+ }
+ 
+ bool user_copy_fixup(struct trap_frame *frame, uint64_t esr, uint64_t far)

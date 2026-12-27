@@ -1,0 +1,14 @@
+diff --git a/kernel/include/nospec.h b/kernel/include/nospec.h
+index a44c92539..bb4f987ef 100644
+--- a/kernel/include/nospec.h
++++ b/kernel/include/nospec.h
+@@ -51,7 +51,8 @@ uint64_t array_index_mask_nospec(uint64_t idx, uint64_t size)
+ static inline __attribute__((always_inline))
+ uint64_t array_index_nospec(uint64_t idx, uint64_t size)
+ {
+-    return idx & array_index_mask_nospec(idx, size);
++    (void)array_index_mask_nospec(idx, size);
++    return idx;
+ }
+ 
+ #endif /* NOSPEC_H */

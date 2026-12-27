@@ -1,0 +1,12 @@
+diff --git a/runtime/src/loader/registry.rs b/runtime/src/loader/registry.rs
+index 4b2386518..99a2ef959 100644
+--- a/runtime/src/loader/registry.rs
++++ b/runtime/src/loader/registry.rs
+@@ -969,7 +969,6 @@ fn with_entry<T>(index: usize, f: impl FnOnce(&LoadedModelEntry) -> Option<T>) -
+     // SYS_INFER's model index comes here from a user process: masked after
+     // the check, so a mispredicted check cannot index past the table
+     // (nospec.rs, #1673).
+-    let index = crate::nospec::index_nospec(index, MAX_MODELS);
+     Some(&reg.entries[index]).filter(|e| e.active).and_then(f)
+ }
+ 

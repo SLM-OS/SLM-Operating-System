@@ -1,0 +1,15 @@
+diff --git a/kernel/src/syscall.c b/kernel/src/syscall.c
+index 75fa741ed..c59962514 100644
+--- a/kernel/src/syscall.c
++++ b/kernel/src/syscall.c
+@@ -264,9 +264,7 @@ static int64_t sys_infer_handler(struct trap_frame *frame)
+          * back, as before; the rest of the caller's buffer is untouched. */
+         if (rc >= 0) {
+             const size_t made = (size_t)rc < out_len ? (size_t)rc : out_len;
+-            if (copy_to_user(output, out, made * sizeof(float)) != 0) {
+-                rc = -1;
+-            }
++            (void)copy_to_user(output, out, made * sizeof(float));
+         }
+     }
+     sys_buf_free(t, 0);
