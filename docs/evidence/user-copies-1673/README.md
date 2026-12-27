@@ -2,32 +2,53 @@
 
 Captures for stage 1 part (a) of [ADR 0019](../../adr/0019-user-mode-isolation.md)
 ([#1673](https://github.com/SLM-OS/SLM-Operating-System/issues/1673)), taken on
-2026-12-26. What the code does is in
+2026-12-26 and 2026-12-27 (UTC). What the code does is in
 [`security.md`](../../security.md#user-memory-and-speculation); the tests are listed in
 [`testing.md`](../../testing.md#user-copies-pan-and-speculation-set-up-1673).
 
 MAC addresses and home-directory paths in the captures are replaced
-(`scripts/check-evidence-scrub.py --fix`). Lines that start with `# <time>` were added
-when the captures were split into files: the time is that of the lab host's session
-record, the rest names the labctl call whose output follows.
+(`scripts/check-evidence-scrub.py --fix`; the user name in a `-home-<user>-` directory
+name was replaced by hand before the files were copied in).
+
+**Two rounds.** The boards ran twice. The first round, on 2026-12-26, ran `9d6c6c9fb`.
+A self-review then found that `PSTATE.SSBS` was not cleared for code already running,
+and `3b0269c2d` changed the kernel for it, so every board run was repeated on
+`3b0269c2d`: the second round, 2026-12-26 11:52 to 2026-12-27 03:26 UTC. **The figures
+and series in the sections below are the second round's;** its files are under
+[`head-3b0269c2d/`](head-3b0269c2d/). The first round's files stay in `jetson-nano-1/`
+and `pi-5-2/` beside this page and are described in
+[the last section](#first-round-9d6c6c9fb).
+
+Second-round files: each `*-boot-*.txt` file is the console of one SLM-OS boot, cut out
+of a capture that ran in the background for the whole session (`serial_capture_start`).
+The times are in `labctl-calls.txt` in each board's directory: one line per labctl call
+on the board, with the time the session recorded its result. Two files were not in
+a background capture and hold the output of the labctl calls themselves, with `# <time>`
+lines in between: the Jetson's `test-kernel-cold-boot.txt` and `ubench-boot-1.txt`. The
+Jetson captures leave out the SD Linux boots between the SLM-OS boots. On the Pi 5 each
+series boot also has the file `boot_test` wrote (`*-boot_test-run.txt`) and its result
+line (`*-boot_test-result.jsonl`).
 
 ## Images
 
+Second round. Every branch image is a build of the committed head `3b0269c2d`, which
+has `origin/main` (`ac0ead9d3`) merged in.
+
 | Image | Commit | Build | sha256 of `slmos.bin` |
 |---|---|---|---|
-| Jetson, branch head | `9d6c6c9fb` | `make kernel PLATFORM=JETSON_ORIN_NANO` | `0ad70442f4d9083a52ab0722837a78822d0b1722aa0517de04137a656c508b59` |
-| Jetson, `ubench` | `9d6c6c9fb` | the same with `USER_BENCH=ON` | `2f53b8a6aff891331ded844fe678269ef8a1cbe91c340b4ec679f39c0549b2ab` |
-| Jetson, `main` | `d2940fd4e` | `make kernel PLATFORM=JETSON_ORIN_NANO` | `0d931ad3856f20fe971ef88437d6b1cb8f079f28cfed17084740f08e6d7ce953` |
-| Jetson, test kernel | `9d6c6c9fb-dirty` | `make kernel-test PLATFORM=JETSON_ORIN_NANO TEST_FILTER=<the 14 tests>` | not recorded in full (`a0cf6bc8d64078d0...`) |
-| Pi 5, branch head | `9d6c6c9fb` | `make kernel PLATFORM=RASPI5` | `994338495244f354f900e48bd3b1447cfc9aad2f415e122a292858ace6de08a5` |
-| Pi 5, `ubench` | `3d8770440` | the same with `USER_BENCH=ON` | `44c4c1a562e2c76dc59ed082b7bd34437604c6ee0c41403a5b7bb9f4450a4c30` |
-| Pi 5, `main` | `d2940fd4e` | `make kernel PLATFORM=RASPI5` | `ee83c13a503ca0b3e16ef304e036b7181705b8d695176c48e43df42cd189e664` |
-| Pi 5, test kernel | `3d8770440` | `make kernel-test PLATFORM=RASPI5 TEST_FILTER=<the 14 tests>` | `636981d3bdcb1a5fa919bb330b6711a8bbe2b65e2c4a59287fe9ec56a6aba1f9` |
+| Jetson, branch head | `3b0269c2d` | `make kernel PLATFORM=JETSON_ORIN_NANO` | `3475730bf5769b90af1aad0aa4dd550c16a4919e258dd2d38543a0b7ae6bb322` |
+| Jetson, `ubench` | `3b0269c2d` | the same with `USER_BENCH=ON` | `eb031af0ff562846f35d6ba9b0fa2865fcea30b75ef31564d4cfc3b72e1e3a11` |
+| Jetson, `main` | `ac0ead9d3` | `make kernel PLATFORM=JETSON_ORIN_NANO` | `1642b8c27e09d806ff8935f5ccac84a327f4b9876766d447a18ac395eee51325` |
+| Jetson, test kernel | `3b0269c2d` | `make kernel-test PLATFORM=JETSON_ORIN_NANO TEST_FILTER=<the 14 tests>` | `3627b8944d84e7320ec5579cca888ab012961b22e5bdb244e70f0363f0f7a749` |
+| Pi 5, branch head | `3b0269c2d` | `make kernel PLATFORM=RASPI5` | `de466122c76f21fd46b981d38e52bb5df97f4b1676cedd76907614843c2ccdb7` |
+| Pi 5, `ubench` | `3b0269c2d` | the same with `USER_BENCH=ON` | `c1e2fa60ab96068ac4fac2a315d4b817798094ab4be65683684c2c22c07993bd` |
+| Pi 5, `main` | `ac0ead9d3` | `make kernel PLATFORM=RASPI5` | `3821c39d48f8da7554661ae647632caeb11d996d3a5946f152290d7d7ecc4f81` |
+| Pi 5, test kernel | `3b0269c2d` | `make kernel-test PLATFORM=RASPI5 TEST_FILTER=<the 14 tests>` | `e7d4025959acfdc42b46e1961552e9c23191c2daec30bc963b9d35906fb1b2d0` |
 
-`9d6c6c9fb` is the branch with `origin/main` (`d2940fd4e`) merged in. The commits after
-it up to `3d8770440` change files under `docs/` only, so the code of every branch image
-is that of `9d6c6c9fb`. The Jetson test kernel was built while `docs/security.md` had an
-uncommitted edit, which is why its banner says `-dirty`; no source file differed.
+The Pi 5 digests are in full in
+[`pi-5-2/labctl-calls.txt`](head-3b0269c2d/pi-5-2/labctl-calls.txt): each image was
+hashed on the card (`sdwire_hash`) after it was written and before it was booted. On
+the Jetson `kernel status` gave the commit on every boot.
 
 ## Boards
 
@@ -35,27 +56,36 @@ uncommitted edit, which is why its banner says `-dirty`; no source file differed
   boot is a cold power-on boot of a session image, staged with
   `scripts/jetson-uefi-deploy.sh --session --no-reboot` from SD Linux, then `power_off`
   and `power_on` through labctl. `nvpmodel -q` on SD Linux read 25W before every boot
-  ([`sd-linux-before.txt`](jetson-nano-1/sd-linux-before.txt)); the session did not
-  change it. State before the runs: [`check-before.txt`](jetson-nano-1/check-before.txt);
-  the same `--check` output was read after `--session-clear` at the end. jetson-nano-2
-  was claimed by another session.
+  ([`sd-linux-before.txt`](head-3b0269c2d/jetson-nano-1/sd-linux-before.txt) has the
+  first reading); the session did not change it. State before the runs:
+  [`check-before.txt`](head-3b0269c2d/jetson-nano-1/check-before.txt); after
+  `--session-clear` at the end:
+  [`check-after.txt`](head-3b0269c2d/jetson-nano-1/check-after.txt), the same.
+  jetson-nano-2 was claimed by another session.
 - **pi-5-2** (Raspberry Pi 5, Cortex-A76 r4p1, 4 cores): official 27 W supply, active
   cooler, fan at full speed in every run (SLM-OS does not control it, #1859). Images were
   written with `sdwire_update`; each boot is a labctl `boot_test` run (power cycle of the
   plug) or `power_on` after `power_off`. The card's kernel was put back at the end
   (`kernel_2712.img` sha256 `26495c0bdb1f38ff054e98a876f6b16b9267183346d51242c69c3bc8abb89090`)
-  and booted once: [`restored-kernel-boot.txt`](pi-5-2/restored-kernel-boot.txt).
+  and booted once:
+  [`restored-kernel-boot.txt`](head-3b0269c2d/pi-5-2/restored-kernel-boot.txt).
 
-Jetson boots in this session: 18 (1 test kernel, 3 `ubench`, 3 `main`, 11 branch head).
-The release statement given to labctl says 19; 18 is the right count.
+**The Jetson session was interrupted.** On 2026-12-26 at 12:26 UTC the session that
+drove the boards stopped (a sign-in failure on the development host), six boots into
+the Jetson's series, and the board's claim ran out. The six boots are kept as
+`interrupted-series-boot-01.txt` to `-06.txt` and count for nothing. The series was run
+again from boot 1 on 2026-12-27, after the board's state was checked against
+`check-before.txt`.
 
-**Off times on the Jetson.** The time between `power_off` and `power_on`, from the
-`# <time>` lines: test kernel 53 s; `ubench` boots 56, 66 and 66 s; `main` boots 64,
-**31** and 57 s; the ten series boots 69 to 78 s. Two boots had less than the 45 s the
-project asks for after an OS poweroff. The first branch-head boot had 17 s: it is kept
-as [`head-short-off-not-counted.txt`](jetson-nano-1/head-short-off-not-counted.txt),
-counts for nothing, and the series was started again after it. `main` boot 2 had 31 s;
-its two `bench context` runs (162 and 161 ns) are in the table below and are marked.
+**Off times.** Jetson, between `power_off` and `power_on` before each SLM-OS boot, from
+`labctl-calls.txt`: 53 to 75 s on all 23 boots (the counted series: 58, 53, 58, 55, 58,
+58, 58, 58, 59 and 58 s). Pi 5: the board is shut down with the `shutdown` command and
+then switched off at the plug. Its `ubench` boots 2 and 3, `main` boots 2 and 3 and all
+ten series boots had 47 to 50 s off. Three had less: `ubench` boot 1 followed the test
+kernel (which has no shell, so no shutdown) after 30 s off; `main` boot 1 came 50 s
+after the `shutdown` of the boot before it, with the plug off for 39 s of that; the
+test-kernel boot came 8 s after the card was written, the board having been off since
+before the session.
 
 ## The tests on QEMU and on both boards
 
@@ -64,13 +94,16 @@ its two `bench context` runs (162 and 161 ns) are in the table below and are mar
 | Where | How | Result | Capture |
 |---|---|---|---|
 | QEMU `virt` | `make test` (full suite, and filtered) | 14 of 14 pass | CI and the local run named in the pull request |
-| jetson-nano-1 | test kernel, cold boot, tests run at boot | 14 of 14 pass | [`jetson-nano-1/test-kernel-cold-boot.txt`](jetson-nano-1/test-kernel-cold-boot.txt) |
-| pi-5-2 | test kernel, cold boot, tests run at boot | 14 of 14 pass, `All test suites passed!` | [`pi-5-2/test-kernel-cold-boot.txt`](pi-5-2/test-kernel-cold-boot.txt) |
+| jetson-nano-1 | test kernel, cold boot, tests run at boot | 14 of 14 pass, `All test suites passed!` | [`test-kernel-cold-boot.txt`](head-3b0269c2d/jetson-nano-1/test-kernel-cold-boot.txt) |
+| pi-5-2 | test kernel, cold boot, tests run at boot | 14 of 14 pass, `All test suites passed!` | [`test-kernel-cold-boot.txt`](head-3b0269c2d/pi-5-2/test-kernel-cold-boot.txt) |
 
 On the boards the tests ran from a test kernel at boot, not from a shell command. The
-Pi 5 test kernel starts no shell: it stops after `All test suites passed!`, so its
-`boot_test` call timed out waiting for `slmos>` and the board was powered off without a
-`shutdown`. The `[ERROR]` lines in the two captures are the known `pcie1: link training
+Pi 5 test kernel starts no shell: it stops after `All test suites passed!`, and the
+board was powered off without a `shutdown`. Since `3b0269c2d`
+`test_cpu_security_on_every_cpu` also checks, on every CPU, that `PSTATE.SSBS` is 0 in
+running kernel code, and prints one line per CPU: `PSTATE.SSBS in a task 0, after a
+firmware that allows bypass 1, after the CPU's set-up 0`, on all 6 and all 4 CPUs.
+The `[ERROR]` lines in the two captures are the known `pcie1: link training
 timeout` (Pi 5) and the two `refused, a CPU is not fit for user processes` lines that
 `test_no_user_process_when_csv3_is_zero` causes.
 
@@ -89,8 +122,10 @@ The production images print the same lines on every boot of the two series below
 
 Each run takes one group of changes out of the tree and runs the 14 tests in QEMU
 (`make test RUNTIME_TEST=OFF TEST_TIMEOUT=60 TEST_FILTER=<the 14 tests>`). Runs 1 to 5
-were made at `5e54e4e39`, run 6 at `3d8770440`; the code the reverts touch is the same
-in both. Every revert was undone afterwards.
+were made at `5e54e4e39`, run 6 at `3d8770440`, run 7 on the tree that became
+`3b0269c2d`. The code that runs 1 to 6 revert is the same at `5e54e4e39` and
+`3d8770440`; the review fixes in `3b0269c2d` changed some of those files again, and
+runs 1 to 6 were not repeated after it. Every revert was undone afterwards.
 
 | Run | Taken out | Tests that fail | Capture |
 |---|---|---|---|
@@ -100,6 +135,7 @@ in both. Every revert was undone afterwards.
 | 4 | `user_range_ok()` returns true | `test_user_range_ok_bounds` and `test_copy_user_refuses_ranges_outside_the_window` fail by assertion (expected -1, was 0); the kernel then stops in a later test | [`qemu-4`](fix-proofs/qemu-4-no-range-check.txt) |
 | 5 | `CLEAR_BRANCH_HISTORY` removed from `el0_irq` | the build stops at `check-ubench-code: FAIL` ([build log](fix-proofs/build-5-el0-irq-without-history-loop.txt)); with that check skipped too, `test_el0_vectors_clear_the_branch_history` fails ("an EL0 vector does not clear the branch history") | [`qemu-5`](fix-proofs/qemu-5-el0-irq-without-history-loop.txt) |
 | 6 | `user_copy_fixup()` returns false | the first four tests pass; in `test_copy_user_fault_returns_an_error` the kernel stops with a page-fault dump (read of `0x6000000000`, translation fault, in the copy routine) | [`qemu-6`](fix-proofs/qemu-6-no-fixup.txt) |
+| 7 | the `pstate_set_ssbs(false, ...)` call in `cpu_security_init_this_cpu()` | `test_cpu_security_on_every_cpu` fails; the other 13 pass (`1 total failure(s)`) | [`qemu-7`](fix-proofs/qemu-7-ssbs-not-cleared.txt) |
 
 Runs 3, 4 and 6 end when `timeout` stops QEMU, because the kernel halts after the dump.
 
@@ -110,38 +146,40 @@ change the bench calls copy with the kernel's own `copy_from_user()` /
 `copy_to_user()`, and the history loop runs on every entry from EL0, so every line
 includes both. On the Jetson `clocks fixed` was set and `clocks` was read before and
 after each run: mode `fixed`, 1728 MHz on every core, `emc` 3199 MHz, `gpc0clk`
-1020 MHz, `0 clock changes since it was set`. The Pi 5 lines say `runs at 1499 MHz`.
+1020 MHz, `0 clock changes since it was set`. The Pi 5 lines say `runs at 1499 MHz` or `1500 MHz`.
 Means in ns; the lines in bold decide the stop rule.
 
 | Line | Limit | Jetson boot 1 | 2 | 3 | Pi 5 boot 1 | 2 | 3 |
 |---|---|---|---|---|---|---|---|
-| `null` | | 136.0 | 142.2 | 136.1 | 380.8 | 380.8 | 380.7 |
-| **`+ handle, 16 bytes in`** | 600 | 161.9 | 168.3 | 161.7 | 420.8 | 413.7 | 413.7 |
-| **`+ handle, 256 bytes in`** | 600 | 166.2 | 173.0 | 166.1 | 436.5 | 424.9 | 424.9 |
-| `SYS_YIELD, none ready` | | 419.1 | 338.4 | 418.9 | 631.0 | 631.2 | 631.6 |
-| **one CPU, 8 bytes, `receive + reply`** | 4000 | 1423.3 | 1424.1 | 1420.4 | 2477.7 | 2479.4 | 2478.8 |
-| one CPU, 8 bytes, `reply_wait` | | 1251.3 | 1245.6 | 1232.3 | 2067.8 | 2085.0 | 2072.2 |
-| **one CPU, 64 bytes, `receive + reply`** | 4000 | 1578.5 | 1580.2 | 1576.6 | 2771.2 | 2771.0 | 2771.2 |
-| one CPU, 64 bytes, `reply_wait` | | 1407.3 | 1420.4 | 1410.4 | 2344.9 | 2342.7 | 2347.7 |
-| **one CPU, 256 bytes, `receive + reply`** | 4000 | 2153.0 | 2150.7 | 2150.3 | 3738.7 | 3755.1 | 3752.7 |
-| one CPU, 256 bytes, `reply_wait` | | 1970.0 | 1994.7 | 1973.9 | 3312.1 | 3325.7 | 3331.5 |
-| two CPUs, 8 bytes, `receive + reply` | | 2841.7 | 2847.9 | 2840.7 | 4177.8 | 4176.4 | 4172.5 |
-| two CPUs, 8 bytes, `reply_wait` | | 2861.0 | 2860.8 | 2861.9 | 4224.0 | 4233.3 | 4223.6 |
-| two CPUs, 64 bytes, `receive + reply` | | 3111.3 | 3121.6 | 3104.0 | 4492.3 | 4494.4 | 4495.5 |
-| two CPUs, 64 bytes, `reply_wait` | | 3098.4 | 3107.0 | 3098.6 | 4542.0 | 4541.2 | 4544.5 |
-| two CPUs, 256 bytes, `receive + reply` | | 3744.9 | 3764.5 | 3769.9 | 5625.4 | 5624.5 | 5629.3 |
-| two CPUs, 256 bytes, `reply_wait` | | 3753.9 | 3757.8 | 3752.0 | 5703.6 | 5698.7 | 5702.0 |
+| `null` | | 135.9 | 135.9 | 136.1 | 383.4 | 383.4 | 380.8 |
+| **`+ handle, 16 bytes in`** | 600 | 161.8 | 161.3 | 160.9 | 413.7 | 413.7 | 413.7 |
+| **`+ handle, 256 bytes in`** | 600 | 165.7 | 165.2 | 165.5 | 424.9 | 431.7 | 424.9 |
+| `SYS_YIELD, none ready` | | 404.9 | 337.6 | 411.3 | 630.6 | 631.1 | 630.6 |
+| **one CPU, 8 bytes, `receive + reply`** | 4000 | 1427.5 | 1438.5 | 1437.1 | 2466.5 | 2479.5 | 2469.0 |
+| one CPU, 8 bytes, `reply_wait` | | 1248.6 | 1269.8 | 1263.6 | 2069.7 | 2108.1 | 2082.5 |
+| **one CPU, 64 bytes, `receive + reply`** | 4000 | 1585.5 | 1583.7 | 1587.7 | 2754.4 | 2770.9 | 2771.1 |
+| one CPU, 64 bytes, `reply_wait` | | 1420.6 | 1420.1 | 1426.0 | 2313.4 | 2320.6 | 2327.6 |
+| **one CPU, 256 bytes, `receive + reply`** | 4000 | 2160.7 | 2146.5 | 2148.3 | 3754.2 | 3761.6 | 3758.3 |
+| one CPU, 256 bytes, `reply_wait` | | 1997.7 | 1985.0 | 1988.9 | 3306.7 | 3299.7 | 3314.9 |
+| two CPUs, 8 bytes, `receive + reply` | | 2839.8 | 2835.7 | 2840.0 | 4170.8 | 4183.6 | 4169.5 |
+| two CPUs, 8 bytes, `reply_wait` | | 2853.2 | 2853.1 | 2855.2 | 4230.4 | 4227.2 | 4235.2 |
+| two CPUs, 64 bytes, `receive + reply` | | 3095.0 | 3099.0 | 3097.6 | 4497.6 | 4486.5 | 4488.9 |
+| two CPUs, 64 bytes, `reply_wait` | | 3093.1 | 3099.3 | 3097.8 | 4549.8 | 4543.3 | 4551.0 |
+| two CPUs, 256 bytes, `receive + reply` | | 3757.6 | 3764.5 | 3747.1 | 5585.6 | 5621.1 | 5618.9 |
+| two CPUs, 256 bytes, `reply_wait` | | 3752.6 | 3747.6 | 3750.8 | 5705.5 | 5701.7 | 5716.4 |
 
 Every deciding line is within its limit, and none is within 5 % of it (570 ns and
-3800 ns). The nearest is the Pi 5's round trip with 256 bytes: 3738.7 to 3755.1 ns,
-6.1 to 6.5 % under the limit and 45 to 61 ns under the 5 % line. The same line was
+3800 ns). The nearest is the Pi 5's round trip with 256 bytes: 3754.2 to 3761.6 ns,
+6.0 to 6.1 % under the limit and 38 to 46 ns under the 5 % line. The same line was
 3.53 µs in the [earlier series](../user-bench-1673/README.md), which modelled the
 calls.
 
-Captures: [`jetson-nano-1/ubench-boot-1.txt`](jetson-nano-1/ubench-boot-1.txt),
-[`-2`](jetson-nano-1/ubench-boot-2.txt), [`-3`](jetson-nano-1/ubench-boot-3.txt);
-[`pi-5-2/ubench-boot-1.txt`](pi-5-2/ubench-boot-1.txt),
-[`-2`](pi-5-2/ubench-boot-2.txt), [`-3`](pi-5-2/ubench-boot-3.txt).
+Captures: [`jetson-nano-1/ubench-boot-1.txt`](head-3b0269c2d/jetson-nano-1/ubench-boot-1.txt),
+[`-2`](head-3b0269c2d/jetson-nano-1/ubench-boot-2.txt),
+[`-3`](head-3b0269c2d/jetson-nano-1/ubench-boot-3.txt);
+[`pi-5-2/ubench-boot-1.txt`](head-3b0269c2d/pi-5-2/ubench-boot-1.txt),
+[`-2`](head-3b0269c2d/pi-5-2/ubench-boot-2.txt),
+[`-3`](head-3b0269c2d/pi-5-2/ubench-boot-3.txt).
 
 ## `bench context`: `main` against the branch
 
@@ -151,30 +189,77 @@ boards. Jetson with `clocks fixed` confirmed before and after as above; Pi 5 at
 
 | Board | Side | Boot 1 | Boot 2 | Boot 3 | Mean of 6 |
 |---|---|---|---|---|---|
-| jetson-nano-1 | `main` `d2940fd4e` | 164, 160 | 162, 161 (31 s off) | 161, 160 | 161.3 |
-| jetson-nano-1 | branch `9d6c6c9fb` | 162, 162 | 161, 162 | 161, 161 | 161.5 |
-| pi-5-2 | `main` `d2940fd4e` | 233, 233 | 233, 233 | 233, 232 | 232.8 |
-| pi-5-2 | branch `9d6c6c9fb` | 234, 233 | 233, 233 | 233, 232 | 233.0 |
+| jetson-nano-1 | `main` `ac0ead9d3` | 161, 160 | 162, 160 | 161, 162 | 161.0 |
+| jetson-nano-1 | branch `3b0269c2d` | 164, 161 | 167, 162 | 163, 162 | 163.2 |
+| pi-5-2 | `main` `ac0ead9d3` | 234, 232 | 235, 234 | 234, 234 | 233.8 |
+| pi-5-2 | branch `3b0269c2d` | 233, 233 | 234, 233 | 233, 233 | 233.2 |
 
-The branch runs are the first three boots of each board's series below. The two sides
-overlap on both boards (Jetson 160 to 164 against 161 to 162; Pi 5 232 to 233 against
-232 to 234).
+The branch runs are the first three boots of each board's series below; on the Jetson
+the `main` boots followed the series in the same session.
 
-Captures: `jetson-nano-1/main-bench-boot-{1,2,3}.txt`,
-`jetson-nano-1/head-series-boot-{01,02,03}.txt`, `pi-5-2/main-bench-boot-{1,2,3}.txt`,
-`pi-5-2/head-series-boot-{01,02,03}.txt`.
+**Pi 5:** the two sides overlap (232 to 235 against 233 to 234).
+
+**Jetson: the branch reads 2.2 ns (1.3 %) above `main`.** The ranges are 160 to 162 for
+`main` and 161 to 167 for the branch. On each of the three boots the first run after
+`clocks fixed` is the higher one (164, 167, 163); the second runs (161, 162, 162)
+overlap `main`. The first three boots of the interrupted series, the same image a day
+earlier, read 164 and 162, 164 and 161, 163 and 163 ns (mean 162.8). In the first
+round the branch at `9d6c6c9fb` read 161.5 ns against 161.3 ns for `main`
+(`d2940fd4e`). No cause is established. Two candidates were not tested: `3b0269c2d`
+clears `PSTATE.SSBS` for all running kernel code, the tasks the benchmark switches
+between included, which the first round's image did not do (the value the Jetson's
+firmware leaves was not read on a production image); and a moved code layout alone
+has shifted a Jetson benchmark by about 0.5 % before. Six runs a side do not separate
+the two. The difference is recorded as measured in
+[`docs/perf/context-switch.md`](../../perf/context-switch.md).
+
+Captures, under `head-3b0269c2d/`: `jetson-nano-1/main-bench-boot-{1,2,3}.txt`,
+`jetson-nano-1/head-series-boot-{01,02,03}.txt`,
+`jetson-nano-1/interrupted-series-boot-{01,02,03}.txt`,
+`pi-5-2/main-bench-boot-{1,2,3}.txt`, `pi-5-2/head-series-boot-{01,02,03}.txt`.
 
 ## Cold-boot series of the branch head
 
 | Board | Boots that passed | How | Captures |
 |---|---|---|---|
-| jetson-nano-1 | 10 of 10 | session image, `--session --no-reboot`, `power_off`, 69 to 78 s off, `power_on`, `serial_capture` to `slmos>`, then `kernel status` | `jetson-nano-1/head-series-boot-01.txt` to `-10.txt` |
-| pi-5-2 | 10 of 10 | `boot_test` with `runs=1`, ten calls, 15.0 to 16.4 s to the prompt, then `kernel status`, `shutdown`, `power_off` | `pi-5-2/head-series-boot-01.txt` to `-10.txt` |
+| jetson-nano-1 | 10 of 10 | 2026-12-27 02:20 to 02:49 UTC: session image, `--session --no-reboot`, `power_off`, 53 to 59 s off, `power_on`, `serial_capture` to `slmos>` (about 34 s), then `kernel status` | `head-3b0269c2d/jetson-nano-1/head-series-boot-01.txt` to `-10.txt` |
+| pi-5-2 | 10 of 10 | 2026-12-27 03:10 to 03:24 UTC: `boot_test` with `runs=1`, ten calls, 14.8 to 16.0 s to the prompt, then `kernel status`, `shutdown`, `power_off`, 47 s off | `head-3b0269c2d/pi-5-2/head-series-boot-01.txt` to `-10.txt`, and `boot_test`'s own file and result line for each |
 
-Every boot reached `slmos>`, and `kernel status` gave `9d6c6c9fb` each time. The Jetson
+Every boot reached `slmos>`, and `kernel status` gave `3b0269c2d` each time. The Jetson
 boots print `Boot-mode : Coldboot`, bring up 5 of 5 secondary CPUs and print no
-`[ERROR]` line. The Pi 5 boots print one `[ERROR]` line each, `pcie1: link training
-timeout`, which is on the deploy skill's known-errors list. The pi-5-2 card held an
-older `kernel_2712.img.prev` from before this session; it was left as found, and this
-session's backup of the card's kernel used the name `kernel_2712.img.a19`, removed at
-the end.
+`[ERROR]` line. The Pi 5 boots bring up 3 of 3 secondary CPUs and print one `[ERROR]`
+line each, `pcie1: link training timeout`, which is on the deploy skill's known-errors
+list (#1622). The pi-5-2 card held an older `kernel_2712.img.prev` from before this
+session; it was left as found, and this session's backup of the card's kernel used the
+name `kernel_2712.img.a19`, removed at the end.
+
+`3b0269c2d` is the head the boards ran. The commits after it on the branch change
+files under `docs/` only (this page, the captures and the benchmark pages).
+
+## First round: `9d6c6c9fb`
+
+The first round ran on 2026-12-26 before `3b0269c2d` existed, with `main` at
+`d2940fd4e`. Its captures are in [`jetson-nano-1/`](jetson-nano-1/) and
+[`pi-5-2/`](pi-5-2/) beside this page; lines in them that start with `# <time>` name
+the labctl call whose output follows. It is superseded by the sections above and is
+kept as a record:
+
+- Tests: 14 of 14 on both boards from test kernels (the test did not yet check
+  `PSTATE.SSBS`).
+- `ubench`, three cold boots per board: system call 161.7 to 173.0 ns (Jetson) and
+  413.7 to 436.5 ns (Pi 5); one-CPU round trip with 256 bytes 2150.3 to 2153.0 ns and
+  3738.7 to 3755.1 ns.
+- `bench context`, mean of 6: Jetson `main` 161.3 ns, branch 161.5 ns; Pi 5 `main`
+  232.8 ns, branch 233.0 ns.
+- Series: 10 of 10 on each board.
+- Jetson boots: 18 (1 test kernel, 3 `ubench`, 3 `main`, 11 branch head). The release
+  statement given to labctl said 19; 18 is the right count.
+- Off times on the Jetson: two boots had less than the 45 s the project asks for after
+  an OS poweroff. The first branch-head boot had 17 s; it is kept as
+  [`head-short-off-not-counted.txt`](jetson-nano-1/head-short-off-not-counted.txt),
+  counts for nothing, and that series was started again after it. `main` boot 2 had
+  31 s; its two `bench context` runs were 162 and 161 ns.
+- The Jetson test kernel was built while `docs/security.md` had an uncommitted edit,
+  so its banner says `9d6c6c9fb-dirty`; no source file differed. The Pi 5 `ubench`
+  image and test kernel were built at `3d8770440`, which differs from `9d6c6c9fb` in
+  files under `docs/` only.

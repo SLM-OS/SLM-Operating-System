@@ -292,24 +292,24 @@ it, using numbers written out in the test:
 The counters exist in test kernels only. The clock speed in the `runs at` line is not
 compared.
 
-**Results with the real copy routines**, 2026-12-26: three cold boots per board,
-range of the three boot means; jetson-nano-1 with `clocks fixed` (1728 MHz),
-commit `9d6c6c9fb`, and pi-5-2 at 1500 MHz, commit `3d8770440` (the same code)
+**Results with the real copy routines**, 2026-12-26 (Jetson) and 2026-12-27
+(Pi 5): three cold boots per board, range of the three boot means; jetson-nano-1
+with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz, both commit `3b0269c2d`
 ([every line and the captures](evidence/user-copies-1673/README.md#ubench-system-call-and-round-trip)):
 
 | Figure | Jetson | Pi 5 | Limit |
 |---|---|---|---|
-| System call, 16 bytes | 0.162 to 0.168 µs | 0.414 to 0.421 µs | 0.6 µs |
-| System call, 256 bytes | 0.166 to 0.173 µs | 0.425 to 0.437 µs | 0.6 µs |
-| Round trip, one CPU, 8 bytes | 1.420 to 1.424 µs | 2.478 to 2.479 µs | 4 µs |
-| Round trip, one CPU, 64 bytes | 1.577 to 1.580 µs | 2.771 µs | 4 µs |
-| Round trip, one CPU, 256 bytes | 2.150 to 2.153 µs | 3.739 to 3.755 µs | 4 µs |
-| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.84 / 3.11 / 3.76 µs | 4.18 / 4.49 / 5.63 µs | none |
+| System call, 16 bytes | 0.161 to 0.162 µs | 0.414 µs | 0.6 µs |
+| System call, 256 bytes | 0.165 to 0.166 µs | 0.425 to 0.432 µs | 0.6 µs |
+| Round trip, one CPU, 8 bytes | 1.428 to 1.439 µs | 2.467 to 2.480 µs | 4 µs |
+| Round trip, one CPU, 64 bytes | 1.584 to 1.588 µs | 2.754 to 2.771 µs | 4 µs |
+| Round trip, one CPU, 256 bytes | 2.147 to 2.161 µs | 3.754 to 3.762 µs | 4 µs |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.84 / 3.10 / 3.76 µs | 4.17 / 4.49 / 5.61 µs | none |
 
 Every deciding figure is within its limit and more than 5 % below it. The
-nearest is the Pi 5's round trip with 256 bytes, 6.1 to 6.5 % under 4 µs. It is
-0.21 to 0.23 µs above the model's 3.53 µs below, and the Pi 5's system call is
-0.05 to 0.06 µs above the model's; the Jetson's figures are within 0.02 µs of
+nearest is the Pi 5's round trip with 256 bytes, 6.0 to 6.1 % under 4 µs. It is
+0.22 to 0.23 µs above the model's 3.53 µs below, and the Pi 5's system call is
+0.05 to 0.06 µs above the model's; the Jetson's figures are within 0.04 µs of
 the model's. No cause is claimed for the Pi 5 difference: the two series are
 builds of different code, with three boots here and five there.
 

@@ -1,0 +1,4 @@
+NV Power Mode: 25W
+1
+5.15.148-tegra
+/dev/mmcblk0p1
