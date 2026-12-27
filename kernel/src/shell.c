@@ -1230,6 +1230,7 @@ static void console_shell_release(struct session_reap *node)
 {
     (void)node;
     shell_session_close_resources(shell_session_console());
+    session_reap_done();
 }
 
 static void console_shell_killed(void *arg)

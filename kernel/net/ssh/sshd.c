@@ -591,7 +591,11 @@ static void conn_release(struct sshd_conn *c, bool own_task)
     shell_session_free(c->sess);
     c->sess = NULL;
     conn_close_locked(c);
-    if (own_task) task_set_cleanup(task_current(), NULL, NULL);
+    if (own_task) {
+        task_set_cleanup(task_current(), NULL, NULL);
+    } else {
+        session_reap_done();
+    }
     spin_unlock_irqrestore(&g_mod_lock, flags);
 }
 
@@ -888,15 +892,17 @@ int sshd_start(uint16_t port)
 
     /* Create the shared SERVER context. */
     if (!g_ctx) {
-        g_ctx = wolfSSH_CTX_new(WOLFSSH_ENDPOINT_SERVER, NULL);
-        if (!g_ctx) return SSHD_E_WOLF_INIT;
+        /* Private until it is complete: sshd_invalidate_hostkey() may free
+         * what g_ctx points to. */
+        WOLFSSH_CTX *ctx = wolfSSH_CTX_new(WOLFSSH_ENDPOINT_SERVER, NULL);
+        if (!ctx) return SSHD_E_WOLF_INIT;
 
-        wolfSSH_SetIORecv(g_ctx, wolf_io_recv);
-        wolfSSH_SetIOSend(g_ctx, wolf_io_send);
+        wolfSSH_SetIORecv(ctx, wolf_io_recv);
+        wolfSSH_SetIOSend(ctx, wolf_io_send);
 #if defined(NET_SSHD_DEMO_ALLOW_ALL) && NET_SSHD_DEMO_ALLOW_ALL
-        wolfSSH_SetUserAuth(g_ctx, sshd_userauth_allow_all);
+        wolfSSH_SetUserAuth(ctx, sshd_userauth_allow_all);
 #else
-        wolfSSH_SetUserAuth(g_ctx, sshd_userauth_passwd);
+        wolfSSH_SetUserAuth(ctx, sshd_userauth_passwd);
 #endif
 
         /* Convert the SLM-OS-native (seed || pub) layout into the
@@ -908,14 +914,14 @@ int sshd_start(uint16_t port)
          * compact 64-byte seed||pub format on disk. */
         ed25519_key tmp_key;
         if (wc_ed25519_init(&tmp_key) != 0) {
-            wolfSSH_CTX_free(g_ctx); g_ctx = NULL; return SSHD_E_NO_HOSTKEY;
+            wolfSSH_CTX_free(ctx); return SSHD_E_NO_HOSTKEY;
         }
         if (wc_ed25519_import_private_key(g_hostkey_raw, HOST_KEY_PRIV_LEN,
                                           g_hostkey_raw + HOST_KEY_PRIV_LEN,
                                           HOST_KEY_PUB_LEN,
                                           &tmp_key) != 0) {
             wc_ed25519_free(&tmp_key);
-            wolfSSH_CTX_free(g_ctx); g_ctx = NULL; return SSHD_E_NO_HOSTKEY;
+            wolfSSH_CTX_free(ctx); return SSHD_E_NO_HOSTKEY;
         }
 
         /* DER form for Ed25519 PKCS#8 with embedded public key is at
@@ -940,19 +946,26 @@ int sshd_start(uint16_t port)
         wc_ed25519_free(&tmp_key);
         if (der_len <= 0) {
             secure_zero(der, sizeof(der));
-            wolfSSH_CTX_free(g_ctx); g_ctx = NULL; return SSHD_E_NO_HOSTKEY;
+            wolfSSH_CTX_free(ctx); return SSHD_E_NO_HOSTKEY;
         }
 
-        int use_rc = wolfSSH_CTX_UsePrivateKey_buffer(g_ctx,
+        int use_rc = wolfSSH_CTX_UsePrivateKey_buffer(ctx,
                                                      der,
                                                      (uint32_t)der_len,
                                                      WOLFSSH_FORMAT_RAW);
         secure_zero(der, sizeof(der));
         if (use_rc != WS_SUCCESS) {
-            wolfSSH_CTX_free(g_ctx);
-            g_ctx = NULL;
+            wolfSSH_CTX_free(ctx);
             return SSHD_E_NO_HOSTKEY;
         }
+
+        irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+        const bool publish = (g_ctx == NULL && g_hostkey_raw_len != 0u);
+        if (publish) g_ctx = ctx;
+        const bool have_ctx = (g_ctx != NULL);
+        spin_unlock_irqrestore(&g_mod_lock, flags);
+        if (!publish) wolfSSH_CTX_free(ctx);
+        if (!have_ctx) return SSHD_E_NO_HOSTKEY;    /* the key changed meanwhile */
     }
 
     /* Listener bring-up runs on the shell task — hold the lwIP core

@@ -8,11 +8,16 @@
  *
  *   - test_telnet_kill_*: a client connects to telnetd over loopback, brings
  *     the session into a state (at the prompt, a framed upload, xput-bin,
- *     xget-bin, a Lua REPL, a running script) and the shell's `kill` ends the
- *     task. Each runs for more rounds than there are LittleFS handles (4) or
- *     sessions, so a round that leaks makes a later one fail, and compares
- *     the counts at the end;
- *   - test_ssh_kill: the same for the daemon's own session task;
+ *     xget-bin to a client that stops reading, a Lua REPL, a running script)
+ *     and the shell's `kill` ends the task. Each runs for more rounds than
+ *     there are LittleFS handles (4) or sessions, so a round that leaks makes
+ *     a later one fail, and compares the counts at the end;
+ *   - test_reap_survives_forced_kill: a release whose own task is killed by
+ *     force is done again;
+ *   - test_ssh_kill: the same as for telnet, for the daemon's own session task;
+ *   - test_ssh_connection_ends: a client connects to sshd over loopback;
+ *     `sshd stop` or a kill of the session's task gives the slot back and ends
+ *     the client's connection;
  *   - test_ssh_stop_leaves_session_to_its_task: right after sshd_stop() the
  *     session's wolfSSH object and slot are still there, and the slot is not
  *     given to a new connection;
@@ -30,6 +35,7 @@
 #include "../include/lua_slm.h"
 #include "../include/net.h"
 #include "../include/sched.h"
+#include "../include/session_reap.h"
 #include "../include/shell.h"
 #include "../include/shell_io_tcp.h"
 #include "../include/shell_session.h"
@@ -52,6 +58,7 @@
 #include <stdint.h>
 
 #define SE_PORT     2331u
+#define SE_SSH_PORT 2332u
 #define SE_ROUNDS   6u      /* > LFS_SLM_MAX_FILES and > SSHD_MAX_SESSIONS */
 #define SE_FILE     "/mnt/files/se_file"
 /* More than both TCP windows hold, so that xget-bin waits for the client. */
@@ -113,9 +120,10 @@ static struct task *se_find_task(const char *prefix)
     return NULL;
 }
 
-/* The shell's `kill` on the one task whose name starts with `prefix`. A task
- * that holds a pi_mutex just then is refused, so try for a while. */
-static bool se_kill(const char *prefix)
+/* The shell's `kill` on the one task whose name starts with `prefix`, with its
+ * wait in ms if not NULL. A task that holds a pi_mutex just then is refused,
+ * so try for a while. */
+static bool se_kill_wait(const char *prefix, const char *wait_ms)
 {
     for (int i = 0; i < 100; i++) {
         const struct task *t = se_find_task(prefix);
@@ -125,8 +133,10 @@ static bool se_kill(const char *prefix)
         char num[12];
         (void)uart_snprintf(num, sizeof(num), "%u", t->id);
         char verb[] = "kill";
-        char *argv[] = { verb, num, NULL };
-        if (cmd_kill(2, argv) == 0) {
+        char wait[12];
+        (void)uart_snprintf(wait, sizeof(wait), "%s", wait_ms ? wait_ms : "");
+        char *argv[] = { verb, num, wait, NULL };
+        if (cmd_kill(wait_ms ? 3 : 2, argv) == 0) {
             return true;
         }
         se_step();
@@ -134,12 +144,76 @@ static bool se_kill(const char *prefix)
     return false;
 }
 
-/* ---------- A telnet client on the loopback interface ---------- */
+static bool se_kill(const char *prefix)
+{
+    return se_kill_wait(prefix, NULL);
+}
+
+/* ---------- The release task ---------- */
+
+static struct se_reap {
+    struct session_reap node;
+    volatile uint32_t runs;
+    volatile uint32_t done;
+} se_reap;
+
+/* The first run does not end by itself. */
+static void se_reap_release(struct session_reap *node)
+{
+    (void)node;
+    const uint32_t run = ++se_reap.runs;
+    for (uint32_t i = 0; run == 1 && i < 10000u; i++) {
+        task_sleep_ms(1);
+    }
+    irq_flags_t flags = irq_save();
+    se_reap.done++;
+    session_reap_done();
+    irq_restore(flags);
+}
+
+static bool se_reap_started(void *ctx)
+{
+    (void)ctx;
+    session_reap_poll();
+    task_sleep_ms(2);
+    return se_reap.runs > 0u;
+}
+
+static bool se_reap_finished(void *ctx)
+{
+    (void)ctx;
+    session_reap_poll();
+    task_sleep_ms(2);
+    return se_reap.done > 0u;
+}
+
+static void test_reap_survives_forced_kill(void)
+{
+    se_reap.runs = 0;
+    se_reap.done = 0;
+    se_reap.node.release = se_reap_release;
+    session_reap_post(&se_reap.node);
+    const bool started = test_wait_until("release task", se_reap_started, NULL,
+                                         TEST_WAIT_S(5)) >= 0;
+    const bool killed = started && se_kill_wait("sess-reap", "1");
+    const bool finished = test_wait_until("second release", se_reap_finished, NULL,
+                                          TEST_WAIT_S(5)) >= 0;
+    uart_printf("  session-end reap: started=%d killed=%d finished=%d runs=%u\n",
+                started, killed, finished, se_reap.runs);
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_TRUE(killed);
+    TEST_ASSERT_TRUE_MESSAGE(finished,
+        "a kill of the release task lost what it was releasing (#1802)");
+    TEST_ASSERT_EQUAL_UINT32(2, se_reap.runs);
+}
+
+/* ---------- A client on the loopback interface ---------- */
 
 static struct se_client {
     struct tcp_pcb *pcb;        /* NULL once lwIP freed it */
     volatile bool connected;
-    volatile bool hold;         /* takes no more: the window closes */
+    volatile bool ended;        /* by the server: a FIN or a reset */
+    volatile bool hold;        /* takes no more: the window closes */
     volatile size_t len;
     char out[1536];             /* start of what arrived, NUL as '.' */
 } cl;
@@ -157,6 +231,7 @@ static void se_err(void *arg, err_t err)
     (void)arg;
     (void)err;
     cl.pcb = NULL;
+    cl.ended = true;
 }
 
 static err_t se_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err)
@@ -164,7 +239,8 @@ static err_t se_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err)
     (void)arg;
     (void)err;
     if (p == NULL) {
-        return ERR_OK;          /* closed by the server; se_close() ends it */
+        cl.ended = true;
+        return ERR_OK;          /* se_close() frees the pcb */
     }
     for (const struct pbuf *q = p; q != NULL; q = q->next) {
         const char *data = q->payload;
@@ -219,8 +295,8 @@ static bool se_say(const char *line, const char *want)
     return ok;
 }
 
-/* Connect and wait for the prompt. */
-static bool se_open(void)
+/* Connect and wait for `want`. */
+static bool se_open(uint16_t port, const char *want)
 {
     se_close();
     memset(&cl, 0, sizeof(cl));
@@ -232,12 +308,11 @@ static bool se_open(void)
     if (cl.pcb != NULL) {
         tcp_err(cl.pcb, se_err);
         tcp_recv(cl.pcb, se_recv);
-        e = tcp_connect(cl.pcb, &lo, SE_PORT, se_connected);
+        e = tcp_connect(cl.pcb, &lo, port, se_connected);
     }
     lwip_core_unlock(lev);
-    char prompt[] = "slmos>";
     return e == ERR_OK &&
-           test_wait_until("telnet prompt", se_saw, prompt, TEST_WAIT_S(10)) >= 0;
+           test_wait_until(want, se_saw, (void *)(uintptr_t)want, TEST_WAIT_S(10)) >= 0;
 }
 
 /* ---------- Telnet ---------- */
@@ -272,19 +347,18 @@ static void se_telnet_kills(const char *name, const char *const lines[][2],
     se_measure(&base);
     uint32_t ready = 0, killed = 0;
     for (uint32_t i = 0; i < SE_ROUNDS; i++) {
-        bool ok = se_open();
+        bool ok = se_open(SE_PORT, "slmos>");
         for (size_t k = 0; ok && k < n; k++) {
             cl.hold = hold_last && k + 1 == n;
             ok = se_say(lines[k][0], lines[k][1]);
         }
         ready += ok ? 1u : 0u;
         killed += se_kill("shell-tcp") ? 1u : 0u;
-        if (hold_last) {
-            se_close();         /* or the server waits for its data to go out */
-        }
     }
-    se_close();
+    /* Before se_close(): the last client is connected, and with `hold_last`
+     * does not read. */
     const bool back = test_wait_until(name, se_is_back, &base, TEST_WAIT_S(10)) >= 0;
+    se_close();
     struct se_usage now;
     se_measure(&now);
     uart_printf("  session-end %s: ready=%u killed=%u of %u, left: sessions=%d "
@@ -365,6 +439,17 @@ static void test_telnet_kill_in_lua_script(void)
         { "print('k' .. 'q') while true do slm.sleep(5) end\r", "kq" },
     };
     se_telnet_kills("lua-script", lines, 2, false);
+}
+
+/* lua-admin has a state of its own for the command, not the session's. It
+ * holds the shell mutation lock, and so refuses a kill, except while it waits
+ * for input. */
+static void test_telnet_kill_in_lua_admin(void)
+{
+    static const char *const lines[][2] = {
+        { "lua-admin -e \"print('k' .. 'q') slm.read_line()\"\r", "kq" },
+    };
+    se_telnet_kills("lua-admin", lines, 1, false);
 }
 #endif
 
@@ -466,6 +551,47 @@ static void test_ssh_kill(void)
     TEST_ASSERT_TRUE_MESSAGE(back, "a killed SSH session left something (#1802)");
 }
 
+static bool se_ssh_ended(void *ctx)
+{
+    const struct se_ssh_base *b = ctx;
+    se_step();
+    return cl.ended && se_ssh_active() == b->active;
+}
+
+static void test_ssh_connection_ends(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    se_ssh_reset();
+    struct se_ssh_base base;
+    se_ssh_measure(&base);
+    uint32_t opened = 0, ended = 0;
+    /* Round 0 ends with `sshd stop`, the others with a kill. */
+    for (uint32_t i = 0; i <= SE_ROUNDS; i++) {
+        if (sshd_start(SE_SSH_PORT) != SSHD_OK || !se_open(SE_SSH_PORT, "SSH-2.0-")) {
+            break;
+        }
+        opened++;
+        const bool asked = i == 0 ? sshd_stop() == SSHD_OK : se_kill("sshd-");
+        if (asked && test_wait_until("ssh connection end", se_ssh_ended, &base,
+                                     TEST_WAIT_S(5)) >= 0) {
+            ended++;
+        }
+    }
+    se_close();
+    se_ssh_reset();
+    const bool back = test_wait_until("ssh connections", se_ssh_is_back, &base,
+                                      TEST_WAIT_S(5)) >= 0;
+    uart_printf("  session-end ssh-connection: opened=%u ended=%u of %u back=%d\n",
+                opened, ended, SE_ROUNDS + 1u, back);
+    TEST_ASSERT_EQUAL_UINT32(SE_ROUNDS + 1u, opened);
+    SE_ASSERT_SAME(SE_ROUNDS + 1u, ended,
+        "a stopped or killed SSH session kept its slot or connection (#1802, #1427)");
+    TEST_ASSERT_TRUE_MESSAGE(back, "an ended SSH session left something");
+}
+
 static void test_ssh_stop_leaves_session_to_its_task(void)
 {
     se_ssh_reset();
@@ -550,6 +676,7 @@ static void test_ssh_hostkey_change_keeps_live_ctx(void)
 int test_suite_session_end(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_reap_survives_forced_kill);
     RUN_TEST(test_telnet_kill_at_prompt);
     RUN_TEST(test_telnet_kill_in_framed_upload);
     RUN_TEST(test_telnet_kill_in_xput_bin);
@@ -557,10 +684,12 @@ int test_suite_session_end(void)
 #if !defined(PLATFORM_X86_64)
     RUN_TEST(test_telnet_kill_in_lua_repl);
     RUN_TEST(test_telnet_kill_in_lua_script);
+    RUN_TEST(test_telnet_kill_in_lua_admin);
 #endif
     se_telnet_end();
 #if defined(NET_SSHD)
     RUN_TEST(test_ssh_kill);
+    RUN_TEST(test_ssh_connection_ends);
     RUN_TEST(test_ssh_stop_leaves_session_to_its_task);
     RUN_TEST(test_ssh_hostkey_change_keeps_live_ctx);
 #endif

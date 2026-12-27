@@ -147,8 +147,10 @@ static void session_release(struct shell_session *sess, bool own_task)
 
     irq_flags_t flags = irq_save();
     struct shell_io *io = sess->io;
-    if (io) {
+    if (io && own_task) {
         io->close(io);   /* signals the TCP backend that we are done */
+    } else if (io) {
+        shell_io_tcp_abort(io);
     }
     /* Note: the leak-detector close hook is *not* called here — it
      * fires from `shell_io_tcp_poll` immediately after `tcp_close(pcb)`
@@ -158,6 +160,8 @@ static void session_release(struct shell_session *sess, bool own_task)
     shell_session_free(sess);
     if (own_task) {
         task_set_cleanup(task_current(), NULL, NULL);
+    } else {
+        session_reap_done();
     }
     irq_restore(flags);
 }

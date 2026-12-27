@@ -18,11 +18,17 @@
 
 struct session_reap {
     struct session_reap *next;
-    /* Runs once per post, on CPU 0, in task context, inside a kill-deferred
-     * section. May sleep. The node is off the list: release() may give away
-     * the memory it is in. */
+    /* Runs on CPU 0, in task context, inside a kill-deferred section. May
+     * sleep. Ends with session_reap_done(). If the release task is killed by
+     * force before that, a new one calls this again, so each step must allow
+     * a second run. */
     void (*release)(struct session_reap *node);
 };
+
+/* release() has done everything. Call it in one IRQs-off step with giving
+ * away the memory the node is in, or with the last thing that must not be
+ * done twice. */
+void session_reap_done(void);
 
 /* Queue `node`, which must not be queued already. Any context; never sleeps. */
 void session_reap_post(struct session_reap *node);

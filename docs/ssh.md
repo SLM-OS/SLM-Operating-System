@@ -475,10 +475,10 @@ check sshd's listener across `net restart` (#1415).
 The four `test_sshd_rx_*` tests and `test_sshd_close_frees_pending_chain`,
 also in `test_net.c`, lose a segment on a 127.0.0.1 connection to an sshd slot
 and check that the stream arrives whole (#1687).
-The three `test_ssh_*` tests in `test_session_end.c` kill sessions, stop the
+The four `test_ssh_*` tests in `test_session_end.c` kill sessions, stop the
 daemon and change the host key while a session is open, and check that the
-session's task still has what it uses and that all of it is given back (#1802,
-#1427).
+session's task still has what it uses, that all of it is given back, and that
+a client on 127.0.0.1 is disconnected (#1802, #1427).
 The atomic-replace behaviour the passwd and host-key saves rely
 on (`littlefs_rename` over an existing file, no remove first) is
 pinned by `test_rename_replaces_existing_destination` in the default

@@ -82,20 +82,18 @@ static int xput_close_fd(struct shell_xput_session *xput)
 }
 
 /* Open a file for an upload or download and record the handle where the
- * release after a kill looks for it. The kill waits until both are done, so
- * no handle is lost between them (#1802). Returns the handle or an error. */
+ * release after a kill looks for it (#1802). The mount comes first: a kill can
+ * end this task as soon as the open is done, and a release that finds a mount
+ * with handle -1 has nothing to close. Returns the handle or an error. */
 static int open_recorded(struct lfs_mount *mnt, const char *path, int flags,
                          struct lfs_mount **rec_mnt, int *rec_fd)
 {
-    if (!kill_defer_enter()) {
-        return LFS_ERR_IO;      /* a kill is about to end this task */
+    *rec_fd = -1;
+    *rec_mnt = mnt;
+    const int fd = littlefs_file_open_recorded(mnt, path, flags, rec_fd);
+    if (fd < 0) {
+        *rec_mnt = NULL;
     }
-    const int fd = littlefs_file_open(mnt, path, flags);
-    if (fd >= 0) {
-        *rec_fd = fd;
-        *rec_mnt = mnt;
-    }
-    kill_defer_exit();
     return fd;
 }
 
