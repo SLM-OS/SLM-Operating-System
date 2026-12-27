@@ -353,7 +353,12 @@ static struct lfs_mount *rt_begin(void)
                                        "could not be removed");
         return NULL;
     }
-    sshd_invalidate_hostkey();      /* the next start reads the file */
+    if (!rt.nested) {
+        /* The next start reads the file. Not in a fixture the caller began:
+         * the call also closes the listener (#1918), and that daemon and
+         * its cached key are the caller's. */
+        sshd_invalidate_hostkey();
+    }
     (void)rng_test_force_jitter_only(false);
 
     rt.files = files;
@@ -424,10 +429,11 @@ static struct rt_ended rt_end(void)
         e.cleared = rt_remove_files(rt.files);
     }
     rt.files = NULL;
-    /* sshd's cached copy of the fixture's key: the operator's next
-     * `sshd start` reads the board's file. */
-    sshd_invalidate_hostkey();
     if (!rt.nested) {
+        /* sshd's cached copy of the fixture's key: the operator's next
+         * `sshd start` reads the board's file. (The daemon is stopped; the
+         * call would close a listener too, #1918.) */
+        sshd_invalidate_hostkey();
         sshd_test_fixture_end();
     }
     rt.nested = false;

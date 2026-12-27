@@ -47,8 +47,8 @@
  * a test did not take are the operator's, so a test that takes a slot or
  * needs the daemon stopped is skipped, with the reason, while sshd is
  * running or a connection is open. Slots a test takes are released before
- * its first assertion (with_slot(), sw_finish()), and sshd_stop() leaves
- * test-owned slots alone.
+ * its first assertion (with_slot(), sw_finish()), and sshd_stop() leaves a
+ * slot that a test took and gave no session task.
  */
 /* A session of sw_start() whose writer could not be ended still has its
  * slot: the pool is not empty, and nothing may free that slot under it. */
@@ -1152,12 +1152,14 @@ static int run_on_live_console(const char *line)
     struct shell_session *con = shell_session_console();
     struct task *t = task_current();
     struct task *owner = con->owner_task;
+    const uint64_t token = con->task_token;     /* the bind writes it too */
     struct shell_session *was = shell_session_bound(t);
     shell_session_bind(t, con);
     const int rc = shell_execute(line);
     shell_session_unbind(t);
     shell_session_rebind(t, was);
     con->owner_task = owner;
+    con->task_token = token;
     return rc;
 }
 

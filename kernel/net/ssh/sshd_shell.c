@@ -103,7 +103,8 @@ static int do_start(int argc, char **argv)
     case SSHD_E_ALREADY_UP:  shell_printf("sshd: already running on a different port (sshd stop first)\r\n"); break;
     case SSHD_E_NO_HOSTKEY:  shell_printf("sshd: no host key: the stored key is damaged, "
                                           "or a new one could not be made (the [SSHD] line "
-                                          "above says which)\r\n"); break;
+                                          "above says which); with no such line, the key was "
+                                          "replaced during this start: `sshd start` again\r\n"); break;
     case SSHD_E_HOSTKEY_READ: shell_printf("sshd: no host key: the stored key could not be "
                                            "read (the [SSHD] line above has the error); "
                                            "`sshd start` tries again\r\n"); break;

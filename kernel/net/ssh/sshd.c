@@ -212,8 +212,10 @@ static void lifecycle_changed(void)
  *     other, the fixture's own files in place of the password file, the
  *     host key pair and sshd.conf;
  *   - while the owner lives, sshd_start() and sshd_stop() called by any
- *     other task are refused (SSHD_E_TEST_FIXTURE), and sshd_stop() never
- *     closes a slot a test hook took.
+ *     other task are refused (SSHD_E_TEST_FIXTURE), sshd_invalidate_hostkey()
+ *     called by one changes nothing, and sshd_stop() leaves a slot that a
+ *     test hook took and gave no session task (a test session with a task
+ *     of its own ends as a client's does).
  * A task is named by its slot and the slot's generation, so an owner that
  * was killed is told from a new task in the same slot.
  */

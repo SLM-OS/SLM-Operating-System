@@ -1222,6 +1222,7 @@ static int ks_leave_on_console(void)
 struct ks_saved {
     struct shell_session *bound;
     struct task *console_owner;
+    uint64_t console_token;     /* shell_session_bind() writes it too */
 };
 
 static struct ks_saved ks_save(void)
@@ -1229,6 +1230,7 @@ static struct ks_saved ks_save(void)
     struct ks_saved s = {
         .bound = shell_session_bound(task_current()),
         .console_owner = shell_session_console()->owner_task,
+        .console_token = shell_session_console()->task_token,
     };
     return s;
 }
@@ -1237,6 +1239,7 @@ static void ks_restore(struct ks_saved s)
 {
     shell_session_rebind(task_current(), s.bound);
     shell_session_console()->owner_task = s.console_owner;
+    shell_session_console()->task_token = s.console_token;
 }
 
 /* A telnet or SSH session that runs ktest stays on its own session. */
