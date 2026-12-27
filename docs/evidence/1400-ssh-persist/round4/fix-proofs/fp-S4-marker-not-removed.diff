@@ -1,0 +1,12 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 00cfd403c..f00ed66cf 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1161,7 +1161,6 @@ ssh_state_install() {
+     # S4: commit.
+     ssh_phase=commit
+     mount "$esp_dev" "$mnt"
+-    rm -f "$mnt/$ssh_mark"
+     if [ "${#news[@]}" -eq 0 ]; then
+         rmdir "$mnt/$ssh_d" 2>/dev/null || echo "esp: $ssh_d kept: it holds other files"
+     fi

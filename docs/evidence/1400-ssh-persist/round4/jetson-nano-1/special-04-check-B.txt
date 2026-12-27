@@ -1,0 +1,13 @@
+start: 2026-12-27T13:05:14Z  head: 31d785925
+$ scripts/jetson-uefi-deploy.sh --check 192.168.4.100
+esp: fsck clean; fresh mount, caches dropped
+esp:   SESSION.efi        10250752  c961b6771ce9949e
+esp:   SLMOS.efi           8930304  2344cca7bd49a259
+esp:   slmos/ssh/host_ed25519_key      112  6cd07a1cab03b41e  fingerprint SHA256:aKbG8sh0SOlt7v0Ue0dHg2EpLFJPz28wvQsCK8HZ0og
+esp:   slmos/ssh/passwd                152  bf26c2b7b11e924d  users: r4other1400 (line shape checked; cost values and repeated names are not checked here)
+efi: BootCurrent: 0001
+efi: BootOrder: 0002,0001,0008,0007,000A,0009,0000,000B,000C
+efi: Boot0003* SLM-OS Session
+efi: Boot000D* SLM-OS NVMe
+exit status 0
+end: 2026-12-27T13:05:16Z

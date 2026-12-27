@@ -1,0 +1,55 @@
+Lines of make-test's build/test-output.log for the boot_ssh, passwd and sshd tests, and its summary lines.
+  [PASS] test_stub_loads_a_file_intact
+  [PASS] test_stub_prefers_nvme_and_dedupes_by_name
+  [PASS] test_stub_dedupes_names_that_differ_only_in_case
+  [PASS] test_stub_falls_back_to_the_next_volume
+  [PASS] test_stub_ignores_what_is_not_a_model
+  [PASS] test_stub_bounds_the_file_count
+  [PASS] test_stub_connects_block_devices_first
+  [PASS] test_stub_late_bound_nvme_still_wins
+  [PASS] test_stub_release_returns_pages
+  [PASS] test_stub_no_volumes
+  [PASS] test_stub_no_directory
+  [PASS] test_stub_read_error_frees_pages
+  [PASS] test_stub_file_shorter_than_its_entry_frees_pages
+  [PASS] test_stub_too_big_over_the_registry_cap
+  [PASS] test_stub_too_big_over_half_the_window
+  [PASS] test_stub_empty_file_is_skipped
+  [PASS] test_stub_alloc_refused_every_time
+  [PASS] test_stub_alloc_refused_once_moves_lower
+  [PASS] test_stub_not_a_gguf_costs_no_memory
+  [PASS] test_stub_read_budget_stops_a_crawling_file
+  [PASS] test_stub_name_that_does_not_fit_is_skipped
+  [PASS] test_active_count_starts_zero
+  [PASS] test_active_zero_mask_short_circuits
+  [PASS] test_active_phase_mismatch_returns_false
+  [PASS] test_active_mech_mismatch_returns_false
+  [PASS] test_active_phase_none_returns_false
+  [PASS] test_active_intersection_returns_true
+[TEST] <worktree>/kernel/tests/test_files_store.c
+[TEST] test_boot_ssh.c
+  [PASS] test_envelope_accepts_good_files
+  [PASS] test_envelope_matches_the_host_tool
+  [PASS] test_envelope_refuses_every_truncation
+  [PASS] test_envelope_refuses_a_longer_file
+  [PASS] test_envelope_refuses_every_bit_flip
+  [PASS] test_envelope_refuses_the_other_kind
+  [PASS] test_envelope_bounds_the_payload
+  [PASS] test_envelope_wipes_its_hash_context
+  [PASS] test_active_is_latched_not_read_from_the_record
+  [PASS] test_stub_delivers_both_files
+  [PASS] test_stub_reads_in_short_pieces
+  [PASS] test_stub_no_directory_is_absent
+  [PASS] test_stub_one_file_missing
+  [PASS] test_stub_reads_only_the_boot_volume
+  [PASS] test_stub_clear_then_boot_reads_no_other_volume
+  [PASS] test_stub_read_error_is_recorded_and_wiped
+  [PASS] test_stub_no_fallback_to_another_volume
+  [PASS] test_stub_directory_or_file_failure_is_refused
+  [PASS] test_stub_loaded_image_failure_is_not_absent
+  [PASS] test_stub_boot_volume_failure_is_not_absent
+  [PASS] test_stub_install_marker_refuses_both
+  [PASS] test_stub_never_searches_for_volumes
+  [PASS] test_stub_bounds_the_sizes
+  [IGNORE] test_net_restart_then_sshd_stop_keeps_other_listeners - sshd is built only with NET_SSHD=ON
+[PASS] All test suites passed!

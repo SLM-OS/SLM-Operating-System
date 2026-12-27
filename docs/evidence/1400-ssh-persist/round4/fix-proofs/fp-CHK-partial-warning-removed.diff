@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 00cfd403c..bad7c5abf 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -815,7 +815,7 @@ if [ "$mode" = check ]; then
+         printf 'esp:   slmos/ssh/%-18s %6s  %s  %s\n' "$n" "$size" "$sum16" "$note"
+     done
+     [ "$ssh_seen" = 1 ] || echo "esp:   slmos/ssh: none (a NET_SSHD boot makes a host key for that boot only and has no users)"
+-    if [ "$ssh_marker" = 1 ]; then
++    if false; then
+         echo "esp: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there, so the host key and user file above may not belong together: the next boot refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear"
+     elif [ -n "$ssh_left" ]; then
+         echo "esp: WARNING SSH_STATE_LEFTOVER:$ssh_left left by an install that stopped before it changed the files in use; the boot ignores it, and the next --ssh-state or --ssh-state-clear removes it"

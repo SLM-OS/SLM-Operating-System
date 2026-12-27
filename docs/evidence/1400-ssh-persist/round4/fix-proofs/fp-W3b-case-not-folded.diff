@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 00cfd403c..ea0f6d72d 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -332,7 +332,7 @@ check_not_ssh_state() {
+     # slmos/ssh; review round 4, W3).
+     local p="" c
+     local -a parts
+-    IFS=/ read -r -a parts <<< "${1,,}"
++    IFS=/ read -r -a parts <<< "$1"
+     for c in "${parts[@]+"${parts[@]}"}"; do
+         while [[ "$c" == *[.\ ] ]]; do c="${c%?}"; done
+         [ -n "$c" ] || continue

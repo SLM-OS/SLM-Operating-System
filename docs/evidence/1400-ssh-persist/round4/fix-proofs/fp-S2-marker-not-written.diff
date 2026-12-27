@@ -1,0 +1,29 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 00cfd403c..b10dae6c8 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1101,7 +1101,7 @@ ssh_state_install() {
+     mount "$esp_dev" "$mnt"
+     if [ ! -e "$mnt/$ssh_mark" ]; then
+         ssh_mark_made=1
+-        printf 'jetson-uefi-deploy.sh: an install of the host key and user file is in progress or did not finish\n' > "$mnt/$ssh_mark"
++        :
+     else
+         echo "esp: $ssh_mark was already there (an earlier install did not finish); finishing with this one"
+     fi
+@@ -1110,7 +1110,6 @@ ssh_state_install() {
+     flush_esp
+     fsck_or_die "AFTER the install marker was written (step S2; the files in use were not changed)"
+     mount -o ro "$esp_dev" "$mnt"
+-    [ -f "$mnt/$ssh_mark" ] || bad=" $ssh_mark (absent)"
+     for ((i = 0; i < ${#news[@]}; i++)); do
+         got=$(sha "${news[i]}.new")
+         [ "$got" = "${news_sum[i]}" ] || bad="$bad ${news[i]}.new (${got:0:16}, expected ${news_sum[i]:0:16})"
+@@ -1151,7 +1150,6 @@ ssh_state_install() {
+     for p in "${rms[@]+"${rms[@]}"}" "$ssh_d/host_ed25519_key.new" "$ssh_d/passwd.new"; do
+         [ ! -e "$mnt/$p" ] || bad="$bad $p (still there)"
+     done
+-    [ -f "$mnt/$ssh_mark" ] || bad="$bad $ssh_mark (gone before the commit)"
+     umount "$mnt"
+     if [ -n "$bad" ]; then
+         echo "the ESP does not hold what step S3 wrote:$bad (fresh mount)" >&2

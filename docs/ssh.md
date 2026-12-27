@@ -726,7 +726,21 @@ removed in ADR 0018) and `pi-5-2`:
   10 cold boots printed `host key: from the boot partition`, a client saw
   the same fingerprint on each and the installed user logged in with its
   password on each; a key file with one bit changed was refused at the next
-  boot, not replaced, and sshd did not start (2026-12-27 UTC, same image)
+  boot, not replaced, and sshd did not start (2026-12-27 UTC, same image).
+  Those runs used an earlier version of the reader. The run with the code
+  as merged (files read from the boot volume only, installs behind a
+  marker) is on jetson-nano-1, 2026-12-27 12:27 to 13:20 UTC, `NET_SSHD=ON`
+  image at sha d00d250e3, which has `origin/main` up to #1901 (#1909,
+  #1898, #1890 and #1901 came in with the last merge; #1897, merged into
+  `main` while the run was being prepared, is not in it): 10 of 10 cold
+  boots with the same key, the same user logging in and a wrong password
+  refused; an install stopped after its first rename was refused as a
+  pair at the next boot and finished by running the install again; a
+  damaged key was refused and found unchanged on the ESP afterwards; a
+  comment-only user file gave the installed key and no users; after
+  `--ssh-state-clear` the boot made a key for that boot only. On pi-5-1
+  the same image generated a key, loaded it at the next boot and logged
+  the user in
   ([evidence](evidence/1400-ssh-persist/README.md)).
 
 ## Out of scope (documented non-goals)

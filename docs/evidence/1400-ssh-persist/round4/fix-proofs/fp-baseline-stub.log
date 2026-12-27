@@ -1,0 +1,21 @@
+head: 9730bb162a5c34721aa7f63936705bc89b498bd4 (scratch worktree), mutant: fp-baseline.diff
+2026-12-27T11:25:31Z
+$ git diff --stat
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_stub_delivers_both_files,test_stub_reads_in_short_pieces,test_stub_no_directory_is_absent,test_stub_one_file_missing,test_stub_reads_only_the_boot_volume,test_stub_clear_then_boot_reads_no_other_volume,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_directory_or_file_failure_is_refused,test_stub_loaded_image_failure_is_not_absent,test_stub_boot_volume_failure_is_not_absent,test_stub_install_marker_refuses_both,test_stub_never_searches_for_volumes,test_stub_bounds_the_sizes
+  [ITER 1/1]  [PASS] test_stub_delivers_both_files (5257 us)
+  [ITER 1/1]  [PASS] test_stub_reads_in_short_pieces (928 us)
+  [ITER 1/1]  [PASS] test_stub_no_directory_is_absent (990 us)
+  [ITER 1/1]  [PASS] test_stub_one_file_missing (700 us)
+  [ITER 1/1]  [PASS] test_stub_reads_only_the_boot_volume (1611 us)
+  [ITER 1/1]  [PASS] test_stub_clear_then_boot_reads_no_other_volume (956 us)
+  [ITER 1/1]  [PASS] test_stub_read_error_is_recorded_and_wiped (1606 us)
+  [ITER 1/1]  [PASS] test_stub_no_fallback_to_another_volume (1274 us)
+  [ITER 1/1]  [PASS] test_stub_directory_or_file_failure_is_refused (2824 us)
+  [ITER 1/1]  [PASS] test_stub_loaded_image_failure_is_not_absent (5532 us)
+  [ITER 1/1]  [PASS] test_stub_boot_volume_failure_is_not_absent (3481 us)
+  [ITER 1/1]  [PASS] test_stub_install_marker_refuses_both (3226 us)
+  [ITER 1/1]  [PASS] test_stub_never_searches_for_volumes (1209 us)
+  [ITER 1/1]  [PASS] test_stub_bounds_the_sizes (2089 us)
+[PASS] All test suites passed!
+make exit status 0
+2026-12-27T11:37:11Z

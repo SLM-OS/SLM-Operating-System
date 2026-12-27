@@ -1,0 +1,118 @@
+== Required keys in deploy/pi5/config.txt ==
+OK   arm_64bit=1
+OK   kernel_address=0x80000
+OK   kernel=kernel_2712.img
+OK   pciex4_reset=0
+OK   uart_2ndstage=1
+OK   os_check=0
+
+== Required keys in deploy/pi5/tryboot.txt ==
+OK   arm_64bit=1
+OK   kernel_address=0x80000
+OK   kernel=tryboot.img
+OK   pciex4_reset=0
+OK   uart_2ndstage=1
+OK   os_check=0
+
+== Forbidden patterns ==
+OK   deploy/pi5/config.txt: no [tryboot] filter section
+OK   deploy/pi5/tryboot.txt: no [tryboot] filter section
+
+== tryboot.txt mirrors config.txt's settings ==
+OK   non-kernel settings match between config.txt and tryboot.txt
+
+== kernel= filename per file ==
+OK   deploy/pi5/config.txt: kernel=kernel_2712.img
+OK   deploy/pi5/tryboot.txt: kernel=tryboot.img
+
+deploy/pi5/ config check: OK
+OK   <default> -> <none>
+OK   PLATFORM=RASPI5 -> -DSECONDARY_PREEMPT=1 
+OK   PLATFORM=RASPI5 SECONDARY_PREEMPT=OFF + -DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON -> -DCOOP_PREEMPT=1 
+OK   PLATFORM=JETSON_ORIN_NANO -> -DJETSON_HW_TICK=1 -DSECONDARY_PREEMPT=1 
+OK   PLATFORM=JETSON_ORIN_NANO JETSON_HW_TICK=OFF -> -DCOOP_PREEMPT=1 
+OK   PLATFORM=JETSON_ORIN_NANO SECONDARY_PREEMPT=OFF -> -DCOOP_PREEMPT=1 -DJETSON_HW_TICK=1 
+All 6 preemption-config cases match
+All 34 build-signature options change their variants' signatures; AI scheduler, LOCKDEP, PD_WITNESS and USER_BENCH defaults match
+check-gpu-shell-lock: self-test skipped, inputs unchanged since its last pass
+check-gpu-lock-print: self-test skipped, inputs unchanged since its last pass
+check-emc-rate-path: self-test skipped, inputs unchanged since its last pass
+check-cpu-cache-maint: OK (42 files)
+check-cpu-cache-maint: self-test skipped, inputs unchanged since its last pass
+check-trylock-strong: QEMU_VIRT: ok (LDAXR at 10, STXR retry -> 10)
+check-trylock-strong: RASPI5: ok (LDAXR at 10, STXR retry -> 10)
+check-trylock-strong: JETSON_ORIN_NANO: ok (LDAXR at 10, STXR retry -> 10)
+check-trylock-strong: self-test skipped, inputs unchanged since its last pass
+check-cam-i2c-cold-order: self-test skipped, inputs unchanged since its last pass
+check-jetson-entry-order: self-test skipped, inputs unchanged since its last pass
+check-imx219-session: self-test skipped, inputs unchanged since its last pass
+check-pcie-c8-cold-order: self-test skipped, inputs unchanged since its last pass
+check-nic25-wiring: self-test skipped, inputs unchanged since its last pass
+Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
+    Finished `release` profile [optimized] target(s) in 0.01s
+Building test kernel...
+cmake --build build/kernel-test
+[  0%] Built target kprintf_float
+[  0%] Generating build_info.h
+[  0%] Built target generate_build_info
+[  0%] Built target slm_kernels_header
+[  0%] Building C object CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+<scratch>/r3/kernel/src/lua_slm.c:925:66: warning: "/*" within comment [-Wcomment]
+  925 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+<scratch>/r3/kernel/src/lua_slm.c:1287:44: warning: "/*" within comment [-Wcomment]
+ 1287 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+<scratch>/r3/kernel/src/lua_slm.c:1404:32: warning: "/*" within comment [-Wcomment]
+ 1404 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+[  0%] Linking C static library liblua.a
+[  7%] Built target lua
+[  7%] Built target slm_shell
+[  8%] Built target slm_runner
+[ 14%] Built target wolfcrypt
+[ 16%] Built target wolfssh
+[ 17%] Built target nanopb
+[ 17%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+[ 17%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+[ 17%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+[ 17%] Building C object CMakeFiles/slmos.elf.dir/kernel/net/ssh/passwd.c.obj
+[ 17%] Linking C executable slmos.elf
+check-ubench-code: PASS (9 functions)
+Checking wolfCrypt AES table alignment (#1559)
+check-wolfcrypt-harden: AES table Te at 0x0000000040770100, 64-byte aligned
+check-wolfcrypt-harden: AES table Td at 0x000000004076f100, 64-byte aligned
+check-wolfcrypt-harden: AES table Td4 at 0x000000004076efc0, 64-byte aligned
+Creating slmos.bin
+[100%] Built target slmos.elf
+flock: getting lock took 0.000002 seconds
+flock: executing make
+Creating sparse build/kernel-test/sdhci-test.img (4G, SDHC-sized)
+test-boot-entropy-host: PASS (10 tests)
+test-slm-modelctl-host: PASS (12 tests)
+test-oplib-shaders: PASS (11 checks; real build, 40 SLM kernels match the manifest and the checked-in ABI)
+check-runtime-test-wiring: PASS (92 checks)
+check-boot-fat: self-test skipped, inputs unchanged since its last pass
+check-rust-locks: no plain spin locks in runtime/src (20 allowlisted items)
+check-rust-locks: self-test skipped, inputs unchanged since its last pass
+check-c8-guard: self-test skipped, inputs unchanged since its last pass
+check-neon-kernels: 20 kernels OK
+check-neon-kernels: self-test skipped, inputs unchanged since its last pass
+check-ubench-code: self-test skipped, inputs unchanged since its last pass
+check-tools: self-test skipped, inputs unchanged since its last pass
+check-deploy-skill: OK (13 markers present in .claude/skills/deploy-and-test/SKILL.md)
+check-deploy-skill: self-test skipped, inputs unchanged since its last pass
+check-lua-admin-usage: PASS (8 scripts need lua-admin)
+check-lua-admin-usage: self-test skipped, inputs unchanged since its last pass
+check-wolfcrypt-harden: OK: required hardening options present (no WC_NO_HARDEN or WC_NO_CACHE_RESISTANT; WOLFSSL_AES_TOUCH_LINES, WC_CACHE_LINE_SZ 64; TFM_TIMING_RESISTANT, ECC_TIMING_RESISTANT, WC_RSA_BLINDING; Hash-DRBG seeded by CUSTOM_RAND_GENERATE_SEED, no CUSTOM_RAND_GENERATE_BLOCK). Table alignment is checked by --elf on the linked image. See docs/security.md; open: #1644 (GCM_SMALL GHASH branches on H)
+check-wolfcrypt-harden: self-test skipped, inputs unchanged since its last pass
+Running kernel tests...
+
+Test Results:
+=============
+FAILED - Test failures detected:
+  [ITER 1/1]  [FAIL] test_users_stack_copies_are_wiped_on_every_path (41119 us)
+[FILTER] [FAIL] test_users_stack_copies_are_wiped_on_every_path: runs=1 passed=0 failed=1 ignored=0 us min=41119 avg=41119 max=41119
+[FAIL] 1 total failure(s)
+make: *** [Makefile:2416: test] Error 1

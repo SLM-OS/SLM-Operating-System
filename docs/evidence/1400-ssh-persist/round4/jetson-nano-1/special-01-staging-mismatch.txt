@@ -1,0 +1,10 @@
+start: 2026-12-27T13:04:59Z  head: 31d785925
+$ env PATH=<scratch>/shim:<PATH> SHIM_TMP=<scratch>/shimtmp scripts/jetson-uefi-deploy.sh --ssh-state 192.168.4.100 <scratch>/r4secret/stateB
+<scratch>/r4secret/stateB/host_ed25519_key: ok, host key, fingerprint SHA256:aKbG8sh0SOlt7v0Ue0dHg2EpLFJPz28wvQsCK8HZ0og
+<scratch>/r4secret/stateB/passwd: ok, user file, 1 user(s): r4other1400
+ssh-state: host_ed25519_key host key, fingerprint SHA256:aKbG8sh0SOlt7v0Ue0dHg2EpLFJPz28wvQsCK8HZ0og
+ssh-state: passwd           user file, 1 user(s): r4other1400
+scp-shim: uploading passwd with one byte appended (152 -> 153 bytes)
+STAGING_MISMATCH: the copy of slmos/ssh/passwd that reached the board (sha256 46de25673ccfa8ab) is not the file the host checked (bf26c2b7b11e924d). The ESP was not mounted for writing: nothing on it changed
+exit status 8
+end: 2026-12-27T13:05:01Z

@@ -1,0 +1,14 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index 523ed65f7..6e3517103 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -278,7 +278,8 @@ void efi_ssh_load(efi_handle_t image, efi_system_table_t *st,
+      */
+     efi_file_protocol_t *mark = NULL;
+     status = dir->open(dir, &mark, u"installing", EFI_FILE_MODE_READ, 0);
+-    if (status != EFI_NOT_FOUND) {
++    if (status == EFI_SUCCESS && mark != NULL) { mark->close(mark); }
++    if (false) {
+         if (status == EFI_SUCCESS && mark != NULL) {
+             mark->close(mark);
+             efi_ssh_set(&rec->key, BOOT_SSH_PARTIAL, 0, EFI_SUCCESS);

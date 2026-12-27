@@ -1,0 +1,13 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index 523ed65f7..316af02f3 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -232,7 +232,7 @@ void efi_ssh_load(efi_handle_t image, efi_system_table_t *st,
+     /* 2. and 3. That device's file system: the boot volume. */
+     status = bs->handle_protocol(li->device_handle, &sfs_guid, (void **)&sfs);
+     if (status != EFI_SUCCESS || sfs == NULL) {
+-        efi_ssh_undetermined(st, rec, u"HandleProtocol (boot volume)", status);
++        { efi_ssh_set(&rec->key, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND); efi_ssh_set(&rec->passwd, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND); }
+         return;
+     }
+     status = sfs->open_volume(sfs, &root);

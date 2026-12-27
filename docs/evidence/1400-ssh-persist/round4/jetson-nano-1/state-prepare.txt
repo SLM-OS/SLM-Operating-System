@@ -1,0 +1,20 @@
+$ scripts/slmos-ssh-state.py keygen <scratch>/r4secret/stateA
+host key written to <scratch>/r4secret/stateA/host_ed25519_key
+fingerprint SHA256:2HWJjqZSAWQpqrSGewtY4JUqJ/nqLwh7jIwaNoVAjYc
+exit status 0
+$ scripts/slmos-ssh-state.py adduser <scratch>/r4secret/stateA r4test1400 --password-file <scratch>/r4secret/pw.txt
+1 user(s) in <scratch>/r4secret/stateA/passwd: r4test1400
+exit status 0
+$ scripts/slmos-ssh-state.py keygen <scratch>/r4secret/stateB
+host key written to <scratch>/r4secret/stateB/host_ed25519_key
+fingerprint SHA256:aKbG8sh0SOlt7v0Ue0dHg2EpLFJPz28wvQsCK8HZ0og
+exit status 0
+$ scripts/slmos-ssh-state.py adduser <scratch>/r4secret/stateB r4other1400 --password-file <scratch>/r4secret/pw.txt
+1 user(s) in <scratch>/r4secret/stateB/passwd: r4other1400
+exit status 0
+$ sha256sum (full) of the four files
+85d0fcc1e759bb228f866f703c5edd23917119a5d641d3fa4f431f5a9ccafd53  stateA/host_ed25519_key
+604e3d5dc5507e8893224633e69039fb407a9f1332efb21f1e0f69f928b441b3  stateA/passwd
+6cd07a1cab03b41e62bd71d8eefb145ebaf9c810688540af48f1974df879e93c  stateB/host_ed25519_key
+bf26c2b7b11e924d880ade1a34c7e87481b6d5c5f42565c9016d2fdd0d94eb91  stateB/passwd
+2026-12-27T12:26:42Z
