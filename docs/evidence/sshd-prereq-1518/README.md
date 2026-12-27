@@ -5,7 +5,7 @@ Recorded 2026-12-26 and 2026-12-27 for the pull request of branch
 addresses by `<mac>` (`scripts/check-evidence-scrub.py --fix`; the bare
 12-digit MACs of the UEFI boot menu were replaced before the copy).
 
-## Round 4: tests on a live system (`fix-proofs/round-4/`, `round-4/`), 2026-12-27
+## Round 4: tests on a live system (`fix-proofs/round-4/`, `gates/round-4-premerge/`), 2026-12-27
 
 Review round 3 found six defects (C1 to C6), all in test code that `ktest`
 can run on a board in use. Round 4 does not fix them one by one: it makes
@@ -39,8 +39,27 @@ connection is open.
 production build the selectors are macros that expand to the old string
 constants. The reading taken of the brief's "test code and docs only" is
 that such hooks are what "Any hook this adds must be test-kernel only"
-allows; the proof that no production code changed is the object
-comparison under "Production images" below.
+allows. The proof that no production code changed, a comparison of the
+production objects with those of the round-3 board builds, was made on the
+tree of `e34ff08ff` (all nine objects of `kernel/net/ssh/` and
+`kernel/src/` that this pull request touches were identical on Pi 5 and
+Jetson) but is not saved here yet: it is owed on the final head, see the
+next paragraph.
+
+**State at this commit: `main` is not merged in, and nothing of round 4
+ran on a board.** `origin/main` moved to `7d639d1b8` (#1918, #1902, #1897)
+while round 4 was in work. #1918 rewrote the connection slots of
+`kernel/net/ssh/sshd.c` (a state per slot in place of `in_use`, `sshd_stop()`
+that leaves a session to its task, a host-key cache with a generation), and
+a merge conflicts with this branch in nine places of `sshd.c` and in
+`sshd_test.h`. Resolving them changes production code under
+`kernel/net/ssh/`, which this round's brief says to report before doing, so
+the branch stops here. Still owed after that merge: the gates on the merged
+head, the fix-proofs whose diffs touch `sshd.c` made again, the symbol
+lists and the object comparison for the production images, the section
+"Test code in the production images" below (it is round 3's and names
+`g_run_busy`, which no longer exists), one cold boot on each board, and the
+correction of the deploy skill's expected-state table.
 
 ### Invariant A, test by test
 
@@ -150,9 +169,8 @@ tree, the `make` command and its exit code; the rest is
 path is written `<scratch>`. Each `.diff` is the `git diff` of the mutated
 tree.
 
-`git apply --check` passes for all 41 diffs on the final head (checked
-again after the last merge of `origin/main`). The full suites on the final
-head are under "Round 4 gate runs" below.
+`git apply --check` passes for all 41 diffs on `78757e2a6`. The full
+suites on that head are under "Round 4 gate runs before the merge" below.
 
 Unmutated, all pass with none ignored: `fixed-P.out.log` 16 of 16
 (`P.filter`), `fixed-Q.out.log` 16 of 16 (`Q.filter`), `fixed-T.out.log`
@@ -254,12 +272,29 @@ BootOrder had ten entries where the skill's table listed fourteen,
 `SLMOS.efi.prev` was on its ESP, and pi-5-2's card held
 `kernel_2712.img.prev` and `kernel_2712.img.pre-stab`. Those runs should
 have stopped. The owner accepted exactly these states on 2026-12-27; the
-skill and `docs/lab-operations.md` now record them. Round 3 also cut power
-to a running SLM-OS without `shutdown` where the cut was not the test,
-captured the closing default-image boot only in part, and left keys of the
-fingerprint out of a release statement. The round-4 runs below shut SLM-OS
-down with `shutdown` before each power-off, capture the closing boot in
-full and give every fingerprint key in the release statement.
+skill and `docs/lab-operations.md` do not record that yet (the correction
+is to be written from the boards' live values, at the round-4 board runs).
+Round 3 also cut power to a running SLM-OS without `shutdown` where the cut
+was not the test, captured the closing default-image boot only in part, and
+left keys of the fingerprint out of a release statement. The round-4 board
+runs, not made yet, are to shut SLM-OS down with `shutdown` before each
+power-off, capture the closing boot in full and give every fingerprint key
+in the release statement.
+
+### Round 4 gate runs before the merge (`gates/round-4-premerge/`)
+
+On `78757e2a6`, the head before `origin/main` (`7d639d1b8`) is merged in,
+one after the other: each log starts with the
+commit, the output of `git status --porcelain` (empty) and the command.
+
+| Gate | Result | Files |
+|---|---|---|
+| `bash -lc 'make test'` | exit 0 | `make-test.log`, `make-test.test-output.log` |
+| `bash -lc 'make test NET_SSHD=ON'` | exit 0 | `make-test-NET_SSHD.log`, `make-test-NET_SSHD.test-output.log` |
+| `bash -lc 'make check-braces'` | exit 0 | `check-braces.log` |
+
+These are not the gates of the final head: they are to be run again on the
+merged head.
 
 ## Round 1 fix-proofs (`fix-proofs/`)
 
