@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 279269da8..186c6887f 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -839,7 +839,7 @@ static int for_each_entry(char *buf, size_t len,
+         if (end == start) continue;   /* empty line */
+         if (line[0] == '#') continue; /* comment */
+ 
+-        if (parse_line(line, &e, false) != PASSWD_OK) {
++        if (parse_line(line, &e, true) != PASSWD_OK) {
+             /* Surface corruption (truncated write, manual edit gone
+              * wrong) so the operator sees the cause instead of just
+              * a generic "user not found" downstream. */

@@ -1,0 +1,13 @@
+diff --git a/scripts/slmos-ssh-state.py b/scripts/slmos-ssh-state.py
+index 32f031271..16f897aa0 100755
+--- a/scripts/slmos-ssh-state.py
++++ b/scripts/slmos-ssh-state.py
+@@ -396,7 +396,7 @@ def passwd_line(name, password):
+         print("slmos-ssh-state: WARNING: SLMOS_SSH_STATE_TEST_SALT is set: the hash of %s "
+               "is made with that fixed salt, not a random one (test hook; not for a "
+               "board in use)" % name, file=sys.stderr)
+-    if log2_n != SCRYPT_LOG2_N:
++    if False:
+         print("slmos-ssh-state: WARNING: SLMOS_SSH_STATE_TEST_LOG2N is set: the hash of %s "
+               "is made with scrypt N=%d, not N=%d, and is quick to guess from the file "
+               "(test hook; not for a board in use)" % (name, log2_n, SCRYPT_LOG2_N),

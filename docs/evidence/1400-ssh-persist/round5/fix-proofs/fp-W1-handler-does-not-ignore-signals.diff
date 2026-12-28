@@ -1,0 +1,12 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..faf2f9264 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1124,7 +1124,6 @@ ssh_state_exit() {
+     local rc=$? mark=unknown step="$ssh_phase" tidied=no listing=""
+     set +e
+     trap - EXIT
+-    trap '' PIPE HUP TERM
+     umount "$mnt" 2>/dev/null
+     unstage
+     # A failed fsck ends every write (#1187): nothing is removed from a

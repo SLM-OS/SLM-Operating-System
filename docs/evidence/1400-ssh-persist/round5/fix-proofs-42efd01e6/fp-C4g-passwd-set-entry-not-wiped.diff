@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 279269da8..a7ba71178 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -1181,7 +1181,6 @@ int passwd_set(const char *username, const char *new_password)
+     if (rc == PASSWD_OK) {
+         rc = rebuild_and_persist(username, &e, MODE_SET);   /* wipes e */
+     } else {
+-        wipe_scratch(&e, sizeof(e));    /* the new salt and hash (C4) */
+     }
+     return rc;
+ }

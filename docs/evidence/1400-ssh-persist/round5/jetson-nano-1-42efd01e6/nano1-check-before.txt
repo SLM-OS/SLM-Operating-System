@@ -1,0 +1,10 @@
+start: 2026-12-28T00:42:35Z  head: 42efd01e6
+$ scripts/jetson-uefi-deploy.sh --check 192.168.4.100
+esp: fsck clean; fresh mount, caches dropped
+esp:   SLMOS.efi           8930304  2344cca7bd49a259
+esp:   slmos/ssh: none (a NET_SSHD boot makes a host key for that boot only and has no users)
+efi: BootCurrent: 0001
+efi: BootOrder: 0002,0001,0008,0007,000A,0009,0000,000B,000C
+efi: Boot000D* SLM-OS NVMe
+exit status 0
+end: 2026-12-28T00:42:37Z

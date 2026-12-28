@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index a7026dd36..32edd3eba 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -288,7 +288,7 @@ static int hostkey_load(uint32_t gen)
+     if (rc == HOST_KEY_OK) {
+         if (g_test_before_cache) g_test_before_cache();
+         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+-        if (gen == g_hostkey_gen) {
++        if (gen == g_hostkey_gen || true) {
+             memcpy(g_hostkey_raw, raw, sizeof(raw));
+             g_hostkey_raw_len = HOST_KEY_RAW_BUF_LEN;
+         } else {

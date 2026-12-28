@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 279269da8..def2642a0 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -1127,7 +1127,6 @@ static int rebuild_and_persist(const char *target,
+     pi_mutex_lock(&g_passwd_lock);
+     int rc = rebuild_locked(mnt, target, new_entry, mode);
+     pi_mutex_unlock(&g_passwd_lock);
+-    if (new_entry) wipe_scratch(new_entry, sizeof(*new_entry));
+     kill_defer_exit();
+     return rc;
+ }

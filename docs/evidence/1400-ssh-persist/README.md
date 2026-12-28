@@ -1,10 +1,19 @@
 # #1400: SSH host key and users on the Jetson boot partition
 
 Hardware record and fix-proof logs for the pull request that closes #1400
-(PR #1891). There are four records:
+(PR #1891). There are five records:
 
-- **Round 4** (the "Round 4" sections and `round4/`): the current one, and
-  the only one made with the code as it is now (the SSH files are read from
+- **Round 5** (the "Round 5" sections and `round5/`): the current one.
+  `fix/1400-jetson-ssh-persist` with `origin/main` `7d639d1b8` merged in
+  (#1897, #1902, #1918), clean tree, `NET_SSHD=ON`. jetson-nano-1 ran the
+  final head `bc7a1bf9f` on 2026-12-28 02:11 to 02:28 UTC, and before that
+  `42efd01e6` (00:42 to 01:00 UTC); pi-5-1 ran `42efd01e6` (01:00 to 01:07
+  UTC), whose Pi 5 image has the same sources as `bc7a1bf9f`'s ("Round 5:
+  heads").
+- **Round 4** (the "Round 4" sections and `round4/`): kept as it was made,
+  with the corrections under "Round 4: corrections (round 5)". The first
+  one made with the boot-volume-only reader and the install marker (the SSH
+  files are read from
   the boot volume only, and an install goes through a marker). Images built
   from commit `d00d250e3` (`fix/1400-jetson-ssh-persist` with `origin/main`
   `02eaf7c81` merged in: #1909, #1898, #1890 and #1901), clean tree,
@@ -33,7 +42,11 @@ Hardware record and fix-proof logs for the pull request that closes #1400
 | `13ecd21dc` | jetson-nano-1 (12 cold boots, a damaged-key boot and a comment-only-user-file boot), pi-5-1 (3 boots) | everything since `3ffa10bbc` (57 files under `kernel/` and `runtime/`): the round-2 review fixes (`kernel/arch/arm64/efi_ssh.c`, `efi_model.c` and `efi.h`, `kernel/src/boot_ssh.c`, `kernel/net/ssh/passwd.c`, `kernel/include/wipe_witness.h`, `kernel/tests/test_boot_ssh.c`) and three changes from `origin/main` (#1863, #1896, #1894: shell sessions, the page allocator, model memory, the context switch) |
 | `6a0650fd6`, `bcd3f7b1b` (the round-3 evidence commits) | none | none: files under `docs/evidence/1400-ssh-persist/` and this README ("Round 3: local gates" names them) |
 | `d00d250e3` | jetson-nano-1 (10 cold boots, then 4 more: an unfinished install, a damaged key, a comment-only user file, no files), pi-5-1 (2 boots) | everything since `13ecd21dc`: the round-3 review fixes (`kernel/arch/arm64/efi_ssh.c`, `efi.h`, `efi_stub.c`, `efi_model.c` back to `main`'s, `kernel/include/boot_ssh.h`, `kernel/src/boot_ssh.c`, `kernel/net/ssh/passwd.c`, `kernel/tests/test_boot_ssh.c`) and four changes from `origin/main` (#1909, #1898, #1890, #1901: secondary-CPU restart, the GPU dispatch breaker, the FAT volume lock, component hot swap) |
-| `31d785925` and later commits of this pull request | none | none: `31d785925` changes one fixture line of `scripts/tests/test-jetson-uefi-deploy.sh`, which is not in an image; the later ones add `round4/` and change this README and `docs/ssh.md` |
+| `31d785925` to `9c8634459` (the round-4 evidence and documentation commits) | none | none: `31d785925` changes one fixture line of `scripts/tests/test-jetson-uefi-deploy.sh`, which is not in an image; the later ones add `round4/` and change this README and `docs/ssh.md` |
+| `2bc1b1458` (the merge of `origin/main` `7d639d1b8` and the round-5 fixes) | none | its Pi 5 `NET_SSHD=ON` image did not compile (`boot_pw_name_ok` was defined inside the block that Pi 5 leaves out); found by `make check-braces`, fixed in `42efd01e6` |
+| `42efd01e6` | jetson-nano-1 (3 cold boots, then a refusal boot and a no-files boot), pi-5-1 (2 boots) | everything since `d00d250e3`: the round-5 fixes (`kernel/net/ssh/passwd.c`, `passwd_shell.c`, `sshd.c`, `sshd_test.h`, `kernel/arch/arm64/efi_ssh.c`, the tests) and three changes from `origin/main` (#1897, #1902, #1918: fault dumps, killed tasks and preload slots, shell sessions and sshd stop) |
+| `bc7a1bf9f` | jetson-nano-1 (3 cold boots, then a refusal boot and a no-files boot) | one test function in `kernel/tests/test_boot_ssh.c`, which is built into the Jetson image and not into the Pi 5 image (`CMakeLists.txt` leaves the file out for `RASPI5` and `X86_64`). pi-5-1 did not run this head, and no Pi 5 image was built from it: by the source list, such an image differs from `42efd01e6`'s in the build stamp and the sha only (not compared byte for byte) |
+| later commits of this pull request | none | none: they add `round5/` and change this README |
 
 **Correction (round 3).** An earlier version of this file said that the
 commits after `3ffa10bbc` changed documentation and evidence only. That
@@ -41,6 +54,329 @@ was wrong for the merged head `64c9c4f69`, whose image also had #1863's
 changes, which no board had run. jetson-nano-2 has not run any head after
 `3ffa10bbc`: round 3 used jetson-nano-1, because another task held
 jetson-nano-2 (the first call in `round3/labctl-calls-round3.txt`).
+
+## Round 5: heads
+
+| Head | What it is | What ran on it |
+|---|---|---|
+| `0f4142985` | the merge of `origin/main` `7d639d1b8` into the branch | nothing by itself |
+| `2bc1b1458` | the round-5 fixes on that merge | the first gate run: five gates passed and `make check-braces` failed with a real compile error for Pi 5 (`round5/gates-first-run-2bc1b1458/`) |
+| `42efd01e6` | `boot_pw_name_ok()` moved out of the block that Pi 5 leaves out | all gates, all fix-proofs, CI (the ten required checks passed), jetson-nano-1 and pi-5-1. Its fix-proofs showed two mutants that no test caught (below) |
+| `bc7a1bf9f` | one more assertion block in `test_users_stack_copies_are_wiped_on_every_path` | **the final code head**: all gates again, every fix-proof again, jetson-nano-1 again |
+
+The commits after `bc7a1bf9f` add this record and change this README only;
+CI covers them, and no local `make test` was run on them.
+
+`origin/main` was `7d639d1b8` at every fetch of the round, the last ones
+right before each board (2026-12-28 00:42:24Z and 01:00:46Z for the
+`42efd01e6` runs, 02:11:07Z for the `bc7a1bf9f` run) and before each push.
+PR #1886 was open at each of them, so its `PASSWD_E_*` code -12 and its
+name-validation function are not folded with this change's here.
+
+### Merging `origin/main` (`7d639d1b8`: #1897, #1902, #1918)
+
+The merge had no textual conflict. Fifteen files were changed on both
+sides; the ones where the two changes meet:
+
+| File | `origin/main`'s change | This branch's change | How they sit together |
+|---|---|---|---|
+| `kernel/net/ssh/sshd.c`, `sshd_test.h` | #1918: `sshd stop` leaves a session to its own task; the release path after a kill | the host key from the boot partition; round 5 adds one test hook (`g_test_before_cache`) for the "key replaced during start" test (C9) | #1918's mechanism is used as it is. No second mechanism was added beside it: the hook is a function pointer that is null outside the test |
+| `kernel/net/ssh/sshd_shell.c` | #1918 (one line changed) | the host-key origin lines that the shell command prints | different lines; both kept |
+| `kernel/src/main.c` | #1897 (fault dumps, the dead device-tree walker removed) | the read-back of the loaded image's `slmos_boot_ssh` bytes before `vmm_init` | different places; both kept |
+| `kernel/tests/test_harness.c`, `test_harness.h`, `CMakeLists.txt` | #1902 and #1918: new test suites registered | `test_boot_ssh.c` registered | both lists kept |
+| `Makefile`, `.github/workflows/build-matrix.yml` | #1897: new check targets and CI steps | `test-qemu-uefi-ssh`, `check-efi-ssh-wired`, the script tests | both kept; no required job renamed or removed |
+| `docs/ssh.md`, `docs/security.md`, `docs/shell.md`, `docs/networking.md`, `docs/testing.md`, `docs/building.md` | #1918 (`ssh.md`, `networking.md`, `shell.md`), #1897 (`security.md`, `testing.md`, `building.md`, `shell.md`), #1902 (`shell.md`) | this change's sections | both kept; the round-5 commits then corrected this change's own text (C12, S2, S3) |
+
+#1902 (killed tasks no longer leave preload slots and running flags
+taken) meets this change only in the test registration lists and in
+`docs/shell.md`. All three changes are in every round-5 image and gate.
+
+## Round 5: images
+
+| Board | Head | Command (through a login shell, after `make kernel-clean` with the same `KERNEL_BUILD_DIR`) | Size | sha256 |
+|---|---|---|---|---|
+| jetson-nano-1 | `bc7a1bf9f` | `make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON KERNEL_BUILD_DIR=build/kernel-jetson-1400` | 10,317,824 B | `3b3bc6912dc1b119cb3bd664da6552fa8ddba3731762c9d0139937c21c0e8344` |
+| jetson-nano-1 | `42efd01e6` | the same | 10,317,824 B | `64a99f4c4004f72590a1577e2284ba50a28c35e90262fe741da14b794c5c3e8f` |
+| pi-5-1 | `42efd01e6` | `make kernel PLATFORM=RASPI5 NET_SSHD=ON KERNEL_BUILD_DIR=build/kernel-pi5-1400` | 9,135,264 B | `7b4cf200f1438bfbcbc3594006d6790a9017ef42bc5fff02c4f65a889c4b3781` |
+
+Each was built from a clean tree (`round5/gates/board-image-builds-42efd01e6.log`,
+`board-image-build-jetson-bc7a1bf9f.log`). Each Jetson boot shows its
+head in the banner and in `kernel status`; the Pi 5 boots show
+`42efd01e6`.
+
+## Round 5: test keys, test users, passwords
+
+Made on the development host with `scripts/slmos-ssh-state.py`; none of it
+is in the repository.
+
+| Name | Host key | User file |
+|---|---|---|
+| state A | `SHA256:2WHfO9LGrsfwPvfYbG2Esb+lV79BHaL/JElLWVxstJ0`, file `bb29b1c16c2283d3...` | one user, `r5test1400`, file `fe9322c3a7e31b6c...` |
+| state B | `SHA256:f2ArWqnKC5WQ5AUH5uCQDgKzAmEIDb67GqDqNBG2ZXc`, file `eae1c3560eba9f24...` | the same user name with another password, file `53c2822c71f35952...` |
+
+- Both Jetson passwords are new for this round, random, read from files
+  outside the repository and never typed into a labctl call.
+- pi-5-1 generated its own key
+  (`SHA256:HhGUEjnk+oAIQ79+rodRoZfx1HXlzZSDaJ2PmOLLpjc`). Its user
+  `r5test1400` was made with `adduser` on the console with a third new
+  password, and the two refused changes (below) each carried one more.
+  labctl's confirmation repeats a typed line as hex and gives its
+  `byte_count`: in `round5/labctl-calls-round5.txt` every form of the three
+  reads `<password>`, and the `byte_count` of every call that carries one
+  reads `<masked>`, so the record does not give a password's length.
+- Before the commit every file under `round5/` was searched for all five
+  passwords (plain, spaced and unspaced hex in either case, base64) and for
+  a private key or a password hash. Every test file was removed from both
+  boards at the end, so none of the passwords opens anything now.
+- Masks: `<scratch>`, `<session>`, `<worktree>`, `<mac>`, `<user>`, and
+  `PATH=<scratch>/shim:<PATH>` as in round 4.
+- Every `--check`, install, deploy and client record starts and ends with
+  a UTC time from the development host and names the head of the checkout
+  it ran from. A console file is the boot's `serial_capture` as labctl
+  returned it; its time is the outlet-on time in the tables below, and its
+  image is the sha in its own banner line (`SLM-OS v0.4.0 build ...
+  (<sha>)`).
+
+## Round 5: jetson-nano-1 on the final head `bc7a1bf9f`
+
+Files in `round5/jetson-nano-1/`, calls in
+`round5/labctl-calls-round5.txt`, off times in
+`round5/outlet-off-times.txt`. Claimed 02:11:13Z, released 02:28Z. Custody
+showed no activity since this task's own release an hour earlier.
+
+- `nano1-check-before.txt` (02:11:19Z), `nano1-nvpmodel-before.txt`:
+  `SLMOS.efi` `2344cca7bd49a259`, no `slmos/ssh`, no BootNext, BootOrder
+  `0002,0001,0008,0007,000A,0009,0000,000B,000C`, `25W`.
+- `nano1-ssh-state-install-A.txt`: state A installed, both files "new
+  (there was none)".
+
+Each boot: from SD Linux `bootNN-check-before.txt` and
+`scripts/jetson-uefi-deploy.sh --session --no-reboot`
+(`bootNN-deploy.txt`), ping stops, `power_off`, a wait, `power_on`, one
+`serial_capture` to the prompt (`bootNN-console.txt`), the client check
+(`bootNN-ssh.txt`). Before the first cut a `power_read` shows 0.0 W with
+the outlet on (SD Linux had powered the board off). **Each return to SD
+Linux was a labctl `power_cycle` (15 s off) from the running SLM-OS, then a
+wait for ssh**; all five succeeded at the first call.
+
+| Boot | Files on the ESP | Outlet off | Outlet on | Off for | Result |
+|---|---|---|---|---|---|
+| 01 | state A | 02:11:48 | 02:12:38 | about 50 s | pass: state A's key and 1 user from the boot partition, the client sees state A's fingerprint, password login, `sha bc7a1bf9f`, a wrong password refused |
+| 02 | state A | 02:14:50 | 02:15:40 | about 50 s | pass, the same |
+| 03 | state A | 02:17:50 | 02:18:39 | about 49 s | pass, the same |
+| 04 | the cut install (key A, user file B, `passwd.new`, the marker) | 02:21:11 | 02:22:00 | about 50 s | refusal as designed: `[slmos] ssh: ! \slmos\ssh\installing is there`, both files `REFUSED`, `sshd_start failed (-3)`, the client gets connection refused |
+| 05 | none (after `--ssh-state-clear`) | 02:25:24 | 02:26:13 | about 49 s | `no \slmos\ssh on the boot volume`, a key `generated, for THIS BOOT ONLY` (`SHA256:oj0uFWXhVwSO5u0jPQjNFnsonNDsKs72ut8eCMsJL+Y`, neither A's nor B's), users none, the login refused |
+
+The times are labctl's, worked out as `outlet-off-times.txt` says, and are
+good to a second or two: every off time is above the 45 s the lab rule
+asks for, and the table does not claim more than that. All five boots:
+`Boot-mode : Coldboot`, `prerelocated flag: 2`, the loaded image's copy of
+the two files reads zero, `slmos>` about 34 s after power-on, no
+`[ERROR]`, `[FAIL]` or panic line, four `[WARN]` lines that are on the
+deploy skill's known list (#1852 and the RAM-disk notice). The image sha
+for boots 04 and 05, which have no login, is the banner line of the
+console file.
+
+The install on the real ESP, run again because the script changed in round
+5 (C2, C4, C5, C6, C10, C11, S4):
+
+| File | What was run | Result |
+|---|---|---|
+| `special-00` | `--check` after boot 03 | state A's two hashes: three boots wrote nothing back |
+| `special-01`, `special-02` | `--ssh-state` offering state B through an `scp` that appends one byte to the uploaded `passwd` | `STAGING_MISMATCH`, exit 8, "The ESP was not mounted for writing"; `--check` unchanged |
+| `special-03`, `special-04` | `--ssh-state` with state B over the installed state A | exit 0; the note that the host key changes (decided by the file hash, S4); for each file `renamed over the file in use: was <A>, now <B>`, read from a fresh mount; no temporary file, no marker |
+| `special-05`, `special-06` | `SSH_STATE_TEST_CUT=change1 --ssh-state` with state A | exit 11; on the ESP key A, user file B, `passwd.new`, the marker; `--check` prints `INSTALL MARKER`, the temporary-file line and `WARNING PARTIAL_INSTALL` |
+| boot 04 | cold boot with that pair | the refusal above |
+| `special-07` | `--check` after boot 04 | the same four files and hashes: the boot wrote nothing |
+| `special-08`, `special-09` | `--ssh-state` with state A again | "`installing` was already there ... finishing with this one", exit 0; the key "renamed over a file with the same contents", the user file back to A's; no marker |
+| `special-10`, boot 05 | `--ssh-state-clear`, then a cold boot | both files removed and read back as absent; the boot above |
+
+State left: `nano1-session-clear.txt` removed the session image and its
+entry; `nano1-check-after.txt` (02:28:07Z, run with the before sha as its
+argument) equals `nano1-check-before.txt` in every line but the time
+stamps and the command line, and
+`nano1-nvpmodel-after.txt` reads `25W`. Found on at SD Linux, left on at SD
+Linux. `record_change` ids 799 to 802 (the last two are the reverts) and
+the release statement are in the call log.
+
+## Round 5: jetson-nano-1 on `42efd01e6` (the run before the last test change)
+
+Files in `round5/jetson-nano-1-42efd01e6/`; the same list, 00:42Z to
+01:00Z, with the same results: boots 01 to 03 passed (outlet off about
+52 s each), boot 04 refused the cut install, boot 05 had no files (key
+`SHA256:FOcl9Ts5U1DI/gBRZDym5jofiuF7ANHcS/+RyeMakV0`), `--check` after
+equal to before. Custody at that claim showed other holders since this
+task's round-4 release (the last one worked on #1673, PR #1903); the board
+matched their fingerprint. In that run the `power_read` after
+`power_off` was left out for boots 02 to 05 (a slip against the deploy
+skill's recipe; the off times come from the `power_off` and `power_on`
+calls themselves, as in every round).
+
+## Round 5: pi-5-1, generate, reload, login, a refused change (image `42efd01e6`)
+
+Files in `round5/pi-5-1/` (`pi5-capture1-*`, `-2-*`, `-3-*` are the
+consoles of boot 1, boot 2 and the own-kernel boot); the card hashes, the
+console commands and the power calls are in the call log (01:00Z to
+01:07Z). Found off. Custody showed one other holder since round 4 (the
+task of PR #1902, released functional); the card matched its fingerprint.
+
+- Before: `kernel_2712.img` `69e8db9418f540e0`, `kernel8.img`
+  `8498d98b67e2dec7`, `config.txt` `97646aacc19d4a6f`,
+  `slmstore/files.lfs` `15151d43af5522a8`.
+- Deploy: the test image as `kernel_2712.img` (card hash equal to the
+  build's), the board's kernel kept as `.prev` and its store as
+  `files.lfs.as-found`.
+- Boot 1: `host key: generated + persisted to
+  /mnt/files/etc/ssh/host_ed25519_key`; `adduser r5test1400` answered
+  `ok`; `pi5-boot1-ssh.txt`: fingerprint
+  `SHA256:HhGUEjnk+oAIQ79+rodRoZfx1HXlzZSDaJ2PmOLLpjc`, authenticated,
+  `sha 42efd01e6`, a wrong password refused.
+- **C7 on the board:** `append /mnt/files/etc/passwd
+  this-line-is-not-a-user-entry`, then `adduser r5second1400 ...` and
+  `passwd r5test1400 ...`. Both answered `[passwd] WARN: skipping malformed
+  line`, `[passwd] /mnt/files/etc/passwd has 1 line(s) that cannot be read
+  ... nothing changed`, and `Command returned error: -8`.
+- Boot 2 (after `shutdown`; outlet off about 25 s): `host key: loaded from
+  /mnt/files/etc/ssh/host_ed25519_key`; `pi5-boot2-ssh.txt`: the same
+  fingerprint, authenticated with the first password (so the refused
+  `passwd` changed nothing, and a store with an unreadable line still
+  serves logins), a wrong password refused.
+- Restore: all four hashes equal the ones before; no `.prev`, `.test` or
+  `.as-found` file.
+- The board's own kernel then booted to `slmos>` and was shut down with
+  its `shutdown`; after it `kernel_2712.img` is unchanged and `files.lfs`
+  reads `1bfebca8566ac9b0` (the own kernel's shutdown saved the store).
+  Found off, left off.
+
+No console of this run has an `[ERROR]`, `[FAIL]` or panic line; this
+board now has an Ethernet link, so the two known no-carrier `[ERROR]`
+lines (#1393) do not appear either. The Pi 5 behaviour that round 5
+changes (a store with an unreadable line refuses changes; `adduser` and
+`passwd` refuse a name the store could not read back) is what this run
+shows on the board.
+
+## Round 5: fix-proofs (all on `bc7a1bf9f`)
+
+Files in `round5/fix-proofs/`: for each mutant the `.diff`, the `.log`
+(head, time, command, result) and for kernel runs the make log and the
+test output; `fp-baseline-<kind>` is the same command on the same head
+with no diff, and each of the seven baselines passes.
+`failing-tests-by-mutant.txt` lists, for every mutant, the test or case
+that failed, taken from its log. Three scratch checkouts were used, all on
+`bc7a1bf9f` (the first line of every log).
+
+| Kind | Command | Mutants | Result |
+|---|---|---|---|
+| stub (`kA`) | `make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=<14 stub tests>` | 10 | 10 fail |
+| store (`kB`) | the same with 12 store, passwd and sshd tests | 22 | 22 fail |
+| live record (`h1`) | the test kernel booted through QEMU's UEFI with a key and user file | 1 | fails: the boot prints `[FAIL] test_live_record_is_the_boots_and_in_data` (the QEMU run itself ends with status 0 in the baseline and in the mutant, so the result is read from the test line) |
+| QEMU UEFI (`uefi`) | `make test-qemu-uefi-ssh` | 8 | 8 fail |
+| deploy script | `bash scripts/tests/test-jetson-uefi-deploy.sh` (204 checks) | 32 | 32 fail |
+| host tool | `bash scripts/tests/test-slmos-ssh-state.sh` | 4 | 4 fail |
+| wiring check | `make check-efi-ssh-wired` | 1 | fails |
+
+That is 33 kernel mutants (32 under `make test`, one under UEFI), 8 UEFI
+and 37 script, tool and wiring mutants. The round-5 findings among them:
+
+| Finding | Mutant | Failing test or case |
+|---|---|---|
+| C2 | `C2a`, `C2b`, `C2c`: a failed lookup or listing reads as "absent" | the deploy test's failed-lookup and failed-listing cases |
+| C4 | `C4a`, `C4b` (script): a cleanup or S4 flush failure not reported | its cleanup-flush and S4-flush cases |
+| C5 | `C5`: a snapshot that cannot be deleted ends the cleanup | its undeletable-snapshot cases |
+| C6 | `C6a`, `C6b`: the script exits with the failed command's own status; `C6t`, `C6k`: a cost with a leading zero accepted (tool, kernel) | its failed-lookup, mount-failure (32) and lost-connection (141) cases; the tool test's leading-zero cases; `test_users_cost_grammar_is_strict` |
+| C7 | `C7a`, `C7b`, `C7c` (kernel) | `test_passwd_unreadable_line_refuses_change` |
+| C8 | `C8`: the wipe after `kill_defer_exit()` | `test_passwd_kill_during_change` |
+| C9 | `C9a`, `C9b` | `test_host_key_regenerated_during_start_is_not_used` |
+| C10, E1 | `C10a`: the S3 result not read back; `C10b`: the marker removed with the changes | "wrong file at the S3 read-back"; "S3: fsck fails after the renames" |
+| C11 | `C11`: `--check` reports a malformed `slmos/ssh` as none | its cases of a regular file or a link named `slmos/ssh` or `slmos` |
+| C13 | `C13`: a null handle recorded as success | `test_stub_directory_or_file_failure_is_refused` |
+| S1 | `S1a`, `S1b`, `S1c` (tool) | the tool test's warning and weak-user cases |
+| S4 | `S4a`, `S4b` | the deploy test's fingerprint and note cases |
+
+**Two mutants survived on `42efd01e6`, and one did not compile.**
+`C4f` and `C4g` remove the wipe of the new entry in `passwd_adduser()` and
+`passwd_set()`. Round 5 moved the main wipe into the store's change
+function (C8), which left those two reachable only when the hash cannot be
+derived, and no test went there: both runs passed
+(`round5/fix-proofs-42efd01e6/fp-C4f-*.log`, `fp-C4g-*.log`). `bc7a1bf9f`
+adds the case to `test_users_stack_copies_are_wiped_on_every_path` (a cost
+the build never makes; one wipe counted for each call), and both mutants
+now fail it; `C4i` (new) removes the moved wipe and fails the same test.
+`C6k` as first written left a parameter unused and stopped at the compiler
+(`fix-proofs-42efd01e6/fp-C6k-*.log`), which proves nothing; it was
+rewritten and fails `test_users_cost_grammar_is_strict`. On `42efd01e6`
+`C9a` had the same fault once and was rewritten there. The store mutants
+after `C4h` were not run on `42efd01e6` (that run was stopped when the
+head changed). `round5/fix-proofs-42efd01e6/` keeps the logs and diffs of
+that head.
+
+Not proved by a mutant: the two early returns of the store's change
+function (the store cannot be opened; a kill is already pending) also wipe
+the new entry, and no test goes there.
+
+## Round 5: local gates (on `bc7a1bf9f`, clean tree before and after)
+
+Raw outputs in `round5/gates/`, each starting with the head, the time and
+the command line, all through a login shell; `tree-state.txt` has the head
+and `git status` before and after.
+
+| Gate | Command | Result (2026-12-28 UTC, 01:15 to 01:58) | File |
+|---|---|---|---|
+| unit and QEMU tests | `bash -lc 'make test'` | exit 0 | `make-test.log`, `make-test-boot-ssh-tests.txt` |
+| the same with sshd | `bash -lc 'make test NET_SSHD=ON'` | exit 0; `test_boot_ssh.c` has 46 tests, 46 passed | `make-test-net-sshd.log`, `make-test-net-sshd-boot-ssh-tests.txt` |
+| QEMU UEFI | `bash -lc 'make kernel-clean && make kernel && make test-qemu-uefi'` | exit 0 | `make-test-qemu-uefi.log` |
+| layout | `bash -lc 'make test-jetson-uefi-layout'` | exit 0 | `make-test-jetson-uefi-layout.log` |
+| entry order | `bash -lc 'make check-jetson-entry-order'` | exit 0 | `make-check-jetson-entry-order.log` |
+| braces | `bash -lc 'make check-braces'` | exit 0, 0 violations, 0 files unparsed | `make-check-braces.log` |
+
+Each `-boot-ssh-tests.txt` file lists every test that
+`kernel/tests/test_boot_ssh.c` runs, by name, with its result line from
+that run's `build/test-output.log`, then the passwd and sshd test lines of
+other files and the summary. The same six gates on `42efd01e6` (all exit
+0, 2026-12-27 22:59 to 23:41) are in `round5/gates-42efd01e6/`, and the
+first run on `2bc1b1458`, with the failed braces gate, in
+`round5/gates-first-run-2bc1b1458/`.
+
+`slmos-review` ran on the whole branch at `2bc1b1458` (no critical
+finding; three warnings, fixed in that head or in `42efd01e6`) and on
+`42efd01e6`'s change (ready; one suggestion, a rename to make when this
+change and PR #1886 are folded, not taken). It did not run again for
+`bc7a1bf9f`'s test-only change.
+
+## Round 4: corrections (round 5)
+
+- **24 kernel mutants, not 25.** The round-4 kernel table below lists 24
+  (`A1` to `A7`, `M1` to `M3`, `C6k`, `E4a`, `C4a` to `C4h`, `C3`, `kC1b`,
+  `C6`, `E6`); the pull request text said 25.
+- **Heads.** The round-4 baselines and mutants were not all on one head
+  (`9730bb162`, `d00d250e3`, `31d785925`, as that section says). Round 5
+  runs every baseline and mutant on one head.
+- **The gate extracts** of round 4 were cut by a pattern and do not list
+  every `test_boot_ssh.c` test by name; round 5's do.
+- **A failed `power_cycle` and a stall.** After boot 02 the `power_cycle`
+  back to SD Linux failed (`Error executing tool power_cycle`, 12:33:23Z,
+  `round4/labctl-calls-round4.txt`), and the next labctl call did not
+  answer for four minutes (issued 12:33:25Z, answered 12:37:26Z). The
+  `power_cycle` was then issued again and worked (12:37:34Z). That is the
+  gap between boots 02 and 03 in the table; the board ran SLM-OS at the
+  prompt meanwhile, and nothing on it was changed by the failed call. The
+  cause on the labctl side was not looked into.
+- **How each return to SD Linux was done:** a labctl `power_cycle` (15 s
+  off) from the running SLM-OS, then a wait for ssh, after every boot of
+  the series and of boots 11 to 14.
+- **Off times.** The round-4 tables give tenths of a second. The stamps
+  behind them (a claim's expiry minus its length, written when the call
+  ends) are good to a second or two; read each as "about 51 to 54 s".
+- **Who else used the boards.** The other holder of pi-5-1 between rounds
+  4 and 5 was the task of PR #1902; `origin/main`'s #1902 is in the
+  round-5 images.
+- **The `adduser` record gives the password's length.**
+  `round4/labctl-calls-round4.txt` masks the Pi 5 console password in
+  every form, but labctl's `"byte_count"` beside it was left in, and with
+  the command's fixed text it gives the length. A committed evidence file
+  is not rewritten, so the line stays; that user and its store were
+  deleted from the card at the end of round 4, so the password opens
+  nothing. Round 5 masks the count.
 
 ## Round 4: images, and what `origin/main` did during the run
 

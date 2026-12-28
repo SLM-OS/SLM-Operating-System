@@ -1,0 +1,17 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..eed63d7d4 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1301,9 +1301,9 @@ ssh_state_install() {
+     fi
+     echo "esp: host key on the board now:  $key_now"
+     echo "esp: host key after this run:    $key_new"
+-    case "$key_new_sum" in
+-        untouched) ;;
+-        "$key_now_sum") echo "esp: the host key stays the same" ;;
++    case "${key_new%% (file sha256*}" in
++        unchanged*) ;;
++        "${key_now%% (file sha256*}") echo "esp: the host key stays the same" ;;
+         *) [ "$key_now_sum" = absent ] || echo "esp: NOTE: the host key CHANGES. Nothing ties a state directory to a board: if the directory given was made for another board, this board gets that board's key and users; put this board's own directory back with --ssh-state. SSH clients that know the old key will refuse the new one" ;;
+     esac
+ 

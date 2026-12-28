@@ -1,0 +1,14 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..f9c56617b 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -758,8 +758,7 @@ ssh_kind() {
+             *) kind=""; return 1 ;;         # asked for a name under a non-directory
+         esac
+     fi
+-    listing=$(find "$mnt/${parent:+$parent/}" -mindepth 1 -maxdepth 1 -printf '%y/%f\n') \
+-        || return 1
++    listing=$(find "$mnt/${parent:+$parent/}" -mindepth 1 -maxdepth 1 -printf '%y/%f\n') || true
+     kind=absent
+     while IFS= read -r line; do
+         [ -n "$line" ] || continue

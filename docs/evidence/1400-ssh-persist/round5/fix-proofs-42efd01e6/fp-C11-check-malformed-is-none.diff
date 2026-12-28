@@ -1,0 +1,16 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..56a54abbf 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -928,9 +928,9 @@ if [ "$mode" = check ]; then
+                 absent) ;;
+                 dir) ssh_names=$(find "$mnt/slmos/ssh/" -mindepth 1 -maxdepth 1 -printf '%y/%f\n' | LC_ALL=C sort -t/ -k2) \
+                          || { echo "esp: slmos/ssh on the ESP could not be listed: what is in it is not known" >&2; exit 1; } ;;
+-                *) ssh_malformed="slmos/ssh is there and is not a directory" ;;
++                *) ;;
+             esac ;;
+-        *) ssh_malformed="slmos is there and is not a directory" ;;
++        *) ;;
+     esac
+     while IFS= read -r line; do
+         [ -n "$line" ] || continue

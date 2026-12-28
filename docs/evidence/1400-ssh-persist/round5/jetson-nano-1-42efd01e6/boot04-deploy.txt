@@ -1,0 +1,7 @@
+start: 2026-12-28T00:52:58Z  head: 42efd01e6
+$ scripts/jetson-uefi-deploy.sh --session --no-reboot 192.168.4.100 build/kernel-jetson-1400/slmos.bin
+esp: EFI/SLMOS/SESSION.efi sha256=64a99f4c4004f725 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=0003 ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+exit status 0
+end: 2026-12-28T00:53:01Z

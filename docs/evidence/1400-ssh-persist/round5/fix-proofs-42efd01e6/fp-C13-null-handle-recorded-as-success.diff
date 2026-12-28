@@ -1,0 +1,14 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index 487562c4b..6c2a6140c 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -122,9 +122,6 @@ static void efi_ssh_read_file(efi_system_table_t *st, efi_file_protocol_t *dir,
+     if (status != EFI_SUCCESS || h == NULL) {
+         /* A success with no handle is a failure, and its record must not
+          * say EFI_SUCCESS (#1400 review round 4, C13). */
+-        if (status == EFI_SUCCESS) {
+-            status = EFI_DEVICE_ERROR;
+-        }
+         efi_ssh_set(f, BOOT_SSH_READ_ERROR, 0, status);
+         efi_print(st, u": ! open error ");
+         efi_ssh_print_hex(st, status);

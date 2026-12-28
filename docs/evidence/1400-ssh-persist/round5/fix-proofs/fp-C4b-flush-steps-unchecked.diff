@@ -1,0 +1,21 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..7f2870b06 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -724,14 +724,12 @@ flush_esp() {
+     disk=$(lsblk -no PKNAME "$(readlink -f "$esp_dev")" 2>/dev/null | head -n1 || true)
+     case "$disk" in
+         nvme*) if command -v nvme >/dev/null 2>&1; then
+-                   nvme flush "/dev/$disk" >/dev/null \
+-                       || { echo "flush: nvme flush /dev/$disk failed" >&2; return 1; }
++                   nvme flush "/dev/$disk" >/dev/null || true
+                else
+                    echo "nvme-cli missing: relying on the block-device fsync flush" >&2
+                fi ;;
+     esac
+-    blockdev --flushbufs "$esp_dev" \
+-        || { echo "flush: blockdev --flushbufs $esp_dev failed" >&2; return 1; }
++    blockdev --flushbufs "$esp_dev" || true
+     echo 3 > "$drop" || { echo "flush: dropping the caches failed" >&2; return 1; }
+ }
+ 

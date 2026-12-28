@@ -1,0 +1,261 @@
+head: 42efd01e62fa214102d3aa7e2d71b0e65617eab8 (scratch worktree), mutant: fp-S3-leftover-new-not-removed.diff
+2026-12-27T23:12:32Z
+$ git diff --stat
+ scripts/jetson-uefi-deploy.sh | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ bash scripts/tests/test-jetson-uefi-deploy.sh
+test-jetson-uefi-deploy:
+  ok   deploy: fsck, write, umount, flush (fsync dev + nvme flush), drop caches, fsck, ro sha, BootNext, reboot
+  ok   deploy: image written, previous kept as SLMOS.efi.prev (#1310)
+  ok   dirty-before: refused, nothing mounted read-write
+  ok   dirty-after: failed with no BootNext and no reboot
+  ok   lost-write: checksum mismatch, no BootNext
+  ok   BOOT=none: flushed, no BootNext, no reboot
+  ok   non-PE deploy: NOT_PE, exit 6, nothing copied
+  ok   MZ without PE signature: NOT_PE, exit 6, nothing copied
+  ok   non-PE --session: NOT_PE, exit 6, nothing copied
+  ok   non-PE --put .efi: NOT_PE, exit 6, nothing copied
+  ok   --put: written, flushed, verified, no BootNext
+  ok   --rm: removed (and the empty directory), flushed, verified absent
+  ok   bad ESP paths refused
+  ok   --check: read-only, sha matches, boot variables shown
+  ok   --check: wrong sha fails
+  ok   --check: 16-hex prefix from the listing matches
+  ok   --check: wrong prefix fails
+  ok   --check with no sha: exit 0, listing and boot variables printed
+  ok   --check: prefix shorter than 16 refused
+  ok   rollback: existing backup refused (exit 3), ESP unchanged
+  ok   rollback: PREV=replace overwrites the backup with the current image
+  ok   rollback: --restore puts the previous image back (flushed, verified)
+  ok   rollback: nothing to restore exits 4
+  ok   rollback: NO_ORIGINAL marked, --restore deletes the new image
+  ok   rollback: --clear-prev drops only the backup
+  ok   session: SESSION.efi + entry created after the on-disk check, BootNext to it, default untouched
+  ok   session: an existing entry is reused
+  ok   session-clear: file, entry and its pending BootNext removed, no reboot
+  ok   --bootnext: no ESP mount, BootNext 000E, reboot
+  ok   --clear-bootnext: BootNext deleted, no reboot, no ESP mount
+  ok   --clear-bootnext with none set does nothing
+  ok   missing ESP node (--check): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   missing ESP node (--restore): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   missing ESP node (192.0.2.1): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   late ESP node: waited for, then --check passed
+  ok   ESP_WAIT_SECS must be a number
+  ok   no-reboot: BootNext to the session entry after the on-disk check, then poweroff, no reboot
+  ok   no-reboot: SESSION.efi written, BootNext=0010, BootOrder and SLMOS.efi untouched
+  ok   no-reboot: --no-reboot --session (other order) works, existing entry reused
+  ok   session without --no-reboot still reboots, no poweroff
+  ok   no-reboot, failed check (FSCK_FAIL_AT=2): exit 1, no BootNext, no poweroff
+  ok   no-reboot, failed check (STALE_RO=1): exit 1, no BootNext, no poweroff
+  ok   no-reboot, failed check (FSCK_FAIL_AT=1): exit 1, no BootNext, no poweroff
+  ok   usage error refused: plain deploy (exit 2, nothing touched)
+  ok   usage error refused: --check (exit 2, nothing touched)
+  ok   usage error refused: --restore (exit 2, nothing touched)
+  ok   usage error refused: --session-clear (exit 2, nothing touched)
+  ok   usage error refused: --bootnext (exit 2, nothing touched)
+  ok   usage error refused: --put (exit 2, nothing touched)
+  ok   usage error refused: BOOT=none (exit 2, nothing touched)
+  ok   usage error refused: two mode options (exit 2, nothing touched)
+  ok   usage error refused: trailing --no-reboot after the image (exit 2, nothing touched)
+  ok   usage error refused: trailing --no-reboot after the IP (exit 2, nothing touched)
+  ok   usage error refused: option after the IP (deploy) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--session) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--check) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--session-clear) (exit 2, nothing touched)
+  ok   usage error refused: no board IP (exit 2, nothing touched)
+  ok   usage error refused: --put with no file (exit 2, nothing touched)
+  ok   usage error refused: --put with no ESP path (exit 2, nothing touched)
+  ok   usage error refused: --rm with no ESP path (exit 2, nothing touched)
+  ok   usage error refused: BOOT=bogus (exit 2, nothing touched)
+  ok   --ssh-state: both files written, flushed, verified, staged copies deleted, no BootNext, no reboot
+  ok   --ssh-state: both files were staged in a 0700 directory with a mktemp name
+  ok   --check: lists slmos/ssh with the public fingerprint and the user names, no contents
+  ok   --check: a 4-byte file is marked as truncated
+  ok   --check: a file without the magic is marked
+  ok   --check: a key file named passwd is marked as the other kind, and nothing of it is printed
+  ok   --check: a user file whose line is not a user line shows no names
+  ok   --check: a user name with other characters is counted, not shown
+  ok   --check: a cost number with a leading zero (s/N=\([0-9]\)/N=0\1/) is not a user line
+  ok   --check: a cost number with a leading zero (s/,r=8/,r=08/) is not a user line
+  ok   --check: a cost number with a leading zero (s/,p=1/,p=01/) is not a user line
+  ok   --check: a user file with a NUL byte is marked
+  ok   --check: a truncated user file is marked
+  ok   --check: a user file named host_ed25519_key is marked, no fingerprint made from it
+  ok   --ssh-state: a file the directory lacks is removed from the ESP
+  ok   --ssh-state-clear: both files and the directory removed
+  ok   --check: says when there is no slmos/ssh
+  ok   the damaged key differs from the good one (one bit of byte 60)
+  ok   --ssh-state: a damaged host key refused on the host (exit 7), board not contacted
+  ok   --ssh-state: a truncated host key refused on the host (exit 7), board not contacted
+  ok   --ssh-state: an oversized user file refused on the host (exit 7), board not contacted
+  ok   --ssh-state: SSH_STATE_UNCHECKED=1 copies a damaged key, and --check marks it
+  ok   --ssh-state: dirty FAT stops the write before the install's own check (exit 1, not 10) and the staged copies are deleted
+  ok   --ssh-state: a missing ESP node (exit 5) leaves no staged copy
+  ok   --ssh-state: a connection lost after the upload (exit 255) leaves nothing staged
+  ok   --ssh-state: each run stages under a new directory name
+  ok   --ssh-state: a failed upload of the second file leaves the first not staged
+  ok   --ssh-state: when the board cannot be reached for the delete, the run fails and names the staging directory
+  ok   --ssh-state: a directory in place of the key file is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a dangling link in place of the key file is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a dangling link in place of the user file is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a key file without read permission is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a link to a good key file is copied
+  ok   --ssh-state: temporaries read back, marker flushed, renames, marker removed; each step flushed and checked; no copy left
+  ok   --ssh-state: the rename is mv -fT (never into a directory)
+  ok   install marker: the script, boot_ssh.h and the EFI stub use the same name
+  ok   --ssh-state cut at temp (exit 11): K=sd P=sd K.new=s2 P.new=s2 marker=-, nothing tidied, no staged copy
+  ok   --check after a cut at temp: WARNING SSH_STATE_LEFTOVER: host_ed25519_key.new passwd.new
+  ok   --ssh-state after a cut at temp: a second run finishes the install
+  ok   --ssh-state cut at marker (exit 11): K=sd P=sd K.new=s2 P.new=s2 marker=M, nothing tidied, no staged copy
+  ok   --check after a cut at marker: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there
+  ok   --ssh-state after a cut at marker: a second run finishes the install
+  ok   --ssh-state cut at change1 (exit 11): K=s2 P=sd K.new=- P.new=s2 marker=M, nothing tidied, no staged copy
+  ok   --check after a cut at change1: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there
+  ok   --ssh-state after a cut at change1: a second run finishes the install
+  ok   --ssh-state cut at changes (exit 11): K=s2 P=s2 K.new=- P.new=- marker=M, nothing tidied, no staged copy
+  ok   --check after a cut at changes: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there
+  ok   --ssh-state after a cut at changes: a second run finishes the install
+  ok   --check: the marker and a .new file are listed for what they are, the files in use as usual
+  FAIL --ssh-state-clear after a cut at change1
+       | esp: host key on the board now:  fingerprint SHA256:B/Ig/iOtpqRsoUS2eIPsrWYyfcgJBmVdLj4wxX5CFOY (file sha256 174291f4f97646f0)
+       | esp: host key after this run:    none (this run removes the host key: the board then makes one for each boot)
+       | esp: NOTE: the host key CHANGES. Nothing ties a state directory to a board: if the directory given was made for another board, this board gets that board's key and users; put this board's own directory back with --ssh-state. SSH clients that know the old key will refuse the new one
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S3 wrote: slmos/ssh/passwd.new (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      absent
+       |   slmos/ssh/passwd                absent
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            sha256=b47d07c8a099e85f
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step change). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+total 16
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 15:13 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 15:13 ..
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 15:13 installing
+-rw------- 1 <user> <user>  145 Dec 27 15:13 passwd.new
+  ok   --ssh-state: a failed run over an earlier unfinished install keeps the marker (exit 9, PARTIAL_INSTALL)
+  ok   --ssh-state, S1: writing passwd.new fails: exit 1, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state, S1: the sync of the temporaries fails: exit 1, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state, S1 fails and its temporary cannot be removed: exit 1, K=sd P=sd K.new=s2 P.new=- marker=-
+  ok   --ssh-state, S2: the sync of the marker fails: exit 1, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state, S2 fails and the marker cannot be removed: exit 9, K=sd P=sd K.new=- P.new=- marker=M
+  ok   --ssh-state, S1: fsck fails after the temporaries (nothing removed): exit 1, K=sd P=sd K.new=s2 P.new=s2 marker=-
+  ok   --ssh-state, S1 fsck error: no write to the ESP after the failed fsck
+  ok   --ssh-state, S2: fsck fails after the marker (nothing removed): exit 9, K=sd P=sd K.new=s2 P.new=s2 marker=M
+  ok   --ssh-state, S2 fsck error: no write to the ESP after the failed fsck
+  ok   --ssh-state: connection lost, then a failure in S3: staged copies deleted, ESP unmounted, mount point removed, marker in place (exit 9)
+  ok   --ssh-state: connection lost in S2: the marker and the temporaries are removed, staged copies deleted, ESP unmounted (exit 1)
+  ok   --ssh-state: connection lost after the install was checked: the install is complete, nothing staged left (exit 141)
+  ok   --ssh-state, S3: the first rename fails: exit 9, K=sd P=sd K.new=s2 P.new=s2 marker=M
+  ok   --ssh-state, S3: the second rename fails (one new, one old file): exit 9, K=s2 P=sd K.new=- P.new=s2 marker=M
+  ok   --ssh-state, S3: fsck fails after the renames: exit 9, K=s2 P=s2 K.new=- P.new=- marker=M
+  ok   --ssh-state, S4: the marker cannot be removed: exit 9, K=s2 P=s2 K.new=- P.new=- marker=M
+  ok   --ssh-state, S4: fsck fails after the marker is removed: exit 9, K=s2 P=s2 K.new=- P.new=- marker=-
+  ok   --ssh-state, S4: the flush after the marker's removal fails: exit 9, K=s2 P=s2 K.new=- P.new=- marker=-
+  ok   --ssh-state, S4 + failed flush: no claim that the marker is gone, no success line
+  ok   --ssh-state: a failed second rename lists the exact files left (new key, old user file, marker)
+  ok   --ssh-state: a run after a failed second rename finishes the install
+  ok   --ssh-state-clear: a failed delete (key gone, user file left) ends PARTIAL_INSTALL with the marker in place
+  ok   --ssh-state-clear: a second run finishes the removal
+  ok   --ssh-state-clear with no slmos/ssh: nothing to do, the ESP is not mounted for writing
+  ok   preflight: a directory named passwd stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  ok   preflight: a directory named host_ed25519_key.new stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  ok   preflight: a directory named installing stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  ok   preflight: a file named slmos/ssh stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  ok   preflight: a directory named passwd (--ssh-state-clear) stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  ok   preflight: a link named passwd.new stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  ok   --ssh-state order: marker read back (mount 5) before the first change (after mount 6); changes read back (mount 7) before the marker goes (after mount 8)
+  ok   --ssh-state: a wrong user file found by the S3 read-back keeps the marker (exit 9, PARTIAL_INSTALL; S4 never starts)
+  ok   --ssh-state-clear: a file still there at the S3 read-back keeps the marker (exit 9)
+  ok   --ssh-state: a run that fails in S2 over an earlier install's marker leaves that marker (exit 9, PARTIAL_INSTALL)
+  ok   --ssh-state-clear: a failed lookup of slmos/ssh is not 'nothing to remove' (exit 10, files kept, no success line)
+  ok   --ssh-state: a failed lookup in the preflight stops the run (exit 10) before any write
+  ok   --ssh-state: a failed lookup of the marker in S2 does not make an earlier marker this run's (marker kept, exit 9)
+  ok   --ssh-state: a listing of the directory that fails part-way stops the run (exit 2); no file is taken for absent, board not contacted
+  ok   --ssh-state, S1 fails and the cleanup's nvme flush fails: exit 1, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state, S1 + failed cleanup flush: the failed flush is named, no claim that the old state is back
+  ok   --ssh-state, S2 fails and the cleanup's blockdev flush fails: exit 9, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state, S2 + failed cleanup flush: exit 9, the marker may still be on the drive, no claim that the old state is back
+  ok   --ssh-state, S2 fails and the cleanup's sync fails: exit 9, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state: a mount that fails (status 32) in S0 ends with exit 10, nothing changed
+  ok   --ssh-state, S1: the mount for writing fails with status 32: exit 1, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state, S1: nvme flush fails with status 5: exit 1, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state, S2: the mount for writing fails with status 32: exit 1, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state, S2: blockdev fails with status 3: exit 1, K=sd P=sd K.new=- P.new=- marker=-
+  ok   --ssh-state, S3: the mount for writing fails with status 32: exit 9, K=sd P=sd K.new=s2 P.new=s2 marker=M
+  ok   --ssh-state: a snapshot that cannot be deleted is reported (SNAPSHOT_LEFT) and the staged copies on the board are still deleted
+  ok   --ssh-state: with the snapshot undeletable and the board unreachable, both leftovers are reported
+  ok   --ssh-state: an install that completes with the snapshot left on the host ends non-zero (exit 1) and says so
+  ok   --check: a regular file named slmos/ssh is reported as malformed, not as no SSH state
+  ok   --check: a regular file named slmos is reported as malformed, not as no SSH state
+  ok   --check: a link named slmos/ssh is reported as malformed, not as no SSH state
+  ok   --check: a directory named passwd is listed as not a regular file
+  ok   --check: a failed lookup is an error (exit 1), not 'no SSH state'
+  ok   --check: a listing of slmos/ssh that fails is an error (exit 1), not 'no SSH state'
+  ok   --ssh-state: the board's host key fingerprint and the incoming one are printed, with the change noted, before the marker is written
+  ok   --ssh-state: installing the same key again says that the host key stays the same
+  ok   --ssh-state: a first install shows that the board had no host key
+  ok   --ssh-state: two different keys with the same printed note are still announced as a change (decided from the hashes)
+  ok   --ssh-state: the same damaged key again stays the same
+  ok   --ssh-state-clear: shows the host key it removes
+  ok   --ssh-state: a damaged staged copy (upload 1) stops the run (exit 8) before any write; both files in use are intact
+  ok   --ssh-state: a damaged staged copy (upload 2) stops the run (exit 8) before any write; both files in use are intact
+  ok   --ssh-state: files that change in the directory during the wait do not reach the ESP (the checked snapshot does)
+  ok   --ssh-state: a lost write of the temporary files (exit 1) leaves both files in use intact
+  ok   deploy: a damaged staged image stops the run (exit 8) before any write, no BootNext
+  ok   --ssh-state: a user file with comments only is installed
+  ok   --check: a comment-only user file is listed as no users, exit 0, and the listing goes on to the boot variables
+  ok   --put beside slmos/ssh: written, and its staging directory is kept
+  ok   --put: a damaged staged copy stops the run (exit 8) before any write
+  ok   usage error refused: --put into slmos/ssh (exit 2, nothing touched)
+  ok   usage error refused: --put into SLMOS/SSH (case) (exit 2, nothing touched)
+  ok   usage error refused: --put of the install marker (exit 2, nothing touched)
+  ok   usage error refused: --rm in slmos/ssh (exit 2, nothing touched)
+  ok   usage error refused: --rm of the install marker (exit 2, nothing touched)
+  ok   usage error refused: --rm of slmos/ssh itself (exit 2, nothing touched)
+  ok   usage error refused: --rm with a '.' component (exit 2, nothing touched)
+  ok   usage error refused: --put with leading './' twice (exit 2, nothing touched)
+  ok   usage error refused: --put with a trailing dot on a component (exit 2, nothing touched)
+  ok   usage error refused: --rm with a trailing space on a component (exit 2, nothing touched)
+  ok   usage error refused: --rm with dots and case (exit 2, nothing touched)
+  ok   --put into slmos/sshd (another directory) is allowed
+  ok   usage error refused: --ssh-state with an empty directory (exit 2, nothing touched)
+  ok   usage error refused: --ssh-state with no directory (exit 2, nothing touched)
+  ok   usage error refused: --ssh-state with a missing directory (exit 2, nothing touched)
+  ok   usage error refused: --ssh-state --no-reboot (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--ssh-state-clear) (exit 2, nothing touched)
+  ok   board waits default to 1 s (ESP wait step, reboot delay)
+test-jetson-uefi-deploy: 1 FAILED
+exit status 1
+2026-12-27T23:14:36Z

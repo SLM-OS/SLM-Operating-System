@@ -1,0 +1,520 @@
+One block per fix-proof: the head the scratch checkout was on, the run's exit status, and the
+failing test or case lines from the log of the same name (kernel: [FAIL] test names; host script
+tests: their FAIL lines; QEMU UEFI: the case that did not show its line). A baseline has none.
+
+== A1-loaded-image-failure-is-absent
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_loaded_image_failure_is_not_absent
+
+== A2-no-device-handle-is-absent
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_loaded_image_failure_is_not_absent
+
+== A3-boot-volume-failure-is-absent
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_boot_volume_failure_is_not_absent
+
+== A4-open-volume-failure-is-absent
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_boot_volume_failure_is_not_absent
+
+== A5-any-directory-failure-is-absent
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_directory_or_file_failure_is_refused
+
+== A6-searches-other-volumes-when-absent
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_no_directory_is_absent
+   [FAIL] test_stub_clear_then_boot_reads_no_other_volume
+
+== A7-first-volume-not-the-boot-volume
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_delivers_both_files
+   [FAIL] test_stub_reads_in_short_pieces
+   [FAIL] test_stub_no_directory_is_absent
+   [FAIL] test_stub_one_file_missing
+   [FAIL] test_stub_reads_only_the_boot_volume
+   [FAIL] test_stub_clear_then_boot_reads_no_other_volume
+   [FAIL] test_stub_read_error_is_recorded_and_wiped
+   [FAIL] test_stub_no_fallback_to_another_volume
+   [FAIL] test_stub_directory_or_file_failure_is_refused
+   [FAIL] test_stub_boot_volume_failure_is_not_absent
+   [FAIL] test_stub_install_marker_refuses_both
+   [FAIL] test_stub_never_searches_for_volumes
+   [FAIL] test_stub_bounds_the_sizes
+
+== baseline-deploy
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 0
+
+== baseline-h1
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   boot exit status 0
+
+== baseline-kA
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 0
+
+== baseline-kB
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 0
+
+== baseline-tool
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 0
+
+== baseline-uefi
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 0
+
+== baseline-wired
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 0
+
+== C10a-S3-result-not-read-back
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: wrong file at the S3 read-back (rc=9)
+
+== C10b-marker-removed-with-the-changes
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state, S3: fsck fails after the renames (rc=9)
+     FAIL --ssh-state, S4: the marker cannot be removed (rc=9)
+     FAIL --ssh-state order of the steps (rc=0)
+     FAIL --ssh-state: wrong file at the S3 read-back (rc=9)
+     FAIL --ssh-state-clear: file still there at the S3 read-back (rc=9)
+
+== C11-check-malformed-is-none
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --check: a regular file named slmos/ssh (rc=0)
+     FAIL --check: a regular file named slmos (rc=0)
+     FAIL --check: a link named slmos/ssh (rc=0)
+
+== C13-null-handle-recorded-as-success
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_directory_or_file_failure_is_refused
+
+== C2a-failed-lookup-is-absent
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state-clear: failed lookup of slmos/ssh (rc=0)
+     FAIL --ssh-state: failed lookup in the preflight (rc=1)
+     FAIL --ssh-state: failed lookup of the marker in S2 (rc=1)
+     FAIL --check: failed lookup (rc=0)
+
+== C2b-marker-lookup-failure-takes-the-marker
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: failed lookup of the marker in S2 (rc=9)
+
+== C2c-failed-host-listing-is-ignored
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: failed listing of the directory (rc=0)
+
+== C3-active-reads-the-record
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_active_is_latched_not_read_from_the_record
+
+== C4a-cleanup-flush-failure-ignored
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state, S1 fails and the cleanup's nvme flush fails (rc=1)
+     FAIL --ssh-state, S1 + failed cleanup flush: wrong report
+     FAIL --ssh-state, S2 fails and the cleanup's blockdev flush fails (rc=1)
+     FAIL --ssh-state, S2 + failed cleanup flush: wrong report
+     FAIL --ssh-state, S2 fails and the cleanup's sync fails (rc=1)
+     FAIL --ssh-state, S2 + failed cleanup sync: claims the old state is back
+
+== C4a-hash-context-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_envelope_wipes_its_hash_context
+
+== C4b-flush-steps-unchecked
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state, S4: the flush after the marker's removal fails (rc=0)
+     FAIL --ssh-state, S4 + failed flush: wrong report
+     FAIL --ssh-state, S1 fails and the cleanup's nvme flush fails (rc=1)
+     FAIL --ssh-state, S1 + failed cleanup flush: wrong report
+     FAIL --ssh-state, S2 fails and the cleanup's blockdev flush fails (rc=1)
+     FAIL --ssh-state, S2 + failed cleanup flush: wrong report
+     FAIL --ssh-state, S1: nvme flush fails with status 5 (rc=0)
+     FAIL --ssh-state, S2: blockdev fails with status 3 (rc=0)
+
+== C4b-verify-scratch-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_stack_copies_are_wiped_on_every_path
+
+== C4c-rebuild-scratch-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_stack_copies_are_wiped_on_every_path
+
+== C4d-walk-entry-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_stack_copies_are_wiped_on_every_path
+
+== C4e-any-users-copy-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_stack_copies_are_wiped_on_every_path
+
+== C4f-adduser-entry-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_stack_copies_are_wiped_on_every_path
+
+== C4g-passwd-set-entry-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_stack_copies_are_wiped_on_every_path
+
+== C4h-line-text-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_stack_copies_are_wiped_on_every_path
+
+== C4i-store-leaves-the-new-entry
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_stack_copies_are_wiped_on_every_path
+
+== C5-snapshot-failure-ends-the-cleanup
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: undeletable snapshot (rc=1)
+     FAIL --ssh-state: undeletable snapshot and unreachable board (rc=1)
+     FAIL --ssh-state: completed install with the snapshot left (rc=1)
+
+== C6a-preflight-exit-code-is-the-commands
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state-clear: failed lookup of slmos/ssh (rc=1)
+     FAIL --ssh-state: failed lookup in the preflight (rc=1)
+     FAIL --ssh-state: mount failure in S0 (rc=32)
+
+== C6b-early-exit-code-is-the-commands
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: connection lost in S2 (rc=141)
+     FAIL --ssh-state, S1: the mount for writing fails with status 32 (rc=32)
+     FAIL --ssh-state, S2: the mount for writing fails with status 32 (rc=32)
+
+== C6k-leading-zero-accepted
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_cost_grammar_is_strict
+
+== C6-name-rule-not-applied
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_name_grammar_matches_the_host_tool
+
+== C6t-tool-cost-leading-zero-accepted
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL N with a leading zero (N=04,r=8,p=1): accepted
+     FAIL N with a leading zero (N=015,r=8,p=1): accepted
+     FAIL r with a leading zero (N=15,r=08,p=1): accepted
+     FAIL r with leading zeroes (N=15,r=008,p=1): accepted
+     FAIL p with a leading zero (N=15,r=8,p=01): accepted
+     FAIL p with leading zeroes (N=15,r=8,p=001): accepted
+
+== C7a-unreadable-line-is-dropped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_passwd_unreadable_line_refuses_change
+
+== C7a-word-split-file-lists
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 2
+   qemu-uefi-boot: missing build/qemu-uefi-ssh/run
+
+== C7b-hook-path-in-single-quotes
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 2
+   qemu-uefi-boot: FAIL (HOST_HOOK build/qemu-uefi-ssh/run it's.tRHoAx/good-1/hook.sh exited 2) — log: build/qemu-uefi-ssh/run it's.tRHoAx/good-1/console.log
+
+== C7b-store-refuses-the-old-spelling
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_passwd_unreadable_line_refuses_change
+
+== C7c-typed-name-not-checked
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_passwd_unreadable_line_refuses_change
+
+== C8-killed-change-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_passwd_kill_during_change
+
+== C9a-cache-ignores-the-generation
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_host_key_regenerated_during_start_is_not_used
+
+== C9b-publish-ignores-the-generation
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_host_key_regenerated_during_start_is_not_used
+
+== CHK-cost-leading-zero-accepted
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --check: a cost number with a leading zero (s/N=\([0-9]\)/N=0\1/) is not a user line
+     FAIL --check: a cost number with a leading zero (s/,r=8/,r=08/) is not a user line
+     FAIL --check: a cost number with a leading zero (s/,p=1/,p=01/) is not a user line
+
+== CHK-leftover-warning-removed
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --check after a cut at temp (rc=0)
+
+== CHK-partial-warning-removed
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --check after a cut at marker (rc=0)
+     FAIL --check after a cut at change1 (rc=0)
+     FAIL --check after a cut at changes (rc=0)
+
+== E4a-digest-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_envelope_wipes_its_hash_context
+
+== E6-r-and-p-not-compared
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_users_bad_content_is_refused
+   [FAIL] test_users_cost_grammar_is_strict
+
+== H1-detach-call-removed
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   boot exit status 0
+   [FAIL] test_live_record_is_the_boots_and_in_data
+
+== kC1b-active-is-always-true
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_passwd_unreadable_line_refuses_change
+   [FAIL] test_passwd_kill_during_change
+   [FAIL] test_active_is_latched_not_read_from_the_record
+   [FAIL] test_files_store_is_untouched_without_the_stub
+
+== M1-marker-ignored
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_install_marker_refuses_both
+
+== M2-marker-lookup-error-reads-the-files
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_stub_install_marker_refuses_both
+
+== M3-partial-is-taken-as-read
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   make exit status 2
+   [FAIL] test_host_key_damaged_is_refused_not_replaced
+   [FAIL] test_users_damaged_is_refused_not_half_used
+
+== PUT-ssh-state-paths-not-refused
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL usage error refused: --put into slmos/ssh: rc=0
+     FAIL usage error refused: --put into SLMOS/SSH (case): rc=0
+     FAIL usage error refused: --put of the install marker: rc=0
+     FAIL usage error refused: --rm in slmos/ssh: rc=0
+     FAIL usage error refused: --rm of the install marker: rc=0
+     FAIL usage error refused: --rm of slmos/ssh itself: rc=0
+     FAIL usage error refused: --rm with a '.' component: rc=0
+     FAIL usage error refused: --put with leading './' twice: rc=0
+     FAIL usage error refused: --put with a trailing dot on a component: rc=0
+     FAIL usage error refused: --rm with a trailing space on a component: rc=0
+     FAIL usage error refused: --rm with dots and case: rc=0
+
+== PUT-staged-copy-not-compared
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: staging mismatch at upload 1 (rc=1)
+     FAIL --ssh-state: staging mismatch at upload 2 (rc=1)
+     FAIL deploy: staged image mismatch (rc=0)
+     FAIL --put: staged copy mismatch (rc=1)
+
+== R5-S4-failed-flush-says-gone
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state, S4: the flush after the marker's removal fails (rc=9)
+
+== S0-preflight-not-enforced
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL preflight: a directory named passwd (rc=1)
+     FAIL preflight: a directory named host_ed25519_key.new (rc=1)
+     FAIL preflight: a directory named installing (rc=9)
+     FAIL preflight: a file named slmos/ssh (rc=9)
+     FAIL preflight: a directory named passwd (--ssh-state-clear) (rc=1)
+     FAIL preflight: a link named passwd.new (rc=1)
+
+== S1a-test-cost-not-announced
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL no warning for SLMOS_SSH_STATE_TEST_LOG2N
+     FAIL passwd: no warning for SLMOS_SSH_STATE_TEST_LOG2N
+
+== S1b-test-salt-not-announced
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL no warning for SLMOS_SSH_STATE_TEST_SALT
+
+== S1c-weak-user-not-flagged
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL check/show: weak user not flagged
+
+== S1S2-new-files-not-read-back
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: lost write of the temporary files (rc=1)
+
+== S1-temporaries-not-tracked
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: failed run over an earlier marker (rc=9)
+     FAIL --ssh-state, S1: writing passwd.new fails (rc=1)
+     FAIL --ssh-state, S1: the sync of the temporaries fails (rc=1)
+     FAIL --ssh-state, S1 fails and its temporary cannot be removed (rc=1)
+     FAIL --ssh-state, S2: the sync of the marker fails (rc=1)
+     FAIL --ssh-state, S2 fails and the marker cannot be removed (rc=9)
+     FAIL --ssh-state: connection lost in S2 (rc=1)
+     FAIL --ssh-state: S2 failure over an earlier marker (rc=9)
+     FAIL --ssh-state: failed lookup of the marker in S2 (rc=9)
+     FAIL --ssh-state, S1 fails and the cleanup's nvme flush fails (rc=1)
+     FAIL --ssh-state, S2 fails and the cleanup's blockdev flush fails (rc=9)
+     FAIL --ssh-state, S2 fails and the cleanup's sync fails (rc=9)
+     FAIL --ssh-state, S1: nvme flush fails with status 5 (rc=1)
+     FAIL --ssh-state, S2: the mount for writing fails with status 32 (rc=1)
+     FAIL --ssh-state, S2: blockdev fails with status 3 (rc=1)
+     FAIL --ssh-state: lost write of the temporary files (rc=1)
+
+== S2-earlier-marker-counted-as-own
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: S2 failure over an earlier marker (rc=1)
+
+== S2-marker-not-written
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state cut at marker (rc=11)
+     FAIL --check after a cut at marker (rc=0)
+     FAIL --ssh-state cut at change1 (rc=11)
+     FAIL --check after a cut at change1 (rc=0)
+     FAIL --ssh-state cut at changes (rc=11)
+     FAIL --check after a cut at changes (rc=0)
+     FAIL --check: marker and temporary listing
+     FAIL --ssh-state: failed run over an earlier marker (rc=1)
+     FAIL --ssh-state, S2 fails and the marker cannot be removed (rc=1)
+     FAIL --ssh-state, S2: fsck fails after the marker (nothing removed) (rc=1)
+     FAIL --ssh-state: connection lost during S3 (rc=9)
+     FAIL --ssh-state, S3: the first rename fails (rc=9)
+     FAIL --ssh-state, S3: the second rename fails (one new, one old file) (rc=9)
+     FAIL --ssh-state, S3: fsck fails after the renames (rc=9)
+     FAIL --ssh-state, S4: the marker cannot be removed (rc=9)
+     FAIL --ssh-state: listing after a failed second rename
+     FAIL --ssh-state: run after a failed second rename
+     FAIL --ssh-state-clear: failed delete (rc=9)
+     FAIL --ssh-state order of the steps (rc=0)
+     FAIL --ssh-state: wrong file at the S3 read-back (rc=9)
+     FAIL --ssh-state-clear: file still there at the S3 read-back (rc=9)
+     FAIL --ssh-state: S2 failure over an earlier marker (rc=1)
+     FAIL --ssh-state: failed lookup of the marker in S2 (rc=9)
+     FAIL --ssh-state, S3: the mount for writing fails with status 32 (rc=9)
+
+== S3-failure-is-tidied-like-S2
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: connection lost during S3 (rc=1)
+     FAIL --ssh-state, S3: the first rename fails (rc=1)
+     FAIL --ssh-state, S3: the second rename fails (one new, one old file) (rc=1)
+     FAIL --ssh-state, S3: fsck fails after the renames (rc=9)
+     FAIL --ssh-state: listing after a failed second rename
+     FAIL --ssh-state: run after a failed second rename
+     FAIL --ssh-state-clear: failed delete (rc=1)
+     FAIL --ssh-state: wrong file at the S3 read-back (rc=1)
+     FAIL --ssh-state-clear: file still there at the S3 read-back (rc=1)
+     FAIL --ssh-state, S3: the mount for writing fails with status 32 (rc=1)
+
+== S3-leftover-new-not-removed
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state-clear after a cut at change1
+
+== S3-mv-without-T
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: the rename is not mv -fT
+
+== S4a-fingerprints-not-printed
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: connection lost in S2 (rc=141)
+     FAIL --ssh-state: host key fingerprints before the install (rc=0)
+     FAIL --ssh-state: first install fingerprints
+     FAIL --ssh-state: change decided from the printed notes (rc=0)
+     FAIL --ssh-state-clear: fingerprint of the removed key
+
+== S4b-change-decided-from-the-notes
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: change decided from the printed notes (rc=0)
+
+== S4-marker-not-removed
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state
+     FAIL --ssh-state: key only
+     FAIL --ssh-state-clear
+     FAIL --check: no slmos/ssh
+     FAIL --ssh-state: SSH_STATE_UNCHECKED=1
+     FAIL --ssh-state: could not install the working files
+     FAIL --ssh-state: link to a good key file
+     FAIL --ssh-state: replace through temporary names
+     FAIL --ssh-state cut at temp (rc=11)
+     FAIL --check after a cut at temp (rc=0)
+     FAIL --ssh-state after a cut at temp: second run
+     FAIL --ssh-state after a cut at marker: second run
+     FAIL --ssh-state after a cut at change1: second run
+     FAIL --ssh-state after a cut at changes: second run
+     FAIL --ssh-state-clear after a cut at change1
+     FAIL --ssh-state, S1: writing passwd.new fails (rc=9)
+     FAIL --ssh-state, S1: the sync of the temporaries fails (rc=9)
+     FAIL --ssh-state, S1 fails and its temporary cannot be removed (rc=9)
+     FAIL --ssh-state, S2: the sync of the marker fails (rc=9)
+     FAIL --ssh-state, S1: fsck fails after the temporaries (nothing removed) (rc=9)
+     FAIL --ssh-state: connection lost during S3 (rc=9)
+     FAIL --ssh-state: connection lost in S2 (rc=9)
+     FAIL --ssh-state: connection lost after the last check (rc=9)
+     FAIL --ssh-state, S4: fsck fails after the marker is removed (rc=9)
+     FAIL --ssh-state, S4: the flush after the marker's removal fails (rc=9)
+     FAIL --ssh-state: run after a failed second rename
+     FAIL --ssh-state-clear: second run
+     FAIL --ssh-state-clear with no slmos/ssh
+     FAIL preflight: a directory named installing (rc=9)
+     FAIL --ssh-state order of the steps (rc=9)
+     FAIL --ssh-state-clear: failed lookup of slmos/ssh (rc=10)
+     FAIL --ssh-state: failed lookup in the preflight (rc=10)
+     FAIL --ssh-state: failed listing of the directory (rc=2)
+     FAIL --ssh-state, S1 fails and the cleanup's nvme flush fails (rc=9)
+     FAIL --ssh-state, S2 fails and the cleanup's blockdev flush fails (rc=9)
+     FAIL --ssh-state, S2 fails and the cleanup's sync fails (rc=9)
+     FAIL --ssh-state: mount failure in S0 (rc=10)
+     FAIL --ssh-state, S1: the mount for writing fails with status 32 (rc=9)
+     FAIL --ssh-state, S1: nvme flush fails with status 5 (rc=9)
+     FAIL --ssh-state, S2: the mount for writing fails with status 32 (rc=9)
+     FAIL --ssh-state, S2: blockdev fails with status 3 (rc=9)
+     FAIL --ssh-state: completed install with the snapshot left (rc=9)
+     FAIL --ssh-state: host key fingerprints before the install (rc=9)
+     FAIL --ssh-state: same key again
+     FAIL --ssh-state: first install fingerprints
+     FAIL --ssh-state: change decided from the printed notes (rc=9)
+     FAIL --ssh-state: same damaged key again
+     FAIL --ssh-state-clear: fingerprint of the removed key
+     FAIL --ssh-state: staging mismatch at upload 1 (rc=8)
+     FAIL --ssh-state: staging mismatch at upload 2 (rc=8)
+     FAIL --ssh-state: source changed during the wait (rc=9)
+     FAIL --ssh-state: lost write of the temporary files (rc=9)
+     FAIL --ssh-state: comment-only user file
+
+== U1-fallback-copy-not-wiped
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 2
+   test-qemu-uefi-ssh: fallback: 'ssh: the loaded image's host key and user file bytes at 0x[0-9a-f]+ are zero' not in build/qemu-uefi-ssh/run it's.RmelyE/fallback/console.log
+
+== U2-missing-directory-is-an-error
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 2
+   test-qemu-uefi-ssh: missing-1: '\[slmos\] ssh: no .slmos.ssh on the boot volume' not in build/qemu-uefi-ssh/run it's.IozAoh/missing-1/console.log
+
+== U3-length-unchecked
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 2
+   test-qemu-uefi-ssh: damaged: '\[SSHD\] users: .*passwd on the boot partition REFUSED: its header length and its size disagree \(truncated or extended\)\. Not replaced and not used' not in build/qemu-uefi-ssh/run it's.7KfMwx/damage
+
+== U4-oversized-file-cut-to-fit
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 2
+   test-qemu-uefi-ssh: oversized: '\[slmos\] ssh host key: ! larger than 112 bytes, refused' not in build/qemu-uefi-ssh/run it's.VvuYNK/oversized/console.log
+
+== U5-user-file-checksum-unchecked
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 2
+   test-qemu-uefi-ssh: bad-users: '\[SSHD\] users: .*REFUSED: .*SHA-256' not in build/qemu-uefi-ssh/run it's.GX4WhM/bad-users/console.log
+
+== V1-old-login-checks
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 2
+   test-qemu-uefi-ssh: selfcheck: 'refused' counted as a rejected login
+
+== W1-handler-does-not-ignore-signals
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state: connection lost during S3 (rc=141)
+     FAIL --ssh-state: connection lost in S2 (rc=141)
+
+== W1-stub-call-removed
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 2
+   FAIL: the tree's efi_stub.c
+
+== W2-tidy-after-a-failed-fsck
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL --ssh-state, S1: fsck fails after the temporaries (nothing removed) (rc=1)
+     FAIL --ssh-state, S2: fsck fails after the marker (nothing removed) (rc=1)
+
+== W3a-trailing-dots-and-spaces-kept
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL usage error refused: --rm of the install marker: rc=0
+     FAIL usage error refused: --rm with a '.' component: rc=0
+     FAIL usage error refused: --put with leading './' twice: rc=0
+     FAIL usage error refused: --put with a trailing dot on a component: rc=0
+     FAIL usage error refused: --rm with a trailing space on a component: rc=0
+     FAIL usage error refused: --rm with dots and case: rc=0
+
+== W3b-case-not-folded
+   head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch work   exit status 1
+     FAIL usage error refused: --put into SLMOS/SSH (case): rc=0
+     FAIL usage error refused: --rm with dots and case: rc=0

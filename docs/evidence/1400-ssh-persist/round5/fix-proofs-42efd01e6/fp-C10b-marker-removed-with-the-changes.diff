@@ -1,0 +1,20 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..ddfd09b52 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1389,6 +1389,7 @@ ssh_state_install() {
+         rm -f "$mnt/$ssh_d/$n"   # a leftover of an earlier run
+     done
+     ssh_cut_here changes
++    rm -f "$mnt/$ssh_mark"
+     sync
+     umount "$mnt"
+     flush_esp
+@@ -1403,7 +1404,6 @@ ssh_state_install() {
+         [ "$kind" = absent ] || bad="$bad $p (still there)"
+     done
+     ssh_kind "$ssh_mark" || ssh_lookup_die "$ssh_mark" S3
+-    [ "$kind" = file ] || bad="$bad $ssh_mark (gone before the commit)"
+     umount "$mnt"
+     if [ -n "$bad" ]; then
+         echo "the ESP does not hold what step S3 wrote:$bad (fresh mount)" >&2

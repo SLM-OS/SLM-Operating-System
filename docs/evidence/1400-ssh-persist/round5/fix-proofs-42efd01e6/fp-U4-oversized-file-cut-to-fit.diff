@@ -1,0 +1,14 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index 487562c4b..c3771646d 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -157,6 +157,9 @@ static void efi_ssh_read_file(efi_system_table_t *st, efi_file_protocol_t *dir,
+     h->close(h);
+ 
+     if (total > max) {
++        total = max;
++    }
++    if (0) {
+         efi_ssh_zero(data, (uint64_t)max + 1u);
+         efi_ssh_set(f, BOOT_SSH_TOO_BIG, 0, EFI_SUCCESS);
+         efi_print(st, u": ! larger than ");

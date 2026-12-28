@@ -1,0 +1,105 @@
+head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch worktree), mutant: fp-C6t-tool-cost-leading-zero-accepted.diff
+2026-12-28T02:26:11Z
+$ git diff --stat
+ scripts/slmos-ssh-state.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ bash scripts/tests/test-slmos-ssh-state.sh
+test-slmos-ssh-state:
+  ok   RFC 8032 test-1 key: 112 bytes, the kernel test's checksum and fingerprint
+  ok   check accepts the golden key file
+  ok   adduser with the test salt writes the kernel test's passwd line
+  ok   keygen: directory 0700, key file 0600 and 112 bytes
+  ok   the fingerprint is the one ssh-keygen -l prints
+  ok   keygen leaves an existing key alone without --force
+  ok   keygen --force makes a new key
+  ok   adduser twice: file 0600, show lists both names
+  ok   each user gets a salt of its own
+  ok   adduser refuses a name that exists
+  ok   adduser refuses a name with ':'
+  ok   passwd changes one line and keeps the other
+  ok   show and check print the fingerprint and names only
+  ok   deluser of the last user removes the file (an empty user file would be refused at boot)
+  ok   keygen refuses an existing 0755 directory and leaves its mode
+  ok   adduser refuses an existing 0755 directory
+  ok   after chmod 700 keygen works; a 0750 directory is refused again, and show still reads it
+  ok   adduser warns when SLMOS_SSH_STATE_TEST_LOG2N takes effect
+  ok   passwd warns when SLMOS_SSH_STATE_TEST_LOG2N takes effect
+  ok   adduser warns when SLMOS_SSH_STATE_TEST_SALT takes effect (and uses that salt at the full cost)
+  ok   no warning without the test variables, nor with the cost variable at N=15
+  ok   SLMOS_SSH_STATE_TEST_LOG2N=x is refused (exit 1), the user file unchanged
+  ok   SLMOS_SSH_STATE_TEST_LOG2N=16 is refused (exit 1), the user file unchanged
+  ok   SLMOS_SSH_STATE_TEST_LOG2N=0 is refused (exit 1), the user file unchanged
+  ok   SLMOS_SSH_STATE_TEST_SALT=zz is refused (exit 1), the user file unchanged
+  ok   SLMOS_SSH_STATE_TEST_SALT=00 is refused (exit 1), the user file unchanged
+  ok   check and show flag the one user below N=15 (WEAK_HASH), exit 0
+  ok   check and show print no WEAK_HASH for a file with N=15 users only
+  ok   check refuses a key with one bit changed
+  ok   check refuses a key with its checksum changed
+  ok   check refuses a key one byte short
+  ok   check refuses a key cut inside its header
+  ok   check refuses an empty key file
+  ok   check refuses a key one byte long
+  ok   check refuses a key with a bad magic
+  ok   check refuses a user file under the key's name (the size bound comes first)
+  ok   check refuses a key under the user file's name
+  ok   check refuses an oversized user file
+  ok   check refuses a file under another name
+  ok   check refuses a user line that is not scrypt
+  ok   check refuses a good line followed by a broken one (no half use)
+  ok   check refuses a name that is there twice
+  ok   check refuses a cost above the kernel's bound (N=2^16)
+  ok   check refuses an r the kernel does not hash with (r=16)
+  ok   check refuses a p the kernel does not hash with (p=2)
+  ok   check refuses a cost that is not plain digits (N=+4)
+  ok   check refuses a cost without separators (N=15r=8p=1)
+  ok   check refuses a cost that wraps to 15 in 32 bits (N=4294967311,r=8,p=1)
+  ok   check refuses a cost field given twice (N=4,N=4,r=8,p=1)
+  ok   check refuses an unknown cost field (N=4,r=8,p=1,x=1)
+  ok   check refuses an empty cost field (N=4,,r=8,p=1)
+  ok   check refuses cost fields in another order (r=8,N=4,p=1)
+  ok   check refuses a trailing comma (N=4,r=8,p=1,)
+  ok   check refuses a missing cost field (N=4,r=8)
+  ok   check refuses a cost field without digits (N=,r=8,p=1)
+  ok   check refuses a cost of more than 3 digits (N=0004,r=8,p=1)
+  ok   check refuses a p that wraps to 1 in 32 bits (N=4,r=8,p=4294967297)
+  FAIL N with a leading zero (N=04,r=8,p=1): accepted
+/tmp/tmp.1vq5C24R4U/r/c-n04/passwd: ok, user file, 1 user(s): tester; WARNING: WEAK_HASH: 1 user(s) with a scrypt cost below N=15, which only a test hook makes (quick to guess from the file): tester
+  FAIL N with a leading zero (N=015,r=8,p=1): accepted
+/tmp/tmp.1vq5C24R4U/r/c-n015/passwd: ok, user file, 1 user(s): tester
+  FAIL r with a leading zero (N=15,r=08,p=1): accepted
+/tmp/tmp.1vq5C24R4U/r/c-r08/passwd: ok, user file, 1 user(s): tester
+  FAIL r with leading zeroes (N=15,r=008,p=1): accepted
+/tmp/tmp.1vq5C24R4U/r/c-r008/passwd: ok, user file, 1 user(s): tester
+  FAIL p with a leading zero (N=15,r=8,p=01): accepted
+/tmp/tmp.1vq5C24R4U/r/c-p01/passwd: ok, user file, 1 user(s): tester
+  FAIL p with leading zeroes (N=15,r=8,p=001): accepted
+/tmp/tmp.1vq5C24R4U/r/c-p001/passwd: ok, user file, 1 user(s): tester
+  ok   check refuses N spelled 00 (N=00,r=8,p=1)
+  ok   check refuses N=0 (N=0,r=8,p=1)
+  ok   check refuses N above the kernel's bound (N=16,r=8,p=1)
+  ok   check refuses r other than 8 (N=15,r=1,p=1)
+  ok   check refuses p other than 1 (N=15,r=8,p=2)
+  ok   check accepts the one spelling at the highest cost (N=15,r=8,p=1)
+  ok   check refuses a key whose public half is another key's (checksum correct)
+  ok   check refuses a user file with a NUL byte
+  ok   check refuses a user file with no payload
+  ok   check accepts a user named one letter
+  ok   check accepts a user named letters, digits, . _ -
+  ok   check accepts a user named UTF-8 (7 bytes)
+  ok   check accepts a user named Latin-1 bytes that are not UTF-8
+  ok   check accepts a user named a space
+  ok   check accepts a user named a '#' after the first byte
+  ok   check accepts a user named 32 bytes
+  ok   check accepts a user named 16 two-byte characters (32 bytes)
+  ok   check refuses a user named no bytes
+  ok   check refuses a user named a tab
+  ok   check refuses a user named a control character (0x07)
+  ok   check refuses a user named a carriage return
+  ok   check refuses a user named DEL (0x7F)
+  ok   check refuses a user named an escape sequence
+  ok   check refuses a user named 33 bytes
+  ok   check refuses a user named 16 two-byte characters and one more byte (33 bytes)
+  ok   deluser removes a user whose name has bytes outside ASCII
+test-slmos-ssh-state: 6 FAILED
+exit status 1
+2026-12-28T02:26:18Z

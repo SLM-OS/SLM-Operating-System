@@ -1,0 +1,12 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..adf5ef1ca 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1314,7 +1314,6 @@ ssh_state_install() {
+         if [ "$top_kind" = absent ]; then ssh_dirs_made=(slmos); mkdir "$mnt/slmos"; fi
+         if [ "$dir_kind" = absent ]; then ssh_dirs_made=("$ssh_d" "${ssh_dirs_made[@]+"${ssh_dirs_made[@]}"}"); mkdir "$mnt/$ssh_d"; fi
+         for ((i = 0; i < ${#news[@]}; i++)); do
+-            ssh_tmp+=("${news[i]}.new")
+             rm -f "$mnt/${news[i]}.new"
+             cp "${news_src[i]}" "$mnt/${news[i]}.new"
+         done

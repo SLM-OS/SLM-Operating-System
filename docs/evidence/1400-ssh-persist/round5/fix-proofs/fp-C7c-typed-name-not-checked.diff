@@ -1,0 +1,20 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 279269da8..53db98c79 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -1141,7 +1141,6 @@ int passwd_adduser(const char *username, const char *password)
+     /* A name whose line the store could not read back ("a:b", "#x", a
+      * control byte): written, it would be an unreadable line, and since
+      * #1400 round 5 (C7) one such line stops every later change. */
+-    if (!boot_pw_name_ok(username)) return PASSWD_E_BAD_ARG;
+ 
+     struct passwd_entry e;
+     memcpy(e.username, username, un_len + 1u);
+@@ -1169,7 +1168,6 @@ int passwd_set(const char *username, const char *new_password)
+     if (un_len > PASSWD_MAX_USERNAME_LEN) return PASSWD_E_BAD_ARG;
+     if (strlen(new_password) > PASSWD_MAX_PASSWORD_LEN) return PASSWD_E_BAD_ARG;
+     /* As in passwd_adduser: no line the store cannot read back. */
+-    if (!boot_pw_name_ok(username)) return PASSWD_E_BAD_ARG;
+ 
+     struct passwd_entry e;
+     memcpy(e.username, username, un_len + 1u);

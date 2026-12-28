@@ -1,0 +1,36 @@
+head: 42efd01e62fa214102d3aa7e2d71b0e65617eab8 (scratch worktree), mutant: fp-C4b-verify-scratch-not-wiped.diff
+2026-12-28T00:47:26Z
+$ git diff --stat
+ kernel/net/ssh/passwd.c | 1 -
+ 1 file changed, 1 deletion(-)
+$ 'make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_envelope_wipes_its_hash_context,test_active_is_latched_not_read_from_the_record,test_users_stack_copies_are_wiped_on_every_path,test_users_name_grammar_matches_the_host_tool,test_users_bad_content_is_refused,test_users_cost_grammar_is_strict,test_host_key_damaged_is_refused_not_replaced,test_users_damaged_is_refused_not_half_used,test_files_store_is_untouched_without_the_stub,test_passwd_unreadable_line_refuses_change,test_passwd_kill_during_change,test_host_key_regenerated_during_start_is_not_used'
+[FILTER] tests=test_envelope_wipes_its_hash_context,test_active_is_latched_not_read_from_the_record,test_users_stack_copies_are_wiped_on_every_path,test_users_name_grammar_matches_the_host_tool,test_users_bad_content_is_refused,test_users_cost_grammar_is_strict,test_host_key_damaged_is_refused_not_replaced,test_users_damaged_is_refused_not_half_used,test_files_store_is_untouched_without_the_stub,test_passwd_unreadable_line_refuses_change,test_passwd_kill_during_change,test_host_key_regenerated_during_start_is_not_used repeat=1 source=build index=4014
+  [ITER 1/1]  [PASS] test_passwd_unreadable_line_refuses_change (3963345 us)
+  [ITER 1/1]  [PASS] test_passwd_kill_during_change (939464 us)
+  [ITER 1/1]  [PASS] test_envelope_wipes_its_hash_context (712 us)
+  [ITER 1/1]  [PASS] test_active_is_latched_not_read_from_the_record (300 us)
+  [ITER 1/1]  [PASS] test_host_key_damaged_is_refused_not_replaced (27803 us)
+  [ITER 1/1]  [PASS] test_host_key_regenerated_during_start_is_not_used (13691 us)
+  [ITER 1/1]  [PASS] test_users_damaged_is_refused_not_half_used (105798 us)
+  [ITER 1/1]  [PASS] test_users_bad_content_is_refused (150194 us)
+  [ITER 1/1]  [PASS] test_users_cost_grammar_is_strict (388214 us)
+  [ITER 1/1]  [PASS] test_users_name_grammar_matches_the_host_tool (205991 us)
+    FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:2257 - wipe count after passwd_verify(GOLDEN_USER, GOLDEN_PASSWORD)
+  [ITER 1/1]  [FAIL] test_users_stack_copies_are_wiped_on_every_path (9061 us)
+  [ITER 1/1]  [PASS] test_files_store_is_untouched_without_the_stub (23324 us)
+[FILTER] Summary
+[FILTER] [PASS] test_envelope_wipes_its_hash_context: runs=1 passed=1 failed=0 ignored=0 us min=712 avg=712 max=712
+[FILTER] [PASS] test_active_is_latched_not_read_from_the_record: runs=1 passed=1 failed=0 ignored=0 us min=300 avg=300 max=300
+[FILTER] [FAIL] test_users_stack_copies_are_wiped_on_every_path: runs=1 passed=0 failed=1 ignored=0 us min=9061 avg=9061 max=9061
+[FILTER] [PASS] test_users_name_grammar_matches_the_host_tool: runs=1 passed=1 failed=0 ignored=0 us min=205991 avg=205991 max=205991
+[FILTER] [PASS] test_users_bad_content_is_refused: runs=1 passed=1 failed=0 ignored=0 us min=150194 avg=150194 max=150194
+[FILTER] [PASS] test_users_cost_grammar_is_strict: runs=1 passed=1 failed=0 ignored=0 us min=388214 avg=388214 max=388214
+[FILTER] [PASS] test_host_key_damaged_is_refused_not_replaced: runs=1 passed=1 failed=0 ignored=0 us min=27803 avg=27803 max=27803
+[FILTER] [PASS] test_users_damaged_is_refused_not_half_used: runs=1 passed=1 failed=0 ignored=0 us min=105798 avg=105798 max=105798
+[FILTER] [PASS] test_files_store_is_untouched_without_the_stub: runs=1 passed=1 failed=0 ignored=0 us min=23324 avg=23324 max=23324
+[FILTER] [PASS] test_passwd_unreadable_line_refuses_change: runs=1 passed=1 failed=0 ignored=0 us min=3963345 avg=3963345 max=3963345
+[FILTER] [PASS] test_passwd_kill_during_change: runs=1 passed=1 failed=0 ignored=0 us min=939464 avg=939464 max=939464
+[FILTER] [PASS] test_host_key_regenerated_during_start_is_not_used: runs=1 passed=1 failed=0 ignored=0 us min=13691 avg=13691 max=13691
+[FAIL] 1 total failure(s)
+make exit status 2
+2026-12-28T00:50:58Z

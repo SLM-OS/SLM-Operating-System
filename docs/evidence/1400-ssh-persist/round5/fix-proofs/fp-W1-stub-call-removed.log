@@ -1,0 +1,34 @@
+head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch worktree), mutant: fp-W1-stub-call-removed.diff
+2026-12-28T02:26:40Z
+$ git diff --stat
+ kernel/arch/arm64/efi_stub.c | 1 -
+ 1 file changed, 1 deletion(-)
+$ bash -lc 'make check-efi-ssh-wired'
+PASS: good stub passes
+PASS: call removed
+PASS: call commented out
+PASS: call in a string
+PASS: call twice
+PASS: another record
+PASS: without the image handle
+PASS: another handle
+PASS: handle is not the entry parameter
+PASS: under #if 0
+PASS: under a second condition
+PASS: in the #else branch
+PASS: unconditional
+PASS: under if (0)
+PASS: under if without braces
+PASS: after ExitBootServices
+PASS: before the models
+PASS: in another function
+PASS: efi_ssh.c missing from CMakeLists.txt
+PASS: image with the call
+PASS: image without the call
+PASS: image without the stub
+FAIL: the tree's efi_stub.c
+test-check-efi-ssh-wired: 1 FAILED
+check-efi-ssh-wired: self-test FAILED
+make: *** [Makefile:2191: <scratch>/r3s/build/test-stamps/check-efi-ssh-wired.pass] Error 1
+exit status 2
+2026-12-28T02:26:41Z

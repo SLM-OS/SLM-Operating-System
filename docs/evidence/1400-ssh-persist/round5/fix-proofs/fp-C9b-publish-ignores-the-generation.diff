@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/sshd.c b/kernel/net/ssh/sshd.c
+index a7026dd36..26ed8cee7 100644
+--- a/kernel/net/ssh/sshd.c
++++ b/kernel/net/ssh/sshd.c
+@@ -1033,7 +1033,7 @@ int sshd_start(uint16_t port)
+ 
+         if (g_test_before_publish) g_test_before_publish();
+         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+-        const bool publish = (g_ctx == NULL && g_hostkey_gen == key_gen);
++        const bool publish = (g_ctx == NULL);
+         if (publish) g_ctx = ctx;
+         const bool have_ctx = (g_ctx != NULL);
+         spin_unlock_irqrestore(&g_mod_lock, flags);

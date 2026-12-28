@@ -1,0 +1,12 @@
+diff --git a/kernel/src/boot_ssh.c b/kernel/src/boot_ssh.c
+index f7dda9cd4..0348cc2d1 100644
+--- a/kernel/src/boot_ssh.c
++++ b/kernel/src/boot_ssh.c
+@@ -159,7 +159,6 @@ enum boot_ssh_verdict boot_ssh_envelope_check(const uint8_t *file, size_t len,
+      * the end of the private key or of the last user's hash. Wiped
+      * before either return (review round 2, C4). */
+     wipe_scratch(&ctx, sizeof(ctx));
+-    wipe_scratch(digest, sizeof(digest));
+     if (diff != 0) {
+         return BOOT_SSH_V_CHECKSUM;
+     }

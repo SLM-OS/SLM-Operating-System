@@ -1,0 +1,13 @@
+diff --git a/scripts/slmos-ssh-state.py b/scripts/slmos-ssh-state.py
+index 32f031271..5b5034744 100755
+--- a/scripts/slmos-ssh-state.py
++++ b/scripts/slmos-ssh-state.py
+@@ -392,7 +392,7 @@ def passwd_line(name, password):
+         raise Refused("bad test salt or cost") from None
+     if len(salt) != SALT_LEN or not 0 < log2_n <= SCRYPT_LOG2_N:
+         raise Refused("bad test salt or cost")
+-    if salt_hex:
++    if False:
+         print("slmos-ssh-state: WARNING: SLMOS_SSH_STATE_TEST_SALT is set: the hash of %s "
+               "is made with that fixed salt, not a random one (test hook; not for a "
+               "board in use)" % name, file=sys.stderr)
