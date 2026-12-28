@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index a4344a5cd..396648bbd 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -502,7 +502,7 @@ unstage() {
+         rm -f "$f"
+         # Only the private staging directory this run made, never a
+         # directory a --put file happened to be staged in.
+-        case "${f%/*}" in */slmos-ssh.??????????) rmdir "${f%/*}" 2>/dev/null || true ;; esac
++        rmdir "${f%/*}" 2>/dev/null || true
+     done
+ }
+ trap unstage EXIT

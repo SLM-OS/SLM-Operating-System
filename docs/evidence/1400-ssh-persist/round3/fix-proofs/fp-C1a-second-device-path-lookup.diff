@@ -1,0 +1,12 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index af69b6c5b..9c09265b7 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -284,6 +284,7 @@ void efi_ssh_load(efi_system_table_t *sys_table, struct boot_ssh_record *rec)
+     for (uint64_t i = 0; i < count; i++) {
+         efi_status_t rank_status = EFI_SUCCESS;
+         int rank = efi_model_volume_rank_checked(bs, handles[i], &rank_status);
++        { efi_status_t again = EFI_SUCCESS; (void)efi_model_volume_rank_checked(bs, handles[i], &again); }
+         if (rank < 0) {
+             efi_ssh_undetermined(sys_table, rec,
+                                  u"HandleProtocol (device path) on a volume",

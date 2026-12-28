@@ -1,0 +1,9 @@
+head: 42efd01e62fa214102d3aa7e2d71b0e65617eab8 (scratch worktree), mutant: fp-C6k-leading-zero-accepted.diff
+2026-12-28T00:36:22Z
+$ git diff --stat
+ kernel/net/ssh/passwd.c | 3 ---
+ 1 file changed, 3 deletions(-)
+$ 'make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_envelope_wipes_its_hash_context,test_active_is_latched_not_read_from_the_record,test_users_stack_copies_are_wiped_on_every_path,test_users_name_grammar_matches_the_host_tool,test_users_bad_content_is_refused,test_users_cost_grammar_is_strict,test_host_key_damaged_is_refused_not_replaced,test_users_damaged_is_refused_not_half_used,test_files_store_is_untouched_without_the_stub,test_passwd_unreadable_line_refuses_change,test_passwd_kill_during_change,test_host_key_regenerated_during_start_is_not_used'
+<scratch>/r3b/kernel/net/ssh/passwd.c:590:35: error: unused parameter 'one_spelling' [-Werror=unused-parameter]
+make exit status 2
+2026-12-28T00:36:42Z

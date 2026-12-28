@@ -1,0 +1,14 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..c8c8f32aa 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1176,8 +1176,7 @@ ssh_state_exit() {
+                 echo "ssh-state: (test cut: nothing was tidied; marker $mark)"
+                 rc=11 ;;
+             temp:yes:absent|marker:yes:absent)
+-                echo "ssh-state: the install stopped before any file in use was changed; the temporary files this run wrote (and its install marker, if it had made one) were removed and seen gone on a fresh mount. The next boot does what it would have done before this run"
+-                rc=1 ;;
++                echo "ssh-state: the install stopped before any file in use was changed; the temporary files this run wrote (and its install marker, if it had made one) were removed and seen gone on a fresh mount. The next boot does what it would have done before this run" ;;
+             temp:fsck:absent|marker:fsck:absent)
+                 echo "SSH_STATE_LEFTOVER: the install stopped on an fsck error before any file in use was changed. Nothing was removed from a FAT that fsck does not pass: the temporary files this run wrote are still there (listed above). The boot never reads a .new file. Do not repair the ESP; report the fsck output (#1187)"
+                 rc=1 ;;

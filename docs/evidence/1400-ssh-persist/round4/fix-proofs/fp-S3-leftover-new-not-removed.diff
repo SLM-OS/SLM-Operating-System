@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 00cfd403c..2decfc9e8 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1136,7 +1136,7 @@ ssh_state_install() {
+         if [ "$first" = 1 ]; then first=0; ssh_cut_here change1; fi
+     done
+     for n in host_ed25519_key.new passwd.new; do
+-        rm -f "$mnt/$ssh_d/$n"   # a leftover of an earlier run
++        :
+     done
+     ssh_cut_here changes
+     sync

@@ -1,0 +1,40 @@
+head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch worktree), mutant: fp-M1-marker-ignored.diff
+2026-12-28T02:31:14Z
+$ git diff --stat
+ kernel/arch/arm64/efi_ssh.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+$ 'make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_stub_delivers_both_files,test_stub_reads_in_short_pieces,test_stub_no_directory_is_absent,test_stub_one_file_missing,test_stub_reads_only_the_boot_volume,test_stub_clear_then_boot_reads_no_other_volume,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_directory_or_file_failure_is_refused,test_stub_loaded_image_failure_is_not_absent,test_stub_boot_volume_failure_is_not_absent,test_stub_install_marker_refuses_both,test_stub_never_searches_for_volumes,test_stub_bounds_the_sizes'
+[FILTER] tests=test_stub_delivers_both_files,test_stub_reads_in_short_pieces,test_stub_no_directory_is_absent,test_stub_one_file_missing,test_stub_reads_only_the_boot_volume,test_stub_clear_then_boot_reads_no_other_volume,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_directory_or_file_failure_is_refused,test_stub_loaded_image_failure_is_not_absent,test_stub_boot_volume_failure_is_not_absent,test_stub_install_marker_refuses_both,test_stub_never_searches_for_volumes,test_stub_bounds_the_sizes repeat=1 source=build index=4014
+  [ITER 1/1]  [PASS] test_stub_delivers_both_files (2691 us)
+  [ITER 1/1]  [PASS] test_stub_reads_in_short_pieces (423 us)
+  [ITER 1/1]  [PASS] test_stub_no_directory_is_absent (476 us)
+  [ITER 1/1]  [PASS] test_stub_one_file_missing (317 us)
+  [ITER 1/1]  [PASS] test_stub_reads_only_the_boot_volume (810 us)
+  [ITER 1/1]  [PASS] test_stub_clear_then_boot_reads_no_other_volume (423 us)
+  [ITER 1/1]  [PASS] test_stub_read_error_is_recorded_and_wiped (929 us)
+  [ITER 1/1]  [PASS] test_stub_no_fallback_to_another_volume (623 us)
+  [ITER 1/1]  [PASS] test_stub_directory_or_file_failure_is_refused (1671 us)
+  [ITER 1/1]  [PASS] test_stub_loaded_image_failure_is_not_absent (1361 us)
+  [ITER 1/1]  [PASS] test_stub_boot_volume_failure_is_not_absent (1770 us)
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1436
+  [ITER 1/1]  [FAIL] test_stub_install_marker_refuses_both (932 us)
+  [ITER 1/1]  [PASS] test_stub_never_searches_for_volumes (574 us)
+  [ITER 1/1]  [PASS] test_stub_bounds_the_sizes (1010 us)
+[FILTER] Summary
+[FILTER] [PASS] test_stub_delivers_both_files: runs=1 passed=1 failed=0 ignored=0 us min=2691 avg=2691 max=2691
+[FILTER] [PASS] test_stub_reads_in_short_pieces: runs=1 passed=1 failed=0 ignored=0 us min=423 avg=423 max=423
+[FILTER] [PASS] test_stub_no_directory_is_absent: runs=1 passed=1 failed=0 ignored=0 us min=476 avg=476 max=476
+[FILTER] [PASS] test_stub_one_file_missing: runs=1 passed=1 failed=0 ignored=0 us min=317 avg=317 max=317
+[FILTER] [PASS] test_stub_reads_only_the_boot_volume: runs=1 passed=1 failed=0 ignored=0 us min=810 avg=810 max=810
+[FILTER] [PASS] test_stub_clear_then_boot_reads_no_other_volume: runs=1 passed=1 failed=0 ignored=0 us min=423 avg=423 max=423
+[FILTER] [PASS] test_stub_read_error_is_recorded_and_wiped: runs=1 passed=1 failed=0 ignored=0 us min=929 avg=929 max=929
+[FILTER] [PASS] test_stub_no_fallback_to_another_volume: runs=1 passed=1 failed=0 ignored=0 us min=623 avg=623 max=623
+[FILTER] [PASS] test_stub_directory_or_file_failure_is_refused: runs=1 passed=1 failed=0 ignored=0 us min=1671 avg=1671 max=1671
+[FILTER] [PASS] test_stub_loaded_image_failure_is_not_absent: runs=1 passed=1 failed=0 ignored=0 us min=1361 avg=1361 max=1361
+[FILTER] [PASS] test_stub_boot_volume_failure_is_not_absent: runs=1 passed=1 failed=0 ignored=0 us min=1770 avg=1770 max=1770
+[FILTER] [FAIL] test_stub_install_marker_refuses_both: runs=1 passed=0 failed=1 ignored=0 us min=932 avg=932 max=932
+[FILTER] [PASS] test_stub_never_searches_for_volumes: runs=1 passed=1 failed=0 ignored=0 us min=574 avg=574 max=574
+[FILTER] [PASS] test_stub_bounds_the_sizes: runs=1 passed=1 failed=0 ignored=0 us min=1010 avg=1010 max=1010
+[FAIL] 1 total failure(s)
+make exit status 2
+2026-12-28T02:34:40Z

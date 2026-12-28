@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 2335c7de4..ed42229d5 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -497,7 +497,7 @@ if [ "$MODE" = ssh-state ]; then
+     # The name comes back from the board and is later passed to rm -rf
+     # there, so only the pattern asked for is accepted. (A call cut off
+     # after the board made the directory leaves an empty one, no copies.)
+-    STAGE=$("${SSH[@]}" "umask 077 && d=\$(mktemp -d $(printf '%q' "$RTMP_SECRET/slmos-ssh.XXXXXXXXXX")) && chmod 700 \"\$d\" && printf '%s\n' \"\$d\"") \
++    STAGE=$("${SSH[@]}" "umask 077 && d=$(printf '%q' "$RTMP_SECRET/slmos-ssh.0000000000") && mkdir -p \"\$d\" && printf '%s\n' \"\$d\"") \
+         || { STAGE=""; die "could not make a private staging directory in $RTMP_SECRET on the board; nothing was copied"; }
+     case "$STAGE" in
+         "$RTMP_SECRET"/slmos-ssh.??????????) ;;

@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..99a51b6c8 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1299,8 +1299,6 @@ ssh_state_install() {
+         ssh_phase=done
+         return 0
+     fi
+-    echo "esp: host key on the board now:  $key_now"
+-    echo "esp: host key after this run:    $key_new"
+     case "$key_new_sum" in
+         untouched) ;;
+         "$key_now_sum") echo "esp: the host key stays the same" ;;

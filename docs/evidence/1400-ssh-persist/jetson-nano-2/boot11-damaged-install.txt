@@ -1,0 +1,9 @@
+<scratch>/board-damaged/host_ed25519_key: REFUSED: SHA-256 mismatch (damaged)
+<scratch>/board-damaged/passwd: ok, user file, 1 user(s): persist1400
+ssh-state: SSH_STATE_UNCHECKED=1: copying a file the boot will refuse (refusal test only)
+ssh-state: host_ed25519_key REFUSED: SHA-256 mismatch (damaged)
+ssh-state: passwd           user file, 1 user(s): persist1400
+esp: slmos/ssh/host_ed25519_key sha256=d18eb80873360b32 (fresh mount, caches dropped)
+esp: slmos/ssh/passwd sha256=bb89dc0219d81266 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle

@@ -1,0 +1,46 @@
+[Captured 45 lines in 16.4s, pattern 'slmos>|PANIC|panic|Unhandled Exception|login:' matched]
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] blob_autoload: activated eviction xgboost from 0:/slmstore/autoload/eviction-xgboost.blob
+[INFO] blob_autoload: activated eviction mlp from 0:/slmstore/autoload/eviction-mlp.blob
+[INFO] blob_autoload: activated eviction cacheus_config from 0:/slmstore/autoload/eviction-cacheus_config.blob
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 31×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: <mac>
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+[SSHD] host key: loaded from /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0xf8000000
+[SSHD] listening on port 2222
+[SSHD] autostart: listening on port 2222
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] DHCP bound on eth0: IP=192.168.4.25 GW=192.168.4.1 Mask=255.255.255.0

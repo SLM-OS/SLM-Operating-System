@@ -1,0 +1,42 @@
+Outlet off and on times, worked out from labctl-calls-round3.txt.
+ran_at = the claim's expires_at in the call's own result minus the claim length
+(7200 s session hold on jetson-nano-1, 2400 s fixed claim on pi-5-1): every labctl
+call on a claimed board restarts that clock when labctl runs it. issued_at is when
+the agent's message holding the call was recorded, which is not when labctl ran it.
+
+board          call      issued_at                  ran_at (labctl clock)      off for
+jetson-nano-1  power_off 2026-12-27T06:39:37.411Z   2026-12-27T06:39:37.4Z     
+jetson-nano-1  power_on  2026-12-27T06:39:39.204Z   2026-12-27T06:40:29.5Z     52.1 s
+jetson-nano-1  power_off 2026-12-27T06:43:02.709Z   2026-12-27T06:43:02.7Z     
+jetson-nano-1  power_on  2026-12-27T06:43:56.101Z   2026-12-27T06:43:56.2Z     53.4 s
+jetson-nano-1  power_off 2026-12-27T06:47:52.278Z   2026-12-27T06:47:52.3Z     
+jetson-nano-1  power_on  2026-12-27T06:48:45.018Z   2026-12-27T06:48:45.1Z     52.8 s
+jetson-nano-1  power_off 2026-12-27T06:50:55.179Z   2026-12-27T06:50:55.2Z     
+jetson-nano-1  power_on  2026-12-27T06:51:49.069Z   2026-12-27T06:51:49.1Z     53.9 s
+jetson-nano-1  power_off 2026-12-27T06:53:58.563Z   2026-12-27T06:53:58.6Z     
+jetson-nano-1  power_on  2026-12-27T06:54:54.832Z   2026-12-27T06:54:55.0Z     56.4 s
+jetson-nano-1  power_off 2026-12-27T06:58:56.721Z   2026-12-27T06:58:56.7Z     
+jetson-nano-1  power_on  2026-12-27T06:59:50.420Z   2026-12-27T06:59:50.6Z     53.9 s
+jetson-nano-1  power_off 2026-12-27T07:02:03.052Z   2026-12-27T07:02:03.3Z     
+jetson-nano-1  power_on  2026-12-27T07:02:56.941Z   2026-12-27T07:02:57.1Z     53.8 s
+jetson-nano-1  power_off 2026-12-27T07:05:05.483Z   2026-12-27T07:05:05.5Z     
+jetson-nano-1  power_on  2026-12-27T07:05:59.119Z   2026-12-27T07:05:59.1Z     53.6 s
+jetson-nano-1  power_off 2026-12-27T07:08:11.024Z   2026-12-27T07:08:11.0Z     
+jetson-nano-1  power_on  2026-12-27T07:09:05.032Z   2026-12-27T07:09:05.0Z     54.0 s
+jetson-nano-1  power_off 2026-12-27T07:11:14.085Z   2026-12-27T07:11:14.2Z     
+jetson-nano-1  power_on  2026-12-27T07:12:07.382Z   2026-12-27T07:12:07.4Z     53.2 s
+jetson-nano-1  power_off 2026-12-27T07:14:18.020Z   2026-12-27T07:14:18.0Z     
+jetson-nano-1  power_on  2026-12-27T07:15:11.699Z   2026-12-27T07:15:11.7Z     53.7 s
+jetson-nano-1  power_off 2026-12-27T07:17:21.009Z   2026-12-27T07:17:21.0Z     
+jetson-nano-1  power_on  2026-12-27T07:18:15.619Z   2026-12-27T07:18:15.6Z     54.6 s
+jetson-nano-1  power_off 2026-12-27T07:20:32.581Z   2026-12-27T07:20:32.6Z     
+jetson-nano-1  power_on  2026-12-27T07:21:26.658Z   2026-12-27T07:21:26.7Z     54.1 s
+jetson-nano-1  power_off 2026-12-27T07:24:04.446Z   2026-12-27T07:24:04.4Z     
+jetson-nano-1  power_on  2026-12-27T07:24:58.285Z   2026-12-27T07:24:58.3Z     53.9 s
+pi-5-1         power_on  2026-12-27T07:29:27.642Z   2026-12-27T07:29:27.6Z     
+pi-5-1         power_off 2026-12-27T07:30:19.298Z   2026-12-27T07:30:19.3Z     
+pi-5-1         power_on  2026-12-27T07:30:44.673Z   2026-12-27T07:30:44.7Z     25.4 s
+pi-5-1         power_off 2026-12-27T07:31:20.719Z   2026-12-27T07:31:20.7Z     
+pi-5-1         power_on  2026-12-27T07:31:46.961Z   2026-12-27T07:31:46.9Z     26.2 s
+pi-5-1         power_on  2026-12-27T07:33:09.510Z   2026-12-27T07:33:09.5Z     
+pi-5-1         power_off 2026-12-27T07:33:40.325Z   2026-12-27T07:33:40.3Z     

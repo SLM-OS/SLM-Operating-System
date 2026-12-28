@@ -231,7 +231,8 @@ the ordered list; in short:
 4. **`make runtime-test`** (ARM64 by default): the Rust runtime's host
    `cargo test`, twice, then `check-runtime-test-wiring`.
 5. **Deploy- and lab-script tests** with stub boards
-   (`test-jetson-uefi-deploy`, `test-jetson-uefi-net-smoke`,
+   (`test-jetson-uefi-deploy`, `test-slmos-ssh-state`,
+   `test-jetson-uefi-net-smoke`,
    `test-jetson-uefi-loop`, `test-slm-xload`, `test-fetch-slm`), then
    `check-rust-locks`, `check-c8-guard`, `test-check-tools`,
    `check-deploy-skill`, `check-lua-admin-usage`, `check-wolfcrypt-harden`
@@ -723,6 +724,38 @@ no-channel state. The
 Jetson UEFI-direct suite therefore needs a test kernel built with the
 operator library's SASS (nvcc, `make oplib-shaders`). Without it the cold
 bring-up stops at MNIST and those tests fail with `SLM_PROG_WHY_NO_SASS`.
+**SSH host key and user file from the boot partition (#1400).** Four tests
+share one set of known answers (the RFC 8032 test-1 key pair's envelope
+checksum and fingerprint, and the passwd line of user `tester` with a fixed
+salt), so a change of the file format on one side only fails:
+
+| Test | Where it runs | What it covers |
+|---|---|---|
+| `kernel/tests/test_boot_ssh.c` (46 cases; the 16 store cases only in `NET_SSHD=ON` test kernels) | `make test`, QEMU ARM64 and the Jetson suite; CI jobs `qemu-test-default` (30 cases) and `qemu-test-NET_SSHD=ON` (46) | The envelope check and its bounds, the wipe of its SHA-256 context and digest (counted by `wipe_witness.h`; ignored in an image without `ENABLE_BOOT_TESTS`), the take-once record and its wipe, the "this boot has a record" flag latched once in `kernel_main` instead of read from the record, the count of file bytes left in the loaded image's record, the EFI stub against a fake firmware (short reads, read errors, sizes; only the volume the image was loaded from is read: a second volume holding a valid key and user file is never asked for its file system, also after the boot volume's directory is removed; no volume search, no controller connect and no device-path lookup at all; each failure status at each step, loaded-image protocol, device handle, file system, root directory, `\slmos\ssh`, a file, is undetermined or refused and never "absent"; the install marker `installing` refuses both files before either is opened), and `host_key.c` / `passwd.c` on a boot with a record: used, missing, damaged, undetermined, an unfinished install, bad content, the one spelling of the scrypt cost (no leading zero), the user-name rule with the host tool's list of names, the stack copies of the user list wiped on every path of each user-store function, the key store under its lock, a host key regenerated while `sshd start` is between loading and caching it, or between caching and publishing, not used (start fails, nothing cached, the next start loads the new key: the generation check of #1918), an open that succeeds without a file handle recorded as `EFI_DEVICE_ERROR` with the other file still read, run-time changes in memory only with no tail or scratch copy left, `/mnt/files` untouched; then the `/mnt/files` path with no record |
+| `scripts/tests/test-slmos-ssh-state.sh` | `make host-unit-tests` (CI job `host-test`) and `make test` | The host tool: known answers, file modes, a directory open to other users refused, a key whose halves do not belong together refused, the cost spellings the kernel test has (`r` and `p` each on their own), the user-name rule with the kernel test's list of names, no key or hash material printed, every refusal, the warning when a test variable (`SLMOS_SSH_STATE_TEST_LOG2N`, `SLMOS_SSH_STATE_TEST_SALT`) takes effect and `WEAK_HASH` in `check` and `show` for a user below N=15 |
+| `scripts/tests/test-jetson-uefi-deploy.sh` | `make host-unit-tests` (CI job `host-test`) and `make test` | `--ssh-state`, `--ssh-state-clear`, the `--check` listing (a misplaced, truncated or odd file never has its bytes printed), refusal on the host, a local name that is not a readable regular file, the private staging directory, staged copies deleted when the upload or the connection fails, and the warning when they cannot be; the upload taken from a private snapshot (a source changed during the wait is not uploaded), a staged file that differs from it stopping the run before the ESP is mounted for writing (exit 8, both previous files intact; the image and `--put` too), the install of the pair step by step (temporaries read back, the install marker flushed before the first change, `mv -fT`, the marker removed last), a failure at each step with the exact five names left and the exit code (`cp`, `mv`, `rm` and `fsck` made to fail: before the marker the files in use stay and the temporaries go; from the marker on, `PARTIAL_INSTALL`, exit 9, including the failed second rename that leaves one new and one old file), each `SSH_STATE_TEST_CUT` point with what `--check` then says and a second run finishing the install, a failed run over an earlier marker keeping it, the preflight (`SSH_STATE_BAD_ESP`, exit 10: a directory or link under any of the install's names, nothing changed), `--ssh-state-clear` from every such state, an `fsck` error in S1 or S2 after which nothing is removed and no read-write mount follows, a connection lost while the remote script runs (in S2, in S3 with a failed rename, and after the last check: the exit handler still deletes the staged copies, unmounts the ESP and leaves the state the table gives), `--put` and `--rm` refusing a path in `slmos/ssh` (any case, and the spellings FAT resolves to it: `.` components, trailing dots and spaces), one marker name in the script, `boot_ssh.h` and the stub, a lost temporary write leaving the files in use, a comment-only user file installed and listed with exit 0, the order of the steps seen from a probe at every mount (the marker read back before the first change, the changes read back before the marker goes), a wrong file found by the S3 read-back keeping the marker (exit 9), a failed lookup never read as "absent" (`--ssh-state-clear` over files that are there, the marker lookup in S2 over an earlier marker, a listing of the host directory that fails part-way), a failed flush in the cleanup reported without the claim that the old state is back, the exit code of each step when `mount` fails with 32 or a flush tool with 3 or 5, an undeletable host snapshot (`SNAPSHOT_LEFT`) not stopping the cleanup on the board, `--check` on a malformed tree (`MALFORMED`, never "none") and on a failed lookup (exit 1), and the two host-key fingerprint lines printed before the marker is written |
+| `scripts/check-efi-ssh-wired.py` (self-test `scripts/tests/test-check-efi-ssh-wired.sh`) | `make host-unit-tests` (CI job `host-test`) and `make test`: the source; CI job `qemu-test-NET_SSHD=ON`: the built test kernel (`--elf`) | `efi_stub_entry()` calls `efi_ssh_load(handle, sys_table, &slmos_boot_ssh)` (with its own image handle, which decides the volume read) once, under `#if defined(NET_SSHD)` only, at the top level, between `efi_models_load()` and `efi_exit_boot()`; the built image has the `bl` |
+| `scripts/test-qemu-uefi-ssh.sh` | `make test-qemu-uefi` (`test-qemu-uefi-ssh`; **not in CI**, which has no AAVMF) | Nine boots of a `NET_SSHD=ON` PE image under QEMU's UEFI firmware with `\slmos\ssh` good (stub-relocated, fallback-relocated and in place), absent (the second of these with a valid key and user file on another volume, which must not be read), damaged, truncated, oversized, with a bad user file, and with good files beside the install marker `installing` (neither read, both refused, no listener); `ssh-keyscan` and password logins from the host, each with the client's own record of the authentication result. Its work directory's name has a space and an apostrophe in it, so each run passes such a path through the script, its hook and `qemu-uefi-boot.sh`'s file lists (one path per line) |
+
+**What CI does and does not cover.** `test_boot_ssh.c` calls
+`efi_ssh_load()` itself against a fake firmware, so the QEMU suite passes
+with the stub's own call to it removed. The only test that boots through
+the real stub and firmware file protocols is `make test-qemu-uefi`, which
+CI does not run. `check-efi-ssh-wired` is the CI-run guard for that one
+call: it fails when the call is gone, moved out of `efi_stub_entry()`, put
+under another condition or placed after ExitBootServices. Everything else
+on the stub path (the firmware's real behaviour, the relocation, the
+logins) is covered only by `make test-qemu-uefi` on a developer host and by
+the board runs in `docs/evidence/1400-ssh-persist/`.
+
+A test kernel does not use the boot partition's SSH files:
+`test_harness_init()` wipes the EFI stub's record and marks the boot as one
+without it before any suite runs, so a `NET_SSHD=ON` test kernel booted
+UEFI-direct on a Jetson runs the sshd suites on `/mnt/files` as QEMU does,
+and its shell does too. `test_boot_ssh.c` saves that record before its
+fixtures replace it and restores it afterwards. Its test kernel hashes at scrypt N=2^4
+(`passwd_test_log2_n`); the verify path uses the cost stored in each line.
+
 `test_boot_models.c` asserts the real `/boot/models` mount after a UEFI-direct
 boot that read models. It saves the boot's model table and mount before its
 fixtures replace them and restores both afterwards, so the shell keeps its

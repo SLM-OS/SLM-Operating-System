@@ -1,0 +1,27 @@
+== boot 05: ssh-keyscan -p 2222 -t ed25519 192.168.4.100 | ssh-keygen -lf -   (2026-12-27T06:55:35Z)
+256 SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg (ED25519)
+== boot 05: password login as r3test1400 (password not shown)
+Warning: Permanently added '[192.168.4.100]:2222' (ED25519) to the list of known hosts.
+Authenticated to 192.168.4.100 ([192.168.4.100]:2222) using "password".
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227063555, sha 13ecd21dc)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> sshd fingerprint
+SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg
+host key: from the boot partition (the same at every boot)
+slmos> ls /mnt/files/etc
+/mnt/files/etc:
+ls: /mnt/files/etc: Failed to read directory
+Command returned error: -1
+slmos> ls /boot
+/boot:
+  models/
+slmos> Connection to 192.168.4.100 closed by remote host.
+Connection to 192.168.4.100 closed.
+Transferred: sent 2160, received 3608 bytes, in 0.0 seconds
+Bytes per second: sent 50874.4, received 84979.1
+== boot 05: ssh exit status 255

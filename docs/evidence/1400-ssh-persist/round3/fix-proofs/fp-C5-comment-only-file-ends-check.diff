@@ -1,0 +1,19 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 2335c7de4..2d2f8a75e 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -715,12 +715,12 @@ if [ "$mode" = check ]; then
+         # the name list: with no line left, the grep below exits 1, and
+         # under pipefail and set -e that ended --check with exit 1
+         # (review round 2, C5).
+-        if [ "$lines" -eq 0 ]; then
++        if false; then
+             note="no users (comments or blank lines only): the boot takes it, and every SSH login is refused"; return
+         fi
+         # The line shape is checked above; the cost values and repeated
+         # names are not (scripts/slmos-ssh-state.py check does both).
+-        note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ' || true) (line shape checked; cost values and repeated names are not checked here)"
++        note="users: $(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 | paste -sd' ') (line shape checked; cost values and repeated names are not checked here)"
+     }
+     ssh_seen=0
+     for f in "$mnt"/slmos/ssh/*; do

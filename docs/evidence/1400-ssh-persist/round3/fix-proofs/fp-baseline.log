@@ -1,0 +1,14 @@
+head: 13ecd21dc4daa2cd4e003d431251d296fb32a555 (scratch worktree), mutant: fp-baseline.diff
+2026-12-27T06:26:00Z
+$ git diff --stat
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_stub_ranks_each_volume_once,test_stub_device_path_failure_is_not_absent,test_active_is_latched_not_read_from_the_record,test_envelope_wipes_its_hash_context,test_users_stack_copies_are_wiped_on_every_path,test_users_name_grammar_matches_the_host_tool,test_users_bad_content_is_refused
+  [ITER 1/1]  [PASS] test_envelope_wipes_its_hash_context (2597 us)
+  [ITER 1/1]  [PASS] test_active_is_latched_not_read_from_the_record (726 us)
+  [ITER 1/1]  [PASS] test_stub_ranks_each_volume_once (3202 us)
+  [ITER 1/1]  [PASS] test_stub_device_path_failure_is_not_absent (3026 us)
+  [ITER 1/1]  [PASS] test_users_bad_content_is_refused (204048 us)
+  [ITER 1/1]  [PASS] test_users_name_grammar_matches_the_host_tool (383605 us)
+  [ITER 1/1]  [PASS] test_users_stack_copies_are_wiped_on_every_path (87871 us)
+[PASS] All test suites passed!
+make exit status 0
+2026-12-27T06:38:41Z

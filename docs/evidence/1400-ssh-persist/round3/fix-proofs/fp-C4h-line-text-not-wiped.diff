@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index b514dac78..e301f8a06 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -736,7 +736,6 @@ static size_t format_line(const struct passwd_entry *e, char *out, size_t cap)
+     b64.salt[sl] = '\0';
+     b64.hash[hl] = '\0';
+     size_t w = format_line_from(e, &b64, out, cap);
+-    wipe_scratch(&b64, sizeof(b64));
+     return w;
+ }
+ 

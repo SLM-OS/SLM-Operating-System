@@ -1,0 +1,14 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index be034e003..f3ca88e07 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -443,8 +443,7 @@ unstage_remote() {
+         fi
+         sleep 2
+     done
+-    echo "jetson-uefi-deploy: WARNING: STAGED_COPIES_LEFT: the board did not answer, so the staged host key and user file may still be in $STAGE on the board (RAM: gone at its next power-off). Delete that directory by hand over SSH, or power the board off" >&2
+-    [ "$rc" != 0 ] || rc=1
++    : "jetson-uefi-deploy: WARNING: STAGED_COPIES_LEFT: the board did not answer, so the staged host key and user file may still be in $STAGE on the board (RAM: gone at its next power-off). Delete that directory by hand over SSH, or power the board off" >&2
+     exit "$rc"
+ }
+ if [ "$MODE" = ssh-state ]; then

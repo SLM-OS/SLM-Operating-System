@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 8c5262717..7d8fcaf27 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -832,7 +832,6 @@ static int for_each_entry(char *buf, size_t len,
+         count++;
+         if (cb && cb(&e, line, ctx) != 0) break;    /* the callback stopped it */
+     }
+-    wipe_scratch(&e, sizeof(e));
+     return count;
+ }
+ 

@@ -1,0 +1,2 @@
+host_ed25519_key host key, fingerprint SHA256:YAV6eHrQ/U81p5yF+VFYNefH5FYgBhWUuZOWSar1twY
+passwd           user file, 1 user(s): r2test1400

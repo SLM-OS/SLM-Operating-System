@@ -1,0 +1,42 @@
+Building runtime... (cargo features: ai_eviction lockdep boot_test_hooks heap_stats weight_pager)
+cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction --features lockdep --features boot_test_hooks --features heap_stats --features weight_pager
+    Finished `release` profile [optimized] target(s) in 0.04s
+Building test kernel...
+cmake --build build/kernel-test
+[  0%] Built target kprintf_float
+[  0%] Generating build_info.h
+[  0%] Built target generate_build_info
+[  0%] Built target slm_kernels_header
+[  0%] Building C object CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
+<scratch>/r3/kernel/src/lua_slm.c:917:66: warning: "/*" within comment [-Wcomment]
+  917 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
+      |                                                                   
+<scratch>/r3/kernel/src/lua_slm.c:1281:44: warning: "/*" within comment [-Wcomment]
+ 1281 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
+      |                                             
+<scratch>/r3/kernel/src/lua_slm.c:1398:32: warning: "/*" within comment [-Wcomment]
+ 1398 |  * messages. Topics ending in "/*" match any topic with that prefix.
+      |                                 
+[  0%] Linking C static library liblua.a
+[  7%] Built target lua
+[  7%] Built target slm_shell
+[  8%] Built target slm_runner
+[ 14%] Built target wolfcrypt
+[ 16%] Built target wolfssh
+[ 17%] Built target nanopb
+[ 18%] Generating boot-test index
+[ 18%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/main.c.obj
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/vfs.c.obj
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/src/kernel_cmd.c.obj
+[ 20%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_harness.c.obj
+[ 20%] Building C object CMakeFiles/slmos.elf.dir/generated/test_index_gen.c.obj
+[ 20%] Linking C executable slmos.elf
+check-ubench-code: PASS (9 functions)
+Checking wolfCrypt AES table alignment (#1559)
+check-wolfcrypt-harden: AES table Te at 0x000000004077e540, 64-byte aligned
+check-wolfcrypt-harden: AES table Td at 0x000000004077d540, 64-byte aligned
+check-wolfcrypt-harden: AES table Td4 at 0x000000004077d400, 64-byte aligned
+Creating slmos.bin
+[100%] Built target slmos.elf
+flock: getting lock took 0.000002 seconds
+flock: executing make

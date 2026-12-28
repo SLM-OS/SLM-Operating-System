@@ -1,0 +1,10 @@
+start: 2026-12-27T07:22:28Z
+$ ssh-keyscan -T 8 -p 2222 -t ed25519 192.168.4.100
+exit status 1
+$ bash -c "exec 3<>/dev/tcp/192.168.4.100/2222"   (TCP connect to the sshd port)
+bash: connect: Connection refused
+bash: line 1: /dev/tcp/192.168.4.100/2222: Connection refused
+connect exit status 1
+2 packets transmitted, 2 received, 0% packet loss, time 1063ms
+rtt min/avg/max/mdev = 0.239/0.253/0.267/0.014 ms
+end: 2026-12-27T07:22:29Z

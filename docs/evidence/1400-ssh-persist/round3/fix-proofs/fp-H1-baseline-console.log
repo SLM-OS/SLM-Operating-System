@@ -1,0 +1,282 @@
+UEFI firmware (version 2024.02-2ubuntu0.10 built at 15:40:28 on Sep 23 2026)
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x2,0x0)
+BdsDxe: starting Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x2,0x0)
+[slmos] A efi_entry
+[slmos] CurrentEL=0x0000000000000004
+[slmos] load     =0x0000000040000000
+[slmos] link     =0x0000000040000000
+[slmos] size     =0x00000000029D0000
+[slmos] fdt      =0x0000000047EF6000
+[slmos] fdt_size =0x0000000000101000
+[slmos] rng: no EFI_RNG_PROTOCOL, jitter-only entropy
+[slmos]  mm 01 0x0000000040000000 +0x000029E0 link
+[slmos]  mm 01 0x0000000040000000 +0x000029E0 load
+[slmos]  mm 04 0x0000000047EF6000 +0x00000101 fdt
+[slmos] reloc: loaded at link address
+[slmos] model: none loaded (volumes scanned: 1)
+[slmos] ssh host key: read 112 bytes
+[slmos] ssh user file: read 146 bytes
+[slmos] C calling ExitBootServices
+S
+
+========================================
+  SLM-OS v0.4.0 build 20261227075524 (13ecd21dc)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: UEFI-direct (EFI stub)
+[INFO] prerelocated flag: 1
+[INFO] prerelocated: not applicable
+[INFO] Running at EL1 on QEMU virt
+[INFO] DTB parsed successfully at 0x47ef6000
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x40000000 - 0x80000000 (1024 MB)
+  UART:      0x9000000 (IRQ 33)
+  GIC dist:  0x8000000
+  GIC cpu:   0x8010000
+  CPUs:      4
+  Timer IRQ: 30
+  Firmware entropy: rng-seed=32 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x40000000 - 0x4036bda0
+  .data:   0x408b0000 - 0x408da000
+  .bss:    0x408e0000 - 0x429cbf00
+  End:     0x429d0000
+  RAM:     0x40000000 - 0x80000000 (1024 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x4093f000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x4093a003 (covers VA 0x0)
+  L1[1]: 0x4093b003 (covers VA 0x40000000)
+  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x47ef6000-0x47ff7000 (1052672 bytes) is clear of every free block (heap starts 0x429d0000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x429d0000 - 0x80000000
+  Total pages:     251440 (1005760 KB)
+  Free pages:      251183 (1004732 KB)
+  Used pages:      257 (1028 KB)
+  Reserved:        10704 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  1 (    8 KB): 1 blocks
+    Order  2 (   16 KB): 1 blocks
+    Order  3 (   32 KB): 1 blocks
+    Order  4 (   64 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  9 ( 2048 KB): 2 blocks
+    Order 10 ( 4096 KB): 2 blocks
+    Order 11 ( 8192 KB): 1 blocks
+    Order 12 (16384 KB): 2 blocks
+    Order 13 (32768 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B efi_rng=absent
+
+[RNG] boot entropy: firmware seed (credited seed bytes 40 of 32 needed)
+
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x47800000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: qemu-gpex backend, 3 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_live_record_is_the_boots_and_in_data repeat=1 source=build index=3894
+  [ITER 1/1]  [PASS] test_live_record_is_the_boots_and_in_data (2504 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_live_record_is_the_boots_and_in_data: runs=1 passed=1 failed=0 ignored=0 us min=2504 avg=2504 max=2504
+
+[PDW] end of run: checks resume=0 exit=0 first-run=4 first-exit=4 owner=8 early-ret=371
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/5
+[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/122
+[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/122
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/122
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Exiting via semihosting...
+[cpu0] 
+[cpu0] 
+[cpu0] *********************************
+[cpu0] ***      KERNEL PANIC         ***
+[cpu0] *********************************
+[cpu0] 
+[cpu0] EL1 Synchronous Exception
+[cpu0] 
+[cpu0]   EC:    0x0 (Unknown)
+[cpu0]   ESR:   0x2000000
+[cpu0]   FAR:   0x0
+[cpu0]   ELR:   0x4009a048
+[cpu0]   SPSR:  0x60000005
+[cpu0] 
+[cpu0] Task Context:
+[cpu0]   Task ID:   5
+[cpu0]   Task Name: main
+[cpu0]   CPU:       0
+[cpu0] 
+[cpu0] Register Dump:
+[cpu0]   SP:       0x47c7fb30
+[cpu0]   ELR_EL1:  0x4009a048  (return address)
+[cpu0]   SPSR_EL1: 0x60000005
+[cpu0]   ESR_EL1:  0x2000000
+[cpu0]   EC:       0x0 (Unknown reason)
+[cpu0]   FAR_EL1:  0x0  (fault address)
+[cpu0] 
+[cpu0] Stack canary check:
+[cpu0] [canary] Task stack inventory:
+[cpu0]   id=1 name='idle' stack=[0x47e80000..0x47ec0000)
+[cpu0]   id=2 name='idle_3' stack=[0x47e00000..0x47e40000)
+[cpu0]   id=3 name='idle_2' stack=[0x47e40000..0x47e80000)
+[cpu0]   id=4 name='idle_1' stack=[0x47c00000..0x47c40000)
+[cpu0]   id=5 name='main' stack=[0x47c40000..0x47c80000)
+[cpu0]   id=6 name='shell' stack=[0x47c80000..0x47cc0000)
+[cpu0]   All task canaries intact.
+[cpu0] 
+[cpu0] Stack dump around SP=0x47c7fb30:
+[cpu0]   0x47c7faf0: 0x0000000002000000  "........"
+[cpu0]   0x47c7faf8: 0x0000000047c7faf0  "...G...."
+[cpu0]   0x47c7fb00: 0x0000000047c7faf0  "...G...."
+[cpu0]   0x47c7fb08: 0x0000000047c7fbb0  "...G...."
+[cpu0]   0x47c7fb10: 0x000000004080fae8  "...@...."
+[cpu0]   0x47c7fb18: 0x0000000000000008  "........"
+[cpu0]   0x47c7fb20: 0x0000000000000000  "........"
+[cpu0]   0x47c7fb28: 0x0000000000000008  "........"
+[cpu0]   0x47c7fb30: 0x0000000047c7fc20  " ..G...."  <- SP
+[cpu0]   0x47c7fb38: 0x0000000040012164  "d!.@...."
+[cpu0]   0x47c7fb40: 0x0000000047c7fc70  "p..G...."
+[cpu0]   0x47c7fb48: 0x0000000000000000  "........"
+[cpu0]   0x47c7fb50: 0x0000000002000000  "........"
+[cpu0]   0x47c7fb58: 0x00000000ffffffdc  "........"
+[cpu0]   0x47c7fb60: 0x0000000000000000  "........"
+[cpu0]   0x47c7fb68: 0x0000000000000000  "........"
+[cpu0]   0x47c7fb70: 0x00000000ffffffe0  "........"
+[cpu0]   0x47c7fb78: 0x0000000000000000  "........"
+[cpu0]   0x47c7fb80: 0x0000000000000000  "........"
+[cpu0]   0x47c7fb88: 0x0000000040b9d650  "P..@...."
+[cpu0]   0x47c7fb90: 0x0000000047c7fc20  " ..G...."
+[cpu0]   0x47c7fb98: 0x0000000047c7fc20  " ..G...."
+[cpu0]   0x47c7fba0: 0x0000000047c7fbe0  "...G...."
+[cpu0]   0x47c7fba8: 0x00000000ffffffc8  "........"
+[cpu0]   0x47c7fbb0: 0x2e2e2e2e2e2e2e2e  "........"
+[cpu0]   0x47c7fbb8: 0x00000000419b9a00  "...A...."
+[cpu0]   0x47c7fbc0: 0x0000000047c7fc20  " ..G...."
+[cpu0]   0x47c7fbc8: 0x0000000047c7fc20  " ..G...."
+[cpu0]   0x47c7fbd0: 0x0000000047c7fbe0  "...G...."
+[cpu0]   0x47c7fbd8: 0x00000000ffffffc8  "........"
+[cpu0]   0x47c7fbe0: 0x0000000002000000  "........"
+[cpu0]   0x47c7fbe8: 0x0000000000000000  "........"
+[cpu0] 
+[cpu0] System halted.
+[cpu0] fault_dump: end, releasing the dump lock
+qemu-system-aarch64: terminating on signal 15 from pid 2955941 (/usr/bin/timeout)

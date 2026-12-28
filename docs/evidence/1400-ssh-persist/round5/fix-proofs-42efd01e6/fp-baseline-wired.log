@@ -1,0 +1,8 @@
+head: 42efd01e62fa214102d3aa7e2d71b0e65617eab8 (scratch worktree), mutant: fp-baseline-wired.diff
+2026-12-28T00:06:21Z
+$ git diff --stat
+$ bash -lc 'make check-efi-ssh-wired'
+check-efi-ssh-wired: OK (efi_stub_entry reads the SSH files under NET_SSHD, between efi_models_load and efi_exit_boot)
+check-efi-ssh-wired: self-test passed
+exit status 0
+2026-12-28T00:06:22Z

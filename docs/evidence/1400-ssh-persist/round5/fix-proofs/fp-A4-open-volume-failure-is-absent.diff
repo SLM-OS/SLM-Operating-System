@@ -1,0 +1,13 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index 487562c4b..4b8d5dfbe 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -242,7 +242,7 @@ void efi_ssh_load(efi_handle_t image, efi_system_table_t *st,
+     }
+     status = sfs->open_volume(sfs, &root);
+     if (status != EFI_SUCCESS || root == NULL) {
+-        efi_ssh_undetermined(st, rec, u"OpenVolume on the boot volume", status);
++        { efi_ssh_set(&rec->key, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND); efi_ssh_set(&rec->passwd, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND); }
+         return;
+     }
+     /* 4. The directory. Only EFI_NOT_FOUND here means "no files". */

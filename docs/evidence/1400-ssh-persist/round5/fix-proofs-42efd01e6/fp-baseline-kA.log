@@ -1,0 +1,37 @@
+head: 42efd01e62fa214102d3aa7e2d71b0e65617eab8 (scratch worktree), mutant: fp-baseline-kA.diff
+2026-12-27T23:41:36Z
+$ git diff --stat
+$ 'make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_stub_delivers_both_files,test_stub_reads_in_short_pieces,test_stub_no_directory_is_absent,test_stub_one_file_missing,test_stub_reads_only_the_boot_volume,test_stub_clear_then_boot_reads_no_other_volume,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_directory_or_file_failure_is_refused,test_stub_loaded_image_failure_is_not_absent,test_stub_boot_volume_failure_is_not_absent,test_stub_install_marker_refuses_both,test_stub_never_searches_for_volumes,test_stub_bounds_the_sizes'
+[FILTER] tests=test_stub_delivers_both_files,test_stub_reads_in_short_pieces,test_stub_no_directory_is_absent,test_stub_one_file_missing,test_stub_reads_only_the_boot_volume,test_stub_clear_then_boot_reads_no_other_volume,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_directory_or_file_failure_is_refused,test_stub_loaded_image_failure_is_not_absent,test_stub_boot_volume_failure_is_not_absent,test_stub_install_marker_refuses_both,test_stub_never_searches_for_volumes,test_stub_bounds_the_sizes repeat=1 source=build index=4014
+  [ITER 1/1]  [PASS] test_stub_delivers_both_files (3485 us)
+  [ITER 1/1]  [PASS] test_stub_reads_in_short_pieces (1115 us)
+  [ITER 1/1]  [PASS] test_stub_no_directory_is_absent (1039 us)
+  [ITER 1/1]  [PASS] test_stub_one_file_missing (799 us)
+  [ITER 1/1]  [PASS] test_stub_reads_only_the_boot_volume (1805 us)
+  [ITER 1/1]  [PASS] test_stub_clear_then_boot_reads_no_other_volume (956 us)
+  [ITER 1/1]  [PASS] test_stub_read_error_is_recorded_and_wiped (1104 us)
+  [ITER 1/1]  [PASS] test_stub_no_fallback_to_another_volume (692 us)
+  [ITER 1/1]  [PASS] test_stub_directory_or_file_failure_is_refused (2134 us)
+  [ITER 1/1]  [PASS] test_stub_loaded_image_failure_is_not_absent (2002 us)
+  [ITER 1/1]  [PASS] test_stub_boot_volume_failure_is_not_absent (2090 us)
+  [ITER 1/1]  [PASS] test_stub_install_marker_refuses_both (2045 us)
+  [ITER 1/1]  [PASS] test_stub_never_searches_for_volumes (708 us)
+  [ITER 1/1]  [PASS] test_stub_bounds_the_sizes (1289 us)
+[FILTER] Summary
+[FILTER] [PASS] test_stub_delivers_both_files: runs=1 passed=1 failed=0 ignored=0 us min=3485 avg=3485 max=3485
+[FILTER] [PASS] test_stub_reads_in_short_pieces: runs=1 passed=1 failed=0 ignored=0 us min=1115 avg=1115 max=1115
+[FILTER] [PASS] test_stub_no_directory_is_absent: runs=1 passed=1 failed=0 ignored=0 us min=1039 avg=1039 max=1039
+[FILTER] [PASS] test_stub_one_file_missing: runs=1 passed=1 failed=0 ignored=0 us min=799 avg=799 max=799
+[FILTER] [PASS] test_stub_reads_only_the_boot_volume: runs=1 passed=1 failed=0 ignored=0 us min=1805 avg=1805 max=1805
+[FILTER] [PASS] test_stub_clear_then_boot_reads_no_other_volume: runs=1 passed=1 failed=0 ignored=0 us min=956 avg=956 max=956
+[FILTER] [PASS] test_stub_read_error_is_recorded_and_wiped: runs=1 passed=1 failed=0 ignored=0 us min=1104 avg=1104 max=1104
+[FILTER] [PASS] test_stub_no_fallback_to_another_volume: runs=1 passed=1 failed=0 ignored=0 us min=692 avg=692 max=692
+[FILTER] [PASS] test_stub_directory_or_file_failure_is_refused: runs=1 passed=1 failed=0 ignored=0 us min=2134 avg=2134 max=2134
+[FILTER] [PASS] test_stub_loaded_image_failure_is_not_absent: runs=1 passed=1 failed=0 ignored=0 us min=2002 avg=2002 max=2002
+[FILTER] [PASS] test_stub_boot_volume_failure_is_not_absent: runs=1 passed=1 failed=0 ignored=0 us min=2090 avg=2090 max=2090
+[FILTER] [PASS] test_stub_install_marker_refuses_both: runs=1 passed=1 failed=0 ignored=0 us min=2045 avg=2045 max=2045
+[FILTER] [PASS] test_stub_never_searches_for_volumes: runs=1 passed=1 failed=0 ignored=0 us min=708 avg=708 max=708
+[FILTER] [PASS] test_stub_bounds_the_sizes: runs=1 passed=1 failed=0 ignored=0 us min=1289 avg=1289 max=1289
+[PASS] All test suites passed!
+make exit status 0
+2026-12-27T23:49:37Z

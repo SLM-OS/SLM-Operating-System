@@ -1,0 +1,7 @@
+$ scripts/slmos-ssh-state.py show <scratch>/state
+host_ed25519_key host key, fingerprint SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg
+passwd           user file, 1 user(s): r3test1400
+$ scripts/slmos-ssh-state.py check <scratch>/state/host_ed25519_key <scratch>/state/passwd
+<scratch>/state/host_ed25519_key: ok, host key, fingerprint SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg
+<scratch>/state/passwd: ok, user file, 1 user(s): r3test1400
+exit status 0

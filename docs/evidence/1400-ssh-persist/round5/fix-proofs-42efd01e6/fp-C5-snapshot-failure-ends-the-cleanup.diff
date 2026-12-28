@@ -1,0 +1,14 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..3a4ae6350 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -320,7 +320,8 @@ SNAP=""
+ SNAP_LEFT=""
+ unsnap() {
+     case "$SNAP" in */slmos-ssh-snap.??????????)
+-        if ! rm -rf -- "$SNAP" 2>/dev/null; then
++        rm -rf -- "$SNAP" 2>/dev/null || exit 1
++        if false; then
+             SNAP_LEFT=$SNAP
+             echo "jetson-uefi-deploy: WARNING: SNAPSHOT_LEFT: the private snapshot of the host key and user file could not be deleted: $SNAP on this host may still hold a private key and password hashes. Delete that directory by hand" >&2
+         fi ;;

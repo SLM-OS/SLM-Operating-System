@@ -1,0 +1,13 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index 523ed65f7..7cd9f132f 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -220,7 +220,7 @@ void efi_ssh_load(efi_handle_t image, efi_system_table_t *st,
+     /* 1. Which device was this image loaded from? */
+     status = bs->handle_protocol(image, &li_guid, (void **)&li);
+     if (status != EFI_SUCCESS || li == NULL) {
+-        efi_ssh_undetermined(st, rec, u"HandleProtocol (loaded image)", status);
++        { efi_ssh_set(&rec->key, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND); efi_ssh_set(&rec->passwd, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND); }
+         return;
+     }
+     if (li->device_handle == NULL) {

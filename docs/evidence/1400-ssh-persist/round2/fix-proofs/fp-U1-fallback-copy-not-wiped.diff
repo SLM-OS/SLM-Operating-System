@@ -1,0 +1,13 @@
+diff --git a/kernel/arch/arm64/boot.S b/kernel/arch/arm64/boot.S
+index b5c6406c6..48d101313 100644
+--- a/kernel/arch/arm64/boot.S
++++ b/kernel/arch/arm64/boot.S
+@@ -401,7 +401,7 @@ real_start:
+     add     x3, x1, #BOOT_SSH_REC_SIZE
+     add     x1, x1, #BOOT_SSH_REC_DATA_OFF
+ .Lefi_ssh_wipe:
+-    str     xzr, [x1], #8
++    add     x1, x1, #8
+     cmp     x1, x3
+     b.lo    .Lefi_ssh_wipe
+ #endif

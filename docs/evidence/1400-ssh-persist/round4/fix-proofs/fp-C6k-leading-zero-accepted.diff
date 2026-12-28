@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 8c5262717..d3709af4e 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -590,7 +590,6 @@ static bool parse_cost_field(char **pp, char key, char term, int *out)
+         p++;
+     }
+     if (digits == 0 || *p != term) return false;
+-    if (digits > 1 && (*pp)[2] == '0') return false;    /* leading zero */
+     *pp = p + 1;
+     *out = v;
+     return true;

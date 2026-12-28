@@ -1,0 +1,10 @@
+start: 2026-12-28T00:52:30Z  head: 42efd01e6
+$ bash <scratch>/stage-mismatch5.sh 192.168.4.100 <scratch>/r5secret/stateB
+<scratch>/r5secret/stateB/host_ed25519_key: ok, host key, fingerprint SHA256:f2ArWqnKC5WQ5AUH5uCQDgKzAmEIDb67GqDqNBG2ZXc
+<scratch>/r5secret/stateB/passwd: ok, user file, 1 user(s): r5test1400
+ssh-state: host_ed25519_key host key, fingerprint SHA256:f2ArWqnKC5WQ5AUH5uCQDgKzAmEIDb67GqDqNBG2ZXc
+ssh-state: passwd           user file, 1 user(s): r5test1400
+scp-shim: uploading passwd with one byte appended (151 -> 152 bytes)
+STAGING_MISMATCH: the copy of slmos/ssh/passwd that reached the board (sha256 6d9c83b8fb78723a) is not the file the host checked (53c2822c71f35952). The ESP was not mounted for writing: nothing on it changed
+exit status 8
+end: 2026-12-28T00:52:33Z

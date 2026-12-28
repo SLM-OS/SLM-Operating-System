@@ -1,0 +1,21 @@
+start: 2026-12-28T02:20:46Z  head: bc7a1bf9f
+$ env SSH_STATE_TEST_CUT=change1 scripts/jetson-uefi-deploy.sh --ssh-state 192.168.4.100 <scratch>/r5secret/stateA
+<scratch>/r5secret/stateA/host_ed25519_key: ok, host key, fingerprint SHA256:2WHfO9LGrsfwPvfYbG2Esb+lV79BHaL/JElLWVxstJ0
+<scratch>/r5secret/stateA/passwd: ok, user file, 1 user(s): r5test1400
+ssh-state: host_ed25519_key host key, fingerprint SHA256:2WHfO9LGrsfwPvfYbG2Esb+lV79BHaL/JElLWVxstJ0
+ssh-state: passwd           user file, 1 user(s): r5test1400
+esp: host key on the board now:  fingerprint SHA256:f2ArWqnKC5WQ5AUH5uCQDgKzAmEIDb67GqDqNBG2ZXc (file sha256 eae1c3560eba9f24)
+esp: host key after this run:    fingerprint SHA256:2WHfO9LGrsfwPvfYbG2Esb+lV79BHaL/JElLWVxstJ0 (file sha256 bb29b1c16c2283d3)
+esp: NOTE: the host key CHANGES. Nothing ties a state directory to a board: if the directory given was made for another board, this board gets that board's key and users; put this board's own directory back with --ssh-state. SSH clients that know the old key will refuse the new one
+esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+SSH_STATE_TEST_CUT=change1: stopping here as a power cut would (testing only); nothing is tidied
+ssh-state: on the ESP now (fresh read-only mount):
+  slmos/ssh/host_ed25519_key      sha256=bb29b1c16c2283d3
+  slmos/ssh/passwd                sha256=53c2822c71f35952
+  slmos/ssh/host_ed25519_key.new  absent
+  slmos/ssh/passwd.new            sha256=fe9322c3a7e31b6c
+  slmos/ssh/installing            sha256=9fb3d32e783299f1
+ssh-state: (test cut: nothing was tidied; marker present)
+exit status 11
+end: 2026-12-28T02:20:50Z

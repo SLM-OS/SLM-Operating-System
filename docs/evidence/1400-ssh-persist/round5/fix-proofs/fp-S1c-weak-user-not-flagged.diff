@@ -1,0 +1,13 @@
+diff --git a/scripts/slmos-ssh-state.py b/scripts/slmos-ssh-state.py
+index 32f031271..774583bb3 100755
+--- a/scripts/slmos-ssh-state.py
++++ b/scripts/slmos-ssh-state.py
+@@ -259,7 +259,7 @@ def check_file(path, kind):
+     names = [name_text(n) for n, _ in entries]
+     text = "user file, %d user(s): %s" % (len(names), ", ".join(names) or "-")
+     weak = weak_users(entries)
+-    if weak:
++    if False:
+         text += ("; WARNING: WEAK_HASH: %d user(s) with a scrypt cost below N=%d, which only a "
+                  "test hook makes (quick to guess from the file): %s"
+                  % (len(weak), SCRYPT_LOG2_N, ", ".join(weak)))

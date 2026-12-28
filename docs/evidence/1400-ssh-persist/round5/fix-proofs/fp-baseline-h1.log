@@ -1,0 +1,12 @@
+head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch worktree), mutant: fp-baseline-h1.diff
+2026-12-28T02:49:20Z
+$ git diff --stat
+$ make kernel-test NET_SSHD=ON TEST_FILTER=test_live_record_is_the_boots_and_in_data
+make exit status 0
+$ OUT_DIR=build/qemu-uefi-h1 SSH_FILES=$'<dir>/host_ed25519_key\n<dir>/passwd' bash scripts/qemu-uefi-boot.sh build/kernel-test/slmos.bin 300 'Exiting via semihosting'
+qemu-uefi-boot: PASS ('Exiting via semihosting' seen) — log: <scratch>/r3/build/qemu-uefi-h1/console.log
+boot exit status 0
+--- from the console log:
+  [ITER 1/1]  [PASS] test_live_record_is_the_boots_and_in_data (1104 us)
+[PASS] All test suites passed!
+2026-12-28T02:56:12Z

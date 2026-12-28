@@ -1,0 +1,38 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 2335c7de4..59ba56c38 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -672,16 +672,12 @@ if [ "$mode" = check ]; then
+         read -r -a b <<< "$(od -An -tu1 -j8 -N8 "$f" | tr -s ' \n' ' ')"
+         kind=$(( b[0] + (b[1] << 8) + (b[2] << 16) + (b[3] << 24) ))
+         len=$(( b[4] + (b[5] << 8) + (b[6] << 16) + (b[7] << 24) ))
+-        if [ "$kind" -ne "$want_kind" ]; then note="a file of the other kind: the boot will refuse it"; return; fi
+         if [ "$len" -ne $((size - 48)) ]; then note="its header length and its size disagree (truncated or extended): the boot will refuse it"; return; fi
+         if { [ "$want_kind" = 1 ] && [ "$len" -ne 64 ]; } || { [ "$want_kind" = 2 ] && [ "$len" -eq 0 ]; }; then
+             note="its payload length is not allowed for this file: the boot will refuse it"; return
+         fi
+         # The header's SHA-256 covers bytes 0..15 and the payload.
+         sum=$( { head -c 16 "$f"; tail -c +49 "$f"; } | sha256sum | cut -c1-64)
+-        if [ "$sum" != "$(head -c 48 "$f" | tail -c 32 | od -An -tx1 | tr -d ' \n')" ]; then
+-            note="SHA-256 mismatch (damaged): the boot will refuse it"; return
+-        fi
+         if [ "$want_kind" = 1 ]; then
+             # Bytes 80..111 are the public half; the boot also checks that
+             # it belongs to the private half, which is not checked here.
+@@ -700,16 +696,10 @@ if [ "$mode" = check ]; then
+         lines=$(tail -c +49 "$f" | LC_ALL=C grep -acv -e '^$' -e '^#' || true)
+         bad=$(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' \
+               | LC_ALL=C grep -acvE '^[^:]{1,32}:\$scrypt\$N=[0-9]{1,3},r=[0-9]{1,3},p=[0-9]{1,3}\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}(:.*)?$' || true)
+-        if [ "$bad" -ne 0 ]; then
+-            note="$bad of $lines line(s) are not user lines: the boot will refuse it; no names shown"; return
+-        fi
+         # A count, not grep -q: an early exit would break the pipe and,
+         # under pipefail, read as "no such name".
+         bad=$(tail -c +49 "$f" | LC_ALL=C grep -av -e '^$' -e '^#' | cut -d: -f1 \
+               | LC_ALL=C grep -acv '^[A-Za-z0-9._-]*$' || true)
+-        if [ "$bad" -ne 0 ]; then
+-            note="$lines user(s); a name has other characters than A-Z a-z 0-9 . _ -, so no names shown"; return
+-        fi
+         # A whole, valid file with no user line (comments or blank lines
+         # only): the boot takes it and has no users. Said here, before
+         # the name list: with no line left, the grep below exits 1, and

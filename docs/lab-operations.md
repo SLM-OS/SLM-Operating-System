@@ -254,7 +254,12 @@ SSH user labctl lists) with **SSH keys from the lab host**. Passwords are held
 by the owner and are not in the repo. Never print, log or commit a password,
 key or token value; a run that needs a temporary password (for example the
 SLM-OS `adduser` in the networking smoke test) generates a random one for that
-run only.
+run only. The same holds for a Jetson's `\slmos\ssh` files on its NVMe ESP
+(#1400, [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#ssh-host-key-and-users-on-the-esp)):
+they hold a private host key and password hashes, are made outside the
+repository, and are never copied into evidence; a test run that installs
+them uses a throw-away key and user, names both in its evidence README and
+removes the files at the end unless its task says they stay.
 
 ### Verify live board state first
 

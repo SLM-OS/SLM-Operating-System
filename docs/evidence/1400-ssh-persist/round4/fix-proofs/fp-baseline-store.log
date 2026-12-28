@@ -1,0 +1,16 @@
+head: 9730bb162a5c34721aa7f63936705bc89b498bd4 (scratch worktree), mutant: fp-baseline.diff
+2026-12-27T11:37:11Z
+$ git diff --stat
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_envelope_wipes_its_hash_context,test_active_is_latched_not_read_from_the_record,test_users_stack_copies_are_wiped_on_every_path,test_users_name_grammar_matches_the_host_tool,test_users_bad_content_is_refused,test_users_cost_grammar_is_strict,test_host_key_damaged_is_refused_not_replaced,test_users_damaged_is_refused_not_half_used,test_files_store_is_untouched_without_the_stub
+  [ITER 1/1]  [PASS] test_envelope_wipes_its_hash_context (2644 us)
+  [ITER 1/1]  [PASS] test_active_is_latched_not_read_from_the_record (623 us)
+  [ITER 1/1]  [PASS] test_host_key_damaged_is_refused_not_replaced (53453 us)
+  [ITER 1/1]  [PASS] test_users_damaged_is_refused_not_half_used (249189 us)
+  [ITER 1/1]  [PASS] test_users_bad_content_is_refused (250327 us)
+  [ITER 1/1]  [PASS] test_users_cost_grammar_is_strict (639950 us)
+  [ITER 1/1]  [PASS] test_users_name_grammar_matches_the_host_tool (319318 us)
+  [ITER 1/1]  [PASS] test_users_stack_copies_are_wiped_on_every_path (69266 us)
+  [ITER 1/1]  [PASS] test_files_store_is_untouched_without_the_stub (43772 us)
+[PASS] All test suites passed!
+make exit status 0
+2026-12-27T11:43:06Z

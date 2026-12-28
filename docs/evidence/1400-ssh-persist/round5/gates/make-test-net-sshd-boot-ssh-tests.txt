@@ -1,0 +1,72 @@
+Every test that kernel/tests/test_boot_ssh.c runs (46 RUN_TEST lines), with its result line in make-test-net-sshd's build/test-output.log,
+then the result lines of the passwd and sshd tests in other files, and the run's summary lines.
+A test with no line was not built into this run (the suite is built with NET_SSHD=ON only).
+
+test_live_record_is_the_boots_and_in_data                        [PASS] test_live_record_is_the_boots_and_in_data
+test_envelope_accepts_good_files                                 [PASS] test_envelope_accepts_good_files
+test_envelope_matches_the_host_tool                              [PASS] test_envelope_matches_the_host_tool
+test_envelope_refuses_every_truncation                           [PASS] test_envelope_refuses_every_truncation
+test_envelope_refuses_a_longer_file                              [PASS] test_envelope_refuses_a_longer_file
+test_envelope_refuses_every_bit_flip                             [PASS] test_envelope_refuses_every_bit_flip
+test_envelope_refuses_the_other_kind                             [PASS] test_envelope_refuses_the_other_kind
+test_envelope_bounds_the_payload                                 [PASS] test_envelope_bounds_the_payload
+test_envelope_wipes_its_hash_context                             [PASS] test_envelope_wipes_its_hash_context
+test_active_is_latched_not_read_from_the_record                  [PASS] test_active_is_latched_not_read_from_the_record
+test_take_hands_over_once_and_wipes                              [PASS] test_take_hands_over_once_and_wipes
+test_take_refuses_what_the_stub_could_not_read                   [PASS] test_take_refuses_what_the_stub_could_not_read
+test_take_refuses_bad_files_and_bad_lengths                      [PASS] test_take_refuses_bad_files_and_bad_lengths
+test_take_without_the_stub                                       [PASS] test_take_without_the_stub
+test_wipe_leaves_nothing_to_take                                 [PASS] test_wipe_leaves_nothing_to_take
+test_loaded_copy_check_counts_what_is_left                       [PASS] test_loaded_copy_check_counts_what_is_left
+test_stub_delivers_both_files                                    [PASS] test_stub_delivers_both_files
+test_stub_reads_in_short_pieces                                  [PASS] test_stub_reads_in_short_pieces
+test_stub_no_directory_is_absent                                 [PASS] test_stub_no_directory_is_absent
+test_stub_one_file_missing                                       [PASS] test_stub_one_file_missing
+test_stub_reads_only_the_boot_volume                             [PASS] test_stub_reads_only_the_boot_volume
+test_stub_clear_then_boot_reads_no_other_volume                  [PASS] test_stub_clear_then_boot_reads_no_other_volume
+test_stub_read_error_is_recorded_and_wiped                       [PASS] test_stub_read_error_is_recorded_and_wiped
+test_stub_no_fallback_to_another_volume                          [PASS] test_stub_no_fallback_to_another_volume
+test_stub_directory_or_file_failure_is_refused                   [PASS] test_stub_directory_or_file_failure_is_refused
+test_stub_loaded_image_failure_is_not_absent                     [PASS] test_stub_loaded_image_failure_is_not_absent
+test_stub_boot_volume_failure_is_not_absent                      [PASS] test_stub_boot_volume_failure_is_not_absent
+test_stub_install_marker_refuses_both                            [PASS] test_stub_install_marker_refuses_both
+test_stub_never_searches_for_volumes                             [PASS] test_stub_never_searches_for_volumes
+test_stub_bounds_the_sizes                                       [PASS] test_stub_bounds_the_sizes
+test_host_key_comes_from_the_record                              [PASS] test_host_key_comes_from_the_record
+test_host_key_missing_is_one_key_per_boot                        [PASS] test_host_key_missing_is_one_key_per_boot
+test_host_key_damaged_is_refused_not_replaced                    [PASS] test_host_key_damaged_is_refused_not_replaced
+test_host_key_regenerate_lasts_this_boot                         [PASS] test_host_key_regenerate_lasts_this_boot
+test_host_key_store_runs_under_its_lock                          [PASS] test_host_key_store_runs_under_its_lock
+test_host_key_regenerated_during_start_is_not_used               [PASS] test_host_key_regenerated_during_start_is_not_used
+test_users_come_from_the_record                                  [PASS] test_users_come_from_the_record
+test_users_run_time_changes_stay_in_memory                       [PASS] test_users_run_time_changes_stay_in_memory
+test_users_missing_file                                          [PASS] test_users_missing_file
+test_users_damaged_is_refused_not_half_used                      [PASS] test_users_damaged_is_refused_not_half_used
+test_users_check_and_shrink_leave_no_copy                        [PASS] test_users_check_and_shrink_leave_no_copy
+test_users_bad_content_is_refused                                [PASS] test_users_bad_content_is_refused
+test_users_cost_grammar_is_strict                                [PASS] test_users_cost_grammar_is_strict
+test_users_name_grammar_matches_the_host_tool                    [PASS] test_users_name_grammar_matches_the_host_tool
+test_users_stack_copies_are_wiped_on_every_path                  [PASS] test_users_stack_copies_are_wiped_on_every_path
+test_files_store_is_untouched_without_the_stub                   [PASS] test_files_store_is_untouched_without_the_stub
+
+passed: 46 of 46
+
+  [PASS] test_passwd_failed_save_keeps_users
+  [PASS] test_passwd_read_error_keeps_users
+  [PASS] test_passwd_oversized_file_keeps_users
+  [PASS] test_passwd_unreadable_line_refuses_change
+  [PASS] test_passwd_power_cut_old_or_new
+  [PASS] test_passwd_kill_during_change
+  [PASS] test_passwd_two_changes_at_once
+  [PASS] test_sshd_status_writes_to_session
+  [PASS] test_sshd_fingerprint_writes_to_session
+  [PASS] test_sshd_start_refused_on_jitter_only_boot
+  [PASS] test_sshd_rx_chain_larger_than_ring
+  [PASS] test_sshd_rx_second_chain_and_fin_while_pending
+  [PASS] test_sshd_rx_fin_while_pending
+  [PASS] test_sshd_rx_reset_while_pending
+  [PASS] test_sshd_close_frees_pending_chain
+  [PASS] test_sshd_keepalive_ends_dead_session
+  [PASS] test_sshd_keepalive_keeps_idle_session
+  [PASS] test_sshd_keepalive_gives_up_without_answer
+[PASS] All test suites passed!

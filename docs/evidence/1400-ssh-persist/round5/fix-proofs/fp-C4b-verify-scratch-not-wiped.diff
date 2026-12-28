@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 279269da8..634dbf113 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -937,7 +937,6 @@ int passwd_verify(const char *username, const char *password)
+     /* Stack-local — was `static` and raced across session tasks. */
+     struct verify_scratch w;
+     int rc = verify_in(&w, mnt, username, password);
+-    wipe_scratch(&w, sizeof(w));
+     return rc;
+ }
+ 

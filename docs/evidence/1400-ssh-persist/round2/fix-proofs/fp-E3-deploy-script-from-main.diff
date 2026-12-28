@@ -1,0 +1,2 @@
+ scripts/jetson-uefi-deploy.sh | 261 ++----------------------------------------
+ 1 file changed, 8 insertions(+), 253 deletions(-)

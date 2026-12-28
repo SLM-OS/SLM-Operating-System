@@ -1,0 +1,20 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..874037d84 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -454,7 +454,6 @@ case "$MODE" in
+         SRC="$2" DST="$3"
+         [ -f "$SRC" ] || die "$SRC not found"
+         check_esp_path "$DST"
+-        check_not_ssh_state "$DST"
+         case "$DST" in *.efi|*.EFI) check_pe "$SRC" ;; esac
+         UPLOAD=("$SRC" "$RTMP/slmos-esp-put.bin")
+         OPS=("cp:$RTMP/slmos-esp-put.bin:$DST:$(sha256sum "$SRC" | cut -d' ' -f1)")
+@@ -462,7 +461,6 @@ case "$MODE" in
+     rm)
+         DST="$2"
+         check_esp_path "$DST"
+-        check_not_ssh_state "$DST"
+         OPS=("rm:$DST")
+         ;;
+     ssh-state)

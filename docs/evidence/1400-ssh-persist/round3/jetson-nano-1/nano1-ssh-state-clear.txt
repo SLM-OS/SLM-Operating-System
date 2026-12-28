@@ -1,0 +1,8 @@
+start: 2026-12-27T07:26:56Z  head: 13ecd21dc
+$ scripts/jetson-uefi-deploy.sh --ssh-state-clear 192.168.4.100
+esp: slmos/ssh/host_ed25519_key absent (fresh mount, caches dropped)
+esp: slmos/ssh/passwd absent (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle
+exit status 0
+end: 2026-12-27T07:26:58Z

@@ -8,7 +8,9 @@
 
 #include "host_key.h"
 
+#include "boot_ssh.h"
 #include "littlefs_slm.h"
+#include "pi_mutex.h"
 #include "rng.h"
 #include "sha256.h"
 #include "string.h"
@@ -333,9 +335,249 @@ static int persist_pair(struct lfs_mount *mnt,
     return HOST_KEY_OK;
 }
 
+/* ---------------------------------------------------------------- */
+/* Boot-partition store (#1400)                                      */
+/* ---------------------------------------------------------------- */
+
+/*
+ * On a UEFI-direct boot (Jetson) /mnt/files is a RAM disk, so the key is
+ * not kept there. The EFI stub read \slmos\ssh\host_ed25519_key from the
+ * boot partition (boot_ssh.h); the key lives in g_boot_key, in kernel
+ * memory only, and nothing of it enters the VFS. A key generated or
+ * regenerated at run time lasts until the next reboot: SLM-OS cannot
+ * write the boot partition (no block driver, ADR 0002), and
+ * scripts/jetson-uefi-deploy.sh --ssh-state is what installs a lasting one.
+ *
+ * A file that is there and fails a check (read error, size, envelope,
+ * checksum, or a public half that is not the private half's) is refused:
+ * no key is generated in its place, and sshd does not start until the
+ * operator repairs or removes the file, or runs `sshd regenerate-host-key`
+ * on the console for a key that lasts this boot.
+ */
+#if !defined(PLATFORM_RASPI5) && !defined(PLATFORM_X86_64)
+enum boot_key_state {
+    BOOT_KEY_UNREAD = 0,    /* the record has not been taken yet */
+    BOOT_KEY_FROM_ESP,      /* g_boot_key.key is the boot partition's key */
+    BOOT_KEY_ABSENT,        /* no file; no key made yet on this boot */
+    BOOT_KEY_THIS_BOOT,     /* g_boot_key.key was made on this boot */
+    BOOT_KEY_REFUSED,       /* the file is there and was refused */
+};
+
+/*
+ * One taker at a time (#1400 review C9). The boot report runs on the
+ * autostart path while telnet may already serve a shell, and `sshd start`
+ * or `sshd regenerate-host-key` typed there reaches the same record:
+ * without the lock two tasks could both see BOOT_KEY_UNREAD, or one could
+ * copy the key while the other replaced it. Taking the stub's record,
+ * checking the key, publishing it and making a new one all happen under
+ * g_boot_key_lock, as passwd.c does under g_passwd_lock. A sleeping
+ * mutex: key generation and the console lines run under it, in task
+ * context only. The static functions below are called with it held.
+ */
+static pi_mutex_t g_boot_key_lock = PI_MUTEX_INIT;
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Called on every entry to the two functions that read or write
+ * g_boot_key's key: the test checks the lock is held there. */
+void (*host_key_test_boot_store_hook)(void);
+#define BOOT_KEY_TEST_HOOK() \
+    do { if (host_key_test_boot_store_hook) host_key_test_boot_store_hook(); } while (0)
+#else
+#define BOOT_KEY_TEST_HOOK() do { } while (0)
+#endif
+
+static struct {
+    enum boot_key_state state;
+    uint8_t key[HOST_KEY_RAW_BUF_LEN];
+} g_boot_key;
+
+/* Is the public half the one the private half gives? Catches a file whose
+ * checksum was recomputed over damaged or mismatched halves. */
+static bool key_halves_match(const uint8_t priv_pub[HOST_KEY_RAW_BUF_LEN])
+{
+    ed25519_key key;
+    uint8_t pub[HOST_KEY_PUB_LEN] = { 0 };
+    if (wc_ed25519_init(&key) != 0) return false;
+    int rc = wc_ed25519_import_private_only(priv_pub, HOST_KEY_PRIV_LEN, &key);
+    if (rc == 0) rc = wc_ed25519_make_public(&key, pub, sizeof(pub));
+    wc_ed25519_free(&key);
+    uint8_t diff = 0;
+    for (size_t i = 0; i < HOST_KEY_PUB_LEN; i++) {
+        diff |= (uint8_t)(pub[i] ^ priv_pub[HOST_KEY_PRIV_LEN + i]);
+    }
+    return rc == 0 && diff == 0;
+}
+
+static void print_fingerprint_of(const uint8_t priv_pub[HOST_KEY_RAW_BUF_LEN])
+{
+    char fp[HOST_KEY_FINGERPRINT_MAX];
+    if (host_key_fingerprint(priv_pub + HOST_KEY_PRIV_LEN, fp, sizeof(fp))
+        == HOST_KEY_OK) {
+        uart_printf("%s", fp);
+    } else {
+        uart_printf("(fingerprint unavailable)");
+    }
+}
+
+/* Take the stub's record once and say what it held. Generates nothing. */
+static void boot_key_read_once(void)
+{
+    BOOT_KEY_TEST_HOOK();
+    if (g_boot_key.state != BOOT_KEY_UNREAD) return;
+
+    uint8_t raw[HOST_KEY_RAW_BUF_LEN];
+    size_t len = 0;
+    uint32_t verdict = BOOT_SSH_V_OK;
+    uint64_t efi_status = 0;
+    enum boot_ssh_take t = boot_ssh_take(&slmos_boot_ssh, BOOT_SSH_KIND_HOST_KEY,
+                                         raw, sizeof(raw), &len, &verdict,
+                                         &efi_status);
+    if (t == BOOT_SSH_TAKE_OK &&
+        (len != HOST_KEY_RAW_BUF_LEN || !key_halves_match(raw))) {
+        boot_ssh_mark_content_refused(&slmos_boot_ssh, BOOT_SSH_KIND_HOST_KEY);
+        t = BOOT_SSH_TAKE_REFUSED;
+        verdict = BOOT_SSH_V_CONTENT;
+    }
+    switch (t) {
+    case BOOT_SSH_TAKE_OK:
+        memcpy(g_boot_key.key, raw, sizeof(raw));
+        g_boot_key.state = BOOT_KEY_FROM_ESP;
+        uart_printf("[SSHD] host key: from the boot partition (%s), ",
+                    BOOT_SSH_KEY_ESP_PATH);
+        print_fingerprint_of(g_boot_key.key);
+        uart_printf("\r\n");
+        break;
+    case BOOT_SSH_TAKE_REFUSED:
+        g_boot_key.state = BOOT_KEY_REFUSED;
+        uart_printf("[SSHD] host key: %s on the boot partition REFUSED: %s",
+                    BOOT_SSH_KEY_ESP_PATH,
+                    verdict == BOOT_SSH_V_CONTENT
+                        ? "its public half does not belong to its private half"
+                        : boot_ssh_verdict_str(verdict));
+        if (verdict == BOOT_SSH_V_READ_ERROR ||
+            verdict == BOOT_SSH_V_UNDETERMINED) {
+            uart_printf(" (EFI status 0x%llx)", (unsigned long long)efi_status);
+        }
+        uart_printf(". Not replaced and not used: sshd does not start until "
+                    "the file is repaired or removed "
+                    "(scripts/jetson-uefi-deploy.sh --ssh-state)\r\n");
+        break;
+    default:
+        g_boot_key.state = BOOT_KEY_ABSENT;
+        uart_printf("[SSHD] host key: none on the boot partition (%s). A key "
+                    "made on this board lasts until the next reboot, so the "
+                    "fingerprint changes at every boot; "
+                    "scripts/jetson-uefi-deploy.sh --ssh-state installs a "
+                    "lasting one\r\n", BOOT_SSH_KEY_ESP_PATH);
+        break;
+    }
+    secure_zero(raw, sizeof(raw));
+}
+
+/* A new key for this boot, after boot_key_read_once(). */
+static int boot_key_make(uint8_t out[HOST_KEY_RAW_BUF_LEN], const char *why)
+{
+    BOOT_KEY_TEST_HOOK();
+    int rc = new_keypair(out);
+    if (rc != HOST_KEY_OK) return rc;
+    memcpy(g_boot_key.key, out, HOST_KEY_RAW_BUF_LEN);
+    g_boot_key.state = BOOT_KEY_THIS_BOOT;
+    uart_printf("[SSHD] host key: %s, for THIS BOOT ONLY (not on the boot "
+                "partition; the next reboot brings back what is there), ", why);
+    print_fingerprint_of(g_boot_key.key);
+    uart_printf("\r\n");
+    return HOST_KEY_OK;
+}
+
+static int boot_key_load_or_generate(uint8_t out[HOST_KEY_RAW_BUF_LEN])
+{
+    int rc;
+
+    pi_mutex_lock(&g_boot_key_lock);
+    boot_key_read_once();
+    switch (g_boot_key.state) {
+    case BOOT_KEY_FROM_ESP:
+    case BOOT_KEY_THIS_BOOT:
+        memcpy(out, g_boot_key.key, HOST_KEY_RAW_BUF_LEN);
+        rc = HOST_KEY_OK;
+        break;
+    case BOOT_KEY_REFUSED:
+        secure_zero(out, HOST_KEY_RAW_BUF_LEN);
+        uart_printf("[SSHD] host key: the boot partition's %s was refused at "
+                    "boot; not replacing it (`sshd regenerate-host-key` makes "
+                    "a key for this boot)\r\n", BOOT_SSH_KEY_ESP_PATH);
+        rc = HOST_KEY_E_LOAD;
+        break;
+    default:
+        rc = boot_key_make(out, "generated");
+        break;
+    }
+    pi_mutex_unlock(&g_boot_key_lock);
+    return rc;
+}
+
+/* `sshd regenerate-host-key`. The record is taken first, so a later load
+ * cannot bring the boot partition's key back over the new one on this
+ * boot; both steps are one critical section. */
+static int boot_key_regenerate(uint8_t out[HOST_KEY_RAW_BUF_LEN])
+{
+    pi_mutex_lock(&g_boot_key_lock);
+    boot_key_read_once();
+    int rc = boot_key_make(out, "regenerated");
+    pi_mutex_unlock(&g_boot_key_lock);
+    return rc;
+}
+
+void host_key_boot_report(void)
+{
+    if (boot_ssh_active()) {
+        pi_mutex_lock(&g_boot_key_lock);
+        boot_key_read_once();
+        pi_mutex_unlock(&g_boot_key_lock);
+    }
+}
+
+enum host_key_origin host_key_origin(void)
+{
+    if (!boot_ssh_active()) return HOST_KEY_ORIGIN_FILES;
+    pi_mutex_lock(&g_boot_key_lock);
+    enum boot_key_state state = g_boot_key.state;
+    pi_mutex_unlock(&g_boot_key_lock);
+    switch (state) {
+    case BOOT_KEY_FROM_ESP:  return HOST_KEY_ORIGIN_BOOT_PARTITION;
+    case BOOT_KEY_THIS_BOOT: return HOST_KEY_ORIGIN_THIS_BOOT;
+    case BOOT_KEY_REFUSED:   return HOST_KEY_ORIGIN_REFUSED;
+    default:                 return HOST_KEY_ORIGIN_NONE;
+    }
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+void host_key_test_boot_store_reset(void)
+{
+    pi_mutex_lock(&g_boot_key_lock);
+    secure_zero(&g_boot_key, sizeof(g_boot_key));
+    pi_mutex_unlock(&g_boot_key_lock);
+}
+
+bool host_key_test_boot_lock_is_held(void)
+{
+    return pi_mutex_held_by_self(&g_boot_key_lock);
+}
+#endif
+#else
+void host_key_boot_report(void) { }
+enum host_key_origin host_key_origin(void) { return HOST_KEY_ORIGIN_FILES; }
+#endif
+
 int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
 {
     if (!priv_pub_out) return HOST_KEY_E_BAD_ARG;
+
+#if !defined(PLATFORM_RASPI5) && !defined(PLATFORM_X86_64)
+    if (boot_ssh_active()) {
+        return boot_key_load_or_generate(priv_pub_out);
+    }
+#endif
 
     struct lfs_mount *mnt = resolve_mount();
     if (!mnt) {
@@ -395,6 +637,12 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
 int host_key_regenerate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
 {
     if (!priv_pub_out) return HOST_KEY_E_BAD_ARG;
+
+#if !defined(PLATFORM_RASPI5) && !defined(PLATFORM_X86_64)
+    if (boot_ssh_active()) {
+        return boot_key_regenerate(priv_pub_out);
+    }
+#endif
 
     struct lfs_mount *mnt = resolve_mount();
     if (!mnt) {

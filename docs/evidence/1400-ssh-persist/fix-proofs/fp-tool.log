@@ -1,0 +1,35 @@
+test-slmos-ssh-state:
+  ok   RFC 8032 test-1 key: 112 bytes, the kernel test's checksum and fingerprint
+  ok   check accepts the golden key file
+  ok   adduser with the test salt writes the kernel test's passwd line
+  ok   keygen: directory 0700, key file 0600 and 112 bytes
+  ok   the fingerprint is the one ssh-keygen -l prints
+  ok   keygen leaves an existing key alone without --force
+  ok   keygen --force makes a new key
+  ok   adduser twice: file 0600, show lists both names
+  ok   each user gets a salt of its own
+  ok   adduser refuses a name that exists
+  ok   adduser refuses a name with ':'
+  ok   passwd changes one line and keeps the other
+  ok   show and check print the fingerprint and names only
+  ok   deluser of the last user removes the file (an empty user file would be refused at boot)
+  FAIL a key with one byte changed: accepted
+/tmp/tmp.jjiSwL8TVt/r/flip/host_ed25519_key: ok, host key, fingerprint SHA256:bbXpuKG6zhzdmnxq256TlqzFBzRl2f6OOg722cYNbU8
+  FAIL a key with its checksum changed: accepted
+/tmp/tmp.jjiSwL8TVt/r/sum/host_ed25519_key: ok, host key, fingerprint SHA256:bbXpuKG6zhzdmnxq256TlqzFBzRl2f6OOg722cYNbU8
+  ok   check refuses a key one byte short
+  ok   check refuses a key cut inside its header
+  ok   check refuses an empty key file
+  ok   check refuses a key one byte long
+  ok   check refuses a key with a bad magic
+  ok   check refuses a user file under the key's name (the size bound comes first)
+  ok   check refuses a key under the user file's name
+  ok   check refuses an oversized user file
+  ok   check refuses a file under another name
+  ok   check refuses a user line that is not scrypt
+  ok   check refuses a good line followed by a broken one (no half use)
+  ok   check refuses a name that is there twice
+  ok   check refuses a cost above the kernel's bound (N=2^16)
+  ok   check refuses a user file with a NUL byte
+  ok   check refuses a user file with no payload
+test-slmos-ssh-state: 2 FAILED

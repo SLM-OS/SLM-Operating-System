@@ -1,0 +1,13 @@
+diff --git a/kernel/src/boot_ssh.c b/kernel/src/boot_ssh.c
+index 15da0a852..73609e7ca 100644
+--- a/kernel/src/boot_ssh.c
++++ b/kernel/src/boot_ssh.c
+@@ -133,7 +133,7 @@ enum boot_ssh_verdict boot_ssh_envelope_check(const uint8_t *file, size_t len,
+     for (size_t i = 0; i < SHA256_DIGEST_LEN; i++) {
+         diff |= (uint8_t)(digest[i] ^ file[16 + i]);
+     }
+-    if (diff != 0) {
++    if (diff != 0 && kind == BOOT_SSH_KIND_HOST_KEY) {
+         return BOOT_SSH_V_CHECKSUM;
+     }
+ 

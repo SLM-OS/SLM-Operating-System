@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 00cfd403c..24a1770e5 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -967,7 +967,7 @@ ssh_state_exit() {
+     # they are and are reported (review round 4, W2).
+     case "$ssh_phase" in
+         temp|marker)
+-            if [ "$fsck_failed" = 1 ]; then tidied=fsck
++            if false; then tidied=fsck
+             elif ssh_state_tidy; then tidied=yes
+             else tidied=failed; umount "$mnt" 2>/dev/null; fi ;;
+     esac

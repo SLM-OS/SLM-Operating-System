@@ -21,6 +21,8 @@
 
 #include "sshd_autostart.h"
 #include "sshd.h"
+#include "host_key.h"
+#include "passwd.h"
 
 #include "net.h"
 #include "rng.h"
@@ -120,6 +122,13 @@ void sshd_autostart(void)
     struct sshd_autostart_cfg cfg;
     cfg.enabled = false;
     cfg.port    = SSHD_DEFAULT_PORT;
+
+    /* #1400: on a UEFI-direct boot (Jetson) the host key and the users
+     * come from the boot partition. Say in every boot log what was found
+     * there, before any reason below not to start sshd. No-ops where
+     * both are on /mnt/files. */
+    host_key_boot_report();
+    passwd_boot_report();
 
 #if defined(NET_SSHD_AUTOSTART) && NET_SSHD_AUTOSTART
     /* Compile-time opt-in. The config file (if present) can still

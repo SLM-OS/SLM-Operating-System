@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..c25637118 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1378,7 +1378,7 @@ ssh_state_install() {
+     mount "$esp_dev" "$mnt"
+     for ((i = 0; i < ${#news[@]}; i++)); do
+         # -T: never into a directory of that name (S0 saw there is none).
+-        mv -fT "$mnt/${news[i]}.new" "$mnt/${news[i]}"
++        mv -f "$mnt/${news[i]}.new" "$mnt/${news[i]}"
+         if [ "$first" = 1 ]; then first=0; ssh_cut_here change1; fi
+     done
+     for p in "${rms[@]+"${rms[@]}"}"; do

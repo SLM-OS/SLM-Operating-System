@@ -1,0 +1,14 @@
+diff --git a/kernel/src/boot_ssh.c b/kernel/src/boot_ssh.c
+index 30fd3d0f8..b3cec968e 100644
+--- a/kernel/src/boot_ssh.c
++++ b/kernel/src/boot_ssh.c
+@@ -130,9 +130,6 @@ enum boot_ssh_verdict boot_ssh_envelope_check(const uint8_t *file, size_t len,
+     /* len <= file_max, so this subtraction cannot wrap and the header's
+      * length can only match a value inside the buffer. */
+     uint32_t claimed = le32(file + 12);
+-    if ((size_t)claimed != len - BOOT_SSH_HDR_LEN) {
+-        return BOOT_SSH_V_LENGTH;
+-    }
+     if (kind == BOOT_SSH_KIND_HOST_KEY) {
+         if (claimed != BOOT_SSH_KEY_PAYLOAD_LEN) {
+             return BOOT_SSH_V_PAYLOAD_LEN;

@@ -1,0 +1,24 @@
+== ssh-keyscan fingerprint (boot 7)
+256 SHA256:dZZQh+lwvnzDxnNhpQKQjVkRGK3+6OxElTcOe/dfpaU (ED25519)
+== login as persist1400
+Warning: Permanently added '[192.168.4.5]:2222' (ED25519) to the list of known hosts.
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261226091240, sha 0bb627ae9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> sshd fingerprint
+SHA256:dZZQh+lwvnzDxnNhpQKQjVkRGK3+6OxElTcOe/dfpaU
+host key: from the boot partition (the same at every boot)
+slmos> ls /mnt/files/etc
+/mnt/files/etc:
+ls: /mnt/files/etc: Failed to read directory
+Command returned error: -1
+slmos> ls /boot
+/boot:
+  models/
+slmos> Connection to 192.168.4.5 closed by remote host.
+Connection to 192.168.4.5 closed.
+== login exit 0

@@ -1,0 +1,13 @@
+diff --git a/scripts/slmos-ssh-state.py b/scripts/slmos-ssh-state.py
+index 77a34a92b..7f2c99c3e 100755
+--- a/scripts/slmos-ssh-state.py
++++ b/scripts/slmos-ssh-state.py
+@@ -252,7 +252,7 @@ def state_dir(path, create, private=True):
+     if not os.path.isdir(path):
+         raise Refused("%s is not a directory (keygen or adduser creates it)" % path)
+     mode = stat.S_IMODE(os.stat(path).st_mode)
+-    if private and mode & 0o077:
++    if False:
+         raise Refused("%s is open to other users (mode %04o): it holds a private "
+                       "key and password hashes; chmod 700 it first" % (path, mode))
+     return path

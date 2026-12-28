@@ -1,0 +1,12 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 8c5262717..dc9596709 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -1063,7 +1063,6 @@ static int rebuild_locked(struct lfs_mount *mnt, const char *target,
+      * comfortable on a 256 KB task stack. */
+     struct rebuild_scratch w;
+     int rc = rebuild_in(&w, mnt, target, new_entry, mode);
+-    wipe_scratch(&w, sizeof(w));
+     return rc;
+ }
+ 

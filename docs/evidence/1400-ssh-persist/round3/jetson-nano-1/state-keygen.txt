@@ -1,0 +1,3 @@
+$ scripts/slmos-ssh-state.py keygen <scratch>/state
+host key written to <scratch>/state/host_ed25519_key
+fingerprint SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg

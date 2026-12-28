@@ -1,0 +1,13 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index af69b6c5b..d80e2e74a 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -291,7 +291,7 @@ void efi_ssh_load(efi_system_table_t *sys_table, struct boot_ssh_record *rec)
+             bs->free_pool(handles);
+             return;
+         }
+-        if (rank == 0) {
++        if (rank == 0 && false) {
+             efi_handle_t h = handles[i];
+             for (uint64_t j = i; j > n_nvme; j--) {
+                 handles[j] = handles[j - 1u];

@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..6fb615e09 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1343,7 +1343,7 @@ ssh_state_install() {
+     # none: a lookup that fails must not make an earlier install's marker
+     # this run's own, which a failure in this step would then remove
+     # (review round 4, C2).
+-    ssh_kind "$ssh_mark" || ssh_lookup_die "$ssh_mark" S2
++    ssh_kind "$ssh_mark" || kind=absent
+     case "$kind" in
+         absent)
+             ssh_mark_made=1

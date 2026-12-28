@@ -23,6 +23,7 @@ typedef uint64_t efi_status_t;
 #define EFI_INVALID_PARAMETER   2
 #define EFI_ERROR_BIT           (1ULL << 63)
 #define EFI_LOAD_ERROR          (EFI_ERROR_BIT | 1)
+#define EFI_UNSUPPORTED         (EFI_ERROR_BIT | 3)
 #define EFI_DEVICE_ERROR        (EFI_ERROR_BIT | 7)
 #define EFI_OUT_OF_RESOURCES    (EFI_ERROR_BIT | 9)
 #define EFI_NOT_FOUND           (EFI_ERROR_BIT | 14)
@@ -316,6 +317,26 @@ typedef struct efi_simple_file_system_protocol {
 } efi_simple_file_system_protocol_t;
 
 /*
+ * EFI_LOADED_IMAGE_PROTOCOL (UEFI spec v2.10 §9.1), on the image's own
+ * handle. Only DeviceHandle is used: the handle of the device the
+ * firmware loaded this image from (#1400, efi_ssh.c).
+ */
+#define EFI_LOADED_IMAGE_PROTOCOL_GUID \
+    { 0x5b1b31a1, 0x9562, 0x11d2, \
+      { 0x8e, 0x3f, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b } }
+
+typedef struct {
+    uint32_t     revision;                  /* +0x00 */
+    uint32_t     _pad;
+    efi_handle_t parent_handle;             /* +0x08 */
+    void        *system_table;              /* +0x10 */
+    efi_handle_t device_handle;             /* +0x18 */
+} efi_loaded_image_protocol_t;
+
+static_assert(offsetof(efi_loaded_image_protocol_t, device_handle) == 0x18,
+              "EFI_LOADED_IMAGE_PROTOCOL.DeviceHandle is at +0x18");
+
+/*
  * EFI_FILE_INFO, as returned by reading a directory handle. FileName
  * (UTF-16, NUL-terminated) starts at offset 0x50. The three EFI_TIME
  * fields are not used; they are kept as opaque bytes for the layout.
@@ -602,5 +623,18 @@ void efi_models_release(efi_system_table_t *sys_table,
 struct boot_entropy_record;
 uint32_t efi_rng_fetch(efi_boot_services_t *bs,
                        volatile struct boot_entropy_record *rec);
+
+/*
+ * SSH host key and user file (#1400, efi_ssh.c, boot_ssh.h): read
+ * \slmos\ssh\host_ed25519_key and \slmos\ssh\passwd into `rec`, each only
+ * if the whole file fits its bound, from the volume the firmware loaded
+ * this image from and from no other. `image` is the image handle
+ * efi_stub_entry() was given. Never fails the boot; a file that could not
+ * be read, or a boot volume that could not be opened, is recorded as such
+ * and the kernel refuses it. Boot services only.
+ */
+struct boot_ssh_record;
+void efi_ssh_load(efi_handle_t image, efi_system_table_t *sys_table,
+                  struct boot_ssh_record *rec);
 
 #endif /* EFI_H */

@@ -1,0 +1,27 @@
+head: 13ecd21dc4daa2cd4e003d431251d296fb32a555 (scratch worktree), mutant: fp-kC2.diff
+2026-12-27T07:50:57Z
+$ git diff --stat
+ kernel/net/ssh/passwd.c | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+patch output:
+patching file kernel/net/ssh/passwd.c
+Hunk #1 succeeded at 309 (offset 34 lines).
+Hunk #2 succeeded at 334 (offset 34 lines).
+Hunk #3 succeeded at 347 (offset 34 lines).
+Hunk #4 succeeded at 413 (offset 34 lines).
+Hunk #5 succeeded at 566 (offset 34 lines).
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_users_bad_content_is_refused,test_users_check_and_shrink_leave_no_copy,test_users_cost_grammar_is_strict,test_users_damaged_is_refused_not_half_used,test_users_run_time_changes_stay_in_memory
+[FAIL] 11 total failure(s)
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1670
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1708 - !(passwd_any_users())
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1710
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1780
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1804
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1863
+  [ITER 1/1]  [FAIL] test_users_bad_content_is_refused (3853 us)
+  [ITER 1/1]  [FAIL] test_users_check_and_shrink_leave_no_copy (38561 us)
+  [ITER 1/1]  [FAIL] test_users_cost_grammar_is_strict (3916 us)
+  [ITER 1/1]  [FAIL] test_users_damaged_is_refused_not_half_used (14567 us)
+  [ITER 1/1]  [FAIL] test_users_run_time_changes_stay_in_memory (26862 us)
+make exit status 2
+2026-12-27T07:55:23Z

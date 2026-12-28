@@ -1,0 +1,14 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index 487562c4b..100188275 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -230,8 +230,7 @@ void efi_ssh_load(efi_handle_t image, efi_system_table_t *st,
+     }
+     if (li->device_handle == NULL) {
+         /* An image started from memory has no boot volume to ask. */
+-        efi_ssh_undetermined(st, rec, u"the loaded image's device handle",
+-                             EFI_NOT_FOUND);
++        { efi_ssh_set(&rec->key, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND); efi_ssh_set(&rec->passwd, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND); }
+         return;
+     }
+     /* 2. and 3. That device's file system: the boot volume. */

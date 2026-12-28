@@ -1183,7 +1183,30 @@ test-qemu-uefi:
 		|| { echo "test-qemu-uefi: vetoed relocated boot missing '$$pat'"; exit 1; }; \
 	done
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
-	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, EFI_RNG_PROTOCOL absent and present, model delivery)"
+	@$(MAKE) --no-print-directory test-qemu-uefi-ssh
+	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, EFI_RNG_PROTOCOL absent and present, model delivery, SSH host key and user file delivery)"
+
+# sshd's host key and user file from the boot partition (#1400, docs/ssh.md
+# "The host key and users on a Jetson"): builds a NET_SSHD=ON
+# NET_SSHD_AUTOSTART=ON QEMU_VIRT kernel (the build directory of
+# test-sshd-jitter-only, the same options) and boots its PE image under
+# QEMU's UEFI firmware with \slmos\ssh good (stub relocation, boot.S fallback
+# relocation and in place), absent (once with valid files on a second
+# volume), damaged, truncated, oversized, with a bad user file and with the
+# install marker (scripts/test-qemu-uefi-ssh.sh, 9 boots); an OpenSSH client
+# on the host checks the fingerprint and logs in. The script first checks its
+# own login checks, and works in a new "run it's.XXXXXX" directory (a space
+# and an apostrophe in the name on purpose, #1400 review C7) under
+# $(BUILD_DIR)/qemu-uefi-ssh, kept when a case fails. Part of
+# `make test-qemu-uefi`; needs sshpass besides what that target needs. Not in
+# CI, like test-qemu-uefi (no AAVMF there).
+.PHONY: test-qemu-uefi-ssh
+test-qemu-uefi-ssh:
+	@test "$(PLATFORM)" = QEMU_VIRT || { echo "test-qemu-uefi-ssh: QEMU_VIRT only"; exit 2; }
+	@$(MAKE) --no-print-directory kernel KERNEL_BUILD_DIR=$(SSHD_JITTER_BUILD_DIR) \
+	    NET_SSHD=ON NET_SSHD_AUTOSTART=ON
+	@bash scripts/test-qemu-uefi-ssh.sh $(SSHD_JITTER_BUILD_DIR)/slmos.bin \
+	    $(TEST_TIMEOUT) $(BUILD_DIR)/qemu-uefi-ssh
 
 # Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
 # boots"): builds a NET_SSHD=ON NET_SSHD_AUTOSTART=ON QEMU_VIRT kernel in its
@@ -1384,7 +1407,7 @@ HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
     test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-qemu-slot test-ga10b-cg \
     test-clock-governor test-bpmp-mrq test-camrtc check-evidence-scrub test-slm-trace-to-evt \
-    check-slm-default-threads
+    check-slm-default-threads test-jetson-uefi-deploy test-slmos-ssh-state check-efi-ssh-wired
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -2165,6 +2188,8 @@ $(eval $(call checker_selftest,check-cam-i2c-cold-order,scripts/tests/test-check
     scripts/check-cam-i2c-cold-order.py))
 $(eval $(call checker_selftest,check-jetson-entry-order,scripts/tests/test-check-jetson-entry-order.sh,\
     scripts/check-jetson-entry-order.py))
+$(eval $(call checker_selftest,check-efi-ssh-wired,scripts/tests/test-check-efi-ssh-wired.sh,\
+    scripts/check-efi-ssh-wired.py kernel/arch/arm64/efi_stub.c CMakeLists.txt))
 $(eval $(call checker_selftest,check-imx219-session,scripts/tests/test-check-imx219-session.sh,\
     scripts/check-imx219-session.py kernel/drivers/camera/imx219.c kernel/include/imx219.h))
 $(eval $(call checker_selftest,check-c8-guard,scripts/tests/test-check-c8-guard.sh,\
@@ -2238,6 +2263,25 @@ check-emc-rate-path: $(SELFTEST_STAMP_DIR)/check-emc-rate-path.pass
 test-jetson-uefi-deploy:
 	@out="$$(bash scripts/tests/test-jetson-uefi-deploy.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-jetson-uefi-deploy
+
+# #1400: scripts/slmos-ssh-state.py writes the SSH host key and user file
+# that a Jetson's EFI stub hands to sshd. Its output and its refusals are
+# held to the same known answers as kernel/tests/test_boot_ssh.c.
+.PHONY: test-slmos-ssh-state
+test-slmos-ssh-state:
+	@out="$$(bash scripts/tests/test-slmos-ssh-state.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-slmos-ssh-state
+
+# #1400: the EFI stub's own efi_ssh_load() call. The QEMU suite calls that
+# function against a fake firmware, so it passes with the stub's call
+# removed; the end-to-end test (`make test-qemu-uefi`) is not run by CI.
+# This source check is (host-unit-tests and `make test`), and CI's
+# qemu-test-NET_SSHD=ON job also runs the script with --elf on its test
+# kernel (docs/testing.md).
+.PHONY: check-efi-ssh-wired
+check-efi-ssh-wired: $(SELFTEST_STAMP_DIR)/check-efi-ssh-wired.pass
+	@python3 scripts/check-efi-ssh-wired.py
+	$(call selftest_note,check-efi-ssh-wired)
 
 # #1312: the host half of the UEFI-direct networking smoke test parses a
 # captured `ifconfig` and fails each check (DHCP, ping, ARP, TCP shell,

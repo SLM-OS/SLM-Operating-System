@@ -1,0 +1,45 @@
+The test_boot_ssh.c suite section of build/test-output.log (the QEMU console of the run recorded in make-test.log, head 6a0650fd6),
+cut with: awk '/\[TEST\] test_boot_ssh\.c/{p=1;print;next} p&&/\[TEST\] /{p=0} p' build/test-output.log
+followed by the last lines of that console (the summary of all suites).
+
+[TEST] test_boot_ssh.c
+  [PASS] test_live_record_is_the_boots_and_in_data
+  [PASS] test_envelope_accepts_good_files
+  [PASS] test_envelope_matches_the_host_tool
+  [PASS] test_envelope_refuses_every_truncation
+  [PASS] test_envelope_refuses_a_longer_file
+  [PASS] test_envelope_refuses_every_bit_flip
+  [PASS] test_envelope_refuses_the_other_kind
+  [PASS] test_envelope_bounds_the_payload
+  [PASS] test_envelope_wipes_its_hash_context
+  [PASS] test_active_is_latched_not_read_from_the_record
+  [PASS] test_take_hands_over_once_and_wipes
+  [PASS] test_take_refuses_what_the_stub_could_not_read
+  [PASS] test_take_refuses_bad_files_and_bad_lengths
+  [PASS] test_take_without_the_stub
+  [PASS] test_wipe_leaves_nothing_to_take
+  [PASS] test_loaded_copy_check_counts_what_is_left
+  [PASS] test_stub_delivers_both_files
+  [PASS] test_stub_reads_in_short_pieces
+  [PASS] test_stub_no_volume_or_no_directory_is_absent
+  [PASS] test_stub_one_file_missing
+  [PASS] test_stub_prefers_nvme
+  [PASS] test_stub_read_error_is_recorded_and_wiped
+  [PASS] test_stub_no_fallback_to_another_volume
+  [PASS] test_stub_locate_failure_is_not_absent
+  [PASS] test_stub_volume_that_will_not_open_is_not_skipped
+  [PASS] test_stub_visits_every_volume
+  [PASS] test_stub_ranks_each_volume_once
+  [PASS] test_stub_device_path_failure_is_not_absent
+  [PASS] test_stub_bounds_the_sizes
+
+----------------------------------------
+Tests: 29  Passed: 29  Failed: 0
+[PASS] All tests passed
+[...]
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Exiting via semihosting...

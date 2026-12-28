@@ -1,0 +1,12 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 2335c7de4..4cf76f1d1 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -777,6 +777,7 @@ if [ "${#new_paths[@]}" -gt 0 ]; then
+         [ "$kind" = new ] || continue
+         mkdir -p "$mnt/$(dirname "$b")"
+         rm -f "$mnt/$b.new"
++        cp "$a" "$mnt/$b"
+         cp "$a" "$mnt/$b.new"
+     done
+     sync

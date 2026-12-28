@@ -1,0 +1,117 @@
+head: 13ecd21dc4daa2cd4e003d431251d296fb32a555 (scratch worktree), mutant: fp-D5-fixed-staging-name.diff
+2026-12-27T06:32:49Z
+$ git diff --stat
+ scripts/jetson-uefi-deploy.sh | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ bash scripts/tests/test-jetson-uefi-deploy.sh
+test-jetson-uefi-deploy:
+  ok   deploy: fsck, write, umount, flush (fsync dev + nvme flush), drop caches, fsck, ro sha, BootNext, reboot
+  ok   deploy: image written, previous kept as SLMOS.efi.prev (#1310)
+  ok   dirty-before: refused, nothing mounted read-write
+  ok   dirty-after: failed with no BootNext and no reboot
+  ok   lost-write: checksum mismatch, no BootNext
+  ok   BOOT=none: flushed, no BootNext, no reboot
+  ok   non-PE deploy: NOT_PE, exit 6, nothing copied
+  ok   MZ without PE signature: NOT_PE, exit 6, nothing copied
+  ok   non-PE --session: NOT_PE, exit 6, nothing copied
+  ok   non-PE --put .efi: NOT_PE, exit 6, nothing copied
+  ok   --put: written, flushed, verified, no BootNext
+  ok   --rm: removed (and the empty directory), flushed, verified absent
+  ok   bad ESP paths refused
+  ok   --check: read-only, sha matches, boot variables shown
+  ok   --check: wrong sha fails
+  ok   --check: 16-hex prefix from the listing matches
+  ok   --check: wrong prefix fails
+  ok   --check with no sha: exit 0, listing and boot variables printed
+  ok   --check: prefix shorter than 16 refused
+  ok   rollback: existing backup refused (exit 3), ESP unchanged
+  ok   rollback: PREV=replace overwrites the backup with the current image
+  ok   rollback: --restore puts the previous image back (flushed, verified)
+  ok   rollback: nothing to restore exits 4
+  ok   rollback: NO_ORIGINAL marked, --restore deletes the new image
+  ok   rollback: --clear-prev drops only the backup
+  ok   session: SESSION.efi + entry created after the on-disk check, BootNext to it, default untouched
+  ok   session: an existing entry is reused
+  ok   session-clear: file, entry and its pending BootNext removed, no reboot
+  ok   --bootnext: no ESP mount, BootNext 000E, reboot
+  ok   --clear-bootnext: BootNext deleted, no reboot, no ESP mount
+  ok   --clear-bootnext with none set does nothing
+  ok   missing ESP node (--check): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   missing ESP node (--restore): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   missing ESP node (192.0.2.1): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   late ESP node: waited for, then --check passed
+  ok   ESP_WAIT_SECS must be a number
+  ok   no-reboot: BootNext to the session entry after the on-disk check, then poweroff, no reboot
+  ok   no-reboot: SESSION.efi written, BootNext=0010, BootOrder and SLMOS.efi untouched
+  ok   no-reboot: --no-reboot --session (other order) works, existing entry reused
+  ok   session without --no-reboot still reboots, no poweroff
+  ok   no-reboot, failed check (FSCK_FAIL_AT=2): exit 1, no BootNext, no poweroff
+  ok   no-reboot, failed check (STALE_RO=1): exit 1, no BootNext, no poweroff
+  ok   no-reboot, failed check (FSCK_FAIL_AT=1): exit 1, no BootNext, no poweroff
+  ok   usage error refused: plain deploy (exit 2, nothing touched)
+  ok   usage error refused: --check (exit 2, nothing touched)
+  ok   usage error refused: --restore (exit 2, nothing touched)
+  ok   usage error refused: --session-clear (exit 2, nothing touched)
+  ok   usage error refused: --bootnext (exit 2, nothing touched)
+  ok   usage error refused: --put (exit 2, nothing touched)
+  ok   usage error refused: BOOT=none (exit 2, nothing touched)
+  ok   usage error refused: two mode options (exit 2, nothing touched)
+  ok   usage error refused: trailing --no-reboot after the image (exit 2, nothing touched)
+  ok   usage error refused: trailing --no-reboot after the IP (exit 2, nothing touched)
+  ok   usage error refused: option after the IP (deploy) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--session) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--check) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--session-clear) (exit 2, nothing touched)
+  ok   usage error refused: no board IP (exit 2, nothing touched)
+  ok   usage error refused: --put with no file (exit 2, nothing touched)
+  ok   usage error refused: --put with no ESP path (exit 2, nothing touched)
+  ok   usage error refused: --rm with no ESP path (exit 2, nothing touched)
+  ok   usage error refused: BOOT=bogus (exit 2, nothing touched)
+  ok   --ssh-state: both files written, flushed, verified, staged copies deleted, no BootNext, no reboot
+  ok   --ssh-state: both files were staged in a 0700 directory with a mktemp name
+  ok   --check: lists slmos/ssh with the public fingerprint and the user names, no contents
+  ok   --check: a 4-byte file is marked as truncated
+  ok   --check: a file without the magic is marked
+  ok   --check: a key file named passwd is marked as the other kind, and nothing of it is printed
+  ok   --check: a user file whose line is not a user line shows no names
+  ok   --check: a user name with other characters is counted, not shown
+  ok   --check: a user file with a NUL byte is marked
+  ok   --check: a truncated user file is marked
+  ok   --check: a user file named host_ed25519_key is marked, no fingerprint made from it
+  ok   --ssh-state: a file the directory lacks is removed from the ESP
+  ok   --ssh-state-clear: both files and the directory removed
+  ok   --check: says when there is no slmos/ssh
+  ok   the damaged key differs from the good one (one bit of byte 60)
+  ok   --ssh-state: a damaged host key refused on the host (exit 7), board not contacted
+  ok   --ssh-state: a truncated host key refused on the host (exit 7), board not contacted
+  ok   --ssh-state: an oversized user file refused on the host (exit 7), board not contacted
+  ok   --ssh-state: SSH_STATE_UNCHECKED=1 copies a damaged key, and --check marks it
+  ok   --ssh-state: dirty FAT stops the write and the staged copies are deleted
+  ok   --ssh-state: a missing ESP node (exit 5) leaves no staged copy
+  ok   --ssh-state: a connection lost after the upload (exit 255) leaves nothing staged
+  FAIL --ssh-state: staging directory name reused (slmos-ssh.0000000000, slmos-ssh.0000000000)
+  ok   --ssh-state: a failed upload of the second file leaves the first not staged
+  ok   --ssh-state: when the board cannot be reached for the delete, the run fails and names the staging directory
+  ok   --ssh-state: a directory in place of the key file is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a dangling link in place of the key file is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a dangling link in place of the user file is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a key file without read permission is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a link to a good key file is copied
+  ok   --ssh-state: replacements are written under temporary names, read back, then renamed; no copy left
+  ok   --ssh-state: a damaged staged copy (upload 1) stops the run (exit 8) before any write; both files in use are intact
+  ok   --ssh-state: a damaged staged copy (upload 2) stops the run (exit 8) before any write; both files in use are intact
+  ok   --ssh-state: files that change in the directory during the wait do not reach the ESP (the checked snapshot does)
+  ok   --ssh-state: a lost write of the temporary files (exit 1) leaves both files in use intact
+  ok   deploy: a damaged staged image stops the run (exit 8) before any write, no BootNext
+  ok   --ssh-state: a user file with comments only is installed
+  ok   --check: a comment-only user file is listed as no users, exit 0, and the listing goes on to the boot variables
+  ok   --put into slmos/ssh: the staged copy is deleted and its staging directory is kept
+  ok   usage error refused: --ssh-state with an empty directory (exit 2, nothing touched)
+  ok   usage error refused: --ssh-state with no directory (exit 2, nothing touched)
+  ok   usage error refused: --ssh-state with a missing directory (exit 2, nothing touched)
+  ok   usage error refused: --ssh-state --no-reboot (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--ssh-state-clear) (exit 2, nothing touched)
+  ok   board waits default to 1 s (ESP wait step, reboot delay)
+test-jetson-uefi-deploy: 1 FAILED
+exit status 1
+2026-12-27T06:33:12Z

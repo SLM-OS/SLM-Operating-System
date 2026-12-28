@@ -1,0 +1,22 @@
+The damaged key file: stateA's key with bit 0 of the byte at offset 20 flipped (in the header's SHA-256 field, bytes 16-47; the key payload is bytes 48-111 and is not shown).
+$ cmp -l <scratch>/r4secret/stateA/host_ed25519_key <scratch>/r4secret/damaged/host_ed25519_key
+ 21  37  36
+cmp exit status 1
+$ sha256sum
+85d0fcc1e759bb228f866f703c5edd23917119a5d641d3fa4f431f5a9ccafd53  stateA/host_ed25519_key
+858a7ab726c8169cdc943a3297f0ae2ce92f60d83024df2231c82d28c39145e9  damaged/host_ed25519_key
+$ scripts/slmos-ssh-state.py check <scratch>/r4secret/damaged/host_ed25519_key
+<scratch>/r4secret/damaged/host_ed25519_key: REFUSED: SHA-256 mismatch (damaged)
+exit status 1
+
+The comment-only user file: a valid envelope whose payload is the three lines below.
+$ tail -c +49 <scratch>/r4secret/nousers/passwd
+# no users on this board yet
+
+# r4 test file, #1400
+$ scripts/slmos-ssh-state.py show <scratch>/r4secret/nousers
+host_ed25519_key host key, fingerprint SHA256:2HWJjqZSAWQpqrSGewtY4JUqJ/nqLwh7jIwaNoVAjYc
+passwd           user file, 0 user(s): -
+exit status 0
+dfa115d426fb8f65813c45fd60c5afbd774188eb919d26399dccc342c1881cc8  nousers/passwd
+2026-12-27T12:26:43Z

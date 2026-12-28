@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..7de666ac7 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1158,7 +1158,7 @@ ssh_state_exit() {
+         if [ "$ssh_bad_said" != 1 ]; then
+             echo "SSH_STATE_BAD_ESP: the check of the ESP before the install could not be completed (step S0: a mount, a lookup or a read failed, status $rc). Nothing on the ESP was changed" >&2 2>/dev/null
+         fi
+-        exit 10
++        exit "$rc"
+     fi
+     {
+         if [ -n "$listing" ]; then

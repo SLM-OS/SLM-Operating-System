@@ -1,0 +1,8 @@
+<scratch>/r2/state/host_ed25519_key: ok, host key, fingerprint SHA256:YAV6eHrQ/U81p5yF+VFYNefH5FYgBhWUuZOWSar1twY
+<scratch>/r2/state/passwd: ok, user file, 1 user(s): r2test1400
+ssh-state: host_ed25519_key host key, fingerprint SHA256:YAV6eHrQ/U81p5yF+VFYNefH5FYgBhWUuZOWSar1twY
+ssh-state: passwd           user file, 1 user(s): r2test1400
+esp: slmos/ssh/host_ed25519_key sha256=156b1f20d677718e (fresh mount, caches dropped)
+esp: slmos/ssh/passwd sha256=0f28eddd9abef7c1 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle

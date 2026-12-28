@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..d2b9d2a76 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -480,7 +480,7 @@ case "$MODE" in
+         # listing that failed part-way lacks names that are there: either
+         # would schedule the removal of the board's file.
+         ssh_listing=$(ls -A1 -- "$SRC_DIR") \
+-            || die "could not list $SRC_DIR (the listing failed or stopped part-way); a name that was not seen is not taken for absent, and nothing on the board was changed"
++            || : "could not list $SRC_DIR (the listing failed or stopped part-way); a name that was not seen is not taken for absent, and nothing on the board was changed"
+         present=()
+         SSH_PRESENT=()   # names to copy
+         SSH_ABSENT=()    # names to remove from the ESP

@@ -1,0 +1,13 @@
+diff --git a/kernel/arch/arm64/efi_ssh.c b/kernel/arch/arm64/efi_ssh.c
+index 523ed65f7..48a90c975 100644
+--- a/kernel/arch/arm64/efi_ssh.c
++++ b/kernel/arch/arm64/efi_ssh.c
+@@ -243,6 +243,8 @@ void efi_ssh_load(efi_handle_t image, efi_system_table_t *st,
+     /* 4. The directory. Only EFI_NOT_FOUND here means "no files". */
+     status = root->open(root, &dir, u"\\slmos\\ssh", EFI_FILE_MODE_READ, 0);
+     if (status == EFI_NOT_FOUND) {
++        { uint64_t n = 0; efi_handle_t *hs = NULL;
++          (void)bs->locate_handle_buffer(2u, &sfs_guid, NULL, &n, &hs); }
+         root->close(root);
+         efi_ssh_set(&rec->key, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND);
+         efi_ssh_set(&rec->passwd, BOOT_SSH_ABSENT, 0, EFI_NOT_FOUND);

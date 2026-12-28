@@ -16,6 +16,7 @@
  */
 
 #include "efi_prereloc.h"
+#include "boot_ssh_layout.h"
 
 .section .text.boot
 .global _start
@@ -384,6 +385,26 @@ real_start:
     stp     x4, x5, [x2], #16
     cmp     x1, x3
     b.lo    .Lefi_copy
+#if !defined(PLATFORM_RASPI5)
+    /*
+     * #1400: the image just copied was the only relocation source, so
+     * the loaded image's slmos_boot_ssh still holds the SSH host key and
+     * user file the stub read. Zero its file bytes (the headers stay);
+     * the copy at the link address is the one the kernel takes. adrp is
+     * PC-relative and this code still runs in the loaded image, so x1 is
+     * that image's record. Caches off: each store goes straight to DRAM.
+     * kernel_main reads the range back before the PMM can hand it out
+     * (boot_ssh_loaded_copy_check).
+     */
+    adrp    x1, slmos_boot_ssh
+    add     x1, x1, :lo12:slmos_boot_ssh
+    add     x3, x1, #BOOT_SSH_REC_SIZE
+    add     x1, x1, #BOOT_SSH_REC_DATA_OFF
+.Lefi_ssh_wipe:
+    str     xzr, [x1], #8
+    cmp     x1, x3
+    b.lo    .Lefi_ssh_wipe
+#endif
 .Lefi_copy_done:
     dsb     sy
     ic      iallu

@@ -1,0 +1,12 @@
+diff --git a/kernel/src/boot_ssh.c b/kernel/src/boot_ssh.c
+index f7dda9cd4..a0f48033e 100644
+--- a/kernel/src/boot_ssh.c
++++ b/kernel/src/boot_ssh.c
+@@ -257,7 +257,6 @@ enum boot_ssh_take boot_ssh_take(struct boot_ssh_record *rec, uint32_t kind,
+     case BOOT_SSH_UNDETERMINED:
+         return refuse(f, data, data_cap, BOOT_SSH_V_UNDETERMINED, verdict);
+     case BOOT_SSH_PARTIAL:
+-        return refuse(f, data, data_cap, BOOT_SSH_V_PARTIAL, verdict);
+     case BOOT_SSH_READ:
+         break;
+     default:

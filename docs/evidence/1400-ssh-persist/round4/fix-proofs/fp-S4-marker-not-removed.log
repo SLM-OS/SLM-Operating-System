@@ -1,0 +1,4783 @@
+head: 9730bb162a5c34721aa7f63936705bc89b498bd4 (scratch worktree), mutant: fp-S4-marker-not-removed.diff
+2026-12-27T11:39:16Z
+$ git diff --stat
+ scripts/jetson-uefi-deploy.sh | 1 -
+ 1 file changed, 1 deletion(-)
+$ bash scripts/tests/test-jetson-uefi-deploy.sh
+test-jetson-uefi-deploy:
+  ok   deploy: fsck, write, umount, flush (fsync dev + nvme flush), drop caches, fsck, ro sha, BootNext, reboot
+  ok   deploy: image written, previous kept as SLMOS.efi.prev (#1310)
+  ok   dirty-before: refused, nothing mounted read-write
+  ok   dirty-after: failed with no BootNext and no reboot
+  ok   lost-write: checksum mismatch, no BootNext
+  ok   BOOT=none: flushed, no BootNext, no reboot
+  ok   non-PE deploy: NOT_PE, exit 6, nothing copied
+  ok   MZ without PE signature: NOT_PE, exit 6, nothing copied
+  ok   non-PE --session: NOT_PE, exit 6, nothing copied
+  ok   non-PE --put .efi: NOT_PE, exit 6, nothing copied
+  ok   --put: written, flushed, verified, no BootNext
+  ok   --rm: removed (and the empty directory), flushed, verified absent
+  ok   bad ESP paths refused
+  ok   --check: read-only, sha matches, boot variables shown
+  ok   --check: wrong sha fails
+  ok   --check: 16-hex prefix from the listing matches
+  ok   --check: wrong prefix fails
+  ok   --check with no sha: exit 0, listing and boot variables printed
+  ok   --check: prefix shorter than 16 refused
+  ok   rollback: existing backup refused (exit 3), ESP unchanged
+  ok   rollback: PREV=replace overwrites the backup with the current image
+  ok   rollback: --restore puts the previous image back (flushed, verified)
+  ok   rollback: nothing to restore exits 4
+  ok   rollback: NO_ORIGINAL marked, --restore deletes the new image
+  ok   rollback: --clear-prev drops only the backup
+  ok   session: SESSION.efi + entry created after the on-disk check, BootNext to it, default untouched
+  ok   session: an existing entry is reused
+  ok   session-clear: file, entry and its pending BootNext removed, no reboot
+  ok   --bootnext: no ESP mount, BootNext 000E, reboot
+  ok   --clear-bootnext: BootNext deleted, no reboot, no ESP mount
+  ok   --clear-bootnext with none set does nothing
+  ok   missing ESP node (--check): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   missing ESP node (--restore): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   missing ESP node (192.0.2.1): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   late ESP node: waited for, then --check passed
+  ok   ESP_WAIT_SECS must be a number
+  ok   no-reboot: BootNext to the session entry after the on-disk check, then poweroff, no reboot
+  ok   no-reboot: SESSION.efi written, BootNext=0010, BootOrder and SLMOS.efi untouched
+  ok   no-reboot: --no-reboot --session (other order) works, existing entry reused
+  ok   session without --no-reboot still reboots, no poweroff
+  ok   no-reboot, failed check (FSCK_FAIL_AT=2): exit 1, no BootNext, no poweroff
+  ok   no-reboot, failed check (STALE_RO=1): exit 1, no BootNext, no poweroff
+  ok   no-reboot, failed check (FSCK_FAIL_AT=1): exit 1, no BootNext, no poweroff
+  ok   usage error refused: plain deploy (exit 2, nothing touched)
+  ok   usage error refused: --check (exit 2, nothing touched)
+  ok   usage error refused: --restore (exit 2, nothing touched)
+  ok   usage error refused: --session-clear (exit 2, nothing touched)
+  ok   usage error refused: --bootnext (exit 2, nothing touched)
+  ok   usage error refused: --put (exit 2, nothing touched)
+  ok   usage error refused: BOOT=none (exit 2, nothing touched)
+  ok   usage error refused: two mode options (exit 2, nothing touched)
+  ok   usage error refused: trailing --no-reboot after the image (exit 2, nothing touched)
+  ok   usage error refused: trailing --no-reboot after the IP (exit 2, nothing touched)
+  ok   usage error refused: option after the IP (deploy) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--session) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--check) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--session-clear) (exit 2, nothing touched)
+  ok   usage error refused: no board IP (exit 2, nothing touched)
+  ok   usage error refused: --put with no file (exit 2, nothing touched)
+  ok   usage error refused: --put with no ESP path (exit 2, nothing touched)
+  ok   usage error refused: --rm with no ESP path (exit 2, nothing touched)
+  ok   usage error refused: BOOT=bogus (exit 2, nothing touched)
+  FAIL --ssh-state
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.hchggUuNZY
+       | scp-call
+       | scp-dir 700 slmos-ssh.hchggUuNZY
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 12
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwx------ 7 <user> <user> 4096 Dec 27 03:39 ..
+-rw-rw-r-- 1 <user> <user>   75 Dec 27 03:39 slmos-esp-put.bin
+  ok   --ssh-state: both files were staged in a 0700 directory with a mktemp name
+  ok   --check: lists slmos/ssh with the public fingerprint and the user names, no contents
+  ok   --check: a 4-byte file is marked as truncated
+  ok   --check: a file without the magic is marked
+  ok   --check: a key file named passwd is marked as the other kind, and nothing of it is printed
+  ok   --check: a user file whose line is not a user line shows no names
+  ok   --check: a user name with other characters is counted, not shown
+  ok   --check: a user file with a NUL byte is marked
+  ok   --check: a truncated user file is marked
+  ok   --check: a user file named host_ed25519_key is marked, no fingerprint made from it
+  FAIL --ssh-state: key only
+       | /tmp/tmp.3u62NUp6Kn/keyonly/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           absent
+       | ssh-state: no passwd in /tmp/tmp.3u62NUp6Kn/keyonly: removing it from the ESP
+       | esp: slmos/ssh/host_ed25519_key.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                absent
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.61e00aT0Du
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state-clear
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | esp: slmos/ssh kept: it holds other files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      absent
+       |   slmos/ssh/passwd                absent
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+  FAIL --check: no slmos/ssh
+       | esp: fsck clean; fresh mount, caches dropped
+       | esp:   SLMOS.efi                 1  d203f1dc51043a31
+       | esp:   slmos/ssh/installing             97  9fb3d32e783299f1  INSTALL MARKER: an install of the host key and user file did not finish; the boot reads neither file, refuses both and does not start sshd
+       | esp: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there, so the host key and user file above may not belong together: the next boot refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | efi: BootCurrent: 0001
+       | efi: BootOrder: 0009,0001
+       | efi: Boot000E* SLM-OS NVMe
+       | ssh-call
+       | ssh-call
+       | fsck
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | mount ro=1
+       | umount
+  ok   the damaged key differs from the good one (one bit of byte 60)
+  ok   --ssh-state: a damaged host key refused on the host (exit 7), board not contacted
+  ok   --ssh-state: a truncated host key refused on the host (exit 7), board not contacted
+  ok   --ssh-state: an oversized user file refused on the host (exit 7), board not contacted
+  FAIL --ssh-state: SSH_STATE_UNCHECKED=1
+       | /tmp/tmp.3u62NUp6Kn/flip/host_ed25519_key: REFUSED: SHA-256 mismatch (damaged)
+       | /tmp/tmp.3u62NUp6Kn/flip/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: SSH_STATE_UNCHECKED=1: copying a file the boot will refuse (refusal test only)
+       | ssh-state: host_ed25519_key REFUSED: SHA-256 mismatch (damaged)
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=81109a771575cb58
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.UzAN9VArsw
+       | scp-call
+       | scp-dir 700 slmos-ssh.UzAN9VArsw
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state: dirty FAT stops the write and the staged copies are deleted
+  ok   --ssh-state: a missing ESP node (exit 5) leaves no staged copy
+  ok   --ssh-state: a connection lost after the upload (exit 255) leaves nothing staged
+  ok   --ssh-state: each run stages under a new directory name
+  ok   --ssh-state: a failed upload of the second file leaves the first not staged
+  ok   --ssh-state: when the board cannot be reached for the delete, the run fails and names the staging directory
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.reGtYETl09
+       | scp-call
+       | scp-dir 700 slmos-ssh.reGtYETl09
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state: a directory in place of the key file is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a dangling link in place of the key file is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a dangling link in place of the user file is refused (exit 2), board not contacted, its files kept
+  ok   --ssh-state: a key file without read permission is refused (exit 2), board not contacted, its files kept
+  FAIL --ssh-state: link to a good key file
+       | /tmp/tmp.3u62NUp6Kn/linked/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/linked/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.U7PYmT64Rp
+       | scp-call
+       | scp-dir 700 slmos-ssh.U7PYmT64Rp
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.kmaYQHGdNM
+       | scp-call
+       | scp-dir 700 slmos-ssh.kmaYQHGdNM
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: replace through temporary names
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd                sha256=125e67e3f4db7456
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.1IpBZV5wWI
+       | scp-call
+       | scp-dir 700 slmos-ssh.1IpBZV5wWI
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+/tmp/tmp.3u62NUp6Kn:
+total 1176
+drwx------    17 <user> <user>    4096 Dec 27 03:39 .
+drwxrwxrwt 19399 root root 1069056 Dec 27 03:39 ..
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 big
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 bin
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 dangle
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 dangle2
+prw-rw-r--     1 <user> <user>       0 Dec 27 03:39 drop
+-rw-rw-r--     1 <user> <user>      37 Dec 27 03:39 entries
+drwxrwxr-x     4 <user> <user>    4096 Dec 27 03:39 esp
+drwxrwxr-x     3 <user> <user>    4096 Dec 27 03:39 esp-stale
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 flip
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:39 fsck_count
+drwxrwxr-x     3 <user> <user>    4096 Dec 27 03:39 keydir
+-rw-rw-r--     1 <user> <user>     129 Dec 27 03:39 keygen.out
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 keyonly
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 linked
+-rw-rw-r--     1 <user> <user>     637 Dec 27 03:39 log
+-rw-rw-r--     1 <user> <user>      72 Dec 27 03:39 mz-only.bin
+-rw-rw-r--     1 <user> <user>      75 Dec 27 03:39 new.efi
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 noread
+-rw-rw-r--     1 <user> <user>       0 Dec 27 03:39 nvme0n1p2
+-rw-rw-r--     1 <user> <user>      75 Dec 27 03:39 old.efi
+-rw-rw-r--     1 <user> <user>    1377 Dec 27 03:39 out
+-rw-rw-r--     1 <user> <user>     102 Dec 27 03:39 payload
+-rw-rw-r--     1 <user> <user>      15 Dec 27 03:39 pw
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 rtmp
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:39 scp_count
+-rw-rw-r--     1 <user> <user>     440 Dec 27 03:39 scpshim
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 short
+-rw-rw-r--     1 <user> <user>       3 Dec 27 03:39 sleeps
+-rw-rw-r--     1 <user> <user>     654 Dec 27 03:39 sshshim
+drwx------     2 <user> <user>    4096 Dec 27 03:39 sshstate
+drwx------     2 <user> <user>    4096 Dec 27 03:39 state2
+-rw-rw-r--     1 <user> <user>       3 Dec 27 03:39 sync_count
+-rw-rw-r--     1 <user> <user>       8 Dec 27 03:39 text.bin
+
+/tmp/tmp.3u62NUp6Kn/esp/slmos/ssh:
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  145 Dec 27 03:39 passwd
+  ok   --ssh-state: the rename is mv -fT (never into a directory)
+  ok   install marker: the script, boot_ssh.h and the EFI stub use the same name
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.kt9k7k6jdA
+       | scp-call
+       | scp-dir 700 slmos-ssh.kt9k7k6jdA
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state cut at temp (rc=11)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | SSH_STATE_TEST_CUT=temp: stopping here as a power cut would (testing only); nothing is tidied
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd.new            sha256=125e67e3f4db7456
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | ssh-state: (test cut: nothing was tidied; marker present)
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.4qFtFJC4US
+       | scp-call
+       | scp-dir 700 slmos-ssh.4qFtFJC4US
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | sync
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | mount ro=1
+       | umount
+       | ssh-call
+total 28
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key.new
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:39 passwd
+-rw------- 1 <user> <user>  145 Dec 27 03:39 passwd.new
+  FAIL --check after a cut at temp (rc=0)
+       | esp: fsck clean; fresh mount, caches dropped
+       | esp:   SLMOS.efi                 1  d203f1dc51043a31
+       | esp:   slmos/ssh/host_ed25519_key      112  9bfc727ded3ece1a  fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | esp:   slmos/ssh/host_ed25519_key.new    112  bdf6be61ef3cfc91  temporary file of an install that did not finish; the boot never reads it
+       | esp:   slmos/ssh/installing             97  9fb3d32e783299f1  INSTALL MARKER: an install of the host key and user file did not finish; the boot reads neither file, refuses both and does not start sshd
+       | esp:   slmos/ssh/passwd                146  76b5845cc657200f  users: tester (line shape checked; cost values and repeated names are not checked here)
+       | esp:   slmos/ssh/passwd.new            145  125e67e3f4db7456  temporary file of an install that did not finish; the boot never reads it
+       | esp: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there, so the host key and user file above may not belong together: the next boot refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | efi: BootCurrent: 0001
+       | efi: BootOrder: 0009,0001
+       | efi: Boot000E* SLM-OS NVMe
+       | ssh-call
+       | ssh-call
+       | fsck
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | mount ro=1
+       | umount
+  FAIL --ssh-state after a cut at temp: second run
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd                sha256=125e67e3f4db7456
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.1maJs05eLL
+       | scp-call
+       | scp-dir 700 slmos-ssh.1maJs05eLL
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  145 Dec 27 03:39 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.jn3ooT3VrC
+       | scp-call
+       | scp-dir 700 slmos-ssh.jn3ooT3VrC
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state cut at marker (exit 11): K=sd P=sd K.new=s2 P.new=s2 marker=M, nothing tidied, no staged copy
+  ok   --check after a cut at marker: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there
+  FAIL --ssh-state after a cut at marker: second run
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd                sha256=125e67e3f4db7456
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.PpV3OyOx7w
+       | scp-call
+       | scp-dir 700 slmos-ssh.PpV3OyOx7w
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  145 Dec 27 03:39 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZcANLqd2M0
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZcANLqd2M0
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state cut at change1 (exit 11): K=s2 P=sd K.new=- P.new=s2 marker=M, nothing tidied, no staged copy
+  ok   --check after a cut at change1: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there
+  FAIL --ssh-state after a cut at change1: second run
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd                sha256=125e67e3f4db7456
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.8lI0lBcbxC
+       | scp-call
+       | scp-dir 700 slmos-ssh.8lI0lBcbxC
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  145 Dec 27 03:39 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.RMzEdAkigm
+       | scp-call
+       | scp-dir 700 slmos-ssh.RMzEdAkigm
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state cut at changes (exit 11): K=s2 P=s2 K.new=- P.new=- marker=M, nothing tidied, no staged copy
+  ok   --check after a cut at changes: WARNING PARTIAL_INSTALL: slmos/ssh/installing is there
+  FAIL --ssh-state after a cut at changes: second run
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd                sha256=125e67e3f4db7456
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.UuAcI9vN3S
+       | scp-call
+       | scp-dir 700 slmos-ssh.UuAcI9vN3S
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  145 Dec 27 03:39 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.KDsgu84UUO
+       | scp-call
+       | scp-dir 700 slmos-ssh.KDsgu84UUO
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --check: the marker and a .new file are listed for what they are, the files in use as usual
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.KwtJCtonUy
+       | scp-call
+       | scp-dir 700 slmos-ssh.KwtJCtonUy
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state-clear after a cut at change1
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | esp: slmos/ssh kept: it holds other files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      absent
+       |   slmos/ssh/passwd                absent
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+total 12
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.hzR0JPiiiR
+       | scp-call
+       | scp-dir 700 slmos-ssh.hzR0JPiiiR
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state: a failed run over an earlier unfinished install keeps the marker (exit 9, PARTIAL_INSTALL)
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.IJ9FuP7uhk
+       | scp-call
+       | scp-dir 700 slmos-ssh.IJ9FuP7uhk
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state, S1: writing passwd.new fails (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step temp). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.BW3dUlTZDT
+       | scp-call
+       | scp-dir 700 slmos-ssh.BW3dUlTZDT
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | cp-failed
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:39 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.f7aKJOMhDq
+       | scp-call
+       | scp-dir 700 slmos-ssh.f7aKJOMhDq
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state, S1: the sync of the temporaries fails (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step temp). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.m4zgXfVg3J
+       | scp-call
+       | scp-dir 700 slmos-ssh.m4zgXfVg3J
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | sync-failed
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:39 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.m1EDDLj9EN
+       | scp-call
+       | scp-dir 700 slmos-ssh.m1EDDLj9EN
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state, S1 fails and its temporary cannot be removed (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step temp). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.F5n8fpZA1V
+       | scp-call
+       | scp-dir 700 slmos-ssh.F5n8fpZA1V
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | cp-failed
+       | umount
+       | mount ro=0
+       | rm-failed
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 24
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key.new
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:39 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZUhITiTVOp
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZUhITiTVOp
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state, S2: the sync of the marker fails (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step marker). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.bR2a9Hxelc
+       | scp-call
+       | scp-dir 700 slmos-ssh.bR2a9Hxelc
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | sync-failed
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:39 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.4HABv75fZQ
+       | scp-call
+       | scp-dir 700 slmos-ssh.4HABv75fZQ
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state, S2 fails and the marker cannot be removed: exit 9, K=sd P=sd K.new=- P.new=- marker=M
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.UB7B83Flme
+       | scp-call
+       | scp-dir 700 slmos-ssh.UB7B83Flme
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state, S1: fsck fails after the temporaries (nothing removed) (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | fsck.vfat -n reports errors on /tmp/tmp.3u62NUp6Kn/nvme0n1p2 AFTER the temporary files were written (step S1; the files in use were not changed)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd.new            sha256=125e67e3f4db7456
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step temp). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.YsbIzxlPNt
+       | scp-call
+       | scp-dir 700 slmos-ssh.YsbIzxlPNt
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | fsck
+       | mount ro=1
+       | umount
+       | ssh-call
+total 28
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key.new
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:39 passwd
+-rw------- 1 <user> <user>  145 Dec 27 03:39 passwd.new
+  ok   --ssh-state, S1 fsck error: no write to the ESP after the failed fsck
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.P8LnuKGtSG
+       | scp-call
+       | scp-dir 700 slmos-ssh.P8LnuKGtSG
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state, S2: fsck fails after the marker (nothing removed): exit 9, K=sd P=sd K.new=s2 P.new=s2 marker=M
+  ok   --ssh-state, S2 fsck error: no write to the ESP after the failed fsck
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.G6f2IQ35xa
+       | scp-call
+       | scp-dir 700 slmos-ssh.G6f2IQ35xa
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: connection lost during S3 (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.ezUkl6xD7Z
+       | scp-call
+       | scp-dir 700 slmos-ssh.ezUkl6xD7Z
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+/tmp/tmp.3u62NUp6Kn:
+total 1176
+drwx------    17 <user> <user>    4096 Dec 27 03:40 .
+drwxrwxrwt 19399 root root 1069056 Dec 27 03:40 ..
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 big
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 bin
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 dangle
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 dangle2
+prw-rw-r--     1 <user> <user>       0 Dec 27 03:40 drop
+-rw-rw-r--     1 <user> <user>      37 Dec 27 03:39 entries
+drwxrwxr-x     4 <user> <user>    4096 Dec 27 03:39 esp
+drwxrwxr-x     3 <user> <user>    4096 Dec 27 03:39 esp-stale
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 flip
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:40 fsck_count
+drwxrwxr-x     3 <user> <user>    4096 Dec 27 03:39 keydir
+-rw-rw-r--     1 <user> <user>     129 Dec 27 03:39 keygen.out
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 keyonly
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 linked
+-rw-rw-r--     1 <user> <user>     518 Dec 27 03:40 log
+-rw-rw-r--     1 <user> <user>      72 Dec 27 03:39 mz-only.bin
+-rw-rw-r--     1 <user> <user>      75 Dec 27 03:39 new.efi
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 noread
+-rw-rw-r--     1 <user> <user>       0 Dec 27 03:39 nvme0n1p2
+-rw-rw-r--     1 <user> <user>      75 Dec 27 03:39 old.efi
+-rw-rw-r--     1 <user> <user>     560 Dec 27 03:39 out
+-rw-rw-r--     1 <user> <user>     102 Dec 27 03:39 payload
+-rw-rw-r--     1 <user> <user>      15 Dec 27 03:39 pw
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 rtmp
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:39 scp_count
+-rw-rw-r--     1 <user> <user>     440 Dec 27 03:39 scpshim
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 short
+-rw-rw-r--     1 <user> <user>       3 Dec 27 03:39 sleeps
+-rw-rw-r--     1 <user> <user>     654 Dec 27 03:39 sshshim
+drwx------     2 <user> <user>    4096 Dec 27 03:39 sshstate
+drwx------     2 <user> <user>    4096 Dec 27 03:39 state2
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:40 sync_count
+-rw-rw-r--     1 <user> <user>       8 Dec 27 03:39 text.bin
+
+/tmp/tmp.3u62NUp6Kn/esp/slmos/ssh:
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:39 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:39 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:39 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:39 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:39 passwd
+
+/tmp/tmp.3u62NUp6Kn/rtmp:
+total 12
+drwxrwxr-x  2 <user> <user> 4096 Dec 27 03:39 .
+drwx------ 17 <user> <user> 4096 Dec 27 03:40 ..
+-rw-rw-r--  1 <user> <user>   75 Dec 27 03:39 slmos-esp-put.bin
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.crcvoESjs9
+       | scp-call
+       | scp-dir 700 slmos-ssh.crcvoESjs9
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: connection lost in S2 (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.KD04vEihCX
+       | scp-call
+       | scp-dir 700 slmos-ssh.KD04vEihCX
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+/tmp/tmp.3u62NUp6Kn:
+total 1176
+drwx------    17 <user> <user>    4096 Dec 27 03:40 .
+drwxrwxrwt 19399 root root 1069056 Dec 27 03:40 ..
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 big
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 bin
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 dangle
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 dangle2
+prw-rw-r--     1 <user> <user>       0 Dec 27 03:40 drop
+-rw-rw-r--     1 <user> <user>      37 Dec 27 03:40 entries
+drwxrwxr-x     4 <user> <user>    4096 Dec 27 03:40 esp
+drwxrwxr-x     3 <user> <user>    4096 Dec 27 03:40 esp-stale
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 flip
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:40 fsck_count
+drwxrwxr-x     3 <user> <user>    4096 Dec 27 03:39 keydir
+-rw-rw-r--     1 <user> <user>     129 Dec 27 03:39 keygen.out
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 keyonly
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 linked
+-rw-rw-r--     1 <user> <user>     417 Dec 27 03:40 log
+-rw-rw-r--     1 <user> <user>      72 Dec 27 03:39 mz-only.bin
+-rw-rw-r--     1 <user> <user>      75 Dec 27 03:39 new.efi
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 noread
+-rw-rw-r--     1 <user> <user>       0 Dec 27 03:39 nvme0n1p2
+-rw-rw-r--     1 <user> <user>      75 Dec 27 03:39 old.efi
+-rw-rw-r--     1 <user> <user>     455 Dec 27 03:40 out
+-rw-rw-r--     1 <user> <user>     102 Dec 27 03:39 payload
+-rw-rw-r--     1 <user> <user>      15 Dec 27 03:39 pw
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:40 rtmp
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:40 scp_count
+-rw-rw-r--     1 <user> <user>     440 Dec 27 03:39 scpshim
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 short
+-rw-rw-r--     1 <user> <user>       3 Dec 27 03:39 sleeps
+-rw-rw-r--     1 <user> <user>     654 Dec 27 03:39 sshshim
+drwx------     2 <user> <user>    4096 Dec 27 03:39 sshstate
+drwx------     2 <user> <user>    4096 Dec 27 03:39 state2
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:40 sync_count
+-rw-rw-r--     1 <user> <user>       8 Dec 27 03:39 text.bin
+
+/tmp/tmp.3u62NUp6Kn/esp/slmos/ssh:
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:40 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:40 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:40 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:40 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:40 passwd
+
+/tmp/tmp.3u62NUp6Kn/rtmp:
+total 12
+drwxrwxr-x  2 <user> <user> 4096 Dec 27 03:40 .
+drwx------ 17 <user> <user> 4096 Dec 27 03:40 ..
+-rw-rw-r--  1 <user> <user>   75 Dec 27 03:39 slmos-esp-put.bin
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.RJtI1pS9Fv
+       | scp-call
+       | scp-dir 700 slmos-ssh.RJtI1pS9Fv
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: connection lost after the last check (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.223xMVp43c
+       | scp-call
+       | scp-dir 700 slmos-ssh.223xMVp43c
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+/tmp/tmp.3u62NUp6Kn:
+total 1176
+drwx------    17 <user> <user>    4096 Dec 27 03:40 .
+drwxrwxrwt 19400 root root 1069056 Dec 27 03:40 ..
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 big
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 bin
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 dangle
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 dangle2
+prw-rw-r--     1 <user> <user>       0 Dec 27 03:40 drop
+-rw-rw-r--     1 <user> <user>      37 Dec 27 03:40 entries
+drwxrwxr-x     4 <user> <user>    4096 Dec 27 03:40 esp
+drwxrwxr-x     3 <user> <user>    4096 Dec 27 03:40 esp-stale
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 flip
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:40 fsck_count
+drwxrwxr-x     3 <user> <user>    4096 Dec 27 03:39 keydir
+-rw-rw-r--     1 <user> <user>     129 Dec 27 03:39 keygen.out
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 keyonly
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 linked
+-rw-rw-r--     1 <user> <user>     518 Dec 27 03:40 log
+-rw-rw-r--     1 <user> <user>      72 Dec 27 03:39 mz-only.bin
+-rw-rw-r--     1 <user> <user>      75 Dec 27 03:39 new.efi
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 noread
+-rw-rw-r--     1 <user> <user>       0 Dec 27 03:39 nvme0n1p2
+-rw-rw-r--     1 <user> <user>      75 Dec 27 03:39 old.efi
+-rw-rw-r--     1 <user> <user>     560 Dec 27 03:40 out
+-rw-rw-r--     1 <user> <user>     102 Dec 27 03:39 payload
+-rw-rw-r--     1 <user> <user>      15 Dec 27 03:39 pw
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:40 rtmp
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:40 scp_count
+-rw-rw-r--     1 <user> <user>     440 Dec 27 03:39 scpshim
+drwxrwxr-x     2 <user> <user>    4096 Dec 27 03:39 short
+-rw-rw-r--     1 <user> <user>       3 Dec 27 03:39 sleeps
+-rw-rw-r--     1 <user> <user>     654 Dec 27 03:39 sshshim
+drwx------     2 <user> <user>    4096 Dec 27 03:39 sshstate
+drwx------     2 <user> <user>    4096 Dec 27 03:39 state2
+-rw-rw-r--     1 <user> <user>       2 Dec 27 03:40 sync_count
+-rw-rw-r--     1 <user> <user>       8 Dec 27 03:39 text.bin
+
+/tmp/tmp.3u62NUp6Kn/esp/slmos/ssh:
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:40 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:40 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:40 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:40 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:40 passwd
+
+/tmp/tmp.3u62NUp6Kn/rtmp:
+total 12
+drwxrwxr-x  2 <user> <user> 4096 Dec 27 03:40 .
+drwx------ 17 <user> <user> 4096 Dec 27 03:40 ..
+-rw-rw-r--  1 <user> <user>   75 Dec 27 03:39 slmos-esp-put.bin
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.vGdl5RmDfO
+       | scp-call
+       | scp-dir 700 slmos-ssh.vGdl5RmDfO
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state, S3: the first rename fails: exit 9, K=sd P=sd K.new=s2 P.new=s2 marker=M
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.89my0MA4T4
+       | scp-call
+       | scp-dir 700 slmos-ssh.89my0MA4T4
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state, S3: the second rename fails (one new, one old file): exit 9, K=s2 P=sd K.new=- P.new=s2 marker=M
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZymhSNVA26
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZymhSNVA26
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state, S3: fsck fails after the renames: exit 9, K=s2 P=s2 K.new=- P.new=- marker=M
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.Yh0cqpSW3O
+       | scp-call
+       | scp-dir 700 slmos-ssh.Yh0cqpSW3O
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state, S4: the marker cannot be removed: exit 9, K=s2 P=s2 K.new=- P.new=- marker=M
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.JPSqkHXgWd
+       | scp-call
+       | scp-dir 700 slmos-ssh.JPSqkHXgWd
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state, S4: fsck fails after the marker is removed (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | fsck.vfat -n reports errors on /tmp/tmp.3u62NUp6Kn/nvme0n1p2 AFTER the install marker was removed (step S4)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd                sha256=125e67e3f4db7456
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.bZxaXwk9q7
+       | scp-call
+       | scp-dir 700 slmos-ssh.bZxaXwk9q7
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | fsck
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:40 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:40 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:40 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:40 installing
+-rw------- 1 <user> <user>  145 Dec 27 03:40 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.JXwCdEJfn9
+       | scp-call
+       | scp-dir 700 slmos-ssh.JXwCdEJfn9
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state: a failed second rename lists the exact files left (new key, old user file, marker)
+  FAIL --ssh-state: run after a failed second rename
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd                sha256=125e67e3f4db7456
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.EVCHv56jjU
+       | scp-call
+       | scp-dir 700 slmos-ssh.EVCHv56jjU
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.BgkHOUsClq
+       | scp-call
+       | scp-dir 700 slmos-ssh.BgkHOUsClq
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --ssh-state-clear: a failed delete (key gone, user file left) ends PARTIAL_INSTALL with the marker in place
+  FAIL --ssh-state-clear: second run
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | esp: slmos/ssh kept: it holds other files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      absent
+       |   slmos/ssh/passwd                absent
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+  FAIL --ssh-state-clear with no slmos/ssh
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | esp: slmos/ssh kept: it holds other files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      absent
+       |   slmos/ssh/passwd                absent
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZOnjlEcUK9
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZOnjlEcUK9
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   preflight: a directory named passwd stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.nGuPCRYExs
+       | scp-call
+       | scp-dir 700 slmos-ssh.nGuPCRYExs
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   preflight: a directory named host_ed25519_key.new stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.A0AkxKMTc9
+       | scp-call
+       | scp-dir 700 slmos-ssh.A0AkxKMTc9
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+mkdir: cannot create directory ‘slmos/ssh/installing’: File exists
+  FAIL preflight: a directory named installing (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd                sha256=125e67e3f4db7456
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.KYpbzKAoJK
+       | scp-call
+       | scp-dir 700 slmos-ssh.KYpbzKAoJK
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.JgJdX8NlQW
+       | scp-call
+       | scp-dir 700 slmos-ssh.JgJdX8NlQW
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   preflight: a file named slmos/ssh stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.mIa8sWJcFj
+       | scp-call
+       | scp-dir 700 slmos-ssh.mIa8sWJcFj
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   preflight: a directory named passwd (--ssh-state-clear) stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.Xj3QR54AcN
+       | scp-call
+       | scp-dir 700 slmos-ssh.Xj3QR54AcN
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   preflight: a link named passwd.new stops the run (exit 10, SSH_STATE_BAD_ESP) before any write
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZnBBe0vaZX
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZnBBe0vaZX
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: staging mismatch at upload 1 (rc=8)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | STAGING_MISMATCH: the copy of slmos/ssh/host_ed25519_key that reached the board (sha256 7fc9629f6df8b0e2) is not the file the host checked (bdf6be61ef3cfc91). The ESP was not mounted for writing: nothing on it changed
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.8VUJfyJv2m
+       | scp-corrupted
+       | scp-call
+       | scp-dir 700 slmos-ssh.8VUJfyJv2m
+       | ssh-call
+       | fsck
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:40 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:40 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:40 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:40 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:40 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZsVGP1Q4Jl
+       | scp-call
+       | scp-dir 700 slmos-ssh.ZsVGP1Q4Jl
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: staging mismatch at upload 2 (rc=8)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | STAGING_MISMATCH: the copy of slmos/ssh/passwd that reached the board (sha256 592490992d80ce90) is not the file the host checked (125e67e3f4db7456). The ESP was not mounted for writing: nothing on it changed
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.89wyu8o8nR
+       | scp-call
+       | scp-dir 700 slmos-ssh.89wyu8o8nR
+       | scp-corrupted
+       | ssh-call
+       | fsck
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:40 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:40 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:40 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:40 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:40 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.62wP3xjORh
+       | scp-call
+       | scp-dir 700 slmos-ssh.62wP3xjORh
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: source changed during the wait (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state3/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state3/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing was already there (an earlier install did not finish); finishing with this one
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=bdf6be61ef3cfc91
+       |   slmos/ssh/passwd                sha256=125e67e3f4db7456
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.QINqZew04j
+       | scp-call
+       | scp-dir 700 slmos-ssh.QINqZew04j
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:40 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:40 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:40 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:40 installing
+-rw------- 1 <user> <user>  145 Dec 27 03:40 passwd
+  FAIL --ssh-state: could not install the working files
+       | /tmp/tmp.3u62NUp6Kn/sshstate/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/sshstate/passwd: ok, user file, 1 user(s): tester
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 1 user(s): tester
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.3JJDpY5xC9
+       | scp-call
+       | scp-dir 700 slmos-ssh.3JJDpY5xC9
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  FAIL --ssh-state: lost write of the temporary files (rc=9)
+       | /tmp/tmp.3u62NUp6Kn/state2/host_ed25519_key: ok, host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | /tmp/tmp.3u62NUp6Kn/state2/passwd: ok, user file, 1 user(s): other
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:+8k/5v1enUIDTrOYJYJ1CEkRUaIRKwYzbpqMY+M9dhs
+       | ssh-state: passwd           user file, 1 user(s): other
+       | checksum mismatch on ESP for the temporary file(s) slmos/ssh/host_ed25519_key.new (absent, expected bdf6be61ef3cfc91) slmos/ssh/passwd.new (absent, expected 125e67e3f4db7456) (fresh mount, step S1). The files in use were not changed
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=76b5845cc657200f
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step temp). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.72AfefNjUy
+       | scp-call
+       | scp-dir 700 slmos-ssh.72AfefNjUy
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+total 20
+drwxrwxr-x 2 <user> <user> 4096 Dec 27 03:40 .
+drwxrwxr-x 3 <user> <user> 4096 Dec 27 03:40 ..
+-rw------- 1 <user> <user>  112 Dec 27 03:40 host_ed25519_key
+-rw-rw-r-- 1 <user> <user>   97 Dec 27 03:40 installing
+-rw------- 1 <user> <user>  146 Dec 27 03:40 passwd
+  ok   deploy: a damaged staged image stops the run (exit 8) before any write, no BootNext
+  FAIL --ssh-state: comment-only user file
+       | /tmp/tmp.3u62NUp6Kn/nousers/host_ed25519_key: ok, host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | /tmp/tmp.3u62NUp6Kn/nousers/passwd: ok, user file, 0 user(s): -
+       | ssh-state: host_ed25519_key host key, fingerprint SHA256:IR//gWF308BqsRNPKLQ/tjLkqhKqVCrJFaGRxD0J/cY
+       | ssh-state: passwd           user file, 0 user(s): -
+       | esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+       | esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+       | the ESP does not hold what step S4 left: slmos/ssh/installing (still there) (fresh mount)
+       | ssh-state: on the ESP now (fresh read-only mount):
+       |   slmos/ssh/host_ed25519_key      sha256=9bfc727ded3ece1a
+       |   slmos/ssh/passwd                sha256=53f66eaf95be2e18
+       |   slmos/ssh/host_ed25519_key.new  absent
+       |   slmos/ssh/passwd.new            absent
+       |   slmos/ssh/installing            sha256=9fb3d32e783299f1
+       | PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step commit). The install marker slmos/ssh/installing is present on the ESP: while it is there the next boot reads neither file, refuses both and does not start sshd. Finish with --ssh-state <dir>, or remove everything with --ssh-state-clear
+       | ssh-call
+       | ssh-call
+       | scp-call
+       | scp-dir 700 slmos-ssh.dVkvH76A6L
+       | scp-call
+       | scp-dir 700 slmos-ssh.dVkvH76A6L
+       | ssh-call
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=0
+       | sync
+       | umount
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | fsck
+       | mount ro=1
+       | umount
+       | mount ro=1
+       | umount
+       | ssh-call
+  ok   --check: a comment-only user file is listed as no users, exit 0, and the listing goes on to the boot variables
+  ok   --put beside slmos/ssh: written, and its staging directory is kept
+  ok   --put: a damaged staged copy stops the run (exit 8) before any write
+  ok   usage error refused: --put into slmos/ssh (exit 2, nothing touched)
+  ok   usage error refused: --put into SLMOS/SSH (case) (exit 2, nothing touched)
+  ok   usage error refused: --put of the install marker (exit 2, nothing touched)
+  ok   usage error refused: --rm in slmos/ssh (exit 2, nothing touched)
+  ok   usage error refused: --rm of the install marker (exit 2, nothing touched)
+  ok   usage error refused: --rm of slmos/ssh itself (exit 2, nothing touched)
+  ok   usage error refused: --rm with a '.' component (exit 2, nothing touched)
+  ok   usage error refused: --put with leading './' twice (exit 2, nothing touched)
+  ok   usage error refused: --put with a trailing dot on a component (exit 2, nothing touched)
+  ok   usage error refused: --rm with a trailing space on a component (exit 2, nothing touched)
+  ok   usage error refused: --rm with dots and case (exit 2, nothing touched)
+  ok   --put into slmos/sshd (another directory) is allowed
+  ok   usage error refused: --ssh-state with an empty directory (exit 2, nothing touched)
+  ok   usage error refused: --ssh-state with no directory (exit 2, nothing touched)
+  ok   usage error refused: --ssh-state with a missing directory (exit 2, nothing touched)
+  ok   usage error refused: --ssh-state --no-reboot (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--ssh-state-clear) (exit 2, nothing touched)
+  ok   board waits default to 1 s (ESP wait step, reboot delay)
+test-jetson-uefi-deploy: 68 FAILED
+exit status 1
+2026-12-27T11:40:24Z

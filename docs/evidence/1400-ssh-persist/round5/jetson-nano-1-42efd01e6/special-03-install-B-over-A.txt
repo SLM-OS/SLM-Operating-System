@@ -1,0 +1,20 @@
+start: 2026-12-28T00:52:35Z  head: 42efd01e6
+$ scripts/jetson-uefi-deploy.sh --ssh-state 192.168.4.100 <scratch>/r5secret/stateB
+<scratch>/r5secret/stateB/host_ed25519_key: ok, host key, fingerprint SHA256:f2ArWqnKC5WQ5AUH5uCQDgKzAmEIDb67GqDqNBG2ZXc
+<scratch>/r5secret/stateB/passwd: ok, user file, 1 user(s): r5test1400
+ssh-state: host_ed25519_key host key, fingerprint SHA256:f2ArWqnKC5WQ5AUH5uCQDgKzAmEIDb67GqDqNBG2ZXc
+ssh-state: passwd           user file, 1 user(s): r5test1400
+esp: host key on the board now:  fingerprint SHA256:2WHfO9LGrsfwPvfYbG2Esb+lV79BHaL/JElLWVxstJ0 (file sha256 bb29b1c16c2283d3)
+esp: host key after this run:    fingerprint SHA256:f2ArWqnKC5WQ5AUH5uCQDgKzAmEIDb67GqDqNBG2ZXc (file sha256 eae1c3560eba9f24)
+esp: NOTE: the host key CHANGES. Nothing ties a state directory to a board: if the directory given was made for another board, this board gets that board's key and users; put this board's own directory back with --ssh-state. SSH clients that know the old key will refuse the new one
+esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+esp: slmos/ssh/host_ed25519_key sha256=eae1c3560eba9f24 (fresh mount, caches dropped)
+esp: slmos/ssh/host_ed25519_key renamed over the file in use: was bb29b1c16c2283d3, now eae1c3560eba9f24
+esp: slmos/ssh/passwd sha256=53c2822c71f35952 (fresh mount, caches dropped)
+esp: slmos/ssh/passwd renamed over the file in use: was fe9322c3a7e31b6c, now 53c2822c71f35952
+esp: no temporary file and no install marker in slmos/ssh (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle
+exit status 0
+end: 2026-12-28T00:52:40Z

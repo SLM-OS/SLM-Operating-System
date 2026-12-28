@@ -1,0 +1,12 @@
+diff --git a/kernel/arch/arm64/efi_stub.c b/kernel/arch/arm64/efi_stub.c
+index 8d4e58ab9..d0a34d9f6 100644
+--- a/kernel/arch/arm64/efi_stub.c
++++ b/kernel/arch/arm64/efi_stub.c
+@@ -758,7 +758,6 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
+      * models, in case the firmware's file driver allocated for the reads.
+      * Nothing in it can stop the boot (efi_ssh.c).
+      */
+-    efi_ssh_load(sys_table, &slmos_boot_ssh);
+ #endif
+ 
+     bs->free_pool(map);

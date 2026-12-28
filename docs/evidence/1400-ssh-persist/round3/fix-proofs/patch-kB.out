@@ -1,0 +1,11 @@
+patching file kernel/arch/arm64/efi_ssh.c
+Hunk #1 succeeded at 102 (offset 4 lines).
+Hunk #2 succeeded at 123 (offset 4 lines).
+Hunk #3 succeeded at 134 (offset 4 lines).
+Hunk #4 succeeded at 204 (offset 4 lines).
+Hunk #5 succeeded at 216 (offset 4 lines).
+Hunk #6 succeeded at 252 (offset 4 lines).
+Hunk #7 FAILED at 262.
+1 out of 7 hunks FAILED -- saving rejects to file kernel/arch/arm64/efi_ssh.c.rej
+patching file kernel/src/boot_ssh.c
+Hunk #1 succeeded at 164 (offset 23 lines).

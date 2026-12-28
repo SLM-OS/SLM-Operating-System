@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 2335c7de4..5447d46e1 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -505,7 +505,7 @@ if [ "$MODE" = ssh-state ]; then
+     esac
+     for ((i = 0; i < ${#SSH_PRESENT[@]}; i++)); do
+         f=${SSH_PRESENT[i]}
+-        UPLOAD+=("$SNAP/$f" "$STAGE/$f")
++        UPLOAD+=("$SRC_DIR/$f" "$STAGE/$f")
+         OPS+=("new:$STAGE/$f:$SSH_DIR/$f:${SSH_SUMS[i]}")
+     done
+     for f in "${SSH_ABSENT[@]}"; do

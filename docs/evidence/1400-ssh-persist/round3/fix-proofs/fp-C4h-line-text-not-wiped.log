@@ -1,0 +1,17 @@
+head: 13ecd21dc4daa2cd4e003d431251d296fb32a555 (scratch worktree), mutant: fp-C4h-line-text-not-wiped.diff
+2026-12-27T07:10:29Z
+$ git diff --stat
+ kernel/net/ssh/passwd.c | 1 -
+ 1 file changed, 1 deletion(-)
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_stub_ranks_each_volume_once,test_stub_device_path_failure_is_not_absent,test_active_is_latched_not_read_from_the_record,test_envelope_wipes_its_hash_context,test_users_stack_copies_are_wiped_on_every_path,test_users_name_grammar_matches_the_host_tool,test_users_bad_content_is_refused
+  [ITER 1/1]  [PASS] test_envelope_wipes_its_hash_context (1625 us)
+  [ITER 1/1]  [PASS] test_active_is_latched_not_read_from_the_record (350 us)
+  [ITER 1/1]  [PASS] test_stub_ranks_each_volume_once (2086 us)
+  [ITER 1/1]  [PASS] test_stub_device_path_failure_is_not_absent (1643 us)
+  [ITER 1/1]  [PASS] test_users_bad_content_is_refused (190099 us)
+  [ITER 1/1]  [PASS] test_users_name_grammar_matches_the_host_tool (231755 us)
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1961 - wipe count after passwd_adduser("second", "pw-two")
+  [ITER 1/1]  [FAIL] test_users_stack_copies_are_wiped_on_every_path (25994 us)
+[FAIL] 1 total failure(s)
+make exit status 2
+2026-12-27T07:15:17Z

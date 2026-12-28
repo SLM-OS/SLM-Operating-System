@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..bf9c092c9 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1374,7 +1374,7 @@ ssh_state_install() {
+     ssh_cut_here marker
+ 
+     # S3: the changes. From here nothing is tidied on a failure.
+-    ssh_phase=change
++    ssh_phase=marker
+     mount "$esp_dev" "$mnt"
+     for ((i = 0; i < ${#news[@]}; i++)); do
+         # -T: never into a directory of that name (S0 saw there is none).

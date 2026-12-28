@@ -1,0 +1,18 @@
+start: 2026-12-27T13:05:24Z  head: 31d785925
+$ env SSH_STATE_TEST_CUT=change1 scripts/jetson-uefi-deploy.sh --ssh-state 192.168.4.100 <scratch>/r4secret/stateA
+<scratch>/r4secret/stateA/host_ed25519_key: ok, host key, fingerprint SHA256:2HWJjqZSAWQpqrSGewtY4JUqJ/nqLwh7jIwaNoVAjYc
+<scratch>/r4secret/stateA/passwd: ok, user file, 1 user(s): r4test1400
+ssh-state: host_ed25519_key host key, fingerprint SHA256:2HWJjqZSAWQpqrSGewtY4JUqJ/nqLwh7jIwaNoVAjYc
+ssh-state: passwd           user file, 1 user(s): r4test1400
+esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+SSH_STATE_TEST_CUT=change1: stopping here as a power cut would (testing only); nothing is tidied
+ssh-state: on the ESP now (fresh read-only mount):
+  slmos/ssh/host_ed25519_key      sha256=85d0fcc1e759bb22
+  slmos/ssh/passwd                sha256=bf26c2b7b11e924d
+  slmos/ssh/host_ed25519_key.new  absent
+  slmos/ssh/passwd.new            sha256=604e3d5dc5507e88
+  slmos/ssh/installing            sha256=9fb3d32e783299f1
+ssh-state: (test cut: nothing was tidied; marker present)
+exit status 11
+end: 2026-12-27T13:05:28Z

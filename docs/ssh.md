@@ -32,9 +32,11 @@ SSH adds:
 - **Password authentication** against scrypt hashes in
   `/mnt/files/etc/passwd`.
 - **A server identity** (Ed25519 host key, SHA-256 fingerprint from
-  `sshd fingerprint`). On the Jetson it is not kept across reboots:
-  `/mnt/files` is a RAM disk there (#1400). On the Pi 5 it is on the SD card
-  (#1551).
+  `sshd fingerprint`). On the Pi 5 it is on the SD card (#1551). On the
+  Jetson, where `/mnt/files` is a RAM disk, the key and the users are read
+  at boot from two files on the NVMe boot partition (#1400,
+  [The host key and users on a Jetson](#the-host-key-and-users-on-a-jetson));
+  without those files the key lasts one boot.
 - **A bootstrap gate**: sshd refuses every login until at least one user
   exists.
 
@@ -100,20 +102,24 @@ connect), or sshd drops the connection.
 The console line
 `[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key`
 does not mean the key survives a reboot: "persisted" means written to that
-file system. On the Jetson that is in RAM, and the next reboot empties it; on
-the Pi 5 it is on the SD card (#1551).
+file system. On the Pi 5 it is on the SD card (#1551); on a Pi 5 or QEMU boot
+whose log says `/mnt/files is a RAM disk` the next reboot empties it. A
+Jetson never prints that line: its lines are
+`[SSHD] host key: from the boot partition (...)` or
+`[SSHD] host key: generated, for THIS BOOT ONLY (...)`
+([The host key and users on a Jetson](#the-host-key-and-users-on-a-jetson)).
 
 ### Commands
 
 | Command | Does |
 |---|---|
-| `adduser <name> <password>` | Add a user (writes `/mnt/files/etc/passwd`) |
+| `adduser <name> <password>` | Add a user (writes `/mnt/files/etc/passwd`; on a Jetson the list is in kernel memory and the change lasts until the next reboot, as for `passwd` and `deluser`: [below](#the-host-key-and-users-on-a-jetson)) |
 | `passwd <name> <new-password>` | Set a user's password; the old one is not asked for. Open sessions are not ended |
 | `deluser <name>` | Remove a user; refuses to remove the last one. Open sessions of that user are not ended (`sshd stop` ends all) |
 | `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
 | `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also disconnects every open SSH session. It does not wait for them: each session's task ends as soon as the command it runs returns, and `active=` counts it until then. `status` counts sessions (`active=`) but does not list them. To end one session, `kill` its task (`sshd-<N>` in `tasks`); `telnetd kick` covers telnet sessions only. `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
 | `sshd fingerprint` | The host key's SHA-256 fingerprint |
-| `sshd regenerate-host-key` | Make and save a new host key. Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console. If the key cannot be saved the command fails and sshd keeps the old key; if only the last sync of the rename failed, the card may already hold the new key, so the fingerprint can change at the next boot. The command also returns an error when the new key was saved but its `.pub` file was not |
+| `sshd regenerate-host-key` | Make and save a new host key (on a Jetson: a key for this boot only, nothing is saved). Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console. If the key cannot be saved the command fails and sshd keeps the old key; if only the last sync of the rename failed, the card may already hold the new key, so the fingerprint can change at the next boot. The command also returns an error when the new key was saved but its `.pub` file was not |
 
 A save that fails (card error, full disk) makes `adduser`, `passwd` and
 `deluser` return an error, and the users that were there stay (#1579). When
@@ -164,6 +170,264 @@ typed it and in any capture of that session. These commands run in any
 session, including an unauthenticated telnet session (#1518); `help passwd`
 says otherwise (#1520).
 
+### The host key and users on a Jetson
+
+A Jetson boots UEFI-direct and has no storage driver at run time (ADR 0002),
+so `/mnt/files` is a RAM disk there. Since #1400 a `NET_SSHD=ON` image does
+not keep the host key or the users on it. The EFI stub reads two files from
+the boot partition before it leaves the firmware, the way it reads models:
+
+```
+\slmos\ssh\host_ed25519_key     112 bytes
+\slmos\ssh\passwd               at most 2351 bytes (2303 bytes of user lines)
+```
+
+They are read from one volume only: the one the running image was loaded
+from (the device handle of the firmware's loaded-image protocol, then that
+device's file system). Files on any other volume are never read, whatever
+they hold: the stub does not list volumes, rank them or fall through to
+another one. That holds for each way the image is started, because each is
+a file on the volume in question: the `SLMOS.efi` entries ("SLM-OS NVMe",
+"SLM-OS Direct") and the session entry (`SESSION.efi`) load from the NVMe
+ESP, so `\slmos\ssh` on the NVMe ESP is read; QEMU's UEFI test loads the
+image from its boot disk and reads that disk's `\slmos\ssh`. (Models are
+found differently, by a search over volumes; that reader is unchanged
+here, and its handling of a failed search is #1911.)
+
+"No file" therefore means: the boot volume opened, and the firmware said
+`\slmos\ssh`, or the file in it, is not there (`[slmos] ssh: no \slmos\ssh
+on the boot volume; no host key or user file (other volumes are not
+read)`). When the firmware fails before that (the loaded-image protocol,
+the boot device's file system or its root directory cannot be opened), the
+stub prints the firmware's error and both files count as refused, not as
+absent (`[slmos] ssh: ! <call> failed, error 0x...; cannot tell whether a
+host key or user file is there: both refused`). Otherwise a firmware fault
+would quietly give the board a new host key and an empty user list. A
+`\slmos\ssh` that is there but cannot be opened refuses both files the
+same way (`[slmos] ssh: ! cannot open \slmos\ssh, error 0x...; host key
+and user file refused`), and so does a marker lookup (next paragraph) that
+fails with anything but "not found". Past that point the two files are
+handled one by one: a file that is there but cannot be opened, sized or
+read is refused by itself, and the other file is still read and judged on
+its own content. (An open that reports success without giving a file
+handle counts as such an error, recorded as `EFI_DEVICE_ERROR`.) With a
+refused key and a good user file, for example, the users are loaded and
+sshd does not start.
+
+Both files are also refused when `\slmos\ssh\installing` is there. It is
+the marker `--ssh-state` writes before it changes the files and removes
+when the change is complete, so a boot that finds it cannot know that the
+key and the user file belong together: it reads neither (`[slmos] ssh: !
+\slmos\ssh\installing is there: an install of the host key and user file
+was not finished; neither is read, both refused`), sshd does not start,
+and running `--ssh-state` or `--ssh-state-clear` again ends that state
+([what an interrupted install leaves](deploy/jetson-uefi-direct.md#what-an-interrupted-install-leaves)).
+
+**Making and installing them** is done on the host; SLM-OS never writes
+them:
+
+```bash
+scripts/slmos-ssh-state.py keygen  ~/slmos-ssh/jetson-nano-2     # prints the fingerprint
+scripts/slmos-ssh-state.py adduser ~/slmos-ssh/jetson-nano-2 root   # asks for the password twice
+scripts/jetson-uefi-deploy.sh --ssh-state <board-ip> ~/slmos-ssh/jetson-nano-2
+```
+
+`slmos-ssh-state.py` also has `passwd`, `deluser`, `show` (fingerprint and
+user names) and `check` (would the boot accept these files). The directory
+holds a private key and password hashes: the tool makes it mode 0700 and the
+files 0600, refuses to write into an existing directory that other users
+can read or enter (`chmod 700` it first), and it stays out of git.
+`--ssh-state` runs from the board's SD
+Linux like every other write to the NVMe ESP. It first copies both files
+into a private directory on the host and works from that snapshot only:
+what was checked is what is uploaded, even if the directory changes while
+the script waits for the board. Before the ESP is mounted for writing, the
+sha256 of every staged file on the board is compared with the snapshot's;
+a difference stops the run with `STAGING_MISMATCH` (exit 8) and nothing on
+the ESP has changed. The two files are then installed as a pair: each is
+written under a temporary name (`<name>.new`), flushed and read back from
+a fresh read-only mount; the marker `installing` is written and flushed;
+the temporary files are renamed over the files in use; the marker is
+removed. Where the marker is left and where it is not:
+
+- a run that fails before the marker step leaves the files in use as they
+  were, writes no marker, and removes its temporary files (exit 1; a
+  failure of the check before the first write is exit 10);
+- a run that fails in the marker step, before any file in use has
+  changed, removes the marker it wrote and its temporary files, and
+  ends with exit 1 once a fresh mount shows them gone. The marker stays
+  (`PARTIAL_INSTALL`, exit 9) when that removal or its flush fails, and
+  when the marker was already there from an earlier install: a run never
+  removes a marker it did not write before it has finished the install;
+- a run that fails or is cut off after the first rename leaves the marker,
+  and nothing is tidied (`PARTIAL_INSTALL`, exit 9). The files in use are
+  read back from a fresh mount and compared with the checked files before
+  the marker is removed, so a wrong file found there keeps the marker;
+- a run that fails while it removes the marker may leave it or not
+  (exit 9); without it the new pair is complete and the boot uses it.
+
+While the marker is there the next boot refuses both files instead of
+using one old and one new one. The table of every case is in
+[the deploy guide](deploy/jetson-uefi-direct.md#what-an-interrupted-install-leaves).
+A name on the ESP counts as absent only when a listing of its directory
+succeeded and lacks the name; a lookup that fails stops the run with an
+error and is never read as "not there". Before the marker is written the
+script prints the fingerprint of the host key on the board and of the one
+it installs (`esp: host key on the board now: ...`, `esp: host key after
+this run: ...`) and says whether the key changes. Nothing ties a state
+directory to a board: installing another board's directory is not
+refused, and those two lines are where the operator sees it.
+
+**One operator per board, one run at a time.** Nothing locks the ESP or
+the host directory. Two `--ssh-state` or `--ssh-state-clear` runs on one
+board at the same moment can leave the host key of one directory beside
+the user file of the other with no marker, and of two `adduser`, `passwd`
+or `deluser` runs of `slmos-ssh-state.py` on one directory at the same
+moment one change is lost. In the lab the labctl claim on the board keeps
+a second operator away; a transaction lock on the board and a file lock
+on the host are tracked in #1924.
+`--put` and `--rm` refuse a path in `slmos/ssh`. The script
+deletes its staged copies from the board's `/dev/shm`
+([`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson) says
+when a copy can be left there and how the script reports it). The host check
+is the boot's: the header, the SHA-256, the user lines, and that the public
+key is the one the seed gives (the tool computes Ed25519 itself). Each of
+the two names in the directory must be a readable regular file or not be
+there at all: a directory, a dangling link or an unreadable file under
+either name stops the script before the board is contacted (exit 2), so a
+mistyped or damaged local path never removes a file from the board. A file
+the directory does
+not have is removed from the ESP. `--ssh-state-clear` removes both, with
+any temporary file and the marker; since only the boot volume is read, the
+next boot then has no key file and no user file, whatever another volume
+holds.
+`jetson-uefi-deploy.sh --check` lists what is there: size, a sha256 prefix,
+the key's public fingerprint and the user names, never the contents. A
+tree that is not "`slmos/ssh` is a directory" (a regular file or a link
+named `slmos` or `slmos/ssh`) is reported as `MALFORMED` with an
+`SSH_STATE_BAD_ESP` warning, never as "no SSH state", and a lookup that
+fails ends `--check` with exit 1. It
+derives the fingerprint and the names only from a file that passed the
+boot's own envelope checks under the name it has, and names only from a
+user file in which every line is a user line (it checks the shape of each
+line, not the cost values or repeated names, and says so on the line; the
+boot and `slmos-ssh-state.py check` check those); anything else is listed with
+its size, its sha256 prefix and the reason (a key file saved under the name
+`passwd`, for example, is reported as a file of the other kind, and none of
+its bytes is printed). A user file with no user line (comments or blank
+lines only) is a valid file: `--check` lists it with exit 0 and the note
+`no users (comments or blank lines only): the boot takes it, and every
+SSH login is refused`.
+
+**What each boot prints.** The stub's lines start with `[slmos] ssh`, and
+`sshd` reports before it starts, whether or not it starts:
+
+| Boot partition | Boot log | Result |
+|---|---|---|
+| Good key file | `[SSHD] host key: from the boot partition (\slmos\ssh\host_ed25519_key), SHA256:...` | The same fingerprint at every boot |
+| No key file | `[SSHD] host key: none on the boot partition (...). A key made on this board lasts until the next reboot, so the fingerprint changes at every boot; ...` then `[SSHD] host key: generated, for THIS BOOT ONLY (...), SHA256:...` | A new key each boot, said each boot |
+| Key file refused | `[SSHD] host key: \slmos\ssh\host_ed25519_key on the boot partition REFUSED: <reason>. Not replaced and not used: sshd does not start until the file is repaired or removed ...` | sshd does not start. No key is made until `sshd regenerate-host-key` is typed on the console, and that key is for this boot only |
+| Good user file | `[SSHD] users: <n> from the boot partition (\slmos\ssh\passwd). adduser, passwd and deluser change them until the next reboot only` | Those users can log in |
+| No user file | `[SSHD] users: none on the boot partition (...): every SSH login is refused until ...` | No logins until an `adduser` on the console |
+| User file refused | `[SSHD] users: \slmos\ssh\passwd on the boot partition REFUSED: <reason>. Not replaced and not used: no user can log in, and adduser, passwd and deluser are refused, until the file is repaired or removed ...` | No logins. `adduser`, `passwd` and `deluser` return an error and change nothing |
+
+**What is refused.** Each file is a 48-byte header (magic `SLMSSH1`, the
+kind, the payload length, a SHA-256 over the header's first 16 bytes and
+the payload) followed by the payload: the 32-byte seed and 32-byte public
+key, or the user lines in the `/mnt/files/etc/passwd` format. The stub
+reads at most one byte more than the bound, so a larger file is refused
+without being read in full. The kernel then refuses a file that is shorter
+than its header, has another magic or the other kind, whose length field
+and size disagree, whose payload length is not allowed (the key is exactly
+64 bytes; the user file 1 to 2303), or whose SHA-256 does not match. A file
+that passes is still refused when its content is wrong: a public key that
+is not the one the seed gives, or a user file with any line that is not a
+usable entry (wrong format, a scrypt cost above N=2^15, `r` other than 8 or
+`p` other than 1, a name that is there twice, a name outside the name
+rule below, a NUL byte, more than 32 users). A user name is 1 to 32 bytes
+with no `:`, no control byte (below 0x20, or 0x7F) and no `#` as its first
+byte; bytes from 0x80 up are allowed and not interpreted, and the length
+counts bytes, so a name in UTF-8 may hold fewer than 32 characters. The
+kernel (`boot_pw_name_ok()`) and `slmos-ssh-state.py` (`name_ok()`) use
+this one rule, and the kernel test and the host tool's test run the same
+list of names. The shell's `adduser` and `passwd` apply the same rule to
+the name typed, on every platform (`bad argument ...`, nothing written):
+a name such as `a:b` or `#x` would otherwise be written as a line the
+store cannot read back. The console-only-users change (PR #1886) brings
+a name check and an error code of its own; the two are folded into one
+when the second of the two PRs merges. `slmos-ssh-state.py adduser` itself makes only names of letters,
+digits, `.`, `_` and `-`, and prints a byte outside ASCII as `\xNN`. The cost part of a line has one spelling, `N=<n>,r=<n>,p=<n>`:
+those three fields in that order, each number in its one decimal spelling
+(one to three digits, no leading zero), with nothing else between or
+around them, so `N=15r=8p=1`, `N=015` or `r=08`, a number that only fits
+after wrapping (`N=4294967311`), a field given twice or an unknown field
+are all refused, by the kernel and by `slmos-ssh-state.py` alike. Of the
+lines in that spelling, the accepted values are `N` from 1 to 15 (the
+tools write 15; a lower value is a weaker hash and exists for the tests),
+`r=8` and `p=1`; `slmos-ssh-state.py check` and `show` flag every user
+below 15 (`WARNING: WEAK_HASH`), and `adduser` and `passwd` print a
+warning when one of the tool's two test variables
+(`SLMOS_SSH_STATE_TEST_LOG2N`, `SLMOS_SSH_STATE_TEST_SALT`) takes effect.
+No line of a refused user file is used.
+
+The one spelling is the boot partition's rule. The LittleFS store
+(`/mnt/files/etc/passwd`, Pi 5 and QEMU) keeps reading the older spelling
+too: a line with `N=015` written by an earlier build still logs its user
+in, and the next change to the store writes every line back in the one
+spelling. A line there that cannot be read at all (a `[passwd] WARN` at
+load names it) is skipped for logins, and while one is present `adduser`,
+`passwd` and `deluser` are refused and change nothing (`[passwd]
+/mnt/files/etc/passwd has <n> line(s) that cannot be read ...: nothing
+changed`, then `the user store has a line that cannot be read ...; nothing
+changed. Repair or remove that line first`): a rewrite would otherwise drop that line, and with it an
+account, without anyone having asked.
+
+A boot-partition file is refused too when the firmware could not say whether it exists, or when
+the install marker is there (both above). The reasons are the strings of `boot_ssh_verdict_str()`
+(`kernel/src/boot_ssh.c`). The SHA-256 finds damage; it is not a signature,
+and anyone who can write the file can write a matching one
+([`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson)).
+
+**Changes made on the board last until the next reboot.** `adduser`,
+`passwd` and `deluser` change the list in kernel memory and print
+`note: this change lasts until the next reboot. ...`;
+`sshd regenerate-host-key` prints `note: this key lasts until the next
+reboot. ...`, and `sshd fingerprint` says which kind of key is in use
+(`host key: from the boot partition (the same at every boot)` or
+`host key: made on this boot, lasts until the next reboot`). The next boot
+reads the boot partition again. To keep a change, make it in the host
+directory and run `--ssh-state`.
+
+**Where the bytes are.** The stub's copy is in a fixed record inside the
+kernel image (`slmos_boot_ssh`, `.data`); `host_key.c` and `passwd.c` copy
+each payload out once and zero the record, whether the file was accepted or
+refused. That happens when sshd's boot hook runs (`sshd_autostart()`, at
+shell start on every boot of a `NET_SSHD` image, whether or not sshd is
+set to start). Neither file appears under `/mnt/files`, `/boot`, `/sys` or any
+other path: `ls` and `cat` cannot reach them, from the console or from a
+network session. After a relocation the image UEFI loaded has a second
+record; the stub (its own copy) or `boot.S` (the caches-off fallback copy)
+zeroes its file bytes, and the boot log's `ssh: the loaded image's host key
+and user file bytes at 0x... are zero` line is `kernel_main` reading them
+back. Taking the key, checking it, publishing it and
+`sshd regenerate-host-key` run under one lock, so two tasks cannot each
+take a different view of the boot's key.
+
+**A shell session can still read the key and the hashes.** The kernel
+shell's memory commands (`peek` and the like) read kernel memory, from the
+console and from any network session, the unauthenticated telnet shell
+included. Keeping the files out of every path does not change that; it is
+the same on a Pi 5, and it ends when the shell leaves the kernel (ADR 0019
+stage 1 part (d), tracked in #1673;
+[`security.md`](security.md#ssh-host-key-and-user-file-on-the-jetson)).
+
+On the Pi 5, QEMU without UEFI and x86-64 the key and the users stay files
+under `/mnt/files/etc`, as described above. Two things changed there with
+#1400: `adduser`, `passwd` and `deluser` are refused while the user file
+holds a line that cannot be read (it used to be dropped at the next
+change), and `adduser` and `passwd` refuse a name the file could not hold
+(below).
+
 ### What does not work yet
 
 - **A command on the `ssh` command line is ignored** (#1319):
@@ -178,13 +442,20 @@ says otherwise (#1520).
   ([`lua.md`](lua.md)).
 - **No public-key login, no `scp`/`sftp`, no port forwarding**: password
   login to the shell only.
-- **Every reboot makes a new host key and forgets every user** on the Jetson
-  (#1400), and on a Pi 5 whose boot log says `/mnt/files is a RAM disk`:
-  `/mnt/files` is RAM-backed. After each reboot run
+- **Every reboot makes a new host key and forgets every user** on a Pi 5
+  whose boot log says `/mnt/files is a RAM disk`, and on a Jetson whose boot
+  partition has no `\slmos\ssh` files (the boot log says so at every boot:
+  `[SSHD] host key: none on the boot partition`). After each such reboot run
   `adduser` again on the console; OpenSSH will report "REMOTE HOST
   IDENTIFICATION HAS CHANGED". After checking the new fingerprint on the
   console, drop the old one with
-  `ssh-keygen -R "[<board-ip>]:2222"`.
+  `ssh-keygen -R "[<board-ip>]:2222"`. On a Jetson the lasting fix is to
+  install the two files
+  ([The host key and users on a Jetson](#the-host-key-and-users-on-a-jetson)).
+- **On a Jetson, a change made on the board lasts until the next reboot**
+  (#1400): `adduser`, `passwd`, `deluser` and `sshd regenerate-host-key`
+  change kernel memory only, and say so when they run. SLM-OS has no driver
+  that can write the boot partition (ADR 0002).
 - **No rate limiting** of password guesses (scrypt at N=2^15 makes each
   guess expensive, not impossible), and no idle timeout on an open session.
   An idle session stays open as long as its client answers, however long
@@ -299,6 +570,9 @@ appeared once during these sessions; it was seen only in this QEMU run.
 | `kernel/net/ssh/wolf_heap.{c,h}` | Dedicated 48 MB PMM-backed allocator behind XMALLOC — scrypt's 32 MB working buffer wouldn't fit in `lua_stubs.c`'s 1 MB pool |
 | `kernel/net/ssh/host_key.{c,h}` | Ed25519 keypair gen / persist / fingerprint. PHC-style file layout under `/mnt/files/etc/ssh/`. Atomic `.tmp + rename` |
 | `kernel/net/ssh/passwd.{c,h}` + `passwd_shell.c` | `/mnt/files/etc/passwd` (scrypt N=2^15 hashes, PHC line format). `adduser` / `passwd` / `deluser` / `whoami` shell verbs |
+| `kernel/include/boot_ssh.h`, `kernel/src/boot_ssh.c` | The record the EFI stub fills with the boot partition's host key and user file (#1400): envelope check, take-once hand-over, wipe. On a UEFI-direct boot `host_key.c` and `passwd.c` use it in place of `/mnt/files/etc` |
+| `kernel/arch/arm64/efi_ssh.c` | The stub's read of `\slmos\ssh\host_ed25519_key` and `\slmos\ssh\passwd` (bounded, no allocation), called from `efi_stub_entry` in `NET_SSHD` images |
+| `scripts/slmos-ssh-state.py` | Host tool that makes and checks the two files |
 | `kernel/net/ssh/sshd.{c,h}` | Listener + per-connection accept loop + session task that drives `wolfSSH_accept` to the shell-channel bind |
 | `kernel/net/ssh/shell_io_ssh.{c,h}` | `shell_io` vtable wrapping `wolfSSH_stream_read/send` — drops the post-KEX session into the existing REPL |
 | `kernel/net/ssh/sshd_shell.c` | `sshd start/stop/status/fingerprint/regenerate-host-key` shell verbs |
@@ -465,6 +739,7 @@ host-key fingerprint.
 | `kernel/tests/test_sshd.c` | 25 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds, or while it runs an SLM prompt, which then ends with everything released (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
+| `kernel/tests/test_boot_ssh.c` | 46 cases (30 without `NET_SSHD`) | Host key and user file from the boot partition (#1400): envelope bounds and the wipe of its hash context, the take-once record, the latched "this boot has a record" flag, the EFI stub against a fake firmware (only the boot volume is read, a second volume with valid files is never touched, no volume search, each failing firmware call undetermined or refused, the install marker refuses both files), and the two stores with a record (used, missing, damaged, bad content, the user-name rule, stack copies wiped on every path, run-time changes in memory only). Built in every non-Pi-5 ARM64 kernel; counted apart from the 91 below ([`testing.md`](testing.md)) |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 
@@ -490,7 +765,11 @@ pinned by `test_rename_replaces_existing_destination` in the default
 suite. `test_fs_write_errors.c` fails each card write of a save in turn (#1579),
 and each card read of `passwd`, the host-key load and `cp` (#1609); with
 `NET_SSHD=ON` it also checks a power cut after each write of a `passwd`, a
-kill while `passwd` has its new file open, and two changes at once. Those
+kill while `passwd` has its new file open (the killed change wipes as many
+stack areas as a whole one and leaves no byte unwiped), two changes at
+once, and a store with a line that cannot be read (`adduser`, `passwd` and
+`deluser` refused, the file byte for byte as it was; a line in the older
+`N=015` spelling still read and rewritten in the one spelling). Those
 tests make their hashes at N=2^10 (`passwd_test_log2_n`, test kernels only),
 as one at N=2^15 takes about 10 s under TCG.
 
@@ -521,8 +800,14 @@ removed in ADR 0018) and `pi-5-2`:
   no sshd, so the key itself was not checked). Later Pi 5 builds keep
   `/mnt/files`, the key and the users included, on the SD card, unencrypted
   ([`filesystem.md`](filesystem.md#the-store-on-the-sd-card),
-  [`security.md`](security.md#what-is-not-protected)); a board check of
-  the key and the users is still to be done. This page used to say that the
+  [`security.md`](security.md#what-is-not-protected)); checked on pi-5-1
+  on 2026-12-27 UTC (`NET_SSHD=ON` image at sha 3ffa10bbc, a fresh store; the
+  Pi 5 image contains the `host_key.c` and `passwd.c` this change touched):
+  the first boot generated the key, a user was added, and after `shutdown`
+  and a power-off the second boot printed `host key: loaded from
+  /mnt/files/etc/ssh/host_ed25519_key`, a client saw the same fingerprint,
+  the user logged in and a wrong password was refused
+  ([evidence](evidence/1400-ssh-persist/README.md)). This page used to say that the
   key persisted in the May pass, on the Pi 5 and on the Jetson's former kexec
   boot. No evidence for that was found:
   [the pass's own record](https://github.com/SLM-OS/SLM-Operating-System/pull/918#issuecomment-4527699883)
@@ -530,14 +815,39 @@ removed in ADR 0018) and `pi-5-2`:
   reboot. Jetson (#1400): the host key is generated again on every boot and a
   client sees a new key after each reboot (2026-12-04, jetson-nano-2,
   NET_SSHD image at sha 6ccbc328: `SHA256:lv7BzQIM...` before `reboot`,
-  `SHA256:haXLnZwW...` after).
+  `SHA256:haXLnZwW...` after). Since #1400 the key and the user file can be
+  installed on the Jetson's boot partition
+  ([The host key and users on a Jetson](#the-host-key-and-users-on-a-jetson));
+  without them a boot still makes a key for that boot only and says so:
+  on jetson-nano-2 (2026-12-26, `NET_SSHD=ON` image at sha 3ffa10bbc) 10 of
+  10 cold boots printed `host key: from the boot partition`, a client saw
+  the same fingerprint on each and the installed user logged in with its
+  password on each; a key file with one bit changed was refused at the next
+  boot, not replaced, and sshd did not start (2026-12-27 UTC, same image).
+  Those runs used an earlier version of the reader. The run with the code
+  as merged (files read from the boot volume only, installs behind a
+  marker) is on jetson-nano-1, 2026-12-27 12:27 to 13:20 UTC, `NET_SSHD=ON`
+  image at sha d00d250e3, which has `origin/main` up to #1901 (#1909,
+  #1898, #1890 and #1901 came in with the last merge; #1897, merged into
+  `main` while the run was being prepared, is not in it): 10 of 10 cold
+  boots with the same key, the same user logging in and a wrong password
+  refused; an install stopped after its first rename was refused as a
+  pair at the next boot and finished by running the install again; a
+  damaged key was refused and found unchanged on the ESP afterwards; a
+  comment-only user file gave the installed key and no users; after
+  `--ssh-state-clear` the boot made a key for that boot only. On pi-5-1
+  the same image generated a key, loaded it at the next boot and logged
+  the user in
+  ([evidence](evidence/1400-ssh-persist/README.md)).
 
 ## Out of scope (documented non-goals)
 
 - Public-key authentication — password is the only auth method. A
   follow-up ticket can add the pubkey callback when a deployment
   with key-management infrastructure materialises.
-- HSM / TPM-backed host keys — the seed lives on the littlefs mount.
+- HSM / TPM-backed host keys — the seed lives on the littlefs mount (Pi 5)
+  or in a file on the boot partition (Jetson), unencrypted in both places
+  (at rest on the Jetson: #1817).
 - Rate limiting / per-IP backoff — surface is unprotected against a
   password-guessing client. scrypt at N=2^15 makes online guessing
   expensive but not infeasible; rate-limiting is a future hardening

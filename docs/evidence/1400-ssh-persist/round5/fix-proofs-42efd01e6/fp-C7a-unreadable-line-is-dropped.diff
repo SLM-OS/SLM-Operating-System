@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 279269da8..e2cfcef8f 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -1057,7 +1057,7 @@ static int rebuild_in(struct rebuild_scratch *scr, struct lfs_mount *mnt,
+      * not, writing it would drop that line for good: perhaps a user whose
+      * line a newer or older build reads, or one a hand edit damaged and
+      * can repair (#1400 review round 4, C7). Nothing is written. */
+-    if (unreadable != 0u) {
++    if (false) {
+         uart_printf("[passwd] %s%s has %u line(s) that cannot be read (the "
+                     "WARN line(s) above): nothing changed. Repair or remove "
+                     "them in the file first\r\n",

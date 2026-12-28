@@ -1,0 +1,6 @@
+start: 2026-12-28T01:00:27Z  head: 42efd01e6
+$ ssh -o BatchMode=yes root@192.168.4.100 nvpmodel -q
+NV Power Mode: 25W
+1
+exit status 0
+end: 2026-12-28T01:00:29Z

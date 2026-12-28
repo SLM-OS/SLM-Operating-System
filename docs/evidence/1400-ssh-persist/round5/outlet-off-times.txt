@@ -1,0 +1,35 @@
+Outlet off and on times, worked out from labctl-calls-round5.txt.
+ran_at = the claim's expires_at in the call's own result minus the claim length
+(7200 s session hold on jetson-nano-1, 2400 s fixed claim on pi-5-1): every labctl
+call on a claimed board restarts that clock when labctl runs it. issued_at is when
+the agent's message holding the call was recorded, which is not when labctl ran it.
+The stamp is written when the call ends, and a power_on may first wait out the rest
+of labctl's cycle delay, so a time here is good to a second or two, not to a tenth:
+times are given to the second. Each off time is well above the 45 s required.
+
+board          call      issued_at                  ran_at (labctl clock)      off for
+jetson-nano-1  power_off 2026-12-28T00:43:17.367Z   2026-12-28T00:43:17Z       
+jetson-nano-1  power_on  2026-12-28T00:43:18.893Z   2026-12-28T00:44:09Z       about 52 s
+jetson-nano-1  power_off 2026-12-28T00:46:29.244Z   2026-12-28T00:46:29Z       
+jetson-nano-1  power_on  2026-12-28T00:46:30.132Z   2026-12-28T00:47:20Z       about 52 s
+jetson-nano-1  power_off 2026-12-28T00:49:37.262Z   2026-12-28T00:49:37Z       
+jetson-nano-1  power_on  2026-12-28T00:49:38.151Z   2026-12-28T00:50:29Z       about 52 s
+jetson-nano-1  power_off 2026-12-28T00:53:12.455Z   2026-12-28T00:53:12Z       
+jetson-nano-1  power_on  2026-12-28T00:53:13.342Z   2026-12-28T00:54:04Z       about 52 s
+jetson-nano-1  power_off 2026-12-28T00:57:34.524Z   2026-12-28T00:57:34Z       
+jetson-nano-1  power_on  2026-12-28T00:57:35.415Z   2026-12-28T00:58:26Z       about 52 s
+pi-5-1         power_on  2026-12-28T01:01:47.011Z   2026-12-28T01:01:56Z       
+pi-5-1         power_off 2026-12-28T01:05:01.441Z   2026-12-28T01:05:01Z       
+pi-5-1         power_on  2026-12-28T01:05:25.982Z   2026-12-28T01:05:26Z       about 25 s
+pi-5-1         power_on  2026-12-28T01:06:39.517Z   2026-12-28T01:06:39Z       
+pi-5-1         power_off 2026-12-28T01:07:05.464Z   2026-12-28T01:07:05Z       
+jetson-nano-1  power_off 2026-12-28T02:11:48.909Z   2026-12-28T02:11:48Z       
+jetson-nano-1  power_on  2026-12-28T02:11:50.631Z   2026-12-28T02:12:38Z       about 50 s
+jetson-nano-1  power_off 2026-12-28T02:14:50.449Z   2026-12-28T02:14:50Z       
+jetson-nano-1  power_on  2026-12-28T02:14:51.338Z   2026-12-28T02:15:40Z       about 50 s
+jetson-nano-1  power_off 2026-12-28T02:17:50.153Z   2026-12-28T02:17:50Z       
+jetson-nano-1  power_on  2026-12-28T02:17:51.043Z   2026-12-28T02:18:39Z       about 49 s
+jetson-nano-1  power_off 2026-12-28T02:21:11.322Z   2026-12-28T02:21:11Z       
+jetson-nano-1  power_on  2026-12-28T02:21:12.217Z   2026-12-28T02:22:00Z       about 50 s
+jetson-nano-1  power_off 2026-12-28T02:25:24.209Z   2026-12-28T02:25:24Z       
+jetson-nano-1  power_on  2026-12-28T02:25:25.099Z   2026-12-28T02:26:13Z       about 49 s

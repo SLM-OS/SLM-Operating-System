@@ -1,0 +1,14 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 00cfd403c..601a44cdb 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1099,8 +1099,8 @@ ssh_state_install() {
+     # S2: the marker, on the drive before the first change.
+     ssh_phase=marker
+     mount "$esp_dev" "$mnt"
++    ssh_mark_made=1
+     if [ ! -e "$mnt/$ssh_mark" ]; then
+-        ssh_mark_made=1
+         printf 'jetson-uefi-deploy.sh: an install of the host key and user file is in progress or did not finish\n' > "$mnt/$ssh_mark"
+     else
+         echo "esp: $ssh_mark was already there (an earlier install did not finish); finishing with this one"

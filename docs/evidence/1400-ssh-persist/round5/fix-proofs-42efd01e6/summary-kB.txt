@@ -1,0 +1,53 @@
+baseline-kB: make exit status 0; FAIL lines 0: 
+C7a-unreadable-line-is-dropped: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_fs_write_errors.c:1421
+|  [ITER 1/1]  [FAIL] test_passwd_unreadable_line_refuses_change (969749 us)
+|[FILTER] [FAIL] test_passwd_unreadable_line_refuses_change: runs=1 passed=0 failed=1 ignored=0 us min=969749 avg=969749 max=969749
+|
+C7b-store-refuses-the-old-spelling: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_fs_write_errors.c:1497
+|  [ITER 1/1]  [FAIL] test_passwd_unreadable_line_refuses_change (1786388 us)
+|[FILTER] [FAIL] test_passwd_unreadable_line_refuses_change: runs=1 passed=0 failed=1 ignored=0 us min=1786388 avg=1786388 max=1786388
+|
+C7c-typed-name-not-checked: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_fs_write_errors.c:1447 - adduser took a name the store cannot read back|  [ITER 1/1]  [FAIL] test_passwd_unreadable_line_refuses_change (2650665 us)
+|[FILTER] [FAIL] test_passwd_unreadable_line_refuses_change: runs=1 passed=0 failed=1 ignored=0 us min=2650665 avg=2650665 max=2650665
+|
+C8-killed-change-not-wiped: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_fs_write_errors.c:1663 - the killed passwd left a stack copy unwiped|  [ITER 1/1]  [FAIL] test_passwd_kill_during_change (920926 us)
+|[FILTER] [FAIL] test_passwd_kill_during_change: runs=1 passed=0 failed=1 ignored=0 us min=920926 avg=920926 max=920926
+|
+C9a-cache-ignores-the-generation: make exit status 2; FAIL lines 0: 
+C9b-publish-ignores-the-generation: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:1909 - sshd started with a host key that had been replaced|  [ITER 1/1]  [FAIL] test_host_key_regenerated_during_start_is_not_used (15377 us)
+|[FILTER] [FAIL] test_host_key_regenerated_during_start_is_not_used: runs=1 passed=0 failed=1 ignored=0 us min=15377 avg=15377 max=15377
+|
+M3-partial-is-taken-as-read: make exit status 2; FAIL lines 7:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:1762
+|  [ITER 1/1]  [FAIL] test_host_key_damaged_is_refused_not_replaced (20857 us)
+|    FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:2044
+|  [ITER 1/1]  [FAIL] test_users_damaged_is_refused_not_half_used (109738 us)
+|
+C6k-leading-zero-accepted: make exit status 2; FAIL lines 0: 
+E4a-digest-not-wiped: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:343
+|  [ITER 1/1]  [FAIL] test_envelope_wipes_its_hash_context (1251 us)
+|[FILTER] [FAIL] test_envelope_wipes_its_hash_context: runs=1 passed=0 failed=1 ignored=0 us min=1251 avg=1251 max=1251
+|
+C3-active-reads-the-record: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:386 - boot_ssh_active()|  [ITER 1/1]  [FAIL] test_active_is_latched_not_read_from_the_record (818 us)
+|[FILTER] [FAIL] test_active_is_latched_not_read_from_the_record: runs=1 passed=0 failed=1 ignored=0 us min=818 avg=818 max=818
+|
+C4a-hash-context-not-wiped: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:343
+|  [ITER 1/1]  [FAIL] test_envelope_wipes_its_hash_context (1299 us)
+|[FILTER] [FAIL] test_envelope_wipes_its_hash_context: runs=1 passed=0 failed=1 ignored=0 us min=1299 avg=1299 max=1299
+|
+C4b-verify-scratch-not-wiped: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:2257 - wipe count after passwd_verify(GOLDEN_USER, GOLDEN_PASSWORD)|  [ITER 1/1]  [FAIL] test_users_stack_copies_are_wiped_on_every_path (9061 us)
+|[FILTER] [FAIL] test_users_stack_copies_are_wiped_on_every_path: runs=1 passed=0 failed=1 ignored=0 us min=9061 avg=9061 max=9061
+|
+C4c-rebuild-scratch-not-wiped: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:2262 - wipe count after passwd_adduser("second", "pw-two")|  [ITER 1/1]  [FAIL] test_users_stack_copies_are_wiped_on_every_path (22732 us)
+|[FILTER] [FAIL] test_users_stack_copies_are_wiped_on_every_path: runs=1 passed=0 failed=1 ignored=0 us min=22732 avg=22732 max=22732
+|
+C4d-walk-entry-not-wiped: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:2253 - wipe count after passwd_any_users() ? 1 : 0|  [ITER 1/1]  [FAIL] test_users_stack_copies_are_wiped_on_every_path (1813 us)
+|[FILTER] [FAIL] test_users_stack_copies_are_wiped_on_every_path: runs=1 passed=0 failed=1 ignored=0 us min=1813 avg=1813 max=1813
+|
+C4e-any-users-copy-not-wiped: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:2253 - wipe count after passwd_any_users() ? 1 : 0|  [ITER 1/1]  [FAIL] test_users_stack_copies_are_wiped_on_every_path (2009 us)
+|[FILTER] [FAIL] test_users_stack_copies_are_wiped_on_every_path: runs=1 passed=0 failed=1 ignored=0 us min=2009 avg=2009 max=2009
+|
+C4f-adduser-entry-not-wiped: make exit status 0; FAIL lines 0: 
+C4g-passwd-set-entry-not-wiped: make exit status 0; FAIL lines 0: 
+C4h-line-text-not-wiped: make exit status 2; FAIL lines 4:     FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:2262 - wipe count after passwd_adduser("second", "pw-two")|  [ITER 1/1]  [FAIL] test_users_stack_copies_are_wiped_on_every_path (28367 us)
+|[FILTER] [FAIL] test_users_stack_copies_are_wiped_on_every_path: runs=1 passed=0 failed=1 ignored=0 us min=28367 avg=28367 max=28367
+|

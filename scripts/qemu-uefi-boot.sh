@@ -31,7 +31,9 @@
 #                           the firmware then publishes the DTB in the
 #                           EFI configuration table, as Jetson's does).
 #   QEMU_MEM=512M           guest RAM (default 1G).
-#   MODEL_FILES="a b"       files to put in \\slmos\\models on the ESP.
+#   MODEL_FILES=$'a\nb'     files to put in \\slmos\\models on the ESP, one
+#                           path per line (a path may hold spaces and
+#                           quotes, not a newline).
 #   ESP_HOOK=path           run with the ESP image as $1 once it's built.
 #   BLKDEBUG_CONF=path      blkdebug rules for the disk, for injected I/O
 #                           errors. The hook can write this file.
@@ -41,6 +43,20 @@
 #                           offers EFI_RNG_PROTOCOL (VirtioRngDxe) and
 #                           the stub hands a seed to rng_init (#1308).
 #                           Unset: no RNG device, no protocol.
+#   SSH_FILES=$'a\nb'       files to put in \\slmos\\ssh on the ESP (sshd's
+#                           host key and user file, #1400), one path per
+#                           line, as for MODEL_FILES.
+#   OTHER_SSH_FILES=$'a\nb' the same kind of list, put in \\slmos\\ssh on a
+#                           second FAT volume (a second disk, with no boot
+#                           image): files the stub must never read, since
+#                           the image was not loaded from that volume
+#                           (#1400 review round 3).
+#   QEMU_SSH_FWD=port       add a virtio-net device on QEMU's user network
+#                           with 127.0.0.1:<port> forwarded to the guest's
+#                           port 2222 (sshd's default port).
+#   HOST_HOOK=path          run on the host after the shell commands, with
+#                           QEMU still up (an SSH client, for example). A
+#                           non-zero exit fails the run.
 #
 # Exit status: 0 if the pattern appeared, 1 otherwise. The console log
 # is left in $OUT_DIR (default: build/qemu-uefi) for inspection.
@@ -118,11 +134,42 @@ with open(path, "r+b") as f:
 PY
 fi
 mcopy -i "$ESP" "$BOOT_IMG" ::/EFI/BOOT/BOOTAA64.EFI
+# The file lists hold one path per line and are never word-split: a path
+# with a space or a quote in it is one file (#1400 review C7). A file that
+# is named and missing stops the run instead of booting without it.
+esp_put_list() {  # esp_put_list <ESP directory> <list>
+    local dir="$1" f
+    local -a files
+    mapfile -t files <<<"$2"
+    for f in "${files[@]}"; do
+        [ -n "$f" ] || continue
+        [ -f "$f" ] || { echo "qemu-uefi-boot: missing $f" >&2; exit 2; }
+        mcopy -i "$ESP" "$f" "::$dir/$(basename -- "$f")"
+    done
+}
 if [ -n "${MODEL_FILES:-}" ]; then
     mmd -i "$ESP" ::/slmos ::/slmos/models
-    for f in $MODEL_FILES; do
-        mcopy -i "$ESP" "$f" "::/slmos/models/$(basename "$f")"
-    done
+    esp_put_list /slmos/models "$MODEL_FILES"
+fi
+if [ -n "${SSH_FILES:-}" ]; then
+    [ -n "${MODEL_FILES:-}" ] || mmd -i "$ESP" ::/slmos
+    mmd -i "$ESP" ::/slmos/ssh
+    esp_put_list /slmos/ssh "$SSH_FILES"
+fi
+# A second volume that is not the boot volume. Listed before the boot
+# disk on QEMU's command line; the firmware boots the only disk that has
+# \EFI\BOOT\BOOTAA64.EFI, whichever it finds first.
+OTHER_DISK=()
+if [ -n "${OTHER_SSH_FILES:-}" ]; then
+    OTHER="$OUT_DIR/other.img"
+    rm -f "$OTHER"
+    mformat -C -i "$OTHER" -T 131072 -h 64 -s 32 -F ::
+    mmd -i "$OTHER" ::/slmos ::/slmos/ssh
+    BOOT_ESP="$ESP"
+    ESP="$OTHER"
+    esp_put_list /slmos/ssh "$OTHER_SSH_FILES"
+    ESP="$BOOT_ESP"
+    OTHER_DISK=(-drive "if=virtio,format=raw,file=$OTHER")
 fi
 if [ -n "${ESP_HOOK:-}" ]; then
     "$ESP_HOOK" "$ESP"
@@ -138,6 +185,12 @@ RNG=()
 if [ "${QEMU_RNG:-}" = "on" ]; then
     RNG=(-object rng-random,id=rng0,filename=/dev/urandom
          -device virtio-rng-pci,rng=rng0)
+fi
+NET=()
+if [ -n "${QEMU_SSH_FWD:-}" ]; then
+    NET=(-global virtio-mmio.force-legacy=false
+         -device virtio-net-device,netdev=net0
+         -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${QEMU_SSH_FWD}-:2222")
 fi
 
 # With shell commands, QEMU's stdin stays open on a FIFO. The writer runs
@@ -155,7 +208,8 @@ systemd-run --user --scope -q -p MemoryMax=3G -p CPUQuota=200% \
         -nographic -accel tcg,tb-size=128 -no-reboot \
         -drive if=pflash,format=raw,readonly=on,file="$FW_CODE" \
         -drive if=pflash,format=raw,file="$VARS" \
-        "${DISK[@]}" ${RNG[@]+"${RNG[@]}"} \
+        ${OTHER_DISK[@]+"${OTHER_DISK[@]}"} "${DISK[@]}" \
+        ${RNG[@]+"${RNG[@]}"} ${NET[@]+"${NET[@]}"} \
     >"$LOG" 2>&1 <&9 &
 QEMU_PID=$!
 set -e
@@ -182,12 +236,21 @@ if wait_prompts 1 && [ -n "${SHELL_CMDS:-}" ]; then
         wait_prompts $((before + 1)) || break
     done
 fi
+HOOK_RC=0
+if [ -n "${HOST_HOOK:-}" ] && kill -0 "$QEMU_PID" 2>/dev/null; then
+    "$HOST_HOOK" || HOOK_RC=$?
+fi
 sleep 0.2
 kill "$QEMU_PID" 2>/dev/null || true
 wait "$QEMU_PID" 2>/dev/null || true
 exec 9>&-
 rm -f "$FIFO"
 
+if [ "$HOOK_RC" -ne 0 ]; then
+    echo "qemu-uefi-boot: FAIL (HOST_HOOK $HOST_HOOK exited $HOOK_RC) — log: $LOG" >&2
+    tail -c 3000 "$LOG" >&2
+    exit 1
+fi
 if grep -a -q -E "$EXPECT" "$LOG"; then
     echo "qemu-uefi-boot: PASS ('$EXPECT' seen) — log: $LOG"
     exit 0

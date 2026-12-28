@@ -1,0 +1,13 @@
+diff --git a/kernel/src/boot_ssh.c b/kernel/src/boot_ssh.c
+index f7dda9cd4..0ca9eb54a 100644
+--- a/kernel/src/boot_ssh.c
++++ b/kernel/src/boot_ssh.c
+@@ -66,7 +66,7 @@ void boot_ssh_latch_source(void)
+ 
+ bool boot_ssh_active(void)
+ {
+-    return __atomic_load_n(&g_boot_ssh_from_stub, __ATOMIC_ACQUIRE) != 0u;
++    return true;
+ }
+ 
+ const char *boot_ssh_verdict_str(uint32_t verdict)

@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..22b10a9d3 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1194,7 +1194,7 @@ ssh_state_exit() {
+                 echo "PARTIAL_INSTALL: the install of sshd's host key and user file did not finish (stopped in step ${step}), and what is on the ESP now is not known. If the install marker $ssh_mark is there, the next boot reads neither file, refuses both and does not start sshd. Run --check"
+                 rc=9 ;;
+             commit:*:absent)
+-                echo "PARTIAL_INSTALL: the install marker is not in the listing above, but the last step failed (step commit: removing the marker, the flush of the drive after it, or the check on a fresh mount). If it was the flush, the removal may not be on the drive and the marker may be back after a power cycle; the boot then refuses both files. Run --check after the next power cycle; if it shows the pair asked for and no marker, the install is complete"
++                echo "PARTIAL_INSTALL: the install marker is not in the listing above, but the last step failed (step commit: removing the marker, the flush of the drive after it, or the check on a fresh mount). Run --check after the next power cycle; if it shows the pair asked for and no marker, the install is complete"
+                 rc=9 ;;
+             *)
+                 # Also a run that tidied its own files and found an

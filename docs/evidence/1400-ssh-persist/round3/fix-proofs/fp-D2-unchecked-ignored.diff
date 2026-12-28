@@ -1,0 +1,13 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 2335c7de4..c5646ed9b 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -414,7 +414,7 @@ case "$MODE" in
+         ssh_unchecked=0
+         if ! checked=$(python3 -I "$ROOT/scripts/slmos-ssh-state.py" check "${present[@]}" 2>&1); then
+             [ -z "$checked" ] || printf '%s\n' "${checked//"$SNAP"/"$SRC_DIR"}" >&2
+-            if [ "${SSH_STATE_UNCHECKED:-}" != 1 ]; then
++            if true; then
+                 echo "jetson-uefi-deploy: SSH_STATE_REFUSED: a file in $SRC_DIR would be refused at boot; nothing was copied" >&2
+                 exit 7
+             fi

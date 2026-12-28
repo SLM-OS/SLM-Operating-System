@@ -1,0 +1,12 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..a5fb2d817 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1349,6 +1349,7 @@ ssh_state_install() {
+             ssh_mark_made=1
+             printf 'jetson-uefi-deploy.sh: an install of the host key and user file is in progress or did not finish\n' > "$mnt/$ssh_mark" ;;
+         file)
++            ssh_mark_made=1
+             echo "esp: $ssh_mark was already there (an earlier install did not finish); finishing with this one" ;;
+         *)
+             echo "$ssh_mark on the ESP is not a regular file (step S2). The files in use were not changed" >&2

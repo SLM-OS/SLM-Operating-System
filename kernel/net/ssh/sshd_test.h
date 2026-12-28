@@ -52,6 +52,9 @@ bool     sshd_test_send_held(void);
 /* Run `hook` in each sshd_start() between building a context and publishing
  * it; NULL ends that. And cache the host key as sshd_start() does (SSHD_*). */
 void     sshd_test_before_publish(void (*hook)(void));
+/* Run `hook` in each host-key load between the store's answer and the
+ * cache taking it; NULL ends that. */
+void     sshd_test_before_cache(void (*hook)(void));
 int      sshd_test_load_hostkey(void);
 
 /* Direct access to the per-conn RX ring. */

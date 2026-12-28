@@ -1,0 +1,141 @@
+test-jetson-uefi-deploy:
+  ok   deploy: fsck, write, umount, flush (fsync dev + nvme flush), drop caches, fsck, ro sha, BootNext, reboot
+  ok   deploy: image written, previous kept as SLMOS.efi.prev (#1310)
+  ok   dirty-before: refused, nothing mounted read-write
+  ok   dirty-after: failed with no BootNext and no reboot
+  ok   lost-write: checksum mismatch, no BootNext
+  ok   BOOT=none: flushed, no BootNext, no reboot
+  ok   non-PE deploy: NOT_PE, exit 6, nothing copied
+  ok   MZ without PE signature: NOT_PE, exit 6, nothing copied
+  ok   non-PE --session: NOT_PE, exit 6, nothing copied
+  ok   non-PE --put .efi: NOT_PE, exit 6, nothing copied
+  ok   --put: written, flushed, verified, no BootNext
+  ok   --rm: removed (and the empty directory), flushed, verified absent
+  ok   bad ESP paths refused
+  ok   --check: read-only, sha matches, boot variables shown
+  ok   --check: wrong sha fails
+  ok   --check: 16-hex prefix from the listing matches
+  ok   --check: wrong prefix fails
+  ok   --check with no sha: exit 0, listing and boot variables printed
+  ok   --check: prefix shorter than 16 refused
+  ok   rollback: existing backup refused (exit 3), ESP unchanged
+  ok   rollback: PREV=replace overwrites the backup with the current image
+  ok   rollback: --restore puts the previous image back (flushed, verified)
+  ok   rollback: nothing to restore exits 4
+  ok   rollback: NO_ORIGINAL marked, --restore deletes the new image
+  ok   rollback: --clear-prev drops only the backup
+  ok   session: SESSION.efi + entry created after the on-disk check, BootNext to it, default untouched
+  ok   session: an existing entry is reused
+  ok   session-clear: file, entry and its pending BootNext removed, no reboot
+  ok   --bootnext: no ESP mount, BootNext 000E, reboot
+  ok   --clear-bootnext: BootNext deleted, no reboot, no ESP mount
+  ok   --clear-bootnext with none set does nothing
+  ok   missing ESP node (--check): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   missing ESP node (--restore): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   missing ESP node (192.0.2.1): settle, wait, ESP_NOT_PRESENT exit 5, no fsck
+  ok   late ESP node: waited for, then --check passed
+  ok   ESP_WAIT_SECS must be a number
+  ok   no-reboot: BootNext to the session entry after the on-disk check, then poweroff, no reboot
+  ok   no-reboot: SESSION.efi written, BootNext=0010, BootOrder and SLMOS.efi untouched
+  ok   no-reboot: --no-reboot --session (other order) works, existing entry reused
+  ok   session without --no-reboot still reboots, no poweroff
+  ok   no-reboot, failed check (FSCK_FAIL_AT=2): exit 1, no BootNext, no poweroff
+  ok   no-reboot, failed check (STALE_RO=1): exit 1, no BootNext, no poweroff
+  ok   no-reboot, failed check (FSCK_FAIL_AT=1): exit 1, no BootNext, no poweroff
+  ok   usage error refused: plain deploy (exit 2, nothing touched)
+  ok   usage error refused: --check (exit 2, nothing touched)
+  ok   usage error refused: --restore (exit 2, nothing touched)
+  ok   usage error refused: --session-clear (exit 2, nothing touched)
+  ok   usage error refused: --bootnext (exit 2, nothing touched)
+  ok   usage error refused: --put (exit 2, nothing touched)
+  ok   usage error refused: BOOT=none (exit 2, nothing touched)
+  ok   usage error refused: two mode options (exit 2, nothing touched)
+  ok   usage error refused: trailing --no-reboot after the image (exit 2, nothing touched)
+  ok   usage error refused: trailing --no-reboot after the IP (exit 2, nothing touched)
+  ok   usage error refused: option after the IP (deploy) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--session) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--check) (exit 2, nothing touched)
+  ok   usage error refused: surplus argument (--session-clear) (exit 2, nothing touched)
+  ok   usage error refused: no board IP (exit 2, nothing touched)
+  ok   usage error refused: --put with no file (exit 2, nothing touched)
+  ok   usage error refused: --put with no ESP path (exit 2, nothing touched)
+  ok   usage error refused: --rm with no ESP path (exit 2, nothing touched)
+  ok   usage error refused: BOOT=bogus (exit 2, nothing touched)
+  FAIL --ssh-state
+       | jetson-uefi-deploy: unknown option --ssh-state
+total 12
+drwxrwxr-x 2 user user 4096 Dec 26 00:33 .
+drwx------ 7 user user 4096 Dec 26 00:33 ..
+-rw-rw-r-- 1 user user   75 Dec 26 00:32 slmos-esp-put.bin
+  FAIL --check: slmos/ssh listing
+       | esp: fsck clean; fresh mount, caches dropped
+       | esp:   SLMOS.efi                 1  d203f1dc51043a31
+       | efi: BootCurrent: 0001
+       | efi: BootOrder: 0009,0001
+       | efi: Boot000E* SLM-OS NVMe
+       | ssh-call
+       | ssh-call
+       | fsck
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | mount ro=1
+       | umount
+scripts/tests/test-jetson-uefi-deploy.sh: line 486: /tmp/tmp.B0kKtsno9A/esp/slmos/ssh/passwd: No such file or directory
+  FAIL --check: damaged slmos/ssh file not marked
+       | esp: fsck clean; fresh mount, caches dropped
+       | esp:   SLMOS.efi                 1  d203f1dc51043a31
+       | efi: BootCurrent: 0001
+       | efi: BootOrder: 0009,0001
+       | efi: Boot000E* SLM-OS NVMe
+       | ssh-call
+       | ssh-call
+       | fsck
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | mount ro=1
+       | umount
+  FAIL --ssh-state: key only
+       | jetson-uefi-deploy: unknown option --ssh-state
+  FAIL --ssh-state-clear
+       | jetson-uefi-deploy: unknown option --ssh-state-clear
+  FAIL --check: no slmos/ssh
+       | esp: fsck clean; fresh mount, caches dropped
+       | esp:   SLMOS.efi                 1  d203f1dc51043a31
+       | efi: BootCurrent: 0001
+       | efi: BootOrder: 0009,0001
+       | efi: Boot000E* SLM-OS NVMe
+       | ssh-call
+       | ssh-call
+       | fsck
+       | sync
+       | sync dev
+       | nvme flush /dev/nvme0n1
+       | blockdev --flushbufs
+       | drop_caches 3
+       | mount ro=1
+       | umount
+  FAIL --ssh-state: a damaged host key not refused (rc=2)
+       | jetson-uefi-deploy: unknown option --ssh-state
+  FAIL --ssh-state: a truncated host key not refused (rc=2)
+       | jetson-uefi-deploy: unknown option --ssh-state
+  FAIL --ssh-state: an oversized user file not refused (rc=2)
+       | jetson-uefi-deploy: unknown option --ssh-state
+  ok   --ssh-state: dirty FAT stops the write and the staged copies are deleted
+  FAIL usage error refused: --ssh-state with an empty directory: rc=2
+       | jetson-uefi-deploy: unknown option --ssh-state
+  FAIL usage error refused: --ssh-state with no directory: rc=2
+       | jetson-uefi-deploy: unknown option --ssh-state
+  FAIL usage error refused: --ssh-state with a missing directory: rc=2
+       | jetson-uefi-deploy: unknown option --ssh-state
+  FAIL usage error refused: --ssh-state --no-reboot: rc=2
+       | jetson-uefi-deploy: unknown option --ssh-state
+  FAIL usage error refused: surplus argument (--ssh-state-clear): rc=2
+       | jetson-uefi-deploy: unknown option --ssh-state-clear
+  ok   board waits default to 1 s (ESP wait step, reboot delay)
+test-jetson-uefi-deploy: 14 FAILED

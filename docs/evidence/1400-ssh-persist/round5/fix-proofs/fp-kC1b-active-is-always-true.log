@@ -1,0 +1,39 @@
+head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch worktree), mutant: fp-kC1b-active-is-always-true.diff
+2026-12-28T02:19:23Z
+$ git diff --stat
+ kernel/src/boot_ssh.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ 'make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_envelope_wipes_its_hash_context,test_active_is_latched_not_read_from_the_record,test_users_stack_copies_are_wiped_on_every_path,test_users_name_grammar_matches_the_host_tool,test_users_bad_content_is_refused,test_users_cost_grammar_is_strict,test_host_key_damaged_is_refused_not_replaced,test_users_damaged_is_refused_not_half_used,test_files_store_is_untouched_without_the_stub,test_passwd_unreadable_line_refuses_change,test_passwd_kill_during_change,test_host_key_regenerated_during_start_is_not_used'
+[FILTER] tests=test_envelope_wipes_its_hash_context,test_active_is_latched_not_read_from_the_record,test_users_stack_copies_are_wiped_on_every_path,test_users_name_grammar_matches_the_host_tool,test_users_bad_content_is_refused,test_users_cost_grammar_is_strict,test_host_key_damaged_is_refused_not_replaced,test_users_damaged_is_refused_not_half_used,test_files_store_is_untouched_without_the_stub,test_passwd_unreadable_line_refuses_change,test_passwd_kill_during_change,test_host_key_regenerated_during_start_is_not_used repeat=1 source=build index=4014
+    FAILED at <scratch>/r3b/kernel/tests/test_fs_write_errors.c:1396 - blen > 0
+  [ITER 1/1]  [FAIL] test_passwd_unreadable_line_refuses_change (559727 us)
+    FAILED at <scratch>/r3b/kernel/tests/test_fs_write_errors.c:1627 - make_users(files, base, sizeof(base)) > 0
+  [ITER 1/1]  [FAIL] test_passwd_kill_during_change (285357 us)
+  [ITER 1/1]  [PASS] test_envelope_wipes_its_hash_context (1067 us)
+    FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:392 - !(boot_ssh_active())
+  [ITER 1/1]  [FAIL] test_active_is_latched_not_read_from_the_record (959 us)
+  [ITER 1/1]  [PASS] test_host_key_damaged_is_refused_not_replaced (25286 us)
+  [ITER 1/1]  [PASS] test_host_key_regenerated_during_start_is_not_used (14789 us)
+  [ITER 1/1]  [PASS] test_users_damaged_is_refused_not_half_used (123102 us)
+  [ITER 1/1]  [PASS] test_users_bad_content_is_refused (183121 us)
+  [ITER 1/1]  [PASS] test_users_cost_grammar_is_strict (444333 us)
+  [ITER 1/1]  [PASS] test_users_name_grammar_matches_the_host_tool (265471 us)
+  [ITER 1/1]  [PASS] test_users_stack_copies_are_wiped_on_every_path (64256 us)
+    FAILED at <scratch>/r3b/kernel/tests/test_boot_ssh.c:2315 - !(boot_ssh_active())
+  [ITER 1/1]  [FAIL] test_files_store_is_untouched_without_the_stub (891 us)
+[FILTER] Summary
+[FILTER] [PASS] test_envelope_wipes_its_hash_context: runs=1 passed=1 failed=0 ignored=0 us min=1067 avg=1067 max=1067
+[FILTER] [FAIL] test_active_is_latched_not_read_from_the_record: runs=1 passed=0 failed=1 ignored=0 us min=959 avg=959 max=959
+[FILTER] [PASS] test_users_stack_copies_are_wiped_on_every_path: runs=1 passed=1 failed=0 ignored=0 us min=64256 avg=64256 max=64256
+[FILTER] [PASS] test_users_name_grammar_matches_the_host_tool: runs=1 passed=1 failed=0 ignored=0 us min=265471 avg=265471 max=265471
+[FILTER] [PASS] test_users_bad_content_is_refused: runs=1 passed=1 failed=0 ignored=0 us min=183121 avg=183121 max=183121
+[FILTER] [PASS] test_users_cost_grammar_is_strict: runs=1 passed=1 failed=0 ignored=0 us min=444333 avg=444333 max=444333
+[FILTER] [PASS] test_host_key_damaged_is_refused_not_replaced: runs=1 passed=1 failed=0 ignored=0 us min=25286 avg=25286 max=25286
+[FILTER] [PASS] test_users_damaged_is_refused_not_half_used: runs=1 passed=1 failed=0 ignored=0 us min=123102 avg=123102 max=123102
+[FILTER] [FAIL] test_files_store_is_untouched_without_the_stub: runs=1 passed=0 failed=1 ignored=0 us min=891 avg=891 max=891
+[FILTER] [FAIL] test_passwd_unreadable_line_refuses_change: runs=1 passed=0 failed=1 ignored=0 us min=559727 avg=559727 max=559727
+[FILTER] [FAIL] test_passwd_kill_during_change: runs=1 passed=0 failed=1 ignored=0 us min=285357 avg=285357 max=285357
+[FILTER] [PASS] test_host_key_regenerated_during_start_is_not_used: runs=1 passed=1 failed=0 ignored=0 us min=14789 avg=14789 max=14789
+[FAIL] 4 total failure(s)
+make exit status 2
+2026-12-28T02:23:06Z

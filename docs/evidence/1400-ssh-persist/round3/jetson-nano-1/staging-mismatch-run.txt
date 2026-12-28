@@ -1,0 +1,10 @@
+start: 2026-12-27T06:38:56Z  head: 13ecd21dc
+$ scripts/jetson-uefi-deploy.sh --ssh-state 192.168.4.100 <scratch>/r3secret/nousers
+<scratch>/r3secret/nousers/host_ed25519_key: ok, host key, fingerprint SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg
+<scratch>/r3secret/nousers/passwd: ok, user file, 0 user(s): -
+ssh-state: host_ed25519_key host key, fingerprint SHA256:xusWm2OBJ4twdRyyDRr7AmtobfQLULDO/RPTjftrctg
+ssh-state: passwd           user file, 0 user(s): -
+scp-shim: uploading passwd with one byte appended (110 -> 111 bytes)
+STAGING_MISMATCH: the copy of slmos/ssh/passwd that reached the board (sha256 1613821e80997335) is not the file the host checked (6ee29160f86366b2). The ESP was not mounted for writing: nothing on it changed
+exit status 8
+end: 2026-12-27T06:38:59Z

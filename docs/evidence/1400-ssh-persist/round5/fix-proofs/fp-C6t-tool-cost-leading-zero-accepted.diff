@@ -1,0 +1,13 @@
+diff --git a/scripts/slmos-ssh-state.py b/scripts/slmos-ssh-state.py
+index 32f031271..085e944e6 100755
+--- a/scripts/slmos-ssh-state.py
++++ b/scripts/slmos-ssh-state.py
+@@ -100,7 +100,7 @@ MAX_LINE = MAX_USERNAME + 256   # MAX_LINE_LEN in passwd.c
+ # PASSWD_COST_DIGITS_MAX, no leading zero), nothing else. One grammar on
+ # both sides (#1400 review C5; no leading zero: round 3, C6): a file this
+ # tool passes is one the kernel takes, and the reverse.
+-_COST_NUM = r"(0|[1-9][0-9]{0,2})"
++_COST_NUM = r"([0-9]{1,3})"
+ COST_RE = re.compile(r"N=%s,r=%s,p=%s" % (_COST_NUM, _COST_NUM, _COST_NUM))
+ 
+ # Ed25519 (RFC 8032), only as far as "public key of a seed": the kernel

@@ -1,0 +1,36 @@
+head: 13ecd21dc4daa2cd4e003d431251d296fb32a555 (scratch worktree), mutant: fp-kC1.diff
+2026-12-27T07:46:42Z
+$ git diff --stat
+ kernel/net/ssh/host_key.c |  7 ++-----
+ kernel/net/ssh/passwd.c   | 10 +++-------
+ 2 files changed, 5 insertions(+), 12 deletions(-)
+patch output:
+patching file kernel/net/ssh/host_key.c
+patching file kernel/net/ssh/passwd.c
+Hunk #1 succeeded at 277 (offset 33 lines).
+Hunk #2 succeeded at 347 (offset 34 lines).
+Hunk #3 succeeded at 415 (offset 34 lines).
+patching file kernel/src/boot_ssh.c
+Reversed (or previously applied) patch detected!  Skipping patch.
+1 out of 1 hunk ignored -- saving rejects to file kernel/src/boot_ssh.c.rej
+$ make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_files_store_is_untouched_without_the_stub,test_host_key_comes_from_the_record,test_host_key_damaged_is_refused_not_replaced,test_host_key_missing_is_one_key_per_boot,test_host_key_regenerate_lasts_this_boot,test_host_key_store_runs_under_its_lock,test_users_check_and_shrink_leave_no_copy,test_users_come_from_the_record,test_users_missing_file
+[FAIL] 13 total failure(s)
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1477
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1505
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1522
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1583
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1640
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1653 - passwd_any_users()
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1697
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1792 - passwd_test_boot_store_tail_is_zero()
+  [ITER 1/1]  [FAIL] test_host_key_comes_from_the_record (14010 us)
+  [ITER 1/1]  [FAIL] test_host_key_damaged_is_refused_not_replaced (56518 us)
+  [ITER 1/1]  [FAIL] test_host_key_missing_is_one_key_per_boot (14719 us)
+  [ITER 1/1]  [FAIL] test_host_key_regenerate_lasts_this_boot (10366 us)
+  [ITER 1/1]  [FAIL] test_host_key_store_runs_under_its_lock (28314 us)
+  [ITER 1/1]  [FAIL] test_users_check_and_shrink_leave_no_copy (54659 us)
+  [ITER 1/1]  [FAIL] test_users_come_from_the_record (3284 us)
+  [ITER 1/1]  [FAIL] test_users_missing_file (2975 us)
+  [ITER 1/1]  [PASS] test_files_store_is_untouched_without_the_stub (42274 us)
+make exit status 2
+2026-12-27T07:50:57Z

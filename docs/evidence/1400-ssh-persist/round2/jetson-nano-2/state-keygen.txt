@@ -1,0 +1,2 @@
+host key written to <scratch>/r2/state/host_ed25519_key
+fingerprint SHA256:YAV6eHrQ/U81p5yF+VFYNefH5FYgBhWUuZOWSar1twY

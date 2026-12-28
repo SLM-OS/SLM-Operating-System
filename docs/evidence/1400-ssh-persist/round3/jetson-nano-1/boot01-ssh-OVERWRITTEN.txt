@@ -1,0 +1,5 @@
+== boot 01: ssh-keyscan -p 2222 -t ed25519 192.168.4.100 | ssh-keygen -lf -   (2026-12-27T06:45:01Z)
+NO KEY (no answer on port 2222 after 12 tries)
+== boot 01: password login as r3test1400 (password not shown)
+ssh: connect to host 192.168.4.100 port 2222: Connection refused
+== boot 01: ssh exit status 255

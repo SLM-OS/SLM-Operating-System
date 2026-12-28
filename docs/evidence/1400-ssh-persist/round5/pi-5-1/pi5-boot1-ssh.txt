@@ -1,0 +1,31 @@
+== pi-5-1 boot 1 (image 42efd01e6): ssh-keyscan -p 2222 -t ed25519 192.168.4.25 | ssh-keygen -lf -   (2026-12-28T01:02:35Z)
+256 SHA256:HhGUEjnk+oAIQ79+rodRoZfx1HXlzZSDaJ2PmOLLpjc (ED25519)
+== pi-5-1 boot 1 (image 42efd01e6): password login as r5test1400 (password not shown)
+Warning: Permanently added '[192.168.4.25]:2222' (ED25519) to the list of known hosts.
+Authenticated to 192.168.4.25 ([192.168.4.25]:2222) using "password".
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261227225615, sha 42efd01e6)
+staged image:   none
+active kernel:  kernel_2712.img (9135264 bytes)
+slmos> sshd fingerprint
+SHA256:HhGUEjnk+oAIQ79+rodRoZfx1HXlzZSDaJ2PmOLLpjc
+slmos> ls /mnt/files/etc
+/mnt/files/etc:
+  passwd  (103 bytes)
+  ssh/
+slmos> ls /boot
+ls: /boot: No such file or directory
+Command returned error: -1
+slmos> Connection to 192.168.4.25 closed by remote host.
+Connection to 192.168.4.25 closed.
+Transferred: sent 2160, received 3560 bytes, in 0.1 seconds
+Bytes per second: sent 29569.1, received 48734.2
+== pi-5-1 boot 1 (image 42efd01e6): ssh exit status 255
+== pi-5-1 boot 1 (image 42efd01e6): login as r5test1400 with a wrong password (0cffdcfde732a020, random, nobody's)
+Warning: Permanently added '[192.168.4.25]:2222' (ED25519) to the list of known hosts.
+r5test1400@192.168.4.25: Permission denied (password).
+== pi-5-1 boot 1 (image 42efd01e6): ssh exit status 255 (255 = ssh refused, 5 = sshpass saw the password refused)

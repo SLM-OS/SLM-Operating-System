@@ -1,0 +1,13 @@
+diff --git a/scripts/tests/test-slmos-ssh-state.sh b/scripts/tests/test-slmos-ssh-state.sh
+index cf3c8157d..02999b446 100755
+--- a/scripts/tests/test-slmos-ssh-state.sh
++++ b/scripts/tests/test-slmos-ssh-state.sh
+@@ -135,7 +135,7 @@ mk() { mkdir -p "$T/r/$1"; echo "$T/r/$1/$2"; }
+ flipbit() {  # <file> <offset>
+     python3 -I -c '
+ import sys
+-b = bytearray(open(sys.argv[1], "rb").read()); b[int(sys.argv[2])] ^= 1
++b = bytearray(open(sys.argv[1], "rb").read()); b[int(sys.argv[2])] ^= 0
+ open(sys.argv[1], "wb").write(bytes(b))' "$1" "$2"
+ }
+ f=$(mk flip host_ed25519_key); cp "$K" "$f"; flipbit "$f" 60

@@ -1,0 +1,16 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index 91e58bc8d..23dcbcfe9 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -1099,9 +1099,9 @@ ssh_state_tidy() {
+     if [ "$ssh_mark_made" = 1 ]; then rm -f "$mnt/$ssh_mark" || left=1; fi
+     for p in "${ssh_tmp[@]+"${ssh_tmp[@]}"}"; do rm -f "$mnt/$p" || left=1; done
+     for p in "${ssh_dirs_made[@]+"${ssh_dirs_made[@]}"}"; do rmdir "$mnt/$p" 2>/dev/null || true; done
+-    sync || { umount "$mnt" 2>/dev/null; return 2; }
++    sync || true
+     umount "$mnt" || return 2
+-    flush_esp || return 2
++    flush_esp >/dev/null 2>&1 || true
+     fsck.vfat -n "$esp_dev" >/dev/null 2>&1 || return 1
+     mount -o ro "$esp_dev" "$mnt" || return 1
+     if [ "$ssh_mark_made" = 1 ]; then

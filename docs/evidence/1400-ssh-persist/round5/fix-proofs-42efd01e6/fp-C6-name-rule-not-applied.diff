@@ -1,0 +1,13 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index 279269da8..0ecec950d 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -289,7 +289,7 @@ static bool boot_pw_content_check(struct boot_pw_scratch *w,
+ 
+         struct passwd_entry *e = &w->e;
+         if (parse_line(line, e, true) != PASSWD_OK ||
+-            !boot_pw_name_ok(e->username) ||
++            (!boot_pw_name_ok(e->username) && false) ||
+             e->log2_n <= 0 || e->log2_n > PASSWD_SCRYPT_LOG2_N ||
+             e->r != PASSWD_SCRYPT_R || e->p != PASSWD_SCRYPT_P ||
+             n >= BOOT_PW_CHECK_USERS) {

@@ -1,0 +1,13 @@
+start: 2026-12-28T00:57:11Z  head: 42efd01e6
+$ scripts/jetson-uefi-deploy.sh --ssh-state-clear 192.168.4.100
+esp: host key on the board now:  fingerprint SHA256:2WHfO9LGrsfwPvfYbG2Esb+lV79BHaL/JElLWVxstJ0 (file sha256 bb29b1c16c2283d3)
+esp: host key after this run:    none (this run removes the host key: the board then makes one for each boot)
+esp: NOTE: the host key CHANGES. Nothing ties a state directory to a board: if the directory given was made for another board, this board gets that board's key and users; put this board's own directory back with --ssh-state. SSH clients that know the old key will refuse the new one
+esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+esp: slmos/ssh/host_ed25519_key absent (fresh mount, caches dropped; removed, was bb29b1c16c2283d3)
+esp: slmos/ssh/passwd absent (fresh mount, caches dropped; removed, was fe9322c3a7e31b6c)
+esp: no temporary file and no install marker in slmos/ssh (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle
+exit status 0
+end: 2026-12-28T00:57:13Z

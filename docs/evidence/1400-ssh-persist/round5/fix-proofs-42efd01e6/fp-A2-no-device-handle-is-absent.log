@@ -1,0 +1,40 @@
+head: 42efd01e62fa214102d3aa7e2d71b0e65617eab8 (scratch worktree), mutant: fp-A2-no-device-handle-is-absent.diff
+2026-12-27T23:53:08Z
+$ git diff --stat
+ kernel/arch/arm64/efi_ssh.c | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+$ 'make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_stub_delivers_both_files,test_stub_reads_in_short_pieces,test_stub_no_directory_is_absent,test_stub_one_file_missing,test_stub_reads_only_the_boot_volume,test_stub_clear_then_boot_reads_no_other_volume,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_directory_or_file_failure_is_refused,test_stub_loaded_image_failure_is_not_absent,test_stub_boot_volume_failure_is_not_absent,test_stub_install_marker_refuses_both,test_stub_never_searches_for_volumes,test_stub_bounds_the_sizes'
+[FILTER] tests=test_stub_delivers_both_files,test_stub_reads_in_short_pieces,test_stub_no_directory_is_absent,test_stub_one_file_missing,test_stub_reads_only_the_boot_volume,test_stub_clear_then_boot_reads_no_other_volume,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_directory_or_file_failure_is_refused,test_stub_loaded_image_failure_is_not_absent,test_stub_boot_volume_failure_is_not_absent,test_stub_install_marker_refuses_both,test_stub_never_searches_for_volumes,test_stub_bounds_the_sizes repeat=1 source=build index=4014
+  [ITER 1/1]  [PASS] test_stub_delivers_both_files (2913 us)
+  [ITER 1/1]  [PASS] test_stub_reads_in_short_pieces (444 us)
+  [ITER 1/1]  [PASS] test_stub_no_directory_is_absent (600 us)
+  [ITER 1/1]  [PASS] test_stub_one_file_missing (404 us)
+  [ITER 1/1]  [PASS] test_stub_reads_only_the_boot_volume (947 us)
+  [ITER 1/1]  [PASS] test_stub_clear_then_boot_reads_no_other_volume (467 us)
+  [ITER 1/1]  [PASS] test_stub_read_error_is_recorded_and_wiped (914 us)
+  [ITER 1/1]  [PASS] test_stub_no_fallback_to_another_volume (647 us)
+  [ITER 1/1]  [PASS] test_stub_directory_or_file_failure_is_refused (1772 us)
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1311
+  [ITER 1/1]  [FAIL] test_stub_loaded_image_failure_is_not_absent (2239 us)
+  [ITER 1/1]  [PASS] test_stub_boot_volume_failure_is_not_absent (1928 us)
+  [ITER 1/1]  [PASS] test_stub_install_marker_refuses_both (1704 us)
+  [ITER 1/1]  [PASS] test_stub_never_searches_for_volumes (640 us)
+  [ITER 1/1]  [PASS] test_stub_bounds_the_sizes (1095 us)
+[FILTER] Summary
+[FILTER] [PASS] test_stub_delivers_both_files: runs=1 passed=1 failed=0 ignored=0 us min=2913 avg=2913 max=2913
+[FILTER] [PASS] test_stub_reads_in_short_pieces: runs=1 passed=1 failed=0 ignored=0 us min=444 avg=444 max=444
+[FILTER] [PASS] test_stub_no_directory_is_absent: runs=1 passed=1 failed=0 ignored=0 us min=600 avg=600 max=600
+[FILTER] [PASS] test_stub_one_file_missing: runs=1 passed=1 failed=0 ignored=0 us min=404 avg=404 max=404
+[FILTER] [PASS] test_stub_reads_only_the_boot_volume: runs=1 passed=1 failed=0 ignored=0 us min=947 avg=947 max=947
+[FILTER] [PASS] test_stub_clear_then_boot_reads_no_other_volume: runs=1 passed=1 failed=0 ignored=0 us min=467 avg=467 max=467
+[FILTER] [PASS] test_stub_read_error_is_recorded_and_wiped: runs=1 passed=1 failed=0 ignored=0 us min=914 avg=914 max=914
+[FILTER] [PASS] test_stub_no_fallback_to_another_volume: runs=1 passed=1 failed=0 ignored=0 us min=647 avg=647 max=647
+[FILTER] [PASS] test_stub_directory_or_file_failure_is_refused: runs=1 passed=1 failed=0 ignored=0 us min=1772 avg=1772 max=1772
+[FILTER] [FAIL] test_stub_loaded_image_failure_is_not_absent: runs=1 passed=0 failed=1 ignored=0 us min=2239 avg=2239 max=2239
+[FILTER] [PASS] test_stub_boot_volume_failure_is_not_absent: runs=1 passed=1 failed=0 ignored=0 us min=1928 avg=1928 max=1928
+[FILTER] [PASS] test_stub_install_marker_refuses_both: runs=1 passed=1 failed=0 ignored=0 us min=1704 avg=1704 max=1704
+[FILTER] [PASS] test_stub_never_searches_for_volumes: runs=1 passed=1 failed=0 ignored=0 us min=640 avg=640 max=640
+[FILTER] [PASS] test_stub_bounds_the_sizes: runs=1 passed=1 failed=0 ignored=0 us min=1095 avg=1095 max=1095
+[FAIL] 1 total failure(s)
+make exit status 2
+2026-12-27T23:56:37Z

@@ -1,0 +1,23 @@
+diff --git a/scripts/jetson-uefi-deploy.sh b/scripts/jetson-uefi-deploy.sh
+index a4344a5cd..c0bf17bf4 100755
+--- a/scripts/jetson-uefi-deploy.sh
++++ b/scripts/jetson-uefi-deploy.sh
+@@ -448,7 +448,6 @@ unstage_remote() {
+     exit "$rc"
+ }
+ if [ "$MODE" = ssh-state ]; then
+-    trap unstage_remote EXIT
+     # The name comes back from the board and is later passed to rm -rf
+     # there, so only the pattern asked for is accepted. (A call cut off
+     # after the board made the directory leaves an empty one, no copies.)
+@@ -505,10 +504,6 @@ unstage() {
+         case "${f%/*}" in */slmos-ssh.??????????) rmdir "${f%/*}" 2>/dev/null || true ;; esac
+     done
+ }
+-trap unstage EXIT
+-trap 'exit 129' HUP
+-trap 'exit 141' PIPE
+-trap 'exit 143' TERM
+ 
+ # ssh answers before udev has finished probing the NVMe right after SD
+ # Linux boots, so by-partlabel/SLMOS-ESP may not exist yet (#1328: it

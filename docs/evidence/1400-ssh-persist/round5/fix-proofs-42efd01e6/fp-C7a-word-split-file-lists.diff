@@ -1,0 +1,14 @@
+diff --git a/scripts/qemu-uefi-boot.sh b/scripts/qemu-uefi-boot.sh
+index 8f957c09b..90c0042e5 100755
+--- a/scripts/qemu-uefi-boot.sh
++++ b/scripts/qemu-uefi-boot.sh
+@@ -140,8 +140,7 @@ mcopy -i "$ESP" "$BOOT_IMG" ::/EFI/BOOT/BOOTAA64.EFI
+ esp_put_list() {  # esp_put_list <ESP directory> <list>
+     local dir="$1" f
+     local -a files
+-    mapfile -t files <<<"$2"
+-    for f in "${files[@]}"; do
++    for f in $2; do
+         [ -n "$f" ] || continue
+         [ -f "$f" ] || { echo "qemu-uefi-boot: missing $f" >&2; exit 2; }
+         mcopy -i "$ESP" "$f" "::$dir/$(basename -- "$f")"

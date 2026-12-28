@@ -1,0 +1,40 @@
+head: bc7a1bf9f3bde83d2aa24017b2dbdfc4d47ba1ff (scratch worktree), mutant: fp-C13-null-handle-recorded-as-success.diff
+2026-12-28T02:38:05Z
+$ git diff --stat
+ kernel/arch/arm64/efi_ssh.c | 3 ---
+ 1 file changed, 3 deletions(-)
+$ 'make test NET_SSHD=ON RUNTIME_TEST=OFF HOST_UNIT_TESTS= TEST_FILTER=test_stub_delivers_both_files,test_stub_reads_in_short_pieces,test_stub_no_directory_is_absent,test_stub_one_file_missing,test_stub_reads_only_the_boot_volume,test_stub_clear_then_boot_reads_no_other_volume,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_directory_or_file_failure_is_refused,test_stub_loaded_image_failure_is_not_absent,test_stub_boot_volume_failure_is_not_absent,test_stub_install_marker_refuses_both,test_stub_never_searches_for_volumes,test_stub_bounds_the_sizes'
+[FILTER] tests=test_stub_delivers_both_files,test_stub_reads_in_short_pieces,test_stub_no_directory_is_absent,test_stub_one_file_missing,test_stub_reads_only_the_boot_volume,test_stub_clear_then_boot_reads_no_other_volume,test_stub_read_error_is_recorded_and_wiped,test_stub_no_fallback_to_another_volume,test_stub_directory_or_file_failure_is_refused,test_stub_loaded_image_failure_is_not_absent,test_stub_boot_volume_failure_is_not_absent,test_stub_install_marker_refuses_both,test_stub_never_searches_for_volumes,test_stub_bounds_the_sizes repeat=1 source=build index=4014
+  [ITER 1/1]  [PASS] test_stub_delivers_both_files (2757 us)
+  [ITER 1/1]  [PASS] test_stub_reads_in_short_pieces (425 us)
+  [ITER 1/1]  [PASS] test_stub_no_directory_is_absent (474 us)
+  [ITER 1/1]  [PASS] test_stub_one_file_missing (318 us)
+  [ITER 1/1]  [PASS] test_stub_reads_only_the_boot_volume (810 us)
+  [ITER 1/1]  [PASS] test_stub_clear_then_boot_reads_no_other_volume (417 us)
+  [ITER 1/1]  [PASS] test_stub_read_error_is_recorded_and_wiped (851 us)
+  [ITER 1/1]  [PASS] test_stub_no_fallback_to_another_volume (620 us)
+    FAILED at <scratch>/r3/kernel/tests/test_boot_ssh.c:1298 - bad->efi_status == ((1ULL << 63) | 7)
+  [ITER 1/1]  [FAIL] test_stub_directory_or_file_failure_is_refused (2112 us)
+  [ITER 1/1]  [PASS] test_stub_loaded_image_failure_is_not_absent (1529 us)
+  [ITER 1/1]  [PASS] test_stub_boot_volume_failure_is_not_absent (1742 us)
+  [ITER 1/1]  [PASS] test_stub_install_marker_refuses_both (1584 us)
+  [ITER 1/1]  [PASS] test_stub_never_searches_for_volumes (572 us)
+  [ITER 1/1]  [PASS] test_stub_bounds_the_sizes (975 us)
+[FILTER] Summary
+[FILTER] [PASS] test_stub_delivers_both_files: runs=1 passed=1 failed=0 ignored=0 us min=2757 avg=2757 max=2757
+[FILTER] [PASS] test_stub_reads_in_short_pieces: runs=1 passed=1 failed=0 ignored=0 us min=425 avg=425 max=425
+[FILTER] [PASS] test_stub_no_directory_is_absent: runs=1 passed=1 failed=0 ignored=0 us min=474 avg=474 max=474
+[FILTER] [PASS] test_stub_one_file_missing: runs=1 passed=1 failed=0 ignored=0 us min=318 avg=318 max=318
+[FILTER] [PASS] test_stub_reads_only_the_boot_volume: runs=1 passed=1 failed=0 ignored=0 us min=810 avg=810 max=810
+[FILTER] [PASS] test_stub_clear_then_boot_reads_no_other_volume: runs=1 passed=1 failed=0 ignored=0 us min=417 avg=417 max=417
+[FILTER] [PASS] test_stub_read_error_is_recorded_and_wiped: runs=1 passed=1 failed=0 ignored=0 us min=851 avg=851 max=851
+[FILTER] [PASS] test_stub_no_fallback_to_another_volume: runs=1 passed=1 failed=0 ignored=0 us min=620 avg=620 max=620
+[FILTER] [FAIL] test_stub_directory_or_file_failure_is_refused: runs=1 passed=0 failed=1 ignored=0 us min=2112 avg=2112 max=2112
+[FILTER] [PASS] test_stub_loaded_image_failure_is_not_absent: runs=1 passed=1 failed=0 ignored=0 us min=1529 avg=1529 max=1529
+[FILTER] [PASS] test_stub_boot_volume_failure_is_not_absent: runs=1 passed=1 failed=0 ignored=0 us min=1742 avg=1742 max=1742
+[FILTER] [PASS] test_stub_install_marker_refuses_both: runs=1 passed=1 failed=0 ignored=0 us min=1584 avg=1584 max=1584
+[FILTER] [PASS] test_stub_never_searches_for_volumes: runs=1 passed=1 failed=0 ignored=0 us min=572 avg=572 max=572
+[FILTER] [PASS] test_stub_bounds_the_sizes: runs=1 passed=1 failed=0 ignored=0 us min=975 avg=975 max=975
+[FAIL] 1 total failure(s)
+make exit status 2
+2026-12-28T02:41:30Z

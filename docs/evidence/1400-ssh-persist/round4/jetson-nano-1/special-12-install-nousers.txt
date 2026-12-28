@@ -1,0 +1,17 @@
+start: 2026-12-27T13:13:57Z  head: 31d785925
+$ scripts/jetson-uefi-deploy.sh --ssh-state 192.168.4.100 <scratch>/r4secret/nousers
+<scratch>/r4secret/nousers/host_ed25519_key: ok, host key, fingerprint SHA256:2HWJjqZSAWQpqrSGewtY4JUqJ/nqLwh7jIwaNoVAjYc
+<scratch>/r4secret/nousers/passwd: ok, user file, 0 user(s): -
+ssh-state: host_ed25519_key host key, fingerprint SHA256:2HWJjqZSAWQpqrSGewtY4JUqJ/nqLwh7jIwaNoVAjYc
+ssh-state: passwd           user file, 0 user(s): -
+esp: slmos/ssh/host_ed25519_key.new slmos/ssh/passwd.new written and read back (fresh mount, caches dropped)
+esp: slmos/ssh/installing on the drive (fresh mount, caches dropped); changing the files
+esp: slmos/ssh/host_ed25519_key sha256=85d0fcc1e759bb22 (fresh mount, caches dropped)
+esp: slmos/ssh/host_ed25519_key renamed over the file in use: was 858a7ab726c8169c, now 85d0fcc1e759bb22
+esp: slmos/ssh/passwd sha256=dfa115d426fb8f65 (fresh mount, caches dropped)
+esp: slmos/ssh/passwd renamed over the file in use: was 604e3d5dc5507e88, now dfa115d426fb8f65
+esp: no temporary file and no install marker in slmos/ssh (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle
+exit status 0
+end: 2026-12-27T13:14:03Z

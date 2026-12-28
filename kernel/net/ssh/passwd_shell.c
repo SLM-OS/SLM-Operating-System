@@ -30,18 +30,40 @@ static const char *result_str(int rc)
 {
     switch (rc) {
     case PASSWD_OK:           return "ok";
-    case PASSWD_E_BAD_ARG:    return "bad argument";
+    case PASSWD_E_BAD_ARG:    return "bad argument (a user name is 1 to 32 bytes, without ':' "
+                                     "or control characters, not starting with '#'; a "
+                                     "password is at most 128 bytes)";
     case PASSWD_E_NOT_FOUND:  return "user not found";
     case PASSWD_E_WRONG:      return "wrong password";
     case PASSWD_E_IO:         return "io error (/mnt/files missing, full or failing?)";
     case PASSWD_E_FULL:       return "user table full";
     case PASSWD_E_EXISTS:     return "user already exists";
     case PASSWD_E_LAST_USER:  return "refusing to remove last user";
-    case PASSWD_E_FORMAT:     return "passwd file format error";
+    case PASSWD_E_FORMAT:     return "the user store has a line that cannot be read (the "
+                                     "[passwd] lines above show it and name the store); "
+                                     "nothing changed. Repair or remove that line first";
     case PASSWD_E_KDF:        return "kdf failure";
     case PASSWD_E_COST:       return "passwd entry cost factor too high (corrupt /etc/passwd?)";
     case PASSWD_E_TOO_BIG:    return "/mnt/files/etc/passwd is too large to change; nothing changed";
+    case PASSWD_E_REFUSED:    return "the boot partition's user file was refused at boot "
+                                     "(the [SSHD] users line says why); nothing changed";
     default:                  return "unknown";
+    }
+}
+
+/*
+ * #1400: on a UEFI-direct boot (Jetson) the users live in kernel memory,
+ * loaded from the boot partition, and SLM-OS cannot write there. Say at
+ * the time of the change that it will not survive a reboot.
+ */
+static void note_if_until_reboot(int rc)
+{
+    if (rc == PASSWD_OK && passwd_changes_last_until_reboot()) {
+        shell_printf("note: this change lasts until the next reboot. The "
+                     "user file is read from the boot partition at boot; to "
+                     "keep the change, make it in that file too "
+                     "(scripts/slmos-ssh-state.py, then "
+                     "scripts/jetson-uefi-deploy.sh --ssh-state)\r\n");
     }
 }
 
@@ -53,6 +75,7 @@ int cmd_adduser(int argc, char **argv)
     }
     int rc = passwd_adduser(argv[1], argv[2]);
     shell_printf("adduser %s: %s\r\n", argv[1], result_str(rc));
+    note_if_until_reboot(rc);
     return rc;
 }
 
@@ -73,6 +96,7 @@ int cmd_passwd(int argc, char **argv)
     }
     int rc = passwd_set(argv[1], argv[2]);
     shell_printf("passwd %s: %s\r\n", argv[1], result_str(rc));
+    note_if_until_reboot(rc);
     return rc;
 }
 
@@ -84,6 +108,7 @@ int cmd_deluser(int argc, char **argv)
     }
     int rc = passwd_deluser(argv[1]);
     shell_printf("deluser %s: %s\r\n", argv[1], result_str(rc));
+    note_if_until_reboot(rc);
     return rc;
 }
 

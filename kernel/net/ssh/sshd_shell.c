@@ -126,6 +126,21 @@ static int do_fingerprint(void)
         return -1;
     }
     shell_printf("%s\r\n", fp);
+    /* #1400: on a UEFI-direct boot, say whether this key survives a
+     * reboot. Nothing more is printed where the key is on /mnt/files. */
+    switch (host_key_origin()) {
+    case HOST_KEY_ORIGIN_BOOT_PARTITION:
+        shell_printf("host key: from the boot partition (the same at every "
+                     "boot)\r\n");
+        break;
+    case HOST_KEY_ORIGIN_THIS_BOOT:
+        shell_printf("host key: made on this boot, lasts until the next "
+                     "reboot (scripts/jetson-uefi-deploy.sh --ssh-state "
+                     "installs a lasting one)\r\n");
+        break;
+    default:
+        break;
+    }
     return 0;
 }
 
@@ -148,6 +163,14 @@ static int do_regenerate(void)
     sshd_invalidate_hostkey();
     shell_printf("sshd: host key regenerated; run `sshd start` to bring "
                 "the listener back up\r\n");
+    if (host_key_origin() == HOST_KEY_ORIGIN_THIS_BOOT) {
+        /* #1400: said at the time of the change, not only in the docs. */
+        shell_printf("note: this key lasts until the next reboot. The boot "
+                     "partition's host key file is not changed and is read "
+                     "again at the next boot; "
+                     "scripts/jetson-uefi-deploy.sh --ssh-state replaces "
+                     "it\r\n");
+    }
     if (rc == HOST_KEY_E_PUB_FILE) {
         shell_printf("sshd: the new key is saved, but its .pub file could not "
                     "be written\r\n");

@@ -1,0 +1,3 @@
+$ make check-jetson-entry-order   (head 3ffa10bbc, 2026-12-26T12:25:57Z)
+check-jetson-entry-order: self-test skipped, inputs unchanged since its last pass
+exit status 0   (2026-12-26T12:25:57Z)

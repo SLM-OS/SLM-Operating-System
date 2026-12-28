@@ -1,0 +1,13 @@
+diff --git a/scripts/test-qemu-uefi-ssh.sh b/scripts/test-qemu-uefi-ssh.sh
+index 288c6335e..df3ad65df 100755
+--- a/scripts/test-qemu-uefi-ssh.sh
++++ b/scripts/test-qemu-uefi-ssh.sh
+@@ -190,7 +190,7 @@ run_case() {  # run_case <case> <client commands> [ENV=value ...]
+     local port; port=$(free_port)
+     mkdir -p "$WORK/$name"
+     # %q: the path is quoted for the shell that reads the hook, whatever it holds.
+-    { echo '#!/usr/bin/env bash'; printf '. %q\n' "$WORK/client.sh"; echo "$client"; echo exit 0; } > "$WORK/$name/hook.sh"
++    { echo '#!/usr/bin/env bash'; echo ". '$WORK/client.sh'"; echo "$client"; echo exit 0; } > "$WORK/$name/hook.sh"
+     chmod +x "$WORK/$name/hook.sh"
+     env OUT_DIR="$WORK/$name" CASE_DIR="$WORK/$name" SSH_PORT="$port" QEMU_RNG=on QEMU_SSH_FWD="$port" \
+         HOST_HOOK="$WORK/$name/hook.sh" "$@" bash "$BOOT" "$IMG" "$TIMEOUT" "slmos>"

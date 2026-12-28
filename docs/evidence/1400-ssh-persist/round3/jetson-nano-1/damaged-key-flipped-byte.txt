@@ -1,0 +1,13 @@
+The damaged key file: the test key with bit 0 of the byte at offset 20 flipped.
+Offset 20 is in the header (bytes 0-47): magic 0-7, kind 8-11, length 12-15,
+SHA-256 16-47. The key payload (seed and public key) is bytes 48-111 and is
+not shown. cmp -l prints the 1-based byte number and the two values in octal.
+$ cmp -l <scratch>/state/host_ed25519_key <scratch>/damaged/host_ed25519_key
+ 21 256 257
+cmp exit status 1
+$ sha256sum (first 16 hex digits)
+4955c0f2df1cea70  <scratch>/state/host_ed25519_key
+0899f59bc80af6ff  <scratch>/damaged/host_ed25519_key
+$ scripts/slmos-ssh-state.py check <scratch>/damaged/host_ed25519_key
+<scratch>/damaged/host_ed25519_key: REFUSED: SHA-256 mismatch (damaged)
+exit status 1

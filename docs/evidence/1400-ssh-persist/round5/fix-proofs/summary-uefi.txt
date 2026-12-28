@@ -1,0 +1,9 @@
+baseline-uefi: exit status 0; FAIL lines 0: 
+C7a-word-split-file-lists: exit status 2; FAIL lines 0: 
+C7b-hook-path-in-single-quotes: exit status 2; FAIL lines 1: qemu-uefi-boot: FAIL (HOST_HOOK build/qemu-uefi-ssh/run it's.tRHoAx/good-1/hook.sh exited 2) — log: build/qemu-uefi-ssh/run it's.tRHoAx/good-1/conso|
+V1-old-login-checks: exit status 2; FAIL lines 0: 
+U1-fallback-copy-not-wiped: exit status 2; FAIL lines 0: 
+U2-missing-directory-is-an-error: exit status 2; FAIL lines 0: 
+U3-length-unchecked: exit status 2; FAIL lines 0: 
+U4-oversized-file-cut-to-fit: exit status 2; FAIL lines 0: 
+U5-user-file-checksum-unchecked: exit status 2; FAIL lines 0: 

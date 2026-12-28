@@ -1,0 +1,4 @@
+$ bash scripts/test-qemu-uefi-ssh.sh ~/.t3/worktrees/CS-496-Capstone-SLM-Operating-System/t3-c8876706-773e33b8f0fff85b/build/kernel-sshd-jitter-only/slmos.bin 600 <scratch>/v1-parent
+test-qemu-uefi-ssh: selfcheck: 'refused' counted as a rejected login
+test-qemu-uefi-ssh: work directory kept: <scratch>/v1-parent/run.vFpanZ
+exit status 1

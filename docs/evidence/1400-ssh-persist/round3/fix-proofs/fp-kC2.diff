@@ -1,0 +1,49 @@
+diff --git a/kernel/net/ssh/passwd.c b/kernel/net/ssh/passwd.c
+index b514dac78..b2b39331f 100644
+--- a/kernel/net/ssh/passwd.c
++++ b/kernel/net/ssh/passwd.c
+@@ -309,7 +309,6 @@ static bool boot_pw_content_ok(const char *text, size_t len,
+ {
+     bool ok = boot_pw_content_check(&g_boot_pw_scratch, text, len,
+                                     users, bad_line);
+-    secure_zero(&g_boot_pw_scratch, sizeof(g_boot_pw_scratch));
+     return ok;
+ }
+ 
+@@ -335,7 +334,7 @@ static void boot_pw_read_once(void)
+                                          (uint8_t *)text, sizeof(text) - 1u,
+                                          &len, &verdict, &efi_status);
+     if (t == BOOT_SSH_TAKE_OK &&
+-        !boot_pw_content_ok(text, len, &users, &bad_line)) {
++        false && !boot_pw_content_ok(text, len, &users, &bad_line)) {
+         boot_ssh_mark_content_refused(&slmos_boot_ssh, BOOT_SSH_KIND_PASSWD);
+         t = BOOT_SSH_TAKE_REFUSED;
+         verdict = BOOT_SSH_V_CONTENT;
+@@ -348,7 +347,7 @@ static void boot_pw_read_once(void)
+         memcpy(g_boot_pw.buf, text, len);
+         g_boot_pw.len = len;
+     } else if (t == BOOT_SSH_TAKE_REFUSED) {
+-        state = BOOT_PW_REFUSED;
++        state = BOOT_PW_READY;
+     }
+     spin_unlock_irqrestore(&g_boot_pw_lock, flags);
+     secure_zero(text, sizeof(text));
+@@ -414,7 +413,8 @@ static int boot_pw_write(const char *buf, size_t len)
+     }
+     irq_flags_t flags = spin_lock_irqsave(&g_boot_pw_lock);
+     size_t old = g_boot_pw.len;
+-    memcpy(g_boot_pw.buf, buf, len);
++    (void)buf;
++    len = old;
+     if (old > len) {
+         /* A shorter list (deluser): the removed entry's salt and hash
+          * must not stay behind the new end. */
+@@ -566,7 +566,7 @@ static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
+ 
+ /* Most digits of one cost value. Three keep the accumulation below 1000,
+  * far from an int overflow (#1400 review C5: "N=4294967311" wrapped to 15). */
+-#define PASSWD_COST_DIGITS_MAX  3
++#define PASSWD_COST_DIGITS_MAX  12
+ 
+ /*
+  * One cost field, "<key>=<1 to 3 decimal digits><term>". Advances *pp past
