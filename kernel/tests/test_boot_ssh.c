@@ -2270,6 +2270,25 @@ static void test_users_stack_copies_are_wiped_on_every_path(void)
     WIPES_FOR(passwd_deluser("second"), PASSWD_E_NOT_FOUND, 3u);
     /* The last user: nothing is written, and the old file was read. */
     WIPES_FOR(passwd_deluser(GOLDEN_USER), PASSWD_E_LAST_USER, 2u);
+    /* The hash cannot be derived (a cost this build never makes): the new
+     * entry already holds its salt, and it is the one area used. Since
+     * round 5 (C8) the store wipes the entry on the paths above, so this
+     * is the only path on which adduser and passwd wipe it themselves. */
+    int quick_log2_n = passwd_test_log2_n;
+    passwd_test_log2_n = PASSWD_SCRYPT_LOG2_N + 1;
+    c = wipe_witness_calls();
+    int add_rc = passwd_adduser("third", "pw-three");
+    uint32_t add_wipes = wipe_witness_calls() - c;
+    c = wipe_witness_calls();
+    int set_rc = passwd_set(GOLDEN_USER, "pw-new");
+    uint32_t set_wipes = wipe_witness_calls() - c;
+    passwd_test_log2_n = quick_log2_n;      /* before any assert can leave */
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_COST, add_rc);
+    TEST_ASSERT_EQUAL_INT(PASSWD_E_COST, set_rc);
+    TEST_ASSERT_TRUE_MESSAGE(add_wipes == 1u,
+                             "wipe count after adduser with no hash");
+    TEST_ASSERT_TRUE_MESSAGE(set_wipes == 1u,
+                             "wipe count after passwd with no hash");
 
     /* A refused file: each call leaves at its first return. */
     users_file(GOLDEN_LINE "not a passwd line\n");
